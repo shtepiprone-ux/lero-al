@@ -29,6 +29,12 @@ test('a missing rule, a changed parameter, an extra rule and a bypass actor are 
   assert.match(d, /bypass_actors/);
 });
 
+test('a live require_extra_approval_for_unattributed_changes: false is drift', () => {
+  const live = clone(expected);
+  live.rules.find((r) => r.type === 'pull_request').parameters.require_extra_approval_for_unattributed_changes = false;
+  assert.match(compareRuleset(expected, live).join('\n'), /pull_request\.require_extra_approval_for_unattributed_changes/);
+});
+
 test('a token that cannot see the bypass actors is reported, never taken as "no bypass"', () => {
   const live = clone(expected);
   delete live.bypass_actors;

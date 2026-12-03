@@ -83,7 +83,6 @@ playwright/.auth/
 .claude/agents/*
 !.claude/agents/executor.md
 !.claude/agents/orchestrator.md
-docs/chat-gpt-reports/
 
 # TailAdmin reference archive — local design ground-truth, never committed
 demo_tailadmin_com.zip

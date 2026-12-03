@@ -18,4 +18,4 @@
 
 # Fixture carrier — live state
 
-Decision: <span data-ledger-claim data-source="docs/reviews/2026-08-16-task741-final-closeout.review-ledger.json" data-field="decision" data-ledger-hash="c5393b826a67b4656c0bdb3b74c33ffdcc4124e4">APPROVED WITH NOTES</span>
+Decision: <span data-ledger-claim data-source="docs/reviews/2026-08-16-task741-final-closeout.review-ledger.json" data-field="decision" data-ledger-hash="0674cc54071bb073dfc7c3c4bc3e1d8d1d8434e0">APPROVED WITH NOTES</span>

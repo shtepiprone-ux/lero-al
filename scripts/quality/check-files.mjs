@@ -244,7 +244,7 @@ export function existsFor(rel) {
 }
 
 // Records of the past keep the paths they had; everything else is policy or reference an agent acts on.
-const HISTORY_DOC = /^(docs\/(sessions|reviews|chat-gpt-reports|governance-reports)\/|docs\/backlog-archive\.md$|tasks\/|reports\/)/;
+const HISTORY_DOC = /^(docs\/(sessions|reviews|governance-reports)\/|docs\/backlog-archive\.md$|tasks\/|reports\/)/;
 const INLINE_PATH = /`((?:\.github|\.claude|\.githooks|\.storybook|\.agents|scripts|src|docs|supabase|messages|public|playwright)\/[^`\s]+?)(?::\d+(?:[-,]\d+)*)?`/g;
 // A line that itself says the file is gone, or that the work will create it, may name a path that is not there.
 export const PATH_HISTORY_LINE = /\b(removed|deleted|retired|replaced|superseded|no longer|renamed|moved|was|were|legacy|former|creates?|adds?|new|will|gitignored|not in git|not exist|local only)\b/i;

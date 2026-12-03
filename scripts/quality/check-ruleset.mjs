@@ -2,7 +2,7 @@
 // The live `main` ruleset matches scripts/quality/main-ruleset.json (Task 945 AC7). OWASP basis: CI/CD Security and
 // GitHub Actions Security — branch protection is configuration that drifts silently; it is checked like code.
 //
-//   node scripts/quality/check-ruleset.mjs [--id 26303244] [--repo shtepiprone-ux/lero-al]
+//   node scripts/quality/check-ruleset.mjs [--id 28651688] [--repo shtepiprone-ux/lero-al]
 //
 // Reads the live ruleset with the GitHub CLI (GH_TOKEN in CI). Exit 1 on drift, 2 when it cannot run.
 
@@ -48,7 +48,7 @@ function arg(argv, name, fallback) {
 
 if (isEntryPoint(import.meta.url)) {
   const argv = process.argv.slice(2);
-  const id = arg(argv, '--id', '26303244');
+  const id = arg(argv, '--id', '28651688');
   const repo = arg(argv, '--repo', 'shtepiprone-ux/lero-al');
   const r = spawnSync('gh', ['api', `repos/${repo}/rulesets/${id}`], { encoding: 'utf8', windowsHide: true });
   if (r.error) {

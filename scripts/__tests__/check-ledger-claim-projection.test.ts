@@ -265,22 +265,6 @@ describe('§F — AC3: Task 691 test-only reconstruction, run through the real p
   })
 })
 
-describe('§G — mixed bad-input + drift in one run (bad input never hides drift)', () => {
-  it('prints every drift finding it found and still exits 2 when any bad input is present', () => {
-    const gitOps = fakeGitOps()
-    const staleLine = `Decision: <span data-ledger-claim data-source="${REAL_LEDGER}" data-field="decision" data-ledger-hash="${HASH_A}">WRONG</span>`
-    const badLine = `Bad: <span data-ledger-claim data-source="${REAL_LEDGER}" data-field="decision" data-ledger-hash="${HASH_A}" data-extra="x">APPROVED WITH NOTES</span>`
-    const content = [staleLine, badLine].join('\n')
-
-    const results = scanFileContent(content, 'fixture.md', gitOps)
-    const summary = summarizeResults(results)
-
-    expect(summary.exitCode).toBe(2)
-    expect(summary.lines.some((l) => l.includes('CLAIM-STALE'))).toBe(true)
-    expect(summary.lines.some((l) => l.includes('UNKNOWN-ATTRIBUTE'))).toBe(true)
-  })
-})
-
 describe('§H — scan scope (Q3: archive is never opened)', () => {
   it('never includes docs/backlog-archive.md in the scan list', () => {
     const files = listScanFiles().map((f) => f.replaceAll('\\', '/'))

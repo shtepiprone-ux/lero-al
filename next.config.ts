@@ -8,6 +8,8 @@ const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts')
 
 const nextConfig = {
   allowedDevOrigins: ['192.168.20.252'],
+  // Task 1116, owner decision O1116-3: AGENTS.md was deleted; without this, `next dev` writes it again when it detects an agent.
+  agentRules: false,
   // No images config needed — AppImage delivers via direct Cloudinary URLs (no next/image proxy).
   // Task 923 R72 (g), changed by Task 952: Next 16 no longer runs ESLint in `next build` (and removed the `eslint` option), so the stop on a lint error is the `build` script itself,
   // `npm run lint && next build` (guarded by scripts/quality/build-lints.test.mjs); a Vercel build therefore stops on a lint error outside CI too.

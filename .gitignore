@@ -1,0 +1,126 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/supabase/*
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+supabase.exe
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+debug-storybook.log
+
+# env files (can opt-in for committing if needed)
+.env*
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# Sentry Config File
+.env.sentry-build-plugin
+
+# Storybook — build output and cache (never commit)
+/storybook-static/
+.storybook-cache/
+storybook-static
+
+# Responsive screenshots — generated locally, never committed
+/.screenshots/
+/test-results/
+/playwright-report/
+playwright/.auth/
+
+# Lighthouse trace artifacts — generated locally, never committed
+/.artifacts/
+
+# Component catalog generated reports — regenerate with npm run catalog:components
+/scripts/governance/reports/*.json
+/scripts/governance/reports/*.md
+
+# Local Settings
+.claude/*
+!.claude/rules/
+!.claude/rules/**
+# Shared enforcement is versioned; local credentials, state, worktrees and settings.local.json stay ignored.
+!.claude/settings.json
+!.claude/agent-settings.test.mjs
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/create-task/
+!.claude/skills/create-task/SKILL.md
+!.claude/skills/execute-task/
+!.claude/skills/execute-task/SKILL.md
+!.claude/skills/review-task/
+!.claude/skills/review-task/SKILL.md
+!.claude/agents/
+.claude/agents/*
+!.claude/agents/executor.md
+!.claude/agents/orchestrator.md
+docs/chat-gpt-reports/
+
+# TailAdmin reference archive — local design ground-truth, never committed
+demo_tailadmin_com.zip
+docs/governance-reports/2026-06-19-task467-storybook-visual-defect-inventory.md
+
+
+
+# Technical Materials
+tech-materials/
+.vercel
+.env*
+
+# GR-7 shared reference library: JSON, summaries and scripts are committed; full-page screenshots stay local
+# (owner decision 2026-10-04, "Git: JSON only"). A screenshot a kickoff or review cites is copied into its task evidence.
+docs/research/references/*/shots-*/
+
+
+# Supabase Database SSL Sertificate
+prod-ca-2021.crt
+
+# Supabase migrations
+supabase/*
+!supabase/sql_migrations/
+# the catalog snapshot `db-catalog-audit.mjs --save` writes and `db-types-drift.mjs` reads (Task 956, committed for Task 978)
+!supabase/catalog.json
+# Logs, editor backups and tool scratch output never belong in the repository (governance reset 2026-11-06;
+# scripts/quality/check-files.mjs refuses them).
+*.log
+*.bak
+*.nul
+*.orig
+*.rej
+*.tmp
+*.swp
+.playwright-mcp/
+test-results/
+.screenshots/
+
+# OWASP cheat sheet texts downloaded by scripts/quality/owasp.mjs sync (upstream content, never committed)
+.cache/

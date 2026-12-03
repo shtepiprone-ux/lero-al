@@ -1,0 +1,13 @@
+[
+  "tasks/Archive/kickoff_prompt_Task_428_mojibake_encoding_guard.md",
+  "docs/sessions/2026-06-15-task426-canonical-first-ac-clause.md",
+  "docs/qa-rules.md",
+  "docs/sessions/2026-06-15-task428-mojibake-encoding-guard.md",
+  "tasks/Archive/kickoff_prompt_Task_429_mojibake_signature_coverage_and_allowlist_fix.md",
+  "docs/sessions/2026-06-15-task429-mojibake-signature-coverage-and-allowlist-fix.md",
+  "docs/sessions/task467-new-planted-containerescape-unstyledframe.json",
+  "docs/sessions/task467-old-planted-containerescape-unstyledframe.json",
+  "scripts/check-mojibake.mjs",
+  "docs/sessions/evidence/task923/r33-13a-mojibake.txt",
+  "docs/sessions/evidence/task923/review-48/rv48-14-mojibake.txt"
+]

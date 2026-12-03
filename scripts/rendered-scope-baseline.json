@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "edges": {
+    "src/components/shared/FiltersPanel.tsx -> src/components/shared/FilterRangeInputs.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/components/shared/FiltersPanel.tsx -> src/components/shared/FilterRoomsRow.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/modules/listings/components/FeaturedListingsView.tsx -> src/components/shared/ViewAllLink.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/modules/listings/components/ListingContact.tsx -> src/modules/listings/components/ListingInquiryDialog.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/modules/listings/components/ListingContact.tsx -> src/modules/listings/components/ListingReportDialog.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/modules/listings/components/ListingDetailView.tsx -> src/components/shared/MapWrapper.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/modules/listings/components/ListingDetailView.tsx -> src/modules/listings/components/GalleryIsland.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/modules/listings/components/ListingDetailView.tsx -> src/modules/listings/components/GalleryStaticFrame.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/modules/listings/components/ListingDetailView.tsx -> src/modules/listings/components/ListingReportDialog.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/modules/listings/components/ListingDetailView.tsx -> src/modules/listings/components/ListingShareButton.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/modules/listings/components/ListingDetailView.tsx -> src/modules/listings/components/RecentlyViewedSection.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/modules/listings/components/ListingDetailView.tsx -> src/modules/listings/components/RecentlyViewedTracker.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/modules/listings/components/ListingDetailView.tsx -> src/modules/listings/components/SimilarListings.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/modules/listings/components/ListingDetailView.tsx -> src/modules/listings/components/ViewTracker.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/modules/listings/components/ListingsFilters.tsx -> src/components/shared/FilterRangeInputs.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/modules/listings/components/ListingsFilters.tsx -> src/components/shared/FilterRoomsRow.tsx": {
+      "tier": "tier1-unenrolled"
+    },
+    "src/modules/listings/components/SimilarListingsView.tsx -> src/components/shared/ViewAllLink.tsx": {
+      "tier": "tier1-unenrolled"
+    }
+  }
+}

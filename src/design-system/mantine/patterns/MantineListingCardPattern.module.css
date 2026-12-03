@@ -1,0 +1,152 @@
+/*
+ * MantineListingCardPattern — states and keyword-only declarations (Task 602; Task 741 Revision 3h).
+ *
+ * Every visual value on the card is a Mantine prop on a primitive or a theme token. This module holds what Mantine
+ * has no prop for: the hover lift and shadow, the premium and archived states, the photo zoom, the overlay label's
+ * rotation and tone, and a few keyword declarations. It carries no literal size, duration or colour value.
+ *
+ * Why a CSS module and not Tailwind hover: classes: Mantine's own `Card` sets box-shadow and border-colour in its own
+ * unlayered CSS, and an unlayered declaration always beats a layered one. A plain CSS module is unlayered too, so
+ * it competes with Mantine on equal footing.
+ *
+ * `:hover` rules are scoped to `(hover: hover) and (pointer: fine)`, so a tap on a touch device never leaves the card
+ * in its hovered state.
+ */
+
+.card {
+  box-shadow: none; /* flat resting state: content cards have a border and no shadow */
+  transition: transform var(--motion-duration-slow) ease-out, box-shadow var(--motion-duration-slow) ease-out;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+/* The arrangement of the two layouts. Mantine's `Card` root is `display: block` in its own unlayered CSS, so the
+   horizontal row has to set its own display here. */
+.vertical {
+  height: 100%;
+}
+
+.horizontal {
+  display: flex;
+  flex-direction: row;
+  gap: var(--homepage-runtime-space-3);
+}
+
+.premium {
+  border-color: var(--badge-premium);
+}
+
+/* Archived and expired listings are dimmed: grayscale on the card, and the fade on the photo only. An `opacity` on the
+   bordered, rounded card root fades its border and makes the corners vanish (GR-11), so the card's border and corners keep
+   full contrast. `{image}` is the photo section's first child in both layouts, so the fade targets it alone: the badges,
+   overlay, photo count and favourite sit beside it and keep full opacity (GR-11). The photo section is clipped by the card
+   and draws no border of its own. */
+@layer utilities {
+  .archived {
+    filter: grayscale(1);
+  }
+
+  .archived .imageSection > :first-child {
+    opacity: 0.6;
+  }
+}
+
+.imageSection {
+  overflow: hidden;
+}
+
+.imageSection img {
+  transition: transform var(--motion-duration-slow) ease-out, opacity var(--motion-duration-slow) ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover {
+    transform: translateY(calc(var(--mantine-spacing-micro) * -1));
+    box-shadow: var(--mantine-shadow-lg);
+  }
+
+  .premium:hover {
+    box-shadow: var(--homepage-runtime-listing-card-shadow);
+  }
+
+  .card:hover .imageSection img {
+    transform: scale(1.05);
+  }
+
+  /* The vertical card's photo zoom is the product of two former halves (1.05 x 1.05), measured in Task 764. */
+  .vertical:hover .imageSection img {
+    transform: scale(1.1025);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .imageSection img {
+    transition: none;
+  }
+  .card:hover {
+    transform: none;
+  }
+  .card:hover .imageSection img {
+    transform: none;
+  }
+}
+
+.infoColumn {
+  flex: 1;
+  min-width: var(--homepage-runtime-space-0);
+}
+
+.cardTitle {
+  transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: var(--motion-duration-base);
+}
+
+/* Mantine's `Text` reads `color: var(--text-color)` with no fallback, so setting `--text-color` on hover plugs
+   straight into it. The guard is the single `(hover: hover)` descriptor the compiled utility had. */
+@media (hover: hover) {
+  @layer utilities {
+    .card:hover .cardTitle {
+      --text-color: var(--primary);
+    }
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.locationText {
+  min-width: var(--homepage-runtime-space-0);
+}
+
+.icon {
+  flex-shrink: 0;
+}
+
+/* Mantine has no style prop for `rotate`; it is the only declaration left on the closed-listing label. */
+.overlayLabel {
+  rotate: -8deg;
+}
+
+/* The closed-listing overlay colour is owned by the pattern (Task 886 R40), so every surface that renders it shows
+   the same colour. `--status-info` and `--status-rented` are runtime aliases, so the base tier is the bare opaque
+   `var()` and the `color-mix` tier below carries the 80% background. */
+.overlaySold {
+  background-color: var(--status-info);
+}
+
+.overlayRented {
+  background-color: var(--status-rented);
+}
+@supports (color: color-mix(in lab, red, red)) {
+  .overlaySold {
+    background-color: color-mix(in oklab, var(--status-info) 80%, transparent);
+  }
+  .overlayRented {
+    background-color: color-mix(in oklab, var(--status-rented) 80%, transparent);
+  }
+}

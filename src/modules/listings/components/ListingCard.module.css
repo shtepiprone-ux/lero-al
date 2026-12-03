@@ -1,0 +1,27 @@
+/*
+ * ListingCard.module.css — Task 702 (D28 de-Tailwind), reduced by Task 741 Revision 3h.
+ *
+ * D34: a de-Tailwind module reproduces the utility's own cascade layer, so every rule below sits in
+ * `@layer utilities` and keeps losing to Mantine's unlayered component CSS exactly as the utility it replaced did.
+ * The two modules closest to this one, `FavoriteButton.module.css` and `MantineListingCardPattern.module.css`, are
+ * unlayered on purpose (they fix a cascade trap), and `.overlayFavorite` below contends with neither on any property.
+ *
+ * Revision 3h removed the feature icon size (now the `size` prop on `ListingFeatureIcon`) and the inline favourite's
+ * negative margins (the head row's `Group` places it). The favourite's shadow is the theme's own `xs` shadow.
+ */
+
+@layer utilities {
+  /* The two `<Link>` wrappers. The `listing-card` markers stay literal strings on the element via `cn()`. */
+  .card {
+    display: block;
+  }
+
+  .cardVertical {
+    height: 100%;
+  }
+
+  /* The overlay favourite button's shadow, on the vertical card. */
+  .overlayFavorite {
+    box-shadow: var(--mantine-shadow-xs);
+  }
+}

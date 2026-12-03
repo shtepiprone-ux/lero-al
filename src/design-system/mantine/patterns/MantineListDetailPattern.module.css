@@ -1,0 +1,11 @@
+/*
+ * Task 993 Revision 1 (F6) — `MantineListDetailPattern`: from the mobile gate (`theme.other.mobileGate`, 40em = 640px; the same value as
+ * `notification-chrome.css:31`) each column scrolls on its own inside the bounded height that Mantine's responsive `mah` gives it. `overflow-y` has
+ * no Mantine style prop, and it has to start at the same gate, so it is the one declaration here; every other value comes from the Mantine
+ * props in the component. Below the gate a pane takes the page's own height and the page scrolls.
+ */
+@media (min-width: 40em) {
+  .scroll {
+    overflow-y: auto;
+  }
+}

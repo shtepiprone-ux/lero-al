@@ -1,0 +1,641 @@
+# Lero.al CI — governance reset 2026-11-06 (.claude/rules/quality-gates.md).
+# OWASP basis: CI/CD Security, GitHub Actions Security, Software Supply Chain Security, NPM Security,
+# Vulnerable Dependency Management, Authorization Regression Testing, Secure Code Review.
+# Every job below is a gate: a failure blocks the merge through the "CI Required" check.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    # Daily: new advisories, CodeQL rules and secret patterns reach code that has not changed (OWASP CI/CD Security).
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  quality:
+    name: Lint, types and product checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "22.22.3"
+          cache: npm
+      - run: npm ci
+      # OWASP Cheat Sheet Series kept in sync (owner request 2026-11-07): a sheet added, changed or removed upstream fails
+      # here until Opus re-reads it, updates the mapping and commits the new versions (scripts/quality/owasp-sheets.json);
+      # the step also caches the sheet texts the self-tests verify quotes against. The mapping stays on the owner's PC
+      # and the local pre-commit hook checks it (Task 1115, O1115-2).
+      - name: OWASP reference — upstream equals the committed registry
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/quality/owasp.mjs sync --verify
+      - name: ESLint (includes the OWASP JS/TS security rules)
+        run: npm run lint
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Quality script tests (every scripts/quality/*.test.mjs, so a new one cannot be left out)
+        run: node --test "scripts/quality/*.test.mjs"
+      - name: Every file in the repository (encoding, invisible characters, secrets, syntax of every file type, links, kickoffs)
+        run: node scripts/quality/check-files.mjs --all
+      # Task 957 (O957-6): the browser and its Ubuntu packages come from a cache that only a push to main writes, so a
+      # slow package mirror cannot run the job out of time; apt still checks every cached package against the signed index.
+      - name: Browser cache key (Playwright version and runner image)
+        id: browser-key
+        run: echo "key=playwright-${ImageOS}-${ImageVersion}-$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Browser and its system packages restored from the cache main wrote
+        id: browser-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/playwright-apt
+          key: ${{ steps.browser-key.outputs.key }}
+      - name: Cached system packages handed to apt
+        run: |
+          if compgen -G "$HOME/.cache/playwright-apt/*.deb" > /dev/null; then sudo cp "$HOME"/.cache/playwright-apt/*.deb /var/cache/apt/archives/; fi
+      - name: Browser for the hydration gate's planted-violation self-test
+        timeout-minutes: 8
+        run: npx playwright install chromium --with-deps
+      - name: Downloaded system packages kept for the cache (a push to main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.browser-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.cache/playwright-apt"
+          if compgen -G "/var/cache/apt/archives/*.deb" > /dev/null; then cp /var/cache/apt/archives/*.deb "$HOME/.cache/playwright-apt/"; fi
+      - name: Browser cache saved (a push to main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.browser-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/playwright-apt
+          key: ${{ steps.browser-key.outputs.key }}
+      - name: Product checks (i18n, design system, UI contract, grants)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: node scripts/quality/product-gates.mjs
+
+  unit:
+    name: Unit and component tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "22.22.3"
+          cache: npm
+      - run: npm ci
+      - name: Build (compiled CSS used by regression tests)
+        run: npm run build
+      - name: Tests with coverage, no focused tests, no retries
+        run: npm test -- --coverage --allowOnly=false --passWithNoTests=false --retry=0
+      - name: Every changed product line runs in a test (quality-gates.md §8)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          base="$BASE_SHA"
+          case "$base" in ""|0000000000000000000000000000000000000000) base="HEAD~1" ;; esac
+          node scripts/quality/changed-lines-coverage.mjs --base "$base"
+
+  authz:
+    name: Authorization regression (real Supabase development project)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: security-ci
+    permissions:
+      contents: read
+    concurrency:
+      group: security-ci-database
+      cancel-in-progress: false
+    # Secrets are bound to the steps that read them, never to the job (audit 2026-11-06, CI-01; OWASP CI/CD Security
+    # "least privilege for pipeline credentials"): the third-party actions, `npm ci` and the browser install never see them.
+    env:
+      SECURITY_TEST_TARGET: ${{ vars.SECURITY_TEST_TARGET }}
+      SECURITY_TEST_PROJECT_REF: ${{ vars.SECURITY_TEST_PROJECT_REF }}
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "22.22.3"
+          cache: npm
+      - run: npm ci
+      - name: Refuse anything but the approved development project
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SECURITY_CI_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SECURITY_CI_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/quality/ci-target.mjs
+      - name: Build (the Server Action manifest that serverActionManifest.integration.test.ts reads)
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SECURITY_CI_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SECURITY_CI_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run build
+      - name: Anonymous, other-user, wrong-role and cross-owner cases against real RLS
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SECURITY_CI_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SECURITY_CI_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
+          SYNTHETIC_RUN_LOG: ${{ runner.temp }}/synthetic-runs.txt
+        run: npm run test:security-integration
+      # Task 957 (O957-5): a cancelled or killed run leaves its synthetic users and listings; this step still runs then
+      # (if: always(), within GitHub's cancellation period) and removes the prefixes this job logged and any older than two hours.
+      - name: Synthetic test data of this job is removed
+        if: always()
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SECURITY_CI_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SECURITY_CI_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
+          SYNTHETIC_RUN_LOG: ${{ runner.temp }}/synthetic-runs.txt
+        run: node scripts/sweep-synthetic.mjs
+
+  dependencies:
+    name: Dependency audit (high and critical block)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "22.22.3"
+      - name: Lockfile is enforced
+        run: npm ci --ignore-scripts
+      # audit-gate.mjs is npm audit at the level, except an advisory an owner decision in audit-exceptions.json accepts
+      - name: Production dependencies have no high or critical advisory
+        run: node scripts/quality/audit-gate.mjs --omit-dev --level high
+      - name: Every dependency has no high or critical advisory
+        run: node scripts/quality/audit-gate.mjs --level high
+
+  change-report:
+    name: Change report (sensitive paths, weakened tests, new dependencies)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "22.22.3"
+      - name: Report; a missing or brand-new package or a foreign lockfile source fails
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          base="$BASE_SHA"
+          case "$base" in ""|0000000000000000000000000000000000000000) base="HEAD~1" ;; esac
+          node scripts/quality/change-report.mjs "$base" HEAD
+
+  sbom:
+    name: SBOM (CycloneDX, production dependencies)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "22.22.3"
+      - run: npm ci --ignore-scripts
+      # The dependency tree is valid (Task 947: `npm ls --omit dev --all` exits 0), so an npm error fails the SBOM.
+      - name: Generate and validate the SBOM
+        run: npx --yes @cyclonedx/cyclonedx-npm@6.0.1 --omit dev --validate --output-format JSON --output-file sbom.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sbom
+          path: sbom.cdx.json
+          retention-days: 90
+
+  codeql:
+    name: CodeQL (SAST)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
+        with:
+          languages: javascript-typescript, actions
+          queries: security-extended
+      - uses: github/codeql-action/analyze@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
+        with:
+          category: codeql
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Task 970: gitleaks-action took a pull request's range from one page of the commits API (30 commits), so the later
+      # commits of a long pull request were never scanned. This step scans the event's own range with a pinned binary:
+      # base..head of a pull request or a push, the whole history on the daily run (reviewed fingerprints: .gitleaksignore).
+      - name: Every commit of the change is scanned for secrets (gitleaks, version and sha256 pinned)
+        env:
+          GITLEAKS_VERSION: "8.24.3"
+          GITLEAKS_SHA256: 9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          # Task 970 review 1 (F1): gitleaks loads <source>/.gitleaks.toml before its default rules, so a change could add
+          # an allow-list next to a secret. Rules come only from the pinned release; a config in the tree stops the scan.
+          if [ -e .gitleaks.toml ]; then
+            echo "::error file=.gitleaks.toml::a .gitleaks.toml would replace the scanner's rules; remove it (Task 970)"
+            exit 1
+          fi
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 -o "${RUNNER_TEMP}/${archive}" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  ${RUNNER_TEMP}/${archive}" | sha256sum --check --strict
+          tar -xzf "${RUNNER_TEMP}/${archive}" -C "${RUNNER_TEMP}" gitleaks
+          case "$EVENT" in
+            schedule|workflow_dispatch) range="${HEAD_SHA}" ;;
+            *) case "$BASE_SHA" in
+                 ""|0000000000000000000000000000000000000000) range="-1" ;;
+                 *) range="--no-merges ${BASE_SHA}..${HEAD_SHA}" ;;
+               esac ;;
+          esac
+          echo "gitleaks ${GITLEAKS_VERSION}, ${EVENT}, range: ${range}"
+          "${RUNNER_TEMP}/gitleaks" git --redact --verbose --no-banner --exit-code=2 --log-opts="${range}" .
+
+  workflows:
+    name: Workflow security (zizmor)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: zizmorcore/zizmor-action@85b2b9fb8e3325e7a23d7d0a9d7ba5ae0f999e3e # v0.7.1
+        with:
+          advanced-security: false
+
+  storybook-build:
+    name: Storybook build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "22.22.3"
+          cache: npm
+      - run: npm ci
+      - run: npm run build-storybook
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: storybook-build
+          path: storybook-static/
+          retention-days: 1
+
+  homepage-grid:
+    name: Homepage grid
+    runs-on: ubuntu-24.04
+    needs: [storybook-build]
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "22.22.3"
+          cache: npm
+      - run: npm ci
+      # Task 957 (O957-6): the browser and its Ubuntu packages come from a cache that only a push to main writes, so a
+      # slow package mirror cannot run the job out of time; apt still checks every cached package against the signed index.
+      - name: Browser cache key (Playwright version and runner image)
+        id: browser-key
+        run: echo "key=playwright-${ImageOS}-${ImageVersion}-$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Browser and its system packages restored from the cache main wrote
+        id: browser-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/playwright-apt
+          key: ${{ steps.browser-key.outputs.key }}
+      - name: Cached system packages handed to apt
+        run: |
+          if compgen -G "$HOME/.cache/playwright-apt/*.deb" > /dev/null; then sudo cp "$HOME"/.cache/playwright-apt/*.deb /var/cache/apt/archives/; fi
+      - name: Browser (Chromium and its system packages)
+        timeout-minutes: 8
+        run: npx playwright install chromium --with-deps
+      - name: Downloaded system packages kept for the cache (a push to main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.browser-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.cache/playwright-apt"
+          if compgen -G "/var/cache/apt/archives/*.deb" > /dev/null; then cp /var/cache/apt/archives/*.deb "$HOME/.cache/playwright-apt/"; fi
+      - name: Browser cache saved (a push to main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.browser-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/playwright-apt
+          key: ${{ steps.browser-key.outputs.key }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: storybook-build
+          path: storybook-static
+      - run: npm run check:card-track-monotonicity
+      - run: npm run check:homepage-grid
+
+  locale-leak:
+    name: Locale leak (${{ matrix.shard }}/6)
+    runs-on: ubuntu-24.04
+    needs: [storybook-build]
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "22.22.3"
+          cache: npm
+      - run: npm ci
+      # Task 957 (O957-6): the browser and its Ubuntu packages come from a cache that only a push to main writes, so a
+      # slow package mirror cannot run the job out of time; apt still checks every cached package against the signed index.
+      - name: Browser cache key (Playwright version and runner image)
+        id: browser-key
+        run: echo "key=playwright-${ImageOS}-${ImageVersion}-$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Browser and its system packages restored from the cache main wrote
+        id: browser-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/playwright-apt
+          key: ${{ steps.browser-key.outputs.key }}
+      - name: Cached system packages handed to apt
+        run: |
+          if compgen -G "$HOME/.cache/playwright-apt/*.deb" > /dev/null; then sudo cp "$HOME"/.cache/playwright-apt/*.deb /var/cache/apt/archives/; fi
+      - name: Browser (Chromium and its system packages)
+        timeout-minutes: 8
+        run: npx playwright install chromium --with-deps
+      - name: Downloaded system packages kept for the cache (a push to main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.browser-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.cache/playwright-apt"
+          if compgen -G "/var/cache/apt/archives/*.deb" > /dev/null; then cp /var/cache/apt/archives/*.deb "$HOME/.cache/playwright-apt/"; fi
+      - name: Browser cache saved (a push to main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.browser-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/playwright-apt
+          key: ${{ steps.browser-key.outputs.key }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: storybook-build
+          path: storybook-static
+      - name: Every Story renders in every locale; leaks reported under the owner's migration exception
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: node scripts/check-locale-leak.mjs --mantine-only --report-only-leaks "--shard=${SHARD}/6"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: locale-leak-${{ matrix.shard }}
+          path: .screenshots/locale-leak/
+          retention-days: 7
+
+  click-shield:
+    name: Click-shield (production build, real interactions)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: security-ci
+    permissions:
+      contents: read
+    # Secrets on the steps that read them only (CI-01, see the authz job).
+    env:
+      SECURITY_TEST_TARGET: ${{ vars.SECURITY_TEST_TARGET }}
+      SECURITY_TEST_PROJECT_REF: ${{ vars.SECURITY_TEST_PROJECT_REF }}
+      CLICK_SHIELD_CI_FIXTURE: "1"
+      # Task 984: the build, the server and the live robots test share one loopback origin; it makes this production build the "test" environment
+      NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "22.22.3"
+          cache: npm
+      - run: npm ci
+      - env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SECURITY_CI_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SECURITY_CI_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/quality/ci-target.mjs
+      # Task 957 (O957-6): the browser and its Ubuntu packages come from a cache that only a push to main writes, so a
+      # slow package mirror cannot run the job out of time; apt still checks every cached package against the signed index.
+      - name: Browser cache key (Playwright version and runner image)
+        id: browser-key
+        run: echo "key=playwright-${ImageOS}-${ImageVersion}-$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Browser and its system packages restored from the cache main wrote
+        id: browser-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/playwright-apt
+          key: ${{ steps.browser-key.outputs.key }}
+      - name: Cached system packages handed to apt
+        run: |
+          if compgen -G "$HOME/.cache/playwright-apt/*.deb" > /dev/null; then sudo cp "$HOME"/.cache/playwright-apt/*.deb /var/cache/apt/archives/; fi
+      - name: Browser (Chromium and its system packages)
+        timeout-minutes: 8
+        run: npx playwright install chromium --with-deps
+      - name: Downloaded system packages kept for the cache (a push to main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.browser-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/.cache/playwright-apt"
+          if compgen -G "/var/cache/apt/archives/*.deb" > /dev/null; then cp /var/cache/apt/archives/*.deb "$HOME/.cache/playwright-apt/"; fi
+      - name: Browser cache saved (a push to main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.browser-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/playwright-apt
+          key: ${{ steps.browser-key.outputs.key }}
+      # Task 974: the gate's own planted pages (a shield over a button, the viewport-edge cases, a carousel card on the
+      # right edge) prove it fails and passes where it should before it judges the build; no secret, no server.
+      - name: The click-shield gate passes its self-test (Task 974)
+        run: npm run check:click-shield:verify
+      - env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SECURITY_CI_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SECURITY_CI_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
+        run: npm run build
+      - run: npm run check:css-vars
+      - name: Start the production server
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SECURITY_CI_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SECURITY_CI_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
+        run: nohup npm start > server.log 2>&1 &
+      - name: Wait for the server
+        run: |
+          for i in $(seq 1 30); do
+            if curl -sf -o /dev/null http://127.0.0.1:3000/; then exit 0; fi
+            sleep 2
+          done
+          cat server.log
+          exit 1
+      - name: Search engines read robots.txt and every sitemap file (Task 964)
+        env:
+          BASE_URL: http://127.0.0.1:3000
+          ROBOTS_LIVE_REQUIRED: '1'
+        run: node --test scripts/quality/robots-sitemap-live.test.mjs
+      - name: Real interactions are not blocked by overlays
+        env:
+          BASE_URL: http://127.0.0.1:3000
+        run: npm run check:click-shield
+      # Task 965: signs in as admin, moderator, agent and user on the development project (the target check above
+      # refused anything else) and opens every signed-in page of this build; it only reads and removes its users.
+      - name: Signed-in pages of every role are walked on the build (Task 965)
+        env:
+          BASE_URL: http://127.0.0.1:3000
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SECURITY_CI_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SECURITY_CI_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
+          SYNTHETIC_RUN_LOG: ${{ runner.temp }}/synthetic-runs.txt
+        run: node scripts/check-signed-in-pages.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          name: click-shield-report
+          path: |
+            server.log
+            test-results/
+          retention-days: 7
+      # Task 957 (O957-5): a cancelled or killed run leaves its synthetic users and listings; this step still runs then
+      # (if: always(), within GitHub's cancellation period) and removes the prefixes this job logged and any older than two hours.
+      - name: Synthetic test data of this job is removed
+        if: always()
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SECURITY_CI_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SECURITY_CI_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
+          SYNTHETIC_RUN_LOG: ${{ runner.temp }}/synthetic-runs.txt
+        run: node scripts/sweep-synthetic.mjs
+
+  required:
+    name: CI Required
+    runs-on: ubuntu-24.04
+    if: always()
+    needs: [quality, unit, authz, dependencies, change-report, sbom, codeql, secrets, workflows, storybook-build, homepage-grid, locale-leak, click-shield]
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - name: Every gate passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then echo "::error::A required gate did not pass ($result)"; exit 1; fi
+          done

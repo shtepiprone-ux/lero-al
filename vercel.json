@@ -1,0 +1,29 @@
+{
+  "buildCommand": "npm run build",
+  "crons": [
+    {
+      "path": "/api/cron/inactivity",
+      "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/cron/saved-searches",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/cron/price-alerts",
+      "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/cron/listings-expiry",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/listing-activity",
+      "schedule": "30 0 * * *"
+    },
+    {
+      "path": "/api/cron/cloudinary-cleanup",
+      "schedule": "15 3 * * *"
+    }
+  ]
+}

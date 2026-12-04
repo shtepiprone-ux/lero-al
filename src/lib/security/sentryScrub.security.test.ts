@@ -115,6 +115,54 @@ describe('sentryScrub', () => {
       ])
       expect(sent, layered).not.toMatch(/SYN|THETIC/)
     }
+    // Revision 1: a stray `%`, a malformed UTF-8 run, more than two layers, and more layers than are decoded (the whole text goes); a `%` with nothing behind it stays
+    let nine = 'token_hash=SYNE'
+    for (let i = 0; i < 9; i++) nine = encodeURIComponent(nine)
+    const inputs = ['100% %26token_hash%3DSYNB', '100% https%3A%2F%2Fuser%3ASYNC%40host', '%FF%26token_hash%3DSYND', '/a?next=%252526token_hash%25253DSYNA', nine, '100% done']
+    // O1112-3: a byte that is not valid UTF-8 becomes U+FFFD in the decoded layer
+    expect(inputs.map((message) => scrubSentryLog({ message }).message)).toEqual(['100% &token_hash=[redacted]', '100% https://host', '\uFFFD&token_hash=[redacted]', '/a?next=&token_hash=[redacted]', '[redacted]', '100% done'])
+    // O1112-4: a `;` is part of a parameter's value, so the whole value goes
+    const semicolon = ['?password=ab;SECRETA', 'GET /x?token=ab;SECRETE&q=1 failed']
+    expect(semicolon.map((message) => scrubSentryLog({ message }).message)).toEqual(['?password=[redacted]', 'GET /x?token=[redacted]&q=1 failed'])
+  })
+
+  // Revision 1: every credential name, in both cases, in every position, behind 0 to 9 layers of encoding and beside a text that does not decode
+  it('[SEC-1112-SENTRY-PROPERTY] no generated credential leaves in an event, a span or a log', () => {
+    // written here and never imported: a name that leaves the scrubber's own list has to fail
+    const names = ['access_token', 'refresh_token', 'id_token', 'token', 'token_hash', 'code', 'code_verifier', 'apikey', 'api_key', 'password', 'new_password', 'secret', 'key']
+    const freeText = (name: string, marker: string) => `${name}: ${marker}`
+    const positions: ((name: string, marker: string) => string)[] = [
+      (name, marker) => `https://lero.al/x?${name}=${marker}`,
+      (name, marker) => `https://lero.al/x?a=1&${name}=${marker}`,
+      (name, marker) => `https://lero.al/x?a=1;${name}=${marker}`,
+      (name, marker) => `https://lero.al/x?next=${encodeURIComponent(`/y?${name}=${marker}`)}`,
+      (name, marker) => `https://${name}:${marker}@lero.al/x`,
+      freeText,
+    ]
+    const leaked: string[] = []
+    let count = 0
+    for (const name of names.flatMap((lower) => [lower, lower.toUpperCase()])) {
+      for (const position of positions) {
+        // O1112-3: `code` is not a free-text name (an error code is the report's diagnosis); as a parameter it is redacted
+        if (position === freeText && name.toLowerCase() === 'code') continue
+        for (let layers = 0; layers <= 9; layers++) {
+          for (const beside of ['', '100% ', '%FF']) {
+            const marker = `zzSYN${count++}zz`
+            let text = position(name, marker)
+            for (let i = 0; i < layers; i++) text = encodeURIComponent(text)
+            text = beside + text
+            const sent = JSON.stringify([
+              scrubSentryEvent({ message: text, request: { url: text } } as never),
+              scrubSentrySpan({ name: text, attributes: { 'url.full': text } }),
+              scrubSentryLog({ message: text, attributes: { url: text } }),
+            ])
+            if (sent.includes(marker)) leaked.push(text)
+          }
+        }
+      }
+    }
+    expect(count).toBe((13 * 6 - 1) * 2 * 10 * 3)
+    expect(leaked[0], `${leaked.length} of ${count} inputs leak; the first: ${leaked[0]}`).toBeUndefined()
   })
 
   it('a span without attributes, links or a name is returned as it is', () => {

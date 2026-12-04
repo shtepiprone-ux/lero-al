@@ -41,17 +41,56 @@ it('[SEC-1112-ANALYTICS-REDACT] [SEC-1112-ANALYTICS-USERINFO] analytics keep the
   const confirm = 'https://lero.al/sq/auth/confirm-email?token=zz.synthetic.confirm'
   const anyCase = 'https://lero.al/en/auth/reset-password?Token_Hash=zz.synthetic.recovery&type=recovery#top'
 
+  // Revision 1: a credential inside another parameter's encoded value, or after a `;`
+  const hidden = ['https://lero.al/uk/auth/login?next=%2Fuk%2Fauth%2Freset-password%3Ftoken_hash%3DSYNF', 'https://lero.al/uk/x?a=1;token=SYNG']
+  expect(hidden.map((url) => withoutAuthCallback({ type: 'pageview', url })?.url).filter((url) => /SYN[FG]/.test(url ?? ''))).toEqual([])
+  // O1112-4: a `;` is part of a parameter's value, so the whole value goes
+  expect(withoutAuthCallback({ type: 'pageview', url: 'https://lero.al/uk/x?password=ab;SECRETA' })).toEqual({ type: 'pageview', url: 'https://lero.al/uk/x?password=[redacted]' })
+
   // [SEC-1112-ANALYTICS-REDACT] the page and `type=recovery` stay, the token does not, for a pageview and for a vital
   for (const type of ['pageview', 'vital']) {
     const given = { type, url: recovery }
-    expect(withoutAuthCallback(given)).toEqual({ type, url: 'https://lero.al/uk/auth/reset-password?token_hash=%5Bredacted%5D&type=recovery' })
+    expect(withoutAuthCallback(given)).toEqual({ type, url: 'https://lero.al/uk/auth/reset-password?token_hash=[redacted]&type=recovery' })
     expect(given.url, 'the event it was given is not changed').toBe(recovery)
-    expect(withoutAuthCallback({ type, url: confirm })).toEqual({ type, url: 'https://lero.al/sq/auth/confirm-email?token=%5Bredacted%5D' })
-    expect(withoutAuthCallback({ type, url: anyCase })).toEqual({ type, url: 'https://lero.al/en/auth/reset-password?Token_Hash=%5Bredacted%5D&type=recovery' })
+    expect(withoutAuthCallback({ type, url: confirm })).toEqual({ type, url: 'https://lero.al/sq/auth/confirm-email?token=[redacted]' })
+    expect(withoutAuthCallback({ type, url: anyCase })).toEqual({ type, url: 'https://lero.al/en/auth/reset-password?Token_Hash=[redacted]&type=recovery' })
   }
   const clean = { type: 'pageview', url: 'https://lero.al/uk/auth/reset-password?type=recovery' }
   expect(withoutAuthCallback(clean)).toBe(clean)
 
   // [SEC-1112-ANALYTICS-USERINFO]
   expect(withoutAuthCallback({ type: 'pageview', url: 'https://user:secret@lero.al/en/listings?x=1' })).toEqual({ type: 'pageview', url: 'https://lero.al/en/listings?x=1' })
+})
+
+// Revision 1: every credential name, in both cases, in every position of an address
+it('[SEC-1112-ANALYTICS-PROPERTY] no generated credential leaves in an analytics address', () => {
+  // written here and never imported: a name that leaves the scrubber's own list has to fail
+  const names = ['access_token', 'refresh_token', 'id_token', 'token', 'token_hash', 'code', 'code_verifier', 'apikey', 'api_key', 'password', 'new_password', 'secret', 'key']
+  const nested = (layers: number) => (name: string, marker: string) => {
+    let value = `/uk/y?${name}=${marker}`
+    for (let i = 0; i < layers; i++) value = encodeURIComponent(value)
+    return `https://lero.al/uk/x?next=${value}`
+  }
+  const positions: ((name: string, marker: string) => string)[] = [
+    (name, marker) => `https://lero.al/uk/x?${name}=${marker}`,
+    (name, marker) => `https://lero.al/uk/x?a=1&${name}=${marker}`,
+    (name, marker) => `https://lero.al/uk/x?a=1;${name}=${marker}`,
+    nested(1),
+    nested(2),
+    nested(3),
+    (name, marker) => `https://${name}:${marker}@lero.al/uk/x`,
+  ]
+  const leaked: string[] = []
+  let count = 0
+  for (const name of names.flatMap((lower) => [lower, lower.toUpperCase()])) {
+    for (const position of positions) {
+      const marker = `zzSYN${count++}zz`
+      const url = position(name, marker)
+      const sent = withoutAuthCallback({ type: 'pageview', url })
+      expect(sent, url).not.toBeNull()
+      if (sent?.url.includes(marker)) leaked.push(url)
+    }
+  }
+  expect(count).toBe(13 * 2 * 7)
+  expect(leaked[0], `${leaked.length} of ${count} inputs leak; the first: ${leaked[0]}`).toBeUndefined()
 })

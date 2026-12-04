@@ -25,5 +25,10 @@
       "path": "/api/cron/cloudinary-cleanup",
       "schedule": "15 3 * * *"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "dependabot/**": false
+    }
+  }
 }

@@ -93,6 +93,7 @@ const PAGE_CAP_ID = 'patterns-mantine-homesection--default';
 
 // ── I-C — Featured header geometry (kickoff R3). Rules and epsilon are byte-identical to the
 // pre-828 gate; only the target story and locator changed (§5.2 — do not retune these). ──
+// The rules are unchanged; only their comparison accepts Chromium 159's serialization (Task 1118). ──
 const HEADER_WIDTHS = [320, 640, 1440];
 const RECT_EPSILON_PX = 0.5;
 const HEADER_EXPECTED_RULES = {
@@ -288,7 +289,13 @@ function rectDelta(a, b) {
 }
 function maxOf(delta) { return Math.max(delta.x, delta.y, delta.width, delta.height); }
 
-function evaluateHeaderRow({ geometry, error, width }) {
+export function computedMatches(actual, expected) {
+  return actual === expected
+    || (expected === 'flex-start' && actual === 'flow-start')
+    || (expected === 'flex-end' && actual === 'flow-end');
+}
+
+export function evaluateHeaderRow({ geometry, error, width }) {
   const row = { pass: true, reasons: [] };
   if (error) {
     row.pass = false;
@@ -310,7 +317,7 @@ function evaluateHeaderRow({ geometry, error, width }) {
 
   const expectedRules = headerExpectedRules(width);
   for (const [prop, expected] of Object.entries(expectedRules)) {
-    if (live.computed[prop] !== expected) {
+    if (!computedMatches(live.computed[prop], expected)) {
       row.pass = false;
       row.reasons.push(`computed ${prop}=${live.computed[prop]} expected=${expected}`);
     }

@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "a35ce33e406f6e7fe9053ea95c9de56b2a7fbdbe",
- "fetchedOn": "2026-12-03T05:45:45.331Z",
+ "commit": "96a8e7f2d5643cd0ab5a7564eec492d250eac740",
+ "fetchedOn": "2026-12-04T04:54:04.461Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -736,7 +736,7 @@
    "name": "Secure_Cloud_Architecture",
    "file": "Secure_Cloud_Architecture_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secure_Cloud_Architecture_Cheat_Sheet.html",
-   "sha": "15d2e9067deddfb68c6f327b5a0637cf1c3a8527",
+   "sha": "cf20e0da50748c19a15f85958f100f461136ab5e",
    "title": "Cloud Architecture Security Cheat Sheet"
   },
   {

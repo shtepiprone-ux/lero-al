@@ -60,7 +60,9 @@ jobs:
       # slow package mirror cannot run the job out of time; apt still checks every cached package against the signed index.
       - name: Browser cache key (Playwright version and runner image)
         id: browser-key
-        run: echo "key=playwright-${ImageOS}-${ImageVersion}-$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "key=playwright-${ImageOS}-${ImageVersion}-$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "prefix=playwright-${ImageOS}-" >> "$GITHUB_OUTPUT"
       - name: Browser and its system packages restored from the cache main wrote
         id: browser-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -69,6 +71,7 @@ jobs:
             ~/.cache/ms-playwright
             ~/.cache/playwright-apt
           key: ${{ steps.browser-key.outputs.key }}
+          restore-keys: ${{ steps.browser-key.outputs.prefix }}
       - name: Cached system packages handed to apt
         run: |
           if compgen -G "$HOME/.cache/playwright-apt/*.deb" > /dev/null; then sudo cp "$HOME"/.cache/playwright-apt/*.deb /var/cache/apt/archives/; fi
@@ -390,7 +393,9 @@ jobs:
       # slow package mirror cannot run the job out of time; apt still checks every cached package against the signed index.
       - name: Browser cache key (Playwright version and runner image)
         id: browser-key
-        run: echo "key=playwright-${ImageOS}-${ImageVersion}-$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "key=playwright-${ImageOS}-${ImageVersion}-$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "prefix=playwright-${ImageOS}-" >> "$GITHUB_OUTPUT"
       - name: Browser and its system packages restored from the cache main wrote
         id: browser-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -399,6 +404,7 @@ jobs:
             ~/.cache/ms-playwright
             ~/.cache/playwright-apt
           key: ${{ steps.browser-key.outputs.key }}
+          restore-keys: ${{ steps.browser-key.outputs.prefix }}
       - name: Cached system packages handed to apt
         run: |
           if compgen -G "$HOME/.cache/playwright-apt/*.deb" > /dev/null; then sudo cp "$HOME"/.cache/playwright-apt/*.deb /var/cache/apt/archives/; fi
@@ -452,7 +458,9 @@ jobs:
       # slow package mirror cannot run the job out of time; apt still checks every cached package against the signed index.
       - name: Browser cache key (Playwright version and runner image)
         id: browser-key
-        run: echo "key=playwright-${ImageOS}-${ImageVersion}-$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "key=playwright-${ImageOS}-${ImageVersion}-$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "prefix=playwright-${ImageOS}-" >> "$GITHUB_OUTPUT"
       - name: Browser and its system packages restored from the cache main wrote
         id: browser-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -461,6 +469,7 @@ jobs:
             ~/.cache/ms-playwright
             ~/.cache/playwright-apt
           key: ${{ steps.browser-key.outputs.key }}
+          restore-keys: ${{ steps.browser-key.outputs.prefix }}
       - name: Cached system packages handed to apt
         run: |
           if compgen -G "$HOME/.cache/playwright-apt/*.deb" > /dev/null; then sudo cp "$HOME"/.cache/playwright-apt/*.deb /var/cache/apt/archives/; fi
@@ -530,7 +539,9 @@ jobs:
       # slow package mirror cannot run the job out of time; apt still checks every cached package against the signed index.
       - name: Browser cache key (Playwright version and runner image)
         id: browser-key
-        run: echo "key=playwright-${ImageOS}-${ImageVersion}-$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "key=playwright-${ImageOS}-${ImageVersion}-$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "prefix=playwright-${ImageOS}-" >> "$GITHUB_OUTPUT"
       - name: Browser and its system packages restored from the cache main wrote
         id: browser-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -539,6 +550,7 @@ jobs:
             ~/.cache/ms-playwright
             ~/.cache/playwright-apt
           key: ${{ steps.browser-key.outputs.key }}
+          restore-keys: ${{ steps.browser-key.outputs.prefix }}
       - name: Cached system packages handed to apt
         run: |
           if compgen -G "$HOME/.cache/playwright-apt/*.deb" > /dev/null; then sudo cp "$HOME"/.cache/playwright-apt/*.deb /var/cache/apt/archives/; fi

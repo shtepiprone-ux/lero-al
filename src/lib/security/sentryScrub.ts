@@ -18,8 +18,8 @@ const SENSITIVE_PARAM = /((?:^|[?&#;])(?:access_token|refresh_token|id_token|tok
  * `error code: 23505` is the report's diagnosis.
  */
 const FREE_TEXT_PARAM = /(["']?\b(?:access_token|refresh_token|id_token|token_hash|code_verifier|api_key|apikey|new_password|password|secret|authorization|token|key)["']?\s*[=:]\s*["']?)[^\s"'&;,}]+/gi
-/** Task 1112: the userinfo of an address (`https://user:password@host`), up to the last `@` before the host ends */
-const USERINFO = /:\/\/[^\s/?#]*@/g
+/** Task 1112: the userinfo of an address (`https://user:password@host`), up to the last `@` before the host ends; it starts at the `//`, so a protocol-relative `//user:password@host` loses it too (Review 2) */
+const USERINFO = /\/\/[^\s/?#]*@/g
 const REDACTED = '[redacted]'
 const MAX_DEPTH = 20
 /** the layers of percent-encoding that are decoded and read; a text with more of them is not sent (Task 1112) */
@@ -46,7 +46,7 @@ export const SENTRY_DATA_COLLECTION = {
 
 function blank(text: string): string {
   // Task 1112: userinfo first, because a parameter rule that matched inside it would take its `@` away and leave the part before the match
-  return text.replace(USERINFO, '://').replace(SENSITIVE_PARAM, `$1${REDACTED}`).replace(FREE_TEXT_PARAM, `$1${REDACTED}`)
+  return text.replace(USERINFO, '//').replace(SENSITIVE_PARAM, `$1${REDACTED}`).replace(FREE_TEXT_PARAM, `$1${REDACTED}`)
 }
 
 /**

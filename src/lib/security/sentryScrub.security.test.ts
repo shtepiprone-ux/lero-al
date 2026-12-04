@@ -124,6 +124,9 @@ describe('sentryScrub', () => {
     // O1112-4: a `;` is part of a parameter's value, so the whole value goes
     const semicolon = ['?password=ab;SECRETA', 'GET /x?token=ab;SECRETE&q=1 failed']
     expect(semicolon.map((message) => scrubSentryLog({ message }).message)).toEqual(['?password=[redacted]', 'GET /x?token=[redacted]&q=1 failed'])
+    // Review 2: a protocol-relative address has no `:` before its `//`, and loses its userinfo too
+    const relative = ['//user:SYNK@host/x', 'fetch failed: //user:SYNL@lero.al/api']
+    expect(relative.map((message) => scrubSentryLog({ message }).message)).toEqual(['//host/x', 'fetch failed: //lero.al/api'])
   })
 
   // Revision 1: every credential name, in both cases, in every position, behind 0 to 9 layers of encoding and beside a text that does not decode
@@ -137,6 +140,7 @@ describe('sentryScrub', () => {
       (name, marker) => `https://lero.al/x?a=1;${name}=${marker}`,
       (name, marker) => `https://lero.al/x?next=${encodeURIComponent(`/y?${name}=${marker}`)}`,
       (name, marker) => `https://${name}:${marker}@lero.al/x`,
+      (name, marker) => `//${name}:${marker}@lero.al/x`,
       freeText,
     ]
     const leaked: string[] = []
@@ -161,7 +165,7 @@ describe('sentryScrub', () => {
         }
       }
     }
-    expect(count).toBe((13 * 6 - 1) * 2 * 10 * 3)
+    expect(count).toBe((13 * 7 - 1) * 2 * 10 * 3)
     expect(leaked[0], `${leaked.length} of ${count} inputs leak; the first: ${leaked[0]}`).toBeUndefined()
   })
 

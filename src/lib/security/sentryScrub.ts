@@ -189,3 +189,15 @@ export function scrubSentrySpan<T extends SpanLike>(span: T): T {
   }
   return span
 }
+
+/**
+ * Everything `sentry.server.config.ts` passes to `Sentry.init` besides the DSN (Task 1126): one object, so that the test of what leaves the server
+ * (`src/tests/integration/syntheticSecrets.integration.test.ts`) starts a client with the very same options.
+ */
+export const SENTRY_SERVER_OPTIONS = {
+  beforeSend: scrubSentryEvent,
+  beforeSendSpan: scrubSentrySpan,
+  beforeSendLog: scrubSentryLog,
+  tracesSampleRate: 1,
+  dataCollection: SENTRY_DATA_COLLECTION,
+}

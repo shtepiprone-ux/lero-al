@@ -11,11 +11,19 @@
 const SENSITIVE_HEADERS = new Set(['cookie', 'set-cookie', 'authorization', 'proxy-authorization', 'x-api-key', 'apikey', 'x-supabase-auth', 'x-csrf-token'])
 /** object keys whose value is a credential, wherever they sit in the report (compared in lower case) */
 const SENSITIVE_KEYS = new Set(['token', 'access_token', 'refresh_token', 'token_hash', 'password', 'code', 'secret', 'authorization', 'cookie', 'apikey', 'id_token', 'new_password', 'api_key', 'code_verifier'])
-const SENSITIVE_PARAM = /((?:^|[?&#;])(?:access_token|refresh_token|id_token|token|token_hash|code|code_verifier|apikey|api_key|password|new_password|secret|key)=)[^&#;\s]*/gi
-/** the unambiguous credential names inside free text (a log line, an error message, JSON written into a string): `name=value`, `name: value`, `"name":"value"` */
-const FREE_TEXT_PARAM = /(["']?\b(?:access_token|refresh_token|id_token|token_hash|code_verifier|api_key|apikey|new_password|password|secret|authorization)["']?\s*[=:]\s*["']?)[^\s"'&;,}]+/gi
+/** a parameter's value ends at `&`, `#` or a space; a `;` is part of it, as `URLSearchParams` and Next.js read it (Task 1112, O1112-4) */
+const SENSITIVE_PARAM = /((?:^|[?&#;])(?:access_token|refresh_token|id_token|token|token_hash|code|code_verifier|apikey|api_key|password|new_password|secret|key)=)[^&#\s]*/gi
+/**
+ * the credential names inside free text (a log line, an error message, JSON written into a string): `name=value`, `name: value`, `"name":"value"`. `code` is not one (Task 1112, O1112-3):
+ * `error code: 23505` is the report's diagnosis.
+ */
+const FREE_TEXT_PARAM = /(["']?\b(?:access_token|refresh_token|id_token|token_hash|code_verifier|api_key|apikey|new_password|password|secret|authorization|token|key)["']?\s*[=:]\s*["']?)[^\s"'&;,}]+/gi
+/** Task 1112: the userinfo of an address (`https://user:password@host`), up to the last `@` before the host ends; it starts at the `//`, so a protocol-relative `//user:password@host` loses it too (Review 2) */
+const USERINFO = /\/\/[^\s/?#]*@/g
 const REDACTED = '[redacted]'
 const MAX_DEPTH = 20
+/** the layers of percent-encoding that are decoded and read; a text with more of them is not sent (Task 1112) */
+const MAX_LAYERS = 8
 
 const denied = () => ({ deny: ['forwarded', '-ip', 'remote-', 'via', '-user'] })
 
@@ -37,33 +45,46 @@ export const SENTRY_DATA_COLLECTION = {
 }
 
 function blank(text: string): string {
-  return text.replace(SENSITIVE_PARAM, `$1${REDACTED}`).replace(FREE_TEXT_PARAM, `$1${REDACTED}`)
+  // Task 1112: userinfo first, because a parameter rule that matched inside it would take its `@` away and leave the part before the match
+  return text.replace(USERINFO, '//').replace(SENSITIVE_PARAM, `$1${REDACTED}`).replace(FREE_TEXT_PARAM, `$1${REDACTED}`)
 }
 
-/** the text with up to two layers of percent-encoding removed, or the text itself when it does not decode */
-function decoded(text: string): string {
-  let out = text
-  for (let i = 0; i < 2; i++) {
+/**
+ * One layer of percent-encoding removed (Task 1112): every run of `%XX` is decoded on its own, so a `%` that starts no sequence stays and stops nothing. In a run that is not valid UTF-8 the
+ * ASCII sequences (`%00`-`%7F`, where every delimiter and every letter of a credential name sits) are decoded and every other one becomes U+FFFD, so that a name behind it starts a word (O1112-3).
+ */
+function decodeLayer(text: string): string {
+  return text.replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => {
     try {
-      const next = decodeURIComponent(out)
-      if (next === out) break
-      out = next
+      return decodeURIComponent(run)
     } catch {
-      break
+      return run.replace(/%([0-9A-Fa-f]{2})/g, (_sequence, hex: string) => {
+        const byte = parseInt(hex, 16)
+        return byte < 0x80 ? String.fromCharCode(byte) : '\uFFFD'
+      })
     }
+  })
+}
+
+/**
+ * The text with its credentials blanked: as it is, and with up to `MAX_LAYERS` layers of percent-encoding removed. A credential that is only visible once the text is decoded (`%26token_hash%3D…`)
+ * replaces the text with that decoded, blanked layer. Every layer is blanked before the next decoding (Task 1112): a second decoding can hide what the first one showed (a `%252F` in a
+ * password), and what was removed cannot come back. A text that still decodes after the last layer is replaced as a whole: what it holds has not been read.
+ */
+export function scrubCredentialText(text: string): string {
+  let out = blank(text)
+  let layer = out
+  for (let i = 0; i < MAX_LAYERS; i++) {
+    const next = decodeLayer(layer)
+    if (next === layer) return out
+    layer = blank(next)
+    if (layer !== next) out = layer
   }
-  return out
+  return decodeLayer(layer) === layer ? out : REDACTED
 }
 
 function scrubText(value: unknown): unknown {
-  if (typeof value !== 'string') return value
-  const plain = decoded(value)
-  // a credential that is only visible once the text is decoded (`%26token_hash%3D…`): the decoded, blanked text replaces it
-  if (plain !== value) {
-    const blankedPlain = blank(plain)
-    if (blankedPlain !== plain) return blankedPlain
-  }
-  return blank(value)
+  return typeof value === 'string' ? scrubCredentialText(value) : value
 }
 
 /** walks an object or array in place: a credential key gets the redaction, every text is scrubbed, anything else is left as it is */

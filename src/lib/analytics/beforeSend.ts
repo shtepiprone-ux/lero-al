@@ -7,8 +7,12 @@
  * It is a client module because the root layout is a server component and hands the function to Vercel's client components: a function crosses that boundary only as a client reference.
  */
 
+import { scrubCredentialText } from '../security/sentryScrub'
+
 /**
- * `null` (the event is not sent) when the address's path starts with `/auth/`; otherwise the event with any fragment removed from its `url`. An address that cannot be parsed is returned unchanged.
+ * `null` (the event is not sent) when the address's path starts with `/auth/`; otherwise the event with any fragment removed from its `url`, and (Task 1112) with its credentials blanked by
+ * the scrubber Sentry's reports go through (userinfo removed, a credential value replaced by `[redacted]`, also one that is percent-encoded or inside another parameter's value): a localised
+ * recovery or e-mail change page holds its single-use token in the address. An address that cannot be parsed is returned unchanged.
  */
 export function withoutAuthCallback<T extends { url: string }>(event: T): T | null {
   let address: URL
@@ -19,5 +23,6 @@ export function withoutAuthCallback<T extends { url: string }>(event: T): T | nu
   }
   if (address.pathname.startsWith('/auth/')) return null
   const fragmentAt = event.url.indexOf('#')
-  return fragmentAt === -1 ? event : { ...event, url: event.url.slice(0, fragmentAt) }
+  const url = scrubCredentialText(fragmentAt === -1 ? event.url : event.url.slice(0, fragmentAt))
+  return url === event.url ? event : { ...event, url }
 }

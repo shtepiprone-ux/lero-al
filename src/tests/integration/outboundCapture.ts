@@ -1,8 +1,8 @@
 /**
  * What leaves the server while a flow runs (Task 1126): the five outbound channels, recorded as text units a test searches for synthetic secrets.
  *  - log: every `console.log/info/warn/error/debug` call, a string as it is and anything else the way `util.inspect` prints it;
- *  - Sentry: a REAL `@sentry/nextjs` client with the server options of `sentry.server.config.ts` and a transport that keeps the envelopes; each flow runs inside a span and
- *    ends with a captured error, so its breadcrumbs and spans are sent. Each breadcrumb is a unit of its own;
+ *  - Sentry: a REAL `@sentry/nextjs` client started by `sentry.server.config.ts` itself, with the options it passes; only the DSN (synthetic) and the transport (it keeps the
+ *    envelopes) are replaced. Each flow runs inside a span and ends with a captured error, so its breadcrumbs and spans are sent. Each breadcrumb is a unit of its own;
  *  - fetch: the address, headers and body of every outbound request, which is passed on unchanged;
  *  - mail: `resend` is replaced by a sink (no e-mail leaves);
  *  - answer: the value a Server Action returns, or the status, headers and body of a Route Handler.
@@ -11,7 +11,6 @@
 import { inspect } from 'node:util'
 import * as Sentry from '@sentry/nextjs'
 import { vi } from 'vitest'
-import { SENTRY_SERVER_OPTIONS } from '@/lib/security/sentryScrub'
 
 export type Channel = 'log' | 'sentry' | 'fetch' | 'mail' | 'answer'
 
@@ -50,21 +49,36 @@ export function setMailFailure(fail: boolean): void {
 
 // ── Sentry ────────────────────────────────────────────────────────────────────
 
-const envelopes: unknown[] = []
+const sentryRun = vi.hoisted(() => ({ passed: {} as Record<string, unknown>, envelopes: [] as unknown[] }))
+vi.mock('@sentry/nextjs', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@sentry/nextjs')>()
+  return {
+    ...real,
+    init: (options: Parameters<typeof real.init>[0]) => {
+      sentryRun.passed = { ...options }
+      return real.init({
+        ...options,
+        dsn: 'https://synthetic@o0.ingest.sentry.io/1',
+        transport: () => ({
+          send: async (envelope: unknown) => {
+            sentryRun.envelopes.push(envelope)
+            return {}
+          },
+          flush: async () => true,
+        }),
+      })
+    },
+  }
+})
 
-/** starts the real SDK once, with a synthetic DSN and a transport that keeps what would be sent. Call it before the first capture. */
-export function startSentryCapture(): void {
-  Sentry.init({
-    dsn: 'https://synthetic@o0.ingest.sentry.io/1',
-    ...SENTRY_SERVER_OPTIONS,
-    transport: () => ({
-      send: async (envelope: unknown) => {
-        envelopes.push(envelope)
-        return {}
-      },
-      flush: async () => true,
-    }),
-  })
+/** starts the real SDK the way the server does, by loading its configuration (once: a module runs once). Call it before the first capture. */
+export async function startSentryCapture(): Promise<void> {
+  await import('../../../sentry.server.config')
+}
+
+/** the options `sentry.server.config.ts` passed to `Sentry.init`; empty before `startSentryCapture` */
+export function serverSentryOptions(): Record<string, unknown> {
+  return sentryRun.passed
 }
 
 const asText = (payload: unknown) => (payload instanceof Uint8Array ? new TextDecoder().decode(payload) : typeof payload === 'string' ? payload : JSON.stringify(payload))
@@ -134,7 +148,7 @@ export async function capture<T>(flow: string, expects: Channel[], run: () => Pr
   const requests: Unit[] = []
   const unread: string[] = []
   const mailsBefore = mail.sink.length
-  const sentBefore = envelopes.length
+  const sentBefore = sentryRun.envelopes.length
   const spies = LEVELS.map((level) => {
     // what is there now is Sentry's own console wrapper: calling it keeps the breadcrumb
     const original = console[level]
@@ -170,7 +184,7 @@ export async function capture<T>(flow: string, expects: Channel[], run: () => Pr
   if (unread.length) throw new Error(`${flow}: a request was not read (${unread.join('; ')})`)
 
   const mails = mail.sink.slice(mailsBefore) as SentMail[]
-  const sentry = sentryUnits(flow, envelopes.slice(sentBefore))
+  const sentry = sentryUnits(flow, sentryRun.envelopes.slice(sentBefore))
   const mailUnits = mails.flatMap((payload) => {
     const { to, subject, html, ...rest } = payload
     const unit = (part: string, text: string): Unit => ({ flow, channel: 'mail', part, text, mailTo: String(to) })

@@ -8,7 +8,7 @@
  */
 import { randomBytes, randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { capture, findSecret, secretForms, setMailFailure, startSentryCapture, type Captured, type Channel, type SentMail, type Unit } from '@/tests/integration/outboundCapture'
+import { capture, findSecret, secretForms, serverSentryOptions, setMailFailure, startSentryCapture, type Captured, type Channel, type SentMail, type Unit } from '@/tests/integration/outboundCapture'
 import { createRun, type Run, type SyntheticUser } from '@/tests/integration/fixtures'
 
 const acting = vi.hoisted(() => ({ client: null as unknown }))
@@ -137,7 +137,7 @@ beforeAll(async () => {
   process.env.RESEND_API_KEY = `re_synthetic_${randomBytes(8).toString('hex')}`
   process.env.TURNSTILE_SECRET_KEY = CLOUDFLARE_TEST.alwaysPass
   process.env.SUPABASE_EMAIL_HOOK_SECRET = `v1,whsec_${randomBytes(32).toString('base64')}`
-  startSentryCapture()
+  await startSentryCapture()
   person = await run.makeUser('secrets')
 })
 
@@ -176,6 +176,14 @@ function mailedToken(mails: SentMail[]): string {
 
 describe('synthetic secrets leave by no channel they may not use', () => {
   it('[SEC-1126-DETECTOR] each channel reports a planted value in every form, and a capture that records nothing fails', async () => {
+    // the Sentry client of the capture runs the options sentry.server.config.ts passes, not a copy of them
+    const passed = serverSentryOptions()
+    const running = Sentry.getClient()?.getOptions() as Record<string, unknown> | undefined
+    for (const name of ['beforeSend', 'beforeSendSpan', 'beforeSendLog', 'dataCollection', 'tracesSampleRate']) {
+      expect(passed[name], `sentry.server.config.ts passes ${name}`).toBeDefined()
+      expect(running?.[name], `the running client has the ${name} of the config`).toBe(passed[name])
+    }
+
     // characters that make the four forms differ from each other
     const planted = 'zzSYNplanted >>>???~~~ !&=@zz'
     const forms = secretForms(planted)

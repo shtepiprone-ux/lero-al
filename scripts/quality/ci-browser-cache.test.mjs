@@ -23,6 +23,11 @@ const SAVE = `actions/cache/save@${CACHE_SHA}`;
 const MAIN_PUSH = /^github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'( && steps\.[\w-]+\.outputs\.cache-hit != 'true')?$/;
 const INSTALL = /\bplaywright install\b/;
 const PATHS = ['~/.cache/ms-playwright', '~/.cache/playwright-apt'];
+// Task 1124: on a new exact key the restore falls back to the newest cache main wrote for the same runner OS
+// (actions/cache README: "`restore-keys` - An ordered list of prefix-matched keys to use for restoring stale cache if
+// no cache hit occurred for key."); the key step writes the prefix, the restore reads it
+const PREFIX_KEYS = '${{ steps.browser-key.outputs.prefix }}';
+const PREFIX_OUTPUT = 'echo "prefix=playwright-${ImageOS}-" >> "$GITHUB_OUTPUT"';
 
 const pathsOf = (step) => String(step.with?.path ?? '').split('\n').map((p) => p.trim()).filter(Boolean);
 
@@ -49,6 +54,9 @@ export function browserCacheProblems(workflow) {
         const missing = PATHS.filter((p) => !pathsOf(steps[restore]).includes(p));
         if (missing.length) out.push(`${id}: the restore holds ${missing.join(' and ')}`);
         if (!/steps\.[\w-]+\.outputs\.key/.test(String(steps[restore].with?.key ?? ''))) out.push(`${id}: the restore key is the computed Playwright and runner-image key`);
+        if (String(steps[restore].with?.['restore-keys'] ?? '').trim() !== PREFIX_KEYS) out.push(`${id}: the restore falls back through restore-keys: ${PREFIX_KEYS}`);
+        const keyStep = steps.findIndex((s) => s.id === 'browser-key');
+        if (keyStep < 0 || keyStep > restore || !String(steps[keyStep].run ?? '').split('\n').map((l) => l.trim()).includes(PREFIX_OUTPUT)) out.push(`${id}: the browser-key step before the restore writes ${PREFIX_OUTPUT}`);
       }
       if (!(Number(install['timeout-minutes']) > 0)) out.push(`${id}: the browser install (step ${i + 1}) has its own timeout-minutes`);
     }
@@ -120,6 +128,28 @@ test('planted: a save on every run, a save without the main condition, an unpinn
   job = quality();
   job.steps.splice(at(job, (s) => s.uses === SAVE), 1);
   assert.ok(browserCacheProblems(wf(job)).some((p) => /never written/.test(p)), 'nothing ever saves the cache');
+
+  // the control: the job as committed has no problem
+  assert.deepEqual(browserCacheProblems(wf(quality())), []);
+});
+
+test('planted (Task 1124 AC1): a restore without restore-keys, with another prefix, or a key step without the prefix output is refused', () => {
+  const quality = () => structuredClone(ci.jobs.quality);
+  const wf = (job) => ({ jobs: { quality: job } });
+  const at = (job, pred) => job.steps.findIndex(pred);
+
+  let job = quality();
+  delete job.steps[at(job, (s) => s.uses === RESTORE)].with['restore-keys'];
+  assert.ok(browserCacheProblems(wf(job)).some((p) => /restore-keys/.test(p)), 'a restore that only matches the exact key');
+
+  job = quality();
+  job.steps[at(job, (s) => s.uses === RESTORE)].with['restore-keys'] = 'playwright-';
+  assert.ok(browserCacheProblems(wf(job)).some((p) => /restore-keys/.test(p)), 'a prefix that reaches another runner OS');
+
+  job = quality();
+  const key = job.steps[at(job, (s) => s.id === 'browser-key')];
+  key.run = String(key.run).split('\n').filter((l) => !l.includes('prefix=')).join('\n');
+  assert.ok(browserCacheProblems(wf(job)).some((p) => /writes echo "prefix=/.test(p)), 'a key step without the prefix output');
 
   // the control: the job as committed has no problem
   assert.deepEqual(browserCacheProblems(wf(quality())), []);

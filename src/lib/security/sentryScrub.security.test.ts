@@ -90,6 +90,33 @@ describe('sentryScrub', () => {
     expect(e.spans[0].data['http.request.header.accept']).toBe('text/html')
   })
 
+  it('[SEC-1112-SENTRY-USERINFO] an address keeps no userinfo in an event, a span or a log, and an e-mail address stays', () => {
+    const address = 'https://user:SYNTHETIC@host/x'
+    const mail = 'no account for someone@example.com'
+    const e = scrubSentryEvent({ message: `failed ${address}`, request: { url: address }, extra: { note: mail }, breadcrumbs: [{ message: address, data: { to: address } }] } as never)
+    expect(e).toEqual({ message: 'failed https://host/x', request: { url: 'https://host/x' }, extra: { note: mail }, breadcrumbs: [{ message: 'https://host/x', data: { to: 'https://host/x' } }] })
+    const span = scrubSentrySpan({ name: `GET ${address}`, attributes: { 'url.full': address, mail } })
+    expect(span).toEqual({ name: 'GET https://host/x', attributes: { 'url.full': 'https://host/x', mail } })
+    const log = scrubSentryLog({ message: `fetch ${address}: ${mail}`, attributes: { url: address, mail } })
+    expect(log).toEqual({ message: `fetch https://host/x: ${mail}`, attributes: { url: 'https://host/x', mail } })
+    // an `@` inside the userinfo, encoded or not, and an encoded `/` beside it: the userinfo ends at the last `@` of the authority
+    for (const hard of ['https://user:SYN%40THETIC@host/x', 'https://user:SYN@THETIC@host/x', 'https://user%40mail.example:SYNTHETIC@host/x', 'https://user%40mail.example:SYN%2FTHETIC@host/x', 'https%3A%2F%2Fuser%3ASYNTHETIC%40host%2Fx']) {
+      expect(scrubSentryLog({ message: hard }).message, hard).toBe('https://host/x')
+    }
+    // the whole address encoded: with an encoded `/`, `?` or `#` in the password the userinfo is readable after one decoding, no longer after two; with a `&secret=` in the password the
+    // userinfo has to go before the parameter rules, which would otherwise take its `@` away
+    const nested = ['%252F', '%253F', '%2523', '%26secret%3D'].map((inner) => `https%3A%2F%2Fuser%3ASYN${inner}THETIC%40host%2Fx`)
+    // and with a token beside it, which the second decoding still shows: what the first layer removed must not come back with it
+    for (const layered of [...nested, `${nested[0]}%3Ftoken%3DSYNTOKEN`]) {
+      const sent = JSON.stringify([
+        scrubSentryEvent({ message: layered, request: { url: layered } } as never),
+        scrubSentrySpan({ name: layered, attributes: { 'url.full': layered } }),
+        scrubSentryLog({ message: layered, attributes: { url: layered } }),
+      ])
+      expect(sent, layered).not.toMatch(/SYN|THETIC/)
+    }
+  })
+
   it('a span without attributes, links or a name is returned as it is', () => {
     expect(scrubSentrySpan({})).toEqual({})
     expect(scrubSentrySpan({ attributes: {}, links: [{}] })).toEqual({ attributes: {}, links: [{}] })

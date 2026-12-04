@@ -35,3 +35,23 @@ it('[SEC-927-FE-ANALYTICS-DROP] analytics drop every /auth event and strip the f
   const returned = [stripped, withoutAuthCallback({ type: 'pageview', url: 'https://lero.al/en/x#id_token=zz.synthetic.idtoken' })]
   expect(JSON.stringify(returned)).not.toContain('zz.synthetic.idtoken')
 })
+
+it('[SEC-1112-ANALYTICS-REDACT] [SEC-1112-ANALYTICS-USERINFO] analytics keep the page and send no credential query value and no userinfo', () => {
+  const recovery = 'https://lero.al/uk/auth/reset-password?token_hash=zz.synthetic.recovery&type=recovery'
+  const confirm = 'https://lero.al/sq/auth/confirm-email?token=zz.synthetic.confirm'
+  const anyCase = 'https://lero.al/en/auth/reset-password?Token_Hash=zz.synthetic.recovery&type=recovery#top'
+
+  // [SEC-1112-ANALYTICS-REDACT] the page and `type=recovery` stay, the token does not, for a pageview and for a vital
+  for (const type of ['pageview', 'vital']) {
+    const given = { type, url: recovery }
+    expect(withoutAuthCallback(given)).toEqual({ type, url: 'https://lero.al/uk/auth/reset-password?token_hash=%5Bredacted%5D&type=recovery' })
+    expect(given.url, 'the event it was given is not changed').toBe(recovery)
+    expect(withoutAuthCallback({ type, url: confirm })).toEqual({ type, url: 'https://lero.al/sq/auth/confirm-email?token=%5Bredacted%5D' })
+    expect(withoutAuthCallback({ type, url: anyCase })).toEqual({ type, url: 'https://lero.al/en/auth/reset-password?Token_Hash=%5Bredacted%5D&type=recovery' })
+  }
+  const clean = { type: 'pageview', url: 'https://lero.al/uk/auth/reset-password?type=recovery' }
+  expect(withoutAuthCallback(clean)).toBe(clean)
+
+  // [SEC-1112-ANALYTICS-USERINFO]
+  expect(withoutAuthCallback({ type: 'pageview', url: 'https://user:secret@lero.al/en/listings?x=1' })).toEqual({ type: 'pageview', url: 'https://lero.al/en/listings?x=1' })
+})

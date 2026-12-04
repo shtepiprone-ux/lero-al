@@ -14,6 +14,8 @@ const SENSITIVE_KEYS = new Set(['token', 'access_token', 'refresh_token', 'token
 const SENSITIVE_PARAM = /((?:^|[?&#;])(?:access_token|refresh_token|id_token|token|token_hash|code|code_verifier|apikey|api_key|password|new_password|secret|key)=)[^&#;\s]*/gi
 /** the unambiguous credential names inside free text (a log line, an error message, JSON written into a string): `name=value`, `name: value`, `"name":"value"` */
 const FREE_TEXT_PARAM = /(["']?\b(?:access_token|refresh_token|id_token|token_hash|code_verifier|api_key|apikey|new_password|password|secret|authorization)["']?\s*[=:]\s*["']?)[^\s"'&;,}]+/gi
+/** Task 1112: the userinfo of an address (`https://user:password@host`), up to the last `@` before the host ends */
+const USERINFO = /:\/\/[^\s/?#]*@/g
 const REDACTED = '[redacted]'
 const MAX_DEPTH = 20
 
@@ -37,33 +39,30 @@ export const SENTRY_DATA_COLLECTION = {
 }
 
 function blank(text: string): string {
-  return text.replace(SENSITIVE_PARAM, `$1${REDACTED}`).replace(FREE_TEXT_PARAM, `$1${REDACTED}`)
+  // Task 1112: userinfo first, because a parameter rule that matched inside it would take its `@` away and leave the part before the match
+  return text.replace(USERINFO, '://').replace(SENSITIVE_PARAM, `$1${REDACTED}`).replace(FREE_TEXT_PARAM, `$1${REDACTED}`)
 }
 
-/** the text with up to two layers of percent-encoding removed, or the text itself when it does not decode */
-function decoded(text: string): string {
-  let out = text
+/**
+ * The text with its credentials blanked: as it is, with one and with two layers of percent-encoding removed. A credential that is only visible once the text is decoded (`%26token_hash%3D…`)
+ * replaces the text with that decoded, blanked layer. Every layer is blanked before the next decoding (Task 1112): a second decoding can hide what the first one showed (a `%252F` in a
+ * password), and what was removed cannot come back.
+ */
+function scrubText(value: unknown): unknown {
+  if (typeof value !== 'string') return value
+  let out = blank(value)
+  let layer = out
   for (let i = 0; i < 2; i++) {
+    let next: string
     try {
-      const next = decodeURIComponent(out)
-      if (next === out) break
-      out = next
+      next = decodeURIComponent(layer)
     } catch {
       break
     }
+    layer = blank(next)
+    if (layer !== next) out = layer
   }
   return out
-}
-
-function scrubText(value: unknown): unknown {
-  if (typeof value !== 'string') return value
-  const plain = decoded(value)
-  // a credential that is only visible once the text is decoded (`%26token_hash%3D…`): the decoded, blanked text replaces it
-  if (plain !== value) {
-    const blankedPlain = blank(plain)
-    if (blankedPlain !== plain) return blankedPlain
-  }
-  return blank(value)
 }
 
 /** walks an object or array in place: a credential key gets the redaction, every text is scrubbed, anything else is left as it is */

@@ -99,16 +99,20 @@ export function CabinetEmailChangeSectionView({
           />
 
           {method !== 'google' && (
-            <PasswordInput
-              id="cabinet-email-change-password"
-              label={t('password_current_label')}
-              value={password}
-              onChange={onPasswordChange}
-              autoComplete="current-password"
-              visible={passwordVisible}
-              onVisibilityChange={onPasswordVisibilityChange}
-              visibilityToggleButtonProps={{ 'aria-label': passwordVisible ? tc('hide_password') : tc('show_password') }}
-            />
+            <>
+              {/* Task 1135: Chromium asks a password form that shows no username field to carry it in a hidden one; without it the new-address field may be taken as the username. */}
+              <input type="text" name="username" autoComplete="username" value={currentEmail} readOnly hidden />
+              <PasswordInput
+                id="cabinet-email-change-password"
+                label={t('password_current_label')}
+                value={password}
+                onChange={onPasswordChange}
+                autoComplete="current-password"
+                visible={passwordVisible}
+                onVisibilityChange={onPasswordVisibilityChange}
+                visibilityToggleButtonProps={{ 'aria-label': passwordVisible ? tc('hide_password') : tc('show_password') }}
+              />
+            </>
           )}
 
           <Button type="submit" fullWidth loading={sending} disabled={submitDisabled}>

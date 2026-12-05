@@ -180,6 +180,21 @@ describe('passwordConfirm and googleConfirm', () => {
     expect(password().type).toBe('password')
   })
 
+  // Task 1135: with no form of its own the browser takes a field of the page outside the dialog as the username of this password.
+  it('[SEC-1135-DELETE-OWN-FORM] the password field is in a form of its own, and submitting that form runs nothing', () => {
+    const onChange = vi.fn()
+    const { onClose, onConfirm } = setup({ passwordConfirm: { label: 'Current password', value: 'secret-1', onChange, showLabel: 'Show password', hideLabel: 'Hide password' } })
+    const form = password().closest('form')
+    expect(form, 'the password field is inside a form').not.toBeNull()
+    expect(Array.from(form!.querySelectorAll('input')), 'the form holds no other input').toEqual([password()])
+    expect(primary().disabled).toBe(false)                        // a submit that reached the action would run it
+    expect(form!.contains(primary()), 'the action stays on the button outside the form').toBe(false)
+    expect(fireEvent.submit(form!), 'the native submit (a page load) is prevented').toBe(false)
+    expect(onConfirm).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it('the field\'s own error is shown, and no field exists without passwordConfirm', () => {
     render(<Harness error="The current password is incorrect." />)
     expect(screen.getByText('The current password is incorrect.')).toBeTruthy()

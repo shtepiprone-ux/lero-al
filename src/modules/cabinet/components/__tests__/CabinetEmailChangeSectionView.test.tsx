@@ -57,6 +57,56 @@ function alertIcon(): SVGElement {
   return svg as SVGElement
 }
 
+function renderForm(method: 'password' | 'google') {
+  return render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <MantineProvider theme={theme}>
+        <CabinetEmailChangeSectionView
+          currentEmail="person@example.com"
+          pendingEmail={null}
+          newEmail=""
+          password=""
+          passwordVisible={false}
+          method={method}
+          sending={false}
+          submitDisabled
+          error={null}
+          googleControl={null}
+          onNewEmailChange={vi.fn()}
+          onPasswordChange={vi.fn()}
+          onPasswordVisibilityChange={vi.fn()}
+          onSubmit={vi.fn()}
+          onResend={vi.fn()}
+        />
+      </MantineProvider>
+    </NextIntlClientProvider>,
+  )
+}
+
+// Task 1135: a password form with no username field lets the browser take the new-address field as the username.
+describe('CabinetEmailChangeSectionView username field (Task 1135)', () => {
+  const usernames = (root: ParentNode) => root.querySelectorAll<HTMLInputElement>('input[autocomplete="username"]')
+
+  it('[SEC-1135-EMAIL-USERNAME] holds the current address in one hidden username field before the password, and none for a Google account', () => {
+    renderForm('password')
+    const password = screen.getByLabelText(messages.cabinet.password_current_label) as HTMLInputElement
+    const form = password.closest('form')!
+    expect(usernames(form)).toHaveLength(1)
+    const username = usernames(form)[0]
+    expect(username.getAttribute('type')).toBe('text')
+    expect(username.hidden).toBe(true)
+    expect(username.readOnly).toBe(true)
+    expect(username.value).toBe('person@example.com')
+    expect(username.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING, 'the password comes after it').toBeTruthy()
+    cleanup()
+
+    const { container } = renderForm('google')
+    expect(container.querySelector('form'), 'the form still renders').not.toBeNull()
+    expect(screen.queryByLabelText(messages.cabinet.password_current_label)).toBeNull()
+    expect(usernames(container)).toHaveLength(0)
+  })
+})
+
 describe('CabinetEmailChangeSectionView pending alert icon (Task 948 AC4)', () => {
   it('is rendered at theme.other.iconSize.roomy (20)', () => {
     expect(theme.other!.iconSize!.roomy).toBe(20)

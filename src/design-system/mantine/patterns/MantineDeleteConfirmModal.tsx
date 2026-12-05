@@ -131,18 +131,21 @@ export function MantineDeleteConfirmModal({
         )}
         {passwordConfirm && (
           <MantineDialogSection>
-            <PasswordInput
-              label={passwordConfirm.label}
-              autoComplete="current-password"
-              data-autofocus
-              value={passwordConfirm.value}
-              disabled={loading}
-              error={passwordConfirm.error}
-              visible={passwordVisible}
-              onVisibilityChange={setPasswordVisible}
-              visibilityToggleButtonProps={{ 'aria-label': passwordVisible ? passwordConfirm.hideLabel : passwordConfirm.showLabel }}
-              onChange={event => passwordConfirm.onChange(event.currentTarget.value)}
-            />
+            {/* Task 1135: Chromium groups the fields of a sign-in task in one <form>; with none it takes a field of the page outside the dialog as this password's username. The submit does nothing: only the red button runs the action. */}
+            <Box component="form" onSubmit={event => event.preventDefault()}>
+              <PasswordInput
+                label={passwordConfirm.label}
+                autoComplete="current-password"
+                data-autofocus
+                value={passwordConfirm.value}
+                disabled={loading}
+                error={passwordConfirm.error}
+                visible={passwordVisible}
+                onVisibilityChange={setPasswordVisible}
+                visibilityToggleButtonProps={{ 'aria-label': passwordVisible ? passwordConfirm.hideLabel : passwordConfirm.showLabel }}
+                onChange={event => passwordConfirm.onChange(event.currentTarget.value)}
+              />
+            </Box>
           </MantineDialogSection>
         )}
       </MantineDialogSections>

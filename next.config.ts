@@ -2,7 +2,7 @@ import { withSentryConfig } from '@sentry/nextjs/config';
 import createNextIntlPlugin from 'next-intl/plugin'
 
 import { usesSentryBuild } from './src/lib/build/sentryBuild'
-import { SECURITY_HEADERS } from './src/lib/security/headers'
+import { SECURITY_HEADERS, TOKEN_PAGE_HEADER_RULES } from './src/lib/security/headers'
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts')
 
@@ -16,7 +16,7 @@ const nextConfig = {
   // `.github/workflows/ci.yml` still runs `npm run lint` as its own gate.
   // Security response headers on every route (Task 923 Revision 7, S7): no framing, no sniffing, no referrer leak, HTTPS only.
   async headers() {
-    return [{ source: '/:path*', headers: SECURITY_HEADERS }]
+    return [{ source: '/:path*', headers: SECURITY_HEADERS }, ...TOKEN_PAGE_HEADER_RULES]
   },
 }
 

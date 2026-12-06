@@ -7,6 +7,7 @@
  *  - `Permissions-Policy`: the browser features the site never uses are off for it and for any frame;
  *  - `Strict-Transport-Security`: the browser talks to the site over HTTPS only (ignored on plain-http localhost);
  *  - CSP `base-uri 'self'; form-action 'self'; object-src 'none'`: an injected `<base>`, a form posting elsewhere and plug-ins are blocked.
+ *  - `TOKEN_PAGE_HEADER_RULES` (Task 1146): the recovery and e-mail change pages hold a one-time token in their address, and `strict-origin-when-cross-origin` still sends the full address in the `Referer` of every same-origin request (the Vercel beacons), so these two pages send no `Referer` at all.
  * A script / style policy is NOT set here: the site loads Cloudinary images, Leaflet tiles, Turnstile and analytics, and a wrong allow-list would break pages; that
  * policy is a separate, measured change (listed as a recommendation in the security findings).
  */
@@ -19,6 +20,12 @@ export const SECURITY_HEADERS: { key: string; value: string }[] = [
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), payment=(), usb=(), geolocation=()' },
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
   { key: 'Content-Security-Policy', value: CSP_BASELINE },
+]
+
+/** Header rules for the two pages whose address holds a one-time token; listed after the `/:path*` rule in `next.config.ts`, so the later `Referrer-Policy` overrides the earlier one for these paths only (Task 1146). */
+export const TOKEN_PAGE_HEADER_RULES: { source: string; headers: { key: string; value: string }[] }[] = [
+  { source: '/:locale/auth/reset-password', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
+  { source: '/:locale/auth/confirm-email', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
 ]
 
 /**

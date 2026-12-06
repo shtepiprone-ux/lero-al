@@ -58,12 +58,7 @@ export const VERCEL_SCRIPTS = {
  * leak out of the failures, and fails once the leak is gone, so the list only shrinks.
  * @type {{ task: string, channel: string, kind: string, host: string }[]}
  */
-export const KNOWN_LEAKS = [
-  { task: 'Task 1146', channel: 'analytics', kind: 'recovery token', host: '127.0.0.1:3000' },
-  { task: 'Task 1146', channel: 'speed-insights', kind: 'recovery token', host: '127.0.0.1:3000' },
-  { task: 'Task 1146', channel: 'analytics', kind: 'e-mail change token', host: '127.0.0.1:3000' },
-  { task: 'Task 1146', channel: 'speed-insights', kind: 'e-mail change token', host: '127.0.0.1:3000' },
-];
+export const KNOWN_LEAKS = [];
 
 /** @typedef {{ channel: string, host: string, origin: string, text: string }} Unit */
 /** @typedef {{ channel: string, kind: string, host: string }} Leak */

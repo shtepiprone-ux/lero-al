@@ -95,13 +95,16 @@ function channelOfRequest(url, { base, receiver }) {
 /**
  * @param {{ method: string, url: string, headers: Record<string, string>, body?: Buffer | string | null }[]} records every request of the page
  * @param {{ base: string, receiver: string }} context
- * @returns {Unit[]} one unit per request: its address, every header (the `Referer` too) and its body
+ * @returns {Unit[]} one unit per request: its address, every header (the `Referer` too) and its body. A request to the site's own origin leaves out its `Cookie` header (Revision 1,
+ *   R1-1): the browser attaches the site's cookies, the session cookie included, to every same-origin request, the Vercel beacons too, so the cookie is not a secret the request sends.
  */
 export function unitsOfRequests(records, context) {
+  const siteOrigin = new URL(context.base).origin;
   return records.map((record) => {
     const url = new URL(record.url);
     const headers = record.headers ?? {};
-    const text = [`${record.method} ${record.url}`, ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`), decodeBody(record.body, headers)].join('\n');
+    const sent = Object.entries(headers).filter(([name]) => !(url.origin === siteOrigin && name.toLowerCase() === 'cookie'));
+    const text = [`${record.method} ${record.url}`, ...sent.map(([name, value]) => `${name}: ${value}`), decodeBody(record.body, headers)].join('\n');
     return { channel: channelOfRequest(url, context), host: url.host, origin: url.origin, text };
   });
 }

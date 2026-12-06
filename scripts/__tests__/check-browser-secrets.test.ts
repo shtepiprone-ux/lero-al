@@ -65,13 +65,13 @@ const plantedTelemetry = () =>
     '',
   ].join('\n')
 
-function judgeWith({ requests = [] as Rec[], telemetry = '', log = '', knownLeaks = [] as { task: string; channel: string; kind: string; host: string }[] } = {}) {
+function judgeWith({ requests = [] as Rec[], telemetry = '', log = '', knownLeaks = [] as { task: string; channel: string; kind: string; host: string }[], secrets = SECRETS } = {}) {
   const units = [
     ...unitsOfRequests([...plantedRequests(), ...requests], CONTEXT),
     ...unitsOfTelemetry(`${plantedTelemetry()}${telemetry}`, RECEIVER),
     ...unitsOfServerLog(log),
   ]
-  return judge({ units, secrets: SECRETS, planted: PLANTED, allowedOrigins: ALLOWED, knownLeaks })
+  return judge({ units, secrets, planted: PLANTED, allowedOrigins: ALLOWED, knownLeaks })
 }
 
 const forms = () => {
@@ -140,6 +140,31 @@ describe('[SEC-1129-JUDGE] the judgment', () => {
     })
     expect(result.leaks).toEqual([])
     expect(result.ok).toBe(true)
+  })
+
+  it('passes an Analytics and a Speed Insights beacon whose only secret is the access token in its Cookie header, and fails the same token in its address, its Referer or its body (Revision 1, R1-1)', () => {
+    const access = 'zzAccess.eyJzdWIiOiJzeW50aGV0aWMifQ.sig+/='
+    const secrets = [{ kind: 'access token', value: access }]
+    // the @supabase/ssr session cookie the browser attaches to every request to the site after B2: `base64-` and the session JSON in base64url
+    const session = `base64-${Buffer.from(JSON.stringify({ access_token: access, refresh_token: 'zzRefresh' })).toString('base64url')}`
+    const cookie = `sb-synthref-auth-token=${session}; NEXT_LOCALE=sq`
+    expect(findSecret(cookie, access)).toBe(true)
+    const beacons = ({ query = '', referer = `${BASE}/sq`, body = '{}' } = {}): Rec[] => [
+      { method: 'POST', url: `${BASE}/_vercel/insights/view${query}`, headers: { cookie, referer }, body },
+      { method: 'POST', url: `${BASE}/_vercel/speed-insights/vitals${query}`, headers: { cookie, referer }, body },
+    ]
+
+    const onlyCookie = judgeWith({ requests: beacons(), secrets })
+    expect(onlyCookie.leaks).toEqual([])
+    expect(onlyCookie.ok).toBe(true)
+
+    const both = [
+      { channel: 'analytics', kind: 'access token', host: '127.0.0.1:3000' },
+      { channel: 'speed-insights', kind: 'access token', host: '127.0.0.1:3000' },
+    ]
+    expect(judgeWith({ requests: beacons({ query: `?t=${encodeURIComponent(access)}` }), secrets }).leaks).toEqual(both)
+    expect(judgeWith({ requests: beacons({ referer: `${BASE}/sq?t=${access}` }), secrets }).leaks).toEqual(both)
+    expect(judgeWith({ requests: beacons({ body: JSON.stringify({ o: access }) }), secrets }).leaks).toEqual(both)
   })
 
   it('fails every channel whose planted value was not found', () => {

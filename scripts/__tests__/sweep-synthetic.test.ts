@@ -198,7 +198,7 @@ describe('ci.yml: every job that creates synthetic data sweeps it (Task 957, O95
   const jobs = Object.entries(workflow.jobs).filter(([, job]) => {
     const steps = job.steps ?? []
     const receivesSecret = steps.some((s) => JSON.stringify(s.env ?? {}).includes(SECRET)) || JSON.stringify(job.env ?? {}).includes(SECRET)
-    const createsData = steps.some((s) => /test:security-integration|check-signed-in-pages/.test(s.run ?? ''))
+    const createsData = steps.some((s) => /test:security-integration|check-signed-in-pages|check-browser-secrets\.mjs(?!\s+--receive)/.test(s.run ?? ''))
     return receivesSecret && createsData
   })
 
@@ -213,7 +213,7 @@ describe('ci.yml: every job that creates synthetic data sweeps it (Task 957, O95
   it.each(['authz', 'click-shield'])('[AC16] %s sets SYNTHETIC_RUN_LOG in the env of each step that creates data and of the sweep step, never in the job env, and ends with the sweep step under if: always(), the secret on that step only', (name) => {
     const job = workflow.jobs[name]
     const steps = job.steps ?? []
-    const creators = steps.filter((s) => /test:security-integration|check-signed-in-pages/.test(s.run ?? ''))
+    const creators = steps.filter((s) => /test:security-integration|check-signed-in-pages|check-browser-secrets\.mjs(?!\s+--receive)/.test(s.run ?? ''))
     expect(creators.length, 'a step that creates synthetic data is found (the check is not vacuous)').toBeGreaterThan(0)
     for (const step of creators) {
       expect(stepLog(step), `SYNTHETIC_RUN_LOG of the step "${step.name}"`).toContain('runner.temp')

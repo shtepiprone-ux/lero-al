@@ -4,6 +4,7 @@
  * Every such value is shown as TEXT (never as markup, a link or an attribute), the reply goes to the person who wrote it, the staff reply uses the mailbox of its
  * topic, and a failed send is reported, not thrown.
  */
+import { inspect } from 'node:util'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Sent = { to: string; subject: string; html?: string; replyTo?: string; from?: string; react?: { props: Record<string, unknown> } }
@@ -165,6 +166,43 @@ describe('e-mail change messages', () => {
   it('a failed send does not throw', async () => {
     sendResult = { error: 'transient' }
     await expect(sendEmailChangeEmails(opts)).resolves.toBeUndefined()
+  })
+})
+
+// Task 1021 AC2 (audit C-03): a failed send is logged without the recipient's address; each helper still logs its line and returns the result of main.
+describe('a failed send logs no address', () => {
+  const spies = () => (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => {}))
+  const printed = (all: ReturnType<typeof spies>) => all.flatMap((spy) => spy.mock.calls.map((args) => args.map((arg) => inspect(arg, { depth: null }))))
+
+  it('[SEC-1021-HELPER-LOG] sendEmailChangeEmails, sendContactInquiryReply and sendListingInquiryNotification', async () => {
+    const all = spies()
+    sendResult = { error: 'transient' }
+
+    // both mails of an e-mail change
+    all.forEach((spy) => spy.mockClear())
+    await expect(sendEmailChangeEmails({ userId: 'u1', oldEmail: 'old-1021@example.test', newEmail: 'new-1021@example.test', verificationUrl: 'https://lero.al/sq/auth/confirm-email?token=abc', locale: 'en' })).resolves.toBeUndefined()
+    const change = printed(all)
+    expect(change.map((line) => line[0]).sort()).toEqual(['\'[email-change] Failed to send security email\'', '\'[email-change] Failed to send verification email\''])
+
+    // the staff reply
+    all.forEach((spy) => spy.mockClear())
+    expect(await sendContactInquiryReply({ to: 'visitor-1021@example.test', fromMailbox: 'support@lero.al', displaySubject: 'Help', replyBody: 'We fixed it.' })).toEqual({ ok: false, reason: 'transient' })
+    const reply = printed(all)
+    expect(reply).toHaveLength(1)
+    expect(reply[0][0]).toContain('[contact-inquiry] Failed to send reply email')
+    expect(reply[0].join(' ')).toContain('transient')
+
+    // the notification to the owner of a listing
+    all.forEach((spy) => spy.mockClear())
+    expect(await sendListingInquiryNotification({ to: 'owner-1021@example.test', replyTo: 'buyer-1021@example.test', listingTitle: 'Flat in Tirana', name: 'Buyer', email: 'buyer-1021@example.test', message: 'Is it free?' })).toEqual({ ok: false, reason: 'transient' })
+    const owner = printed(all)
+    expect(owner).toHaveLength(1)
+    expect(owner[0][0]).toContain('[listing-inquiry] Failed to send owner notification')
+    expect(owner[0].join(' ')).toContain('transient')
+
+    for (const argument of [...change, ...reply, ...owner].flat()) {
+      expect(argument).not.toMatch(/-1021@example\.test/)
+    }
   })
 })
 

@@ -97,22 +97,7 @@ function describeFinding(finding: Finding, secrets: Secret[]): string {
 
 interface KnownLeak { id: string; task: string; leaks: Record<string, (finding: Finding) => boolean> }
 
-/** one finding exactly: its flow, secret, channel, part and call site */
-const leak = (flow: string, secret: string, channel: Channel, part: string, site: (text: string) => boolean) => (finding: Finding) =>
-  finding.flow === flow && finding.secret === secret && finding.channel === channel && finding.part === part && site(callSite(finding))
-const failedSend = (site: string) => site === '[email] Failed to send'
-
-const KNOWN_LEAKS: KnownLeak[] = [
-  {
-    // send.ts:146 logs the recipient of a send that failed (C-03)
-    id: 'K1',
-    task: 'Task 1021',
-    leaks: {
-      'the address in the log of a failed send': leak(FAILED_SEND, 'hook address', 'log', 'error', failedSend),
-      'the address in the Sentry breadcrumb of a failed send': leak(FAILED_SEND, 'hook address', 'sentry', 'breadcrumb', failedSend),
-    },
-  },
-]
+const KNOWN_LEAKS: KnownLeak[] = []
 
 // ── the run ───────────────────────────────────────────────────────────────────
 

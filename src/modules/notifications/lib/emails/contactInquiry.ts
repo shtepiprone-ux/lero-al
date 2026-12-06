@@ -272,7 +272,6 @@ export async function sendContactInquiryReply(opts: {
 
   if (result.error) {
     console.error('[contact-inquiry] Failed to send reply email', {
-      to: opts.to,
       error: result.error,
     })
     return { ok: false, reason: result.error }

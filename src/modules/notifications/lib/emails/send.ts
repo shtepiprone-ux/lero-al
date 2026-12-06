@@ -79,7 +79,6 @@ export async function sendEmail(params: SendEmailParams): Promise<SendEmailResul
     // (Task 923 R66 (h)): `{}` used to read as "sent", so the Auth e-mail hook acknowledged mails that were never delivered.
     if (process.env.NODE_ENV === 'development') {
       console.info('[email] RESEND_API_KEY not set — skipping.', {
-        to: params.to,
         subject: params.subject,
       })
       return {}
@@ -89,7 +88,7 @@ export async function sendEmail(params: SendEmailParams): Promise<SendEmailResul
   }
 
   if (!params.react && !params.html) {
-    console.error('[email] sendEmail: neither react nor html provided', { to: params.to })
+    console.error('[email] sendEmail: neither react nor html provided', { subject: params.subject })
     return { error: 'missing_content' }
   }
 
@@ -143,7 +142,7 @@ export async function sendEmail(params: SendEmailParams): Promise<SendEmailResul
     } else {
       code = 'send_failed'
     }
-    console.error('[email] Failed to send', { error, to: params.to, subject: params.subject, statusCode })
+    console.error('[email] Failed to send', { error, subject: params.subject, statusCode })
     return { error: code }
   }
 

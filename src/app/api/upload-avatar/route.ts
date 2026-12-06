@@ -88,7 +88,6 @@ export async function POST(req: NextRequest) {
 
   // Read binary bytes via standard HTTP multipart — works reliably in all environments
   const bytes = await file.arrayBuffer()
-  console.log('[upload-avatar] bytes:', bytes.byteLength, 'type:', file.type, 'for:', uploadForUserId)
 
   if (bytes.byteLength === 0) {
     return NextResponse.json({ error: 'file_empty' }, { status: 400 })
@@ -110,7 +109,6 @@ export async function POST(req: NextRequest) {
   let newPublicId: string
   try {
     const result = await uploadToCloudinary(bytes, file.type, `${uploadForUserId}/avatars`)
-    console.log('[upload-avatar] Cloudinary ok:', result.width, 'x', result.height, 'public_id:', result.publicId)
     if (result.width && result.height && (result.width !== 256 || result.height !== 256)) {
       // Second line of defence: the header read before the upload said 256×256, Cloudinary decoded another size. The file is not kept.
       await deleteAsset(result.publicId, { reason: 'avatar_invalid_dimensions' }).catch((err) => console.error('[upload-avatar] cleanup failed:', err))

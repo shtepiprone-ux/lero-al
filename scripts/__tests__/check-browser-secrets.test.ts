@@ -185,20 +185,8 @@ describe('[SEC-1129-JUDGE] the judgment', () => {
     expect(stale.ok).toBe(false)
   })
 
-  it('the known-leak list holds exactly the four leaks of Task 1146, each names its task, no two are the same leak (O1126-2)', () => {
-    const host = '127.0.0.1:3000'
-    expect(KNOWN_LEAKS).toHaveLength(4)
-    expect(KNOWN_LEAKS).toEqual(
-      expect.arrayContaining([
-        { task: 'Task 1146', channel: 'analytics', kind: 'recovery token', host },
-        { task: 'Task 1146', channel: 'speed-insights', kind: 'recovery token', host },
-        { task: 'Task 1146', channel: 'analytics', kind: 'e-mail change token', host },
-        { task: 'Task 1146', channel: 'speed-insights', kind: 'e-mail change token', host },
-      ]),
-    )
-    for (const entry of KNOWN_LEAKS) expect(entry.task).toBe('Task 1146')
-    const leaks = new Set(KNOWN_LEAKS.map((entry) => `${entry.channel}\n${entry.kind}\n${entry.host}`))
-    expect(leaks.size).toBe(KNOWN_LEAKS.length)
+  it('the known-leak list is empty and every entry would name its task (O1126-2)', () => {
+    expect(KNOWN_LEAKS).toEqual([])
   })
 })
 

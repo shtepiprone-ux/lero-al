@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { NextRequest, NextResponse } from 'next/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CSP_BASELINE, CSP_SCRIPT_HOSTS, SECURITY_HEADERS, carriesScriptReportOnly, newScriptNonce, scriptReportOnlyPolicy } from '../headers'
+import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match'
+import { CSP_BASELINE, CSP_SCRIPT_HOSTS, SECURITY_HEADERS, TOKEN_PAGE_HEADER_RULES, carriesScriptReportOnly, newScriptNonce, scriptReportOnlyPolicy } from '../headers'
 
 // the proxy (Task 923 R70 (f), renamed from the middleware by Task 952) is the real one; the Supabase client and next-intl's middleware are doubles that, like the real ones, copy the request headers into the response
 vi.mock('@supabase/ssr', () => ({ createServerClient: () => ({ auth: { getUser: async () => ({ data: {}, error: null }) } }) }))
@@ -80,6 +81,46 @@ it('[SEC-S07-SRV-DENY] Every response carries the frame, content-type, referrer 
   const config = readFileSync(join(process.cwd(), 'next.config.ts'), 'utf8')
   expect(config).toMatch(/source:\s*'\/:path\*'/)
   expect(config).toMatch(/headers:\s*SECURITY_HEADERS/)
+})
+
+// Task 1146 (case SEC-1146-NO-REFERRER): the recovery and e-mail change pages hold a one-time token in their address, so they send no Referer at all
+describe('[SEC-1146-NO-REFERRER] the token pages send no Referer', () => {
+  // `@/i18n/routing` is a double in this file; the case reads the real locale list
+  const realLocales = async () => (await vi.importActual<typeof import('@/i18n/routing')>('@/i18n/routing')).routing.locales
+  // Next's own matcher, with the options it uses for a `headers()` source (node_modules/next/dist/server/lib/router-utils/filesystem.js)
+  const rulesOf = (pathname: string) => TOKEN_PAGE_HEADER_RULES.filter((rule) => getPathMatch(rule.source, { strict: true, removeUnnamedParams: true })(pathname) !== false)
+
+  it('every locale of the recovery and e-mail change pages matches a rule that sets no-referrer', async () => {
+    const locales = await realLocales()
+    expect(locales.length).toBeGreaterThan(0)
+    for (const locale of locales) {
+      for (const page of ['reset-password', 'confirm-email']) {
+        const matched = rulesOf(`/${locale}/auth/${page}`)
+        expect(matched, `/${locale}/auth/${page}`).toHaveLength(1)
+        expect(matched[0].headers, `/${locale}/auth/${page}`).toEqual([{ key: 'Referrer-Policy', value: 'no-referrer' }])
+      }
+    }
+  })
+
+  it('no other page matches a rule, and the rules are exactly the two token pages', () => {
+    for (const pathname of ['/sq', '/en/auth/login', '/sq/cabinet', '/sq/auth/confirm', '/sq/auth/reset-password/extra', '/sq/auth/reset-password-x']) {
+      expect(rulesOf(pathname), pathname).toEqual([])
+    }
+    expect(TOKEN_PAGE_HEADER_RULES.map((rule) => rule.source)).toEqual(['/:locale/auth/reset-password', '/:locale/auth/confirm-email'])
+  })
+
+  it('next.config.ts lists the token page rules after the rule of every path', () => {
+    const config = readFileSync(join(process.cwd(), 'next.config.ts'), 'utf8')
+    expect(config).toContain('TOKEN_PAGE_HEADER_RULES')
+    const everyPath = config.search(/source:\s*'\/:path\*'/)
+    const tokenPages = config.search(/\.\.\.TOKEN_PAGE_HEADER_RULES/)
+    expect(everyPath).toBeGreaterThan(-1)
+    expect(tokenPages).toBeGreaterThan(everyPath)
+  })
+
+  it('every other page keeps strict-origin-when-cross-origin', () => {
+    expect(byKey('Referrer-Policy')).toBe('strict-origin-when-cross-origin')
+  })
 })
 
 // Task 923 R70 (f) (case SEC-X-SRV-CSP-REPORT-ONLY)

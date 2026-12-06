@@ -41,8 +41,8 @@ function sourceFiles(dir: string): string[] {
 
 /** a `redirectTo` or `emailRedirectTo` that is given a string or template literal (also as the first argument of a call): the literal's text */
 const REDIRECT_LITERAL = /\b(?:redirectTo|emailRedirectTo)\b\s*[:=]\s*(?:[A-Za-z_$][\w$]*\()?\s*(['"`])((?:(?!\1)[^\\\n]|\\.)*)\1/g
-/** the literal aims at this site's `/auth/callback`: after an optional `${expression}` or `https://host` prefix */
-const AIMED_AT_CALLBACK = /^(?:\$\{[^}]*\}|https?:\/\/[^/]+)?\/auth\/callback(?:[?#]|$)/
+/** the literal aims at this site's `/auth/callback`: a bare path, or after the one of the two origin expressions the source uses (`${SITE_URL}`, `${trustedAppOrigin(null)}`); no other host or expression */
+const AIMED_AT_CALLBACK = /^(?:\$\{(?:SITE_URL|trustedAppOrigin\(null\))\})?\/auth\/callback(?:[?#]|$)/
 
 const redirectLiterals = (text: string) => [...text.matchAll(REDIRECT_LITERAL)].map((match) => match[2])
 const aimedAtCallback = (literal: string) => AIMED_AT_CALLBACK.test(literal)
@@ -83,6 +83,11 @@ describe('[SEC-1147-INVENTORY] the address-credential entries of the browser che
     expect(aimedAtCallback('https://evil.example/x')).toBe(false)
     expect(redirectLiterals('redirectTo: trustedRedirectUrl(`${trustedAppOrigin(null)}/auth/callback?next=/sq`)')).toEqual(['${trustedAppOrigin(null)}/auth/callback?next=/sq'])
     expect(aimedAtCallback('${SITE_URL}/auth/callback?next=/sq/auth/verified')).toBe(true)
+    expect(aimedAtCallback('${trustedAppOrigin(null)}/auth/callback?next=/sq/auth/reset-password')).toBe(true)
+    expect(aimedAtCallback('/auth/callback')).toBe(true)
+    // another site's `/auth/callback` is no target of this site (Revision 1, R1-1)
+    expect(aimedAtCallback('https://evil.example/auth/callback?next=/sq')).toBe(false)
+    expect(aimedAtCallback('${process.env.EVIL}/auth/callback')).toBe(false)
     expect(redirectLiterals('emailRedirectTo: string')).toEqual([])
     for (const text of ["searchParams.get('code')", 'window.location.hash', 'sp.token', 'searchParams: Promise<{ token_hash?: string }>']) {
       expect(ADDRESS_READERS.some((pattern) => pattern.test(text)), text).toBe(true)

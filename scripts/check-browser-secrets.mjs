@@ -2,8 +2,8 @@
 /**
  * check-browser-secrets.mjs — the secrets of the pages that carry a credential leave by no browser channel they may not use (Task 1129).
  *
- * WHY: four pages hold a credential in their address (the recovery page and `/auth/confirm` a `token_hash`, the e-mail change page a `token`, the Google callback an ID token in the
- * fragment). Task 1126 follows secrets through the server code only; no test opened these pages in a browser and looked where their secrets went. On CI's build the telemetry did not
+ * WHY: five entries hold a credential in their address (the recovery page and `/auth/confirm` a `token_hash`, the e-mail change page a `token`, the Google callback an ID token in the
+ * fragment, `/auth/callback` an authorization code). Task 1126 follows secrets through the server code only; no test opened these pages in a browser and looked where their secrets went. On CI's build the telemetry did not
  * even run: the Vercel scripts are served only by Vercel and send nothing to an automated browser, and the client Sentry has no DSN.
  *
  * TWO MODES
@@ -17,8 +17,8 @@
  *     3. planted values prove each channel is captured: `/en?zzplant=<v1>` (Analytics, Speed Insights, server Sentry), a thrown page error with <v2> (client Sentry), and
  *        `fetch('https://plant.invalid/?<v3>')` (another request, aborted after it is recorded);
  *     4. flows with real one-time tokens: B1 recovery (a new password submitted, the success state), B2 magic link through `/auth/confirm` (a session cookie, `/sq`), B3 the e-mail
- *        change page with a synthetic token (its error state), B4 the Google callback with a synthetic ID token in the fragment (the fragment removed); each page is left by a
- *        navigation, so Speed Insights sends;
+ *        change page with a synthetic token (its error state), B4 the Google callback with a synthetic ID token in the fragment (the fragment removed), B5 `/auth/callback` with a
+ *        synthetic authorization code (the login page with `auth_callback_failed`); each page is left by a navigation, so Speed Insights sends;
  *     5. the judgment: Analytics, Speed Insights, the client and server Sentry envelopes and the server log hold no secret; any other request holds one only when it goes to the
  *        site's or the Supabase origin; every planted value is found; a leak on the known-leak list (O1126-2) is reported as known, and an entry that no longer leaks fails;
  *     6. the user is removed by `run.cleanup()` whether the check passed or failed.

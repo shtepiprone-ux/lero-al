@@ -153,7 +153,6 @@ export async function sendListingInquiryNotification(opts: {
 
   if (result.error) {
     console.error('[listing-inquiry] Failed to send owner notification', {
-      to: opts.to,
       error: result.error,
     })
     return { ok: false, reason: result.error }

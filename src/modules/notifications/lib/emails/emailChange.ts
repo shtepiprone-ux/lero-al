@@ -202,9 +202,9 @@ export async function sendEmailChangeEmails(opts: {
   ])
 
   if (verifyResult.error) {
-    console.error('[email-change] Failed to send verification email', { to: opts.newEmail })
+    console.error('[email-change] Failed to send verification email')
   }
   if (securityResult.error) {
-    console.error('[email-change] Failed to send security email', { to: opts.oldEmail })
+    console.error('[email-change] Failed to send security email')
   }
 }

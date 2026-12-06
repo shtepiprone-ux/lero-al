@@ -173,6 +173,16 @@ describe('uploadAvatar', () => {
     expect(state.deletes).toEqual(['old'])
   })
 
+  it('[SEC-1021-AVATAR-LOG] a successful upload writes nothing to the console (audit A-06)', async () => {
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => {}))
+    spies.forEach((spy) => spy.mockClear())
+    as(ADMIN, 'admin')
+    expect((await avatarPost(avatarRequest({ userId: TARGET }))).status).toBe(200)   // the old picture is released too: that path logs only when it fails
+    expect(state.uploads).toEqual([`${TARGET}/avatars`])
+    expect(state.deletes).toEqual(['old'])
+    for (const spy of spies) expect(spy.mock.calls).toEqual([])
+  })
+
   it('[SEC-X-SRV-UPLOAD-SIZE-FIRST] the size is checked before the upload', async () => {
     as(ADMIN, 'admin')
     state.users.push({ id: COMPANY, role: 'user', avatar_url: null })

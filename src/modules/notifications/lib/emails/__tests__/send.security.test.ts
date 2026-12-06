@@ -5,6 +5,7 @@
  *  - the subject, which carries text a stranger wrote, is one line;
  *  - without a key nothing is sent and nothing throws; the provider's failures are mapped to a code and never rethrown.
  */
+import { inspect } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const sent: Record<string, unknown>[] = []
@@ -226,4 +227,49 @@ it('[SEC-S34-SRV-DENY] An e-mail has exactly one plain recipient and reply-to ad
   await sendEmail({ ...base, subject: 'Hello\r\nBcc: spy@evil.com' })                  // a line break in the subject never becomes a header
   expect(String(sent[0].subject)).not.toMatch(/[\r\n]/)
   expect(await sendEmail(base)).toEqual({ id: 'm1' })                                  // the control
+})
+
+// Task 1021 AC1 (audit C-03): no log line of a send holds the recipient's or the reply-to address. Each argument is read as util.inspect prints it.
+it('[SEC-1021-SEND-LOG] no console argument of a send holds the recipient or the reply-to address', async () => {
+  const TO = 'recipient-1021@example.test'
+  const REPLY_TO = 'reply-1021@example.test'
+  const SUBJECT = 'Subject 1021'
+  const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => {}))
+  const lines = () => spies.flatMap((spy) => spy.mock.calls.map((args) => args.map((arg) => inspect(arg, { depth: null }))))
+  const written = async (run: () => Promise<unknown>) => {
+    spies.forEach((spy) => spy.mockClear())
+    await run()
+    return lines()
+  }
+  const params = { to: TO, replyTo: REPLY_TO, subject: SUBJECT }
+
+  // a Resend error answer (send.ts:146)
+  providerAnswer = { error: { statusCode: 422, message: 'invalid' } }
+  const failed = await written(() => sendEmail({ ...params, html: '<p>x</p>' }))
+  expect(failed).toHaveLength(1)
+  expect(failed[0][0]).toContain('[email] Failed to send')
+  expect(failed[0].join(' ')).toContain(SUBJECT)
+  expect(failed[0].join(' ')).toContain('422')
+
+  // neither html nor react (send.ts:92)
+  const empty = await written(() => sendEmail(params))
+  expect(empty).toHaveLength(1)
+  expect(empty[0][0]).toContain('[email] sendEmail: neither react nor html provided')
+  expect(empty[0].join(' ')).toContain(SUBJECT)
+
+  // development without a key (send.ts:81-84)
+  delete process.env.RESEND_API_KEY
+  vi.stubEnv('NODE_ENV', 'development')
+  const skipped = await written(() => sendEmail({ ...params, html: '<p>x</p>' }))
+  expect(skipped).toHaveLength(1)
+  expect(skipped[0][0]).toContain('[email] RESEND_API_KEY not set')
+  expect(skipped[0].join(' ')).toContain(SUBJECT)
+
+  for (const line of [...failed, ...empty, ...skipped]) {
+    for (const argument of line) {
+      expect(argument).not.toContain(TO)
+      expect(argument).not.toContain(REPLY_TO)
+    }
+  }
+  expect(sent).toHaveLength(1)                                                         // only the failed answer reached the provider; the other two sent nothing
 })

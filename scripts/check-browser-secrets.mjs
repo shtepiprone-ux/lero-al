@@ -60,6 +60,19 @@ export const VERCEL_SCRIPTS = {
  */
 export const KNOWN_LEAKS = [];
 
+/**
+ * Every file of `src` that reads a credential from its address (Task 1147), the parameter it reads and the flow of the check that opens it. `scripts/__tests__/address-credentials.test.ts`
+ * derives the files from the source and fails when they differ from this list or a `flow` is no flow of the check.
+ * @type {{ file: string, param: 'code' | 'token_hash' | 'token' | 'fragment', flow: string }[]}
+ */
+export const ADDRESS_CREDENTIAL_ENTRIES = [
+  { file: 'src/app/[locale]/(site)/auth/reset-password/page.tsx', param: 'token_hash', flow: 'B1 recovery' },
+  { file: 'src/app/auth/confirm/route.ts', param: 'token_hash', flow: 'B2 magic link' },
+  { file: 'src/app/[locale]/(site)/auth/confirm-email/page.tsx', param: 'token', flow: 'B3 e-mail change' },
+  { file: 'src/app/auth/google/callback/GoogleCallbackRelay.tsx', param: 'fragment', flow: 'B4 Google callback' },
+  { file: 'src/app/auth/callback/route.ts', param: 'code', flow: 'B5 auth callback' },
+];
+
 /** @typedef {{ channel: string, host: string, origin: string, text: string }} Unit */
 /** @typedef {{ channel: string, kind: string, host: string }} Leak */
 /** @typedef {{ task: string, channel: string, kind: string, host: string }} KnownLeak */
@@ -401,6 +414,15 @@ async function runCheck() {
       return 'the fragment removed';
     });
 
+    await flow('B5 auth callback', async () => {
+      const code = randomWord('zzauthcode');
+      secrets.push({ kind: 'authorization code', value: code });
+      await open(`/auth/callback?code=${code}&next=/sq`);
+      const finalUrl = new URL(page.url());
+      if (finalUrl.pathname !== '/sq/auth/login' || finalUrl.searchParams.get('error') !== 'auth_callback_failed') throw new Error(`the callback ended on ${finalUrl.pathname}`);
+      return 'the login page with auth_callback_failed';
+    });
+
     // the last page is left by a navigation too, so Speed Insights sends for it
     if (!page.isClosed()) await open('/en');
     await context.close();
@@ -438,7 +460,7 @@ async function runCheck() {
   emit(`clean-up: ${cleanup.verified ? 'verified' : 'NOT verified'}, ${cleanup.remaining < 0 ? '?' : cleanup.remaining} rows left`);
   for (const error of cleanup.errors ?? []) emit(`  clean-up error: ${error}`);
 
-  const ok = checkError === null && flows.length === 4 && flows.every((entry) => entry.ok) && result.ok && cleanup.verified === true;
+  const ok = checkError === null && flows.length === 5 && flows.every((entry) => entry.ok) && result.ok && cleanup.verified === true;
   emit(ok ? 'browser secrets: passed' : 'browser secrets: FAILED');
   return ok ? 0 : 1;
 }

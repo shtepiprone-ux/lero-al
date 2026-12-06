@@ -22,6 +22,7 @@ import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import {
+  ADDRESS_CREDENTIAL_ENTRIES,
   KNOWN_LEAKS,
   RECEIVER_HOST,
   RECEIVER_PORT,
@@ -187,6 +188,16 @@ describe('[SEC-1129-JUDGE] the judgment', () => {
 
   it('the known-leak list is empty and every entry would name its task (O1126-2)', () => {
     expect(KNOWN_LEAKS).toEqual([])
+  })
+
+  // Task 1147 AC2: B5 plants an authorization code and judges it like B1-B4 (its secret is pushed to the same list the judgment reads)
+  it('the address-credential entries name B5 auth callback for src/app/auth/callback/route.ts, planted as an authorization code (Task 1147)', () => {
+    expect(ADDRESS_CREDENTIAL_ENTRIES).toContainEqual({ file: 'src/app/auth/callback/route.ts', param: 'code', flow: 'B5 auth callback' })
+    const script = readFileSync(path.join(REPO, 'scripts', 'check-browser-secrets.mjs'), 'utf8')
+    const flow = script.slice(script.indexOf("await flow('B5 auth callback'"))
+    expect(flow).toContain("secrets.push({ kind: 'authorization code'")
+    expect(flow).toContain('/auth/callback?code=${')
+    expect(flow).toContain('auth_callback_failed')
   })
 })
 

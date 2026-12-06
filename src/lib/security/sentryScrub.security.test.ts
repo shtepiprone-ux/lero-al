@@ -169,6 +169,60 @@ describe('sentryScrub', () => {
     expect(leaked[0], `${leaked.length} of ${count} inputs leak; the first: ${leaked[0]}`).toBeUndefined()
   })
 
+  // Task 1133, O1133-1: a free-text credential loses its whole value, where its own syntax ends: a quote's closing quote, the end of the line after `:`, a space, `&` or `#` after `=`
+  it('[SEC-1133-FREE-TEXT] a credential written as free text leaves no part of its value in an event, a span or a log', () => {
+    const forms = [
+      'Authorization: Bearer {M}',
+      'authorization: Basic {M}',
+      'password: "a {M}"',
+      "password: 'a b {M}'",
+      '{"password":"a\\" {M}"}',
+      'secret: "unterminated {M}',
+      'password: ab;{M}',
+      'token: ab,{M}',
+      'api_key: ab}{M}',
+      'token: ab&{M}',
+      'password: ab {M}',
+      'login password=ab;{M}',
+      'call with Bearer {M} failed',
+    ]
+    // every channel a text takes: an event's message and breadcrumb, a span's name and attribute, a log's message and attribute
+    const channels = (text: string) => [
+      (scrubSentryEvent({ message: text } as never) as { message: string }).message,
+      scrubSentryEvent({ breadcrumbs: [{ message: text }] }).breadcrumbs[0].message,
+      scrubSentrySpan({ name: text }).name,
+      scrubSentrySpan({ attributes: { note: text } }).attributes.note,
+      scrubSentryLog({ message: text }).message,
+      scrubSentryLog({ attributes: { note: text } }).attributes.note,
+    ]
+    const leaked: string[] = []
+    let count = 0
+    for (const form of forms) {
+      for (const written of [form, form.toUpperCase()]) {
+        const marker = `zzSYN${count++}zz`
+        const text = written.replace('{M}', marker)
+        if (channels(text).some((out) => String(out).includes(marker))) leaked.push(text)
+      }
+    }
+    expect(count).toBe(forms.length * 2)
+    expect(leaked, `${leaked.length} of ${count} forms leak`).toEqual([])
+
+    // what is not a credential stays as written, and a JSON value keeps its quotes
+    const stays = ['error code: 23505', 'GET /x?token=[redacted]&q=1 failed', 'refresh failed access_token=[redacted] for a user']
+    for (const text of stays) expect(channels(text), text).toEqual(Array(6).fill(text))
+    expect(channels('password: zzSYNnextzz\nnext line kept'), 'the second line stays').toEqual(Array(6).fill('password: [redacted]\nnext line kept'))
+    expect(channels('{"refresh_token":"zzSYNjsonzz"}')).toEqual(Array(6).fill('{"refresh_token":"[redacted]"}'))
+
+    // an input of 200 000 characters per form: a run of backslashes, of `a`, of `"password"`, of `bearer `
+    for (const form of forms) {
+      for (const pad of ['\\', 'a', '"password"', 'bearer ']) {
+        const marker = `zzSYN${count++}zz`
+        const text = form.replace('{M}', marker) + pad.repeat(Math.ceil(200_000 / pad.length))
+        expect(scrubSentryLog({ message: text }).message, form).not.toContain(marker)
+      }
+    }
+  })
+
   it('a span without attributes, links or a name is returned as it is', () => {
     expect(scrubSentrySpan({})).toEqual({})
     expect(scrubSentrySpan({ attributes: {}, links: [{}] })).toEqual({ attributes: {}, links: [{}] })

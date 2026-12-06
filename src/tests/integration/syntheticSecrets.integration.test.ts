@@ -97,12 +97,10 @@ function describeFinding(finding: Finding, secrets: Secret[]): string {
 
 interface KnownLeak { id: string; task: string; leaks: Record<string, (finding: Finding) => boolean> }
 
-/** one finding exactly: its flow, secret, channel, part and call site (K2's lines carry no object, so their site is the whole line) */
+/** one finding exactly: its flow, secret, channel, part and call site */
 const leak = (flow: string, secret: string, channel: Channel, part: string, site: (text: string) => boolean) => (finding: Finding) =>
   finding.flow === flow && finding.secret === secret && finding.channel === channel && finding.part === part && site(callSite(finding))
 const failedSend = (site: string) => site === '[email] Failed to send'
-/** a corpus breadcrumb is what the scrubber left of the line, followed by the value: it is matched by what is left, never by the value */
-const corpusLine = (prefix: string) => (site: string) => site.startsWith(`${prefix}zzSYN`)
 
 const KNOWN_LEAKS: KnownLeak[] = [
   {
@@ -112,16 +110,6 @@ const KNOWN_LEAKS: KnownLeak[] = [
     leaks: {
       'the address in the log of a failed send': leak(FAILED_SEND, 'hook address', 'log', 'error', failedSend),
       'the address in the Sentry breadcrumb of a failed send': leak(FAILED_SEND, 'hook address', 'sentry', 'breadcrumb', failedSend),
-    },
-  },
-  {
-    // Sentry's scrubber leaves these free-text forms of a credential (Task 1112 Review 2)
-    id: 'K2',
-    task: 'Task 1133',
-    leaks: {
-      'a Bearer token in a Sentry breadcrumb': leak(CORPUS, 'corpus bearer token', 'sentry', 'breadcrumb', corpusLine('Authorization: [redacted] ')),
-      'a quoted password with a space in a Sentry breadcrumb': leak(CORPUS, 'corpus password, quoted', 'sentry', 'breadcrumb', corpusLine('password: "[redacted] ')),
-      'a password after a semicolon in a Sentry breadcrumb': leak(CORPUS, 'corpus password, after a semicolon', 'sentry', 'breadcrumb', corpusLine('password: [redacted];')),
     },
   },
 ]

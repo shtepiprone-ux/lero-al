@@ -15,9 +15,14 @@ const SENSITIVE_KEYS = new Set(['token', 'access_token', 'refresh_token', 'token
 const SENSITIVE_PARAM = /((?:^|[?&#;])(?:access_token|refresh_token|id_token|token|token_hash|code|code_verifier|apikey|api_key|password|new_password|secret|key)=)[^&#\s]*/gi
 /**
  * the credential names inside free text (a log line, an error message, JSON written into a string): `name=value`, `name: value`, `"name":"value"`. `code` is not one (Task 1112, O1112-3):
- * `error code: 23505` is the report's diagnosis.
+ * `error code: 23505` is the report's diagnosis. The whole value goes, where its own syntax ends (Task 1133, O1133-1): a quoted value (`"` or `'`) runs to its closing quote of the same kind,
+ * a backslash-escaped quote included, or to the end of the text when none closes it, and the closing quote stays; an unquoted value after `:` (a header, a log field, YAML) runs to the end of its
+ * line (RFC 9110 §5.5); one after `=` runs to the next whitespace, `&` or `#`, as `SENSITIVE_PARAM` does. Linear: each alternative has one quantifier over a class that excludes what ends it.
+ * Groups: 1 the name, 2 `:` or `=` before a quoted value, 3 its opening quote, 4 `:` and 5 `=` before an unquoted one; the replacement keeps them and replaces the value.
  */
-const FREE_TEXT_PARAM = /(["']?\b(?:access_token|refresh_token|id_token|token_hash|code_verifier|api_key|apikey|new_password|password|secret|authorization|token|key)["']?\s*[=:]\s*["']?)[^\s"'&;,}]+/gi
+const FREE_TEXT_PARAM = /(["']?\b(?:access_token|refresh_token|id_token|token_hash|code_verifier|api_key|apikey|new_password|password|secret|authorization|token|key)["']?\s*)(?:([=:]\s*)(["'])(?:(?!\3)[^\\]|\\[\s\S])+|(:\s*)(?![\s"'])[^\r\n]+|(=\s*)(?!["'])[^\s&#]+)/gi
+/** a `Bearer` credential with no name before it (RFC 6750 §2.1: `Bearer <token68>`), as `call with Bearer X failed` */
+const BEARER_CREDENTIAL = /\b(Bearer\s+)[A-Za-z0-9\-._~+/]+=*/gi
 /** Task 1112: the userinfo of an address (`https://user:password@host`), up to the last `@` before the host ends; it starts at the `//`, so a protocol-relative `//user:password@host` loses it too (Review 2) */
 const USERINFO = /\/\/[^\s/?#]*@/g
 const REDACTED = '[redacted]'
@@ -46,7 +51,7 @@ export const SENTRY_DATA_COLLECTION = {
 
 function blank(text: string): string {
   // Task 1112: userinfo first, because a parameter rule that matched inside it would take its `@` away and leave the part before the match
-  return text.replace(USERINFO, '//').replace(SENSITIVE_PARAM, `$1${REDACTED}`).replace(FREE_TEXT_PARAM, `$1${REDACTED}`)
+  return text.replace(USERINFO, '//').replace(SENSITIVE_PARAM, `$1${REDACTED}`).replace(FREE_TEXT_PARAM, `$1$2$3$4$5${REDACTED}`).replace(BEARER_CREDENTIAL, `$1${REDACTED}`)
 }
 
 /**

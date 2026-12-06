@@ -86,6 +86,43 @@ describe('instrumentation.register', () => {
     const mod = await import('../instrumentation')
     expect(mod.onRequestError).toBe(captureRequestError)
   })
+
+  // Task 1145 AC3: the log encoder is installed in the Node.js runtime before `sentry.server.config` loads (Sentry then wraps the encoder and gets the call's own arguments), and not in the edge runtime
+  describe('[SEC-1145-ORDER] the log encoder and the Sentry configuration', () => {
+    const METHODS = ['log', 'info', 'warn', 'error', 'debug'] as const
+    const saved = {} as Record<(typeof METHODS)[number], unknown>
+    const written: string[] = []
+    beforeEach(() => {
+      written.length = 0
+      for (const method of METHODS) {
+        saved[method] = console[method]
+        ;(console as unknown as Record<string, unknown>)[method] = (...args: unknown[]) => { written.push(`${method}:${args.length}:${String(args[0])}`) }
+      }
+    })
+    afterEach(() => { for (const method of METHODS) (console as unknown as Record<string, unknown>)[method] = saved[method] })
+
+    // what `console.error` writes at the moment the Sentry configuration of the runtime loads
+    const writtenWhenConfigurationLoads = async (runtime: 'nodejs' | 'edge') => {
+      const atLoad: string[] = []
+      vi.doMock(`../../sentry.${runtime === 'nodejs' ? 'server' : 'edge'}.config`, () => {
+        console.error('x\n[auth] forged')
+        atLoad.push(...written)
+        return {}
+      })
+      process.env.NEXT_RUNTIME = runtime
+      const { register } = await import('../instrumentation')
+      await register()
+      return atLoad
+    }
+
+    it('in the Node.js runtime console.error is already the encoder when the Sentry server configuration runs', async () => {
+      expect(await writtenWhenConfigurationLoads('nodejs')).toEqual(['error:1:x\\n[auth] forged'])
+    })
+
+    it('in the edge runtime the encoder is not installed', async () => {
+      expect(await writtenWhenConfigurationLoads('edge')).toEqual(['error:1:x\n[auth] forged'])
+    })
+  })
 })
 
 const report = () => ({

@@ -417,10 +417,16 @@ async function runCheck() {
     await flow('B5 auth callback', async () => {
       const code = randomWord('zzauthcode');
       secrets.push({ kind: 'authorization code', value: code });
-      await open(`/auth/callback?code=${code}&next=/sq`);
-      const finalUrl = new URL(page.url());
-      if (finalUrl.pathname !== '/sq/auth/login' || finalUrl.searchParams.get('error') !== 'auth_callback_failed') throw new Error(`the callback ended on ${finalUrl.pathname}`);
-      return 'the login page with auth_callback_failed';
+      const response = await open(`/auth/callback?code=${code}&next=/sq`);
+      // the callback's own redirect is judged: B2 leaves a session, so the login page itself goes on to the cabinet
+      const chain = [];
+      for (let request = response ? response.request() : null; request; request = request.redirectedFrom()) chain.unshift(request);
+      const callback = chain.find((request) => new URL(request.url()).pathname === '/auth/callback');
+      const target = callback?.redirectedTo() ? new URL(callback.redirectedTo().url()) : null;
+      if (!target || target.pathname !== '/sq/auth/login' || target.searchParams.get('error') !== 'auth_callback_failed') {
+        throw new Error(`the callback redirected to ${target ? target.pathname : 'nothing'}; the chain: ${chain.map((request) => new URL(request.url()).pathname).join(' > ')}`);
+      }
+      return 'the callback redirected to the login page with auth_callback_failed';
     });
 
     // the last page is left by a navigation too, so Speed Insights sends for it

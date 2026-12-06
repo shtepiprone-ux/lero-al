@@ -198,6 +198,9 @@ describe('[SEC-1129-JUDGE] the judgment', () => {
     expect(flow).toContain("secrets.push({ kind: 'authorization code'")
     expect(flow).toContain('/auth/callback?code=${')
     expect(flow).toContain('auth_callback_failed')
+    // Task 1147 Revision 2: the callback's own redirect is judged, not the page the browser ends on (B2 leaves a session, so the login page goes on to the cabinet)
+    expect(flow).toContain('redirectedFrom()')
+    expect(flow).toContain('redirectedTo()')
   })
 })
 

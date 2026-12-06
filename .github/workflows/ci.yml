@@ -578,13 +578,20 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SECURITY_CI_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SECURITY_CI_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
+          # Task 1129: this build only (never a deployed one) reports its client Sentry to the job's loopback receiver
+          NEXT_PUBLIC_SENTRY_DSN: http://synthetic@127.0.0.1:8969/1
         run: npm run build
       - run: npm run check:css-vars
+      # Task 1129: records every Sentry envelope of the client and the server on loopback, for the browser-secrets check
+      - name: Telemetry receiver on loopback (Task 1129)
+        run: node scripts/check-browser-secrets.mjs --receive "$RUNNER_TEMP/telemetry.ndjson" &
       - name: Start the production server
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SECURITY_CI_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SECURITY_CI_SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
+          # Task 1129: `@sentry/node` mirrors every finished envelope (after `beforeSend`) to the receiver
+          SENTRY_SPOTLIGHT: http://127.0.0.1:8969/stream
         run: nohup npm start > server.log 2>&1 &
       - name: Wait for the server
         run: |
@@ -613,8 +620,22 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
           SYNTHETIC_RUN_LOG: ${{ runner.temp }}/synthetic-runs.txt
         run: node scripts/check-signed-in-pages.mjs
+      # Task 1129: opens the recovery, confirmation, e-mail change and Google callback pages with real and synthetic
+      # one-time tokens of a synthetic user and fails when a secret reaches a channel its row does not allow.
+      - name: Secrets of the token pages leave by no browser channel (Task 1129)
+        id: browser-secrets
+        env:
+          BASE_URL: http://127.0.0.1:3000
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SECURITY_CI_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SECURITY_CI_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
+          SYNTHETIC_RUN_LOG: ${{ runner.temp }}/synthetic-runs.txt
+          SERVER_LOG: server.log
+          TELEMETRY_CAPTURE: ${{ runner.temp }}/telemetry.ndjson
+        run: node scripts/check-browser-secrets.mjs
+      # Task 1129 (owner, 2026-12-06): a failed browser-secrets check may have found a real token in server.log, so no artifact then
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: failure()
+        if: failure() && steps.browser-secrets.outcome != 'failure'
         with:
           name: click-shield-report
           path: |

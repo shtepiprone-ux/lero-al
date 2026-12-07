@@ -2077,7 +2077,7 @@
   },
   "seo": {
     "listings_description": "Sfoglia appartamenti, case, terreni e immobili commerciali in vendita e in affitto in tutto il territorio albanese. Filtra per città, prezzo, superficie e locali su Lero.al.",
-    "listing_title": "{type} {deal, select, rent {in affitto} other {in vendita}}{location, select, none {} other { a {location}}}",
+    "listing_title": "{type} {deal, select, rent {in affitto} other {in vendita}}{location, select, none {} other { a {location}}}{rooms, select, none {} other {, {rooms, plural, one {# locale} other {# locali}}}}{area, select, none {} other {, {area} m²}}",
     "listing_description": "{type} {deal, select, rent {in affitto} other {in vendita}}{location, select, none {} other { a {location}}}{rooms, select, none {} other {, locali: {rooms}}}{area, select, none {} other {, {area} m²}}{price, select, none {} other {. Prezzo: {price}}}. Foto e dettagli su Lero.al."
   },
   "dashboard": {

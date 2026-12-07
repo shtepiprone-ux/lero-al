@@ -73,6 +73,7 @@ beforeEach(() => {
       listing('apartament-1'),
       listing('toke-1', { listing_type: 'rent', property_type: 'land', rooms: null, area_gross: null, area_net: null, location: null, price: 300 }),
       listing('net-only', { area_gross: null, area_net: 58 }),
+      listing('one-room', { rooms: 1 }),
       listing('arkiv-1', { status: 'archived' }),
       listing('shitur-1', { status: 'sold', updated_at: longAgo }),
       listing('zz_synth_abc-flat'),
@@ -85,11 +86,11 @@ describe('listing SEO metadata (Task 1036 AC2)', () => {
     const price = `${formatCount(65000, 'en')} EUR`
 
     const en = await meta('en', 'apartament-1')
-    expect(en.title).toBe('Apartment for sale in Durres | Lero.al')
+    expect(en.title).toBe('Apartment for sale in Durres, 2 rooms, 65 m² | Lero.al')
     expect(en.description).toBe(`Apartment for sale in Durres, rooms: 2, 65 m². Price: ${price}. Photos and details on Lero.al.`)
 
     const uk = await meta('uk', 'apartament-1')
-    expect(uk.title).toBe('Квартира — продаж, Durres | Lero.al')
+    expect(uk.title).toBe('Квартира — продаж, Durres, 2 кімнати, 65 м² | Lero.al')
     expect(uk.description).toBe(`Квартира — продаж, Durres, кімнат: 2, 65 м². Ціна: ${price}. Фото та подробиці на Lero.al.`)
 
     // the property type is the language's own word, from listing.property_type_apartment
@@ -119,6 +120,11 @@ describe('listing SEO metadata (Task 1036 AC2)', () => {
     expect(land.alternates).toEqual(localeAlternates('en', '/listings/toke-1'))
 
     expect((await meta('en', 'net-only')).description).toContain(', 58 m².')
+  })
+
+  it('Task 1151 AC1: a one-room listing names its room in the singular of the page\'s language', async () => {
+    expect((await meta('en', 'one-room')).title).toBe('Apartment for sale in Durres, 1 room, 65 m² | Lero.al')
+    expect((await meta('uk', 'one-room')).title).toBe('Квартира — продаж, Durres, 1 кімната, 65 м² | Lero.al')
   })
 
   it('a hidden, a non-public, a closed-past-limit and a synthetic listing keep their noindex metadata and carry no alternates', async () => {

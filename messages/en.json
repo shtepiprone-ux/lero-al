@@ -2077,7 +2077,7 @@
   },
   "seo": {
     "listings_description": "Browse apartments, houses, land and commercial property for sale and for rent across Albania. Filter by city, price, area and rooms on Lero.al.",
-    "listing_title": "{type} {deal, select, rent {for rent} other {for sale}}{location, select, none {} other { in {location}}}",
+    "listing_title": "{type} {deal, select, rent {for rent} other {for sale}}{location, select, none {} other { in {location}}}{rooms, select, none {} other {, {rooms, plural, one {# room} other {# rooms}}}}{area, select, none {} other {, {area} m²}}",
     "listing_description": "{type} {deal, select, rent {for rent} other {for sale}}{location, select, none {} other { in {location}}}{rooms, select, none {} other {, rooms: {rooms}}}{area, select, none {} other {, {area} m²}}{price, select, none {} other {. Price: {price}}}. Photos and details on Lero.al."
   },
   "dashboard": {

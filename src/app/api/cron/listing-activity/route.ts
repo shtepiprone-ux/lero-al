@@ -1,7 +1,7 @@
 /**
  * GET /api/cron/listing-activity
  *
- * Hourly job — recomputes the per-day listing activity aggregate (`listing_activity_daily`) for
+ * Scheduled job (daily at 00:30 UTC, `30 0 * * *`; the cadence is `ACTIVITY_REFRESH_CADENCE`, see Schedule below) — recomputes the per-day listing activity aggregate (`listing_activity_daily`) for
  * YESTERDAY and TODAY in Europe/Tirane, absorbing late writes. Task 849 (Sprint 78, D78-4).
  *
  * Vercel calls cron paths with HTTP GET and sends `Authorization: Bearer ${CRON_SECRET}`. Delivery is

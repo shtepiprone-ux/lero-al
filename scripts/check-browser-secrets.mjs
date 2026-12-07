@@ -2,8 +2,8 @@
 /**
  * check-browser-secrets.mjs — the secrets of the pages that carry a credential leave by no browser channel they may not use (Task 1129).
  *
- * WHY: four pages hold a credential in their address (the recovery page and `/auth/confirm` a `token_hash`, the e-mail change page a `token`, the Google callback an ID token in the
- * fragment). Task 1126 follows secrets through the server code only; no test opened these pages in a browser and looked where their secrets went. On CI's build the telemetry did not
+ * WHY: five entries hold a credential in their address (the recovery page and `/auth/confirm` a `token_hash`, the e-mail change page a `token`, the Google callback an ID token in the
+ * fragment, `/auth/callback` an authorization code). Task 1126 follows secrets through the server code only; no test opened these pages in a browser and looked where their secrets went. On CI's build the telemetry did not
  * even run: the Vercel scripts are served only by Vercel and send nothing to an automated browser, and the client Sentry has no DSN.
  *
  * TWO MODES
@@ -17,8 +17,8 @@
  *     3. planted values prove each channel is captured: `/en?zzplant=<v1>` (Analytics, Speed Insights, server Sentry), a thrown page error with <v2> (client Sentry), and
  *        `fetch('https://plant.invalid/?<v3>')` (another request, aborted after it is recorded);
  *     4. flows with real one-time tokens: B1 recovery (a new password submitted, the success state), B2 magic link through `/auth/confirm` (a session cookie, `/sq`), B3 the e-mail
- *        change page with a synthetic token (its error state), B4 the Google callback with a synthetic ID token in the fragment (the fragment removed); each page is left by a
- *        navigation, so Speed Insights sends;
+ *        change page with a synthetic token (its error state), B4 the Google callback with a synthetic ID token in the fragment (the fragment removed), B5 `/auth/callback` with a
+ *        synthetic authorization code (the login page with `auth_callback_failed`); each page is left by a navigation, so Speed Insights sends;
  *     5. the judgment: Analytics, Speed Insights, the client and server Sentry envelopes and the server log hold no secret; any other request holds one only when it goes to the
  *        site's or the Supabase origin; every planted value is found; a leak on the known-leak list (O1126-2) is reported as known, and an entry that no longer leaks fails;
  *     6. the user is removed by `run.cleanup()` whether the check passed or failed.
@@ -59,6 +59,19 @@ export const VERCEL_SCRIPTS = {
  * @type {{ task: string, channel: string, kind: string, host: string }[]}
  */
 export const KNOWN_LEAKS = [];
+
+/**
+ * Every file of `src` that reads a credential from its address (Task 1147), the parameter it reads and the flow of the check that opens it. `scripts/__tests__/address-credentials.test.ts`
+ * derives the files from the source and fails when they differ from this list or a `flow` is no flow of the check.
+ * @type {{ file: string, param: 'code' | 'token_hash' | 'token' | 'fragment', flow: string }[]}
+ */
+export const ADDRESS_CREDENTIAL_ENTRIES = [
+  { file: 'src/app/[locale]/(site)/auth/reset-password/page.tsx', param: 'token_hash', flow: 'B1 recovery' },
+  { file: 'src/app/auth/confirm/route.ts', param: 'token_hash', flow: 'B2 magic link' },
+  { file: 'src/app/[locale]/(site)/auth/confirm-email/page.tsx', param: 'token', flow: 'B3 e-mail change' },
+  { file: 'src/app/auth/google/callback/GoogleCallbackRelay.tsx', param: 'fragment', flow: 'B4 Google callback' },
+  { file: 'src/app/auth/callback/route.ts', param: 'code', flow: 'B5 auth callback' },
+];
 
 /** @typedef {{ channel: string, host: string, origin: string, text: string }} Unit */
 /** @typedef {{ channel: string, kind: string, host: string }} Leak */
@@ -401,6 +414,21 @@ async function runCheck() {
       return 'the fragment removed';
     });
 
+    await flow('B5 auth callback', async () => {
+      const code = randomWord('zzauthcode');
+      secrets.push({ kind: 'authorization code', value: code });
+      const response = await open(`/auth/callback?code=${code}&next=/sq`);
+      // the callback's own redirect is judged: B2 leaves a session, so the login page itself goes on to the cabinet
+      const chain = [];
+      for (let request = response ? response.request() : null; request; request = request.redirectedFrom()) chain.unshift(request);
+      const callback = chain.find((request) => new URL(request.url()).pathname === '/auth/callback');
+      const target = callback?.redirectedTo() ? new URL(callback.redirectedTo().url()) : null;
+      if (!target || target.pathname !== '/sq/auth/login' || target.searchParams.get('error') !== 'auth_callback_failed') {
+        throw new Error(`the callback redirected to ${target ? target.pathname : 'nothing'}; the chain: ${chain.map((request) => new URL(request.url()).pathname).join(' > ')}`);
+      }
+      return 'the callback redirected to the login page with auth_callback_failed';
+    });
+
     // the last page is left by a navigation too, so Speed Insights sends for it
     if (!page.isClosed()) await open('/en');
     await context.close();
@@ -438,7 +466,7 @@ async function runCheck() {
   emit(`clean-up: ${cleanup.verified ? 'verified' : 'NOT verified'}, ${cleanup.remaining < 0 ? '?' : cleanup.remaining} rows left`);
   for (const error of cleanup.errors ?? []) emit(`  clean-up error: ${error}`);
 
-  const ok = checkError === null && flows.length === 4 && flows.every((entry) => entry.ok) && result.ok && cleanup.verified === true;
+  const ok = checkError === null && flows.length === 5 && flows.every((entry) => entry.ok) && result.ok && cleanup.verified === true;
   emit(ok ? 'browser secrets: passed' : 'browser secrets: FAILED');
   return ok ? 0 : 1;
 }

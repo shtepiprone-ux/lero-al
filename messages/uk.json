@@ -2985,6 +2985,8 @@
       "relative_time_section_nested_link": "усередині посилання (showTooltip=false) — aria-label все ще містить абсолютний час, але без окремої точки табуляції",
       "relative_time_section_base_date": "baseDate задано — порівнюється із заданим моментом, а не з поточним/переглядовим годинником",
       "filter_chip_long_label": "Квартири на продаж у центрі Тирани з видом на море",
+      "badge_caption_tones": "Тони",
+      "badge_caption_on_photo": "Поверх фото",
       "badge_caption_sizes": "Розміри: xs / sm (типовий) / lg",
       "badge_caption_long_label": "Довга мітка, без обрізання",
       "badge_caption_counts": "Лічильники: звичайний, круглий, нейтральний",

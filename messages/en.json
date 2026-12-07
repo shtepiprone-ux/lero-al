@@ -2985,6 +2985,8 @@
       "relative_time_section_nested_link": "nested inside a link (showTooltip=false) — the aria-label still carries the absolute time, but no separate tab stop is added",
       "relative_time_section_base_date": "baseDate set — compares against a caller-supplied instant instead of the live/preview clock",
       "filter_chip_long_label": "Apartments for sale in the centre of Tirana with a sea view",
+      "badge_caption_tones": "Tones",
+      "badge_caption_on_photo": "Over a photo",
       "badge_caption_sizes": "Sizes: xs / sm (default) / lg",
       "badge_caption_long_label": "Long label, no clipping",
       "badge_caption_counts": "Counts: plain, round, neutral",

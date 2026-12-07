@@ -1,9 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { Box, Center, ScrollArea, Group, UnstyledButton, Paper, useMantineTheme, useMatches } from '@mantine/core'
+import { Box, ScrollArea, Group, UnstyledButton, Paper, useMantineTheme, useMatches } from '@mantine/core'
 import { AppImage } from '@/design-system/media/AppImage'
-import { Maximize2 } from 'lucide-react'
+import { MediaPlaceholder } from '@/design-system/media/MediaPlaceholder'
 import { LightboxView, type LightboxViewLabels } from '@/modules/listings/components/LightboxView'
 import { GalleryDesktopNavigation } from './GalleryDesktopNavigation'
 import { GalleryThumbnailButton } from './GalleryThumbnailButton'
@@ -13,7 +13,7 @@ import { useSwipeTrackSync, buildWrappedSlides } from '@/hooks/useSwipeTrackSync
 
 // The mobile frame clips, it is not a scroll container (see the comment above the frame): the clip is the pattern's own style, not a Tailwind utility.
 const mobileFrameStyle = { overflow: 'clip' } as const
-// The photo frame clips its photo to its rounded corners (Mantine has no overflow prop; Task 1152 Revision 2 moved it off Tailwind).
+// The photo frame clips its photo, and the empty frame its placeholder, to the rounded corners (Mantine has no overflow prop; Task 1152 Revisions 2 and 4).
 const photoFrameStyle = { overflow: 'hidden' } as const
 // The frame height of `GalleryStaticFrame` (`globals.css` `--listing-gallery-h-*`), per theme breakpoint (sm 640px, md 768px).
 const GALLERY_FRAME_HEIGHT = {
@@ -74,10 +74,10 @@ export function MantineListingGalleryPattern({ images, title, labels }: MantineL
 
   if (images.length === 0) {
     return (
-      <Paper withBorder radius="lg" bg="var(--muted)" h={GALLERY_FRAME_HEIGHT}>
-        <Center h="100%">
-          <Maximize2 size={theme.other.iconSize.banner} color="var(--muted-foreground)" aria-hidden="true" />
-        </Center>
+      // O1152-22 (Task 1152 Revision 4): the photo frame's 12px corners and the canonical photo placeholder, decorative
+      // as the icon it replaces; the frame is its placeholder's positioned parent and clips it to the rounded border.
+      <Paper withBorder radius="xl" pos="relative" h={GALLERY_FRAME_HEIGHT} style={photoFrameStyle}>
+        <MediaPlaceholder iconSize="banner" label="" />
       </Paper>
     )
   }

@@ -2985,6 +2985,8 @@
       "relative_time_section_nested_link": "brenda një lidhjeje (showTooltip=false) — aria-label mban ende kohën absolute, por nuk shtohet një ndalesë tab e veçantë",
       "relative_time_section_base_date": "baseDate i vendosur — krahasohet me një moment të dhënë nga thirrësi, jo me orën aktuale/paraqitëse",
       "filter_chip_long_label": "Apartamente në shitje në qendër të Tiranës me pamje nga deti",
+      "badge_caption_tones": "Tonet",
+      "badge_caption_on_photo": "Mbi foto",
       "badge_caption_sizes": "Madhësitë: xs / sm (parazgjedhur) / lg",
       "badge_caption_long_label": "Etiketë e gjatë, pa prerje",
       "badge_caption_counts": "Numëruesit: i thjeshtë, rrethor, neutral",

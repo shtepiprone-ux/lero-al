@@ -33,8 +33,8 @@ export const Default: Story = {
     return (
       <MantineStoryShell>
         <MantineStoryStack>
-          {/* Semantic tones (the `tone` variant) */}
-          <MantineStorySection label={t('admin_table_col_status')}>
+          {/* Semantic tones (the `tone` variant), captioned as tones, not statuses (O1152-22) */}
+          <MantineStorySection label={t('badge_caption_tones')}>
             <MantineBadge variant="tone" tone="success">{t('admin_status_active')}</MantineBadge>
             <MantineBadge variant="tone" tone="warning">{t('admin_status_pending')}</MantineBadge>
             <MantineBadge variant="tone" tone="danger">{t('badge_blocked')}</MantineBadge>
@@ -43,7 +43,11 @@ export const Default: Story = {
             <MantineBadge variant="tone" tone="info">{t('badge_info')}</MantineBadge>
             <MantineBadge variant="tone" tone="purple">{t('badge_purple')}</MantineBadge>
             <MantineBadge variant="tone" tone="sale">{t('badge_sale')}</MantineBadge>
-            {/* The `onPhoto` tone: a label over a photo (the listing card's photo count, the gallery counter), O1152-17. */}
+          </MantineStorySection>
+
+          {/* The `onPhoto` tone: a label over a photo (the listing card's photo count, the gallery counter), O1152-17;
+              its own captioned section, so it does not read as one more tone of a row (O1152-22). */}
+          <MantineStorySection label={t('badge_caption_on_photo')}>
             <MantineBadge variant="tone" tone="onPhoto">12</MantineBadge>
           </MantineStorySection>
 

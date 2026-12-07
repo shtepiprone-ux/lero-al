@@ -53,6 +53,34 @@ describe('MantineListingGalleryPattern — the photo counter (Task 1152 O1152-17
   })
 })
 
+// Task 1152 Revision 4 (owner decision O1152-22, 2026-12-07, translated: "Everything in Revision 4"): the empty gallery
+// takes the photo frame's 12px corners (`xl`, the frame's `bdrs="xl"`) and shows the canonical photo placeholder,
+// the glyph a card without a photo shows, instead of an "expand" icon.
+describe('MantineListingGalleryPattern — the empty gallery (Task 1152 Revision 4, O1152-22)', () => {
+  function renderEmpty() {
+    return render(
+      <MantineProvider theme={theme}>
+        <MantineListingGalleryPattern images={[]} title="Modern Apartment" labels={labels} />
+      </MantineProvider>,
+    )
+  }
+
+  it('renders the canonical media placeholder and no other icon', () => {
+    const { container, getByTestId } = renderEmpty()
+    const placeholder = getByTestId('media-placeholder')
+    const icons = [...container.querySelectorAll('svg')]
+    expect(icons).toHaveLength(1)
+    expect(placeholder.contains(icons[0])).toBe(true)
+  })
+
+  it('rounds its frame with the photo frame radius, xl', () => {
+    const { container } = renderEmpty()
+    const frame = container.querySelector<HTMLElement>('.mantine-Paper-root')
+    expect(frame).not.toBeNull()
+    expect(frame?.style.getPropertyValue('--paper-radius')).toBe('var(--mantine-radius-xl)')
+  })
+})
+
 // Task 1152 Revision 2 (owner decision 2026-12-07, translated: "Migrate in Revision 2"; checklist U2): the file the
 // revision changes leaves Tailwind. These are the utilities `scripts/enrolled-tailwind-baseline.json` held for it.
 const FORMER_UTILITIES = [

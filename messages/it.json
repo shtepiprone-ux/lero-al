@@ -2985,6 +2985,8 @@
       "relative_time_section_nested_link": "annidato in un link (showTooltip=false) — l'aria-label mantiene ancora l'ora assoluta, ma senza un tab stop separato",
       "relative_time_section_base_date": "baseDate impostato — confronta con un istante fornito dal chiamante, non con l'orologio live/di anteprima",
       "filter_chip_long_label": "Appartamenti in vendita nel centro di Tirana con vista mare",
+      "badge_caption_tones": "Toni",
+      "badge_caption_on_photo": "Sopra una foto",
       "badge_caption_sizes": "Dimensioni: xs / sm (predefinito) / lg",
       "badge_caption_long_label": "Etichetta lunga, senza troncamento",
       "badge_caption_counts": "Contatori: semplice, rotondo, neutro",

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { ContactForm } from '@/modules/contacts/components/ContactForm'
+import { localeAlternates } from '@/lib/seo/alternates'
 
 export async function generateMetadata({
   params,
@@ -12,6 +13,7 @@ export async function generateMetadata({
   return {
     title: `${t('title')} — Lero.al`,
     description: t('subtitle'),
+    alternates: localeAlternates(locale, '/contact'),
   }
 }
 

@@ -2075,6 +2075,11 @@
       "email_transient": "Ваше повідомлення збережено, але виникла тимчасова проблема з нашою системою електронної пошти. Ми зв'яжемося з вами якнайшвидше."
     }
   },
+  "seo": {
+    "listings_description": "Переглядайте квартири, будинки, землю та комерційну нерухомість на продаж і в оренду по всій Албанії. Фільтруйте за містом, ціною, площею та кількістю кімнат на Lero.al.",
+    "listing_title": "{type} — {deal, select, rent {оренда} other {продаж}}{location, select, none {} other {, {location}}}",
+    "listing_description": "{type} — {deal, select, rent {оренда} other {продаж}}{location, select, none {} other {, {location}}}{rooms, select, none {} other {, кімнат: {rooms}}}{area, select, none {} other {, {area} м²}}{price, select, none {} other {. Ціна: {price}}}. Фото та подробиці на Lero.al."
+  },
   "dashboard": {
     "common": {
       "retry": "Спробувати ще раз",

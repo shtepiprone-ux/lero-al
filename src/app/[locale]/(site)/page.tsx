@@ -13,6 +13,7 @@ import { HowItWorksSteps } from '@/components/shared/HowItWorksSteps'
 import { MantineHomeSection } from '@/design-system/mantine/patterns'
 import { SECTION_HEADING_FZ } from '@/design-system/mantine/typography'
 import { theme } from '@/design-system/mantine/theme'
+import { localeAlternates } from '@/lib/seo/alternates'
 
 // Task 782 — Server Component (async, no client hooks available); see PopularLocationsView.tsx
 // for the `!` rationale (createTheme()'s own return type is deep-partial, not this project's
@@ -20,6 +21,12 @@ import { theme } from '@/design-system/mantine/theme'
 const iconSize = theme.other!.iconSize!
 const boxSize = theme.other!.boxSize!
 const layout = theme.other!.layout!
+
+// Task 1036: only the alternates; the title and description stay the layout's
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
+  const { locale } = await params
+  return { alternates: localeAlternates(locale, '') }
+}
 
 export default async function HomePage() {
   const t = await getTranslations('home')

@@ -144,6 +144,37 @@ describe('the neutral tone is the light chip (O1152-15 b)', () => {
   })
 })
 
+// Task 1152 Revision 2 (owner O1152-17, 2026-12-07, translated: "On a photo the dark one stays"): a label over a photo
+// (the listing card's photo count, the gallery counter) is the `onPhoto` tone, `main`'s solid gray badge (D78-26); the
+// light `neutral` chip is for rows and dialogs.
+describe('a label over a photo is the solid gray onPhoto tone (O1152-17)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
+      matches: false, media: query, onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    })))
+  })
+
+  it('maps onPhoto to gray and the filled variant; neutral stays light', () => {
+    expect(BADGE_TONES.onPhoto).toBe('gray')
+    expect(BADGE_TONE_VARIANT.onPhoto).toBe('filled')
+    expect(BADGE_TONE_VARIANT.neutral).toBe('light')
+  })
+
+  it('MantineBadge renders the onPhoto tone solid gray and the neutral tone light', () => {
+    const { container } = render(
+      createElement(MantineProvider, { theme }, [
+        createElement(MantineBadge, { key: 'photo', variant: 'tone', tone: 'onPhoto', 'data-testid': 'photo' }, '5'),
+        createElement(MantineBadge, { key: 'neutral', variant: 'tone', tone: 'neutral', 'data-testid': 'neutral' }, 'Region'),
+      ]),
+    )
+    const photo = container.querySelector('[data-testid="photo"]')
+    expect(photo?.getAttribute('data-variant')).toBe('filled')
+    expect(photo?.getAttribute('style') ?? '').toContain('--badge-bg: var(--mantine-color-gray-filled)')
+    expect(container.querySelector('[data-testid="neutral"]')?.getAttribute('data-variant')).toBe('light')
+  })
+})
+
 // Task 859 Revision 7 (R49, owner D78-26): every status and tone badge is the solid look, white text on the colour's
 // index-7 stop (the theme's primaryShade). WCAG 2.x contrast of that pair, read from the theme and the registry, never
 // retyped.

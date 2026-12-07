@@ -168,7 +168,7 @@ export function MantineListingCardPattern({
 
   const photoCountPart = !!photoCount && photoCount > 0 && (
     <Box data-card-part="photo-count" pos="absolute" bottom={inset} right={inset}>
-      <MantineBadge variant="tone" tone="neutral">
+      <MantineBadge variant="tone" tone="onPhoto">
         {photoCount}
       </MantineBadge>
     </Box>

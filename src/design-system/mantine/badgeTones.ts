@@ -12,11 +12,16 @@ import type { ContactStatus, ListingStatus, ReportStatus, TicketStatus, UserRole
  * users table). A badge carries no icon (owner decision D78-29, 2026-10-08): the registry stores none.
  */
 
-/** The semantic tones a badge can carry on its own (a label that is not a status). */
-export type BadgeSemanticTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'brand' | 'sale' | 'purple'
+/**
+ * The semantic tones a badge can carry on its own (a label that is not a status). `onPhoto` is a label over a photo (the
+ * listing card's photo count, the gallery counter): `main`'s solid gray badge (owner O1152-17, 2026-12-07, Task 1152
+ * Revision 2, translated: "On a photo the dark one stays"; D78-26).
+ */
+export type BadgeSemanticTone = 'neutral' | 'onPhoto' | 'info' | 'success' | 'warning' | 'danger' | 'brand' | 'sale' | 'purple'
 
 export const BADGE_TONES: Record<BadgeSemanticTone, MantineColor> = {
   neutral: 'gray',
+  onPhoto: 'gray',
   info: 'blueLight',
   success: 'green',
   warning: 'yellow',
@@ -29,10 +34,11 @@ export const BADGE_TONES: Record<BadgeSemanticTone, MantineColor> = {
 /**
  * The look of a `tone` badge (owner O1152-15 b, 2026-12-07, Task 1152 Revision 1): the `neutral` tone, a label that is not a status (a location's
  * type, a support topic), is the theme's light gray chip, the look of the neutral count (`BADGE_COUNT_EMPHASIS.neutral`), so it stays lighter than
- * the text of its row; every other tone is the solid fill of the `Badge` theme entry. A `status` badge is always solid.
+ * the text of its row; every other tone, `onPhoto` included (O1152-17), is the solid fill of the `Badge` theme entry. A `status` badge is always solid.
  */
 export const BADGE_TONE_VARIANT: Record<BadgeSemanticTone, 'filled' | 'light'> = {
   neutral: 'light',
+  onPhoto: 'filled',
   info: 'filled',
   success: 'filled',
   warning: 'filled',

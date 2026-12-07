@@ -10,7 +10,8 @@ import { MantineStoryShell, MantineStorySection, MantineStoryStack } from '../_M
 // the `Badge` theme entry (pill, solid fill at the colour's index-7 stop, white text, 12px/500), the same as the
 // `ListingCard` Story and on every other surface. `Default` shows the tones, the sizes and the counts (a badge is text only, D78-29);
 // `Statuses` shows every registry entity x every value with its label. Task 1152 Revision 1 (owner O1152-15 b): the `neutral` tone is the one tone
-// on the theme's light gray chip (the neutral count's look), lighter than the text of its row; a gray status stays solid. Every caption is a locale key, and the
+// on the theme's light gray chip (the neutral count's look), lighter than the text of its row; a gray status stays solid. Revision 2 (O1152-17): the
+// `onPhoto` tone, a label over a photo, is the solid gray badge; the neutral sample carries its own label, not a status label. Every caption is a locale key, and the
 // captioned sections come from the Story-chrome owner (`MantineStorySection`), so this Story writes no presentation
 // (Task 859 Revision 8, R56).
 const meta: Meta = {
@@ -37,11 +38,13 @@ export const Default: Story = {
             <MantineBadge variant="tone" tone="success">{t('admin_status_active')}</MantineBadge>
             <MantineBadge variant="tone" tone="warning">{t('admin_status_pending')}</MantineBadge>
             <MantineBadge variant="tone" tone="danger">{t('badge_blocked')}</MantineBadge>
-            <MantineBadge variant="tone" tone="neutral">{t('admin_status_archived')}</MantineBadge>
+            <MantineBadge variant="tone" tone="neutral">{t('badge_neutral')}</MantineBadge>
             <MantineBadge variant="tone" tone="brand">{t('badge_brand')}</MantineBadge>
             <MantineBadge variant="tone" tone="info">{t('badge_info')}</MantineBadge>
             <MantineBadge variant="tone" tone="purple">{t('badge_purple')}</MantineBadge>
             <MantineBadge variant="tone" tone="sale">{t('badge_sale')}</MantineBadge>
+            {/* The `onPhoto` tone: a label over a photo (the listing card's photo count, the gallery counter), O1152-17. */}
+            <MantineBadge variant="tone" tone="onPhoto">12</MantineBadge>
           </MantineStorySection>
 
           {/* Size comparison: xs / sm (theme default) / lg */}
@@ -55,7 +58,7 @@ export const Default: Story = {
           <MantineStorySection label={t('badge_caption_long_label')}>
             <MantineBadge variant="tone" tone="danger">{t('badge_blocked')}</MantineBadge>
             <MantineBadge variant="tone" tone="warning">{t('admin_status_pending')}</MantineBadge>
-            <MantineBadge variant="tone" tone="neutral">{t('admin_status_archived')}</MantineBadge>
+            <MantineBadge variant="tone" tone="neutral">{t('badge_neutral')}</MantineBadge>
           </MantineStorySection>
 
           {/* The `count` variant: a number, optionally round (Mantine's native counter), on its host's emphasis. */}

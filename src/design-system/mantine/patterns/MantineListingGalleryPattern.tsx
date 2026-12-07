@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Box, ScrollArea, Group, UnstyledButton, Paper, useMantineTheme, useMatches } from '@mantine/core'
+import { Box, Center, ScrollArea, Group, UnstyledButton, Paper, useMantineTheme, useMatches } from '@mantine/core'
 import { AppImage } from '@/design-system/media/AppImage'
 import { Maximize2 } from 'lucide-react'
 import { LightboxView, type LightboxViewLabels } from '@/modules/listings/components/LightboxView'
@@ -13,6 +13,14 @@ import { useSwipeTrackSync, buildWrappedSlides } from '@/hooks/useSwipeTrackSync
 
 // The mobile frame clips, it is not a scroll container (see the comment above the frame): the clip is the pattern's own style, not a Tailwind utility.
 const mobileFrameStyle = { overflow: 'clip' } as const
+// The photo frame clips its photo to its rounded corners (Mantine has no overflow prop; Task 1152 Revision 2 moved it off Tailwind).
+const photoFrameStyle = { overflow: 'hidden' } as const
+// The frame height of `GalleryStaticFrame` (`globals.css` `--listing-gallery-h-*`), per theme breakpoint (sm 640px, md 768px).
+const GALLERY_FRAME_HEIGHT = {
+  base: 'var(--listing-gallery-h-mobile)',
+  sm: 'var(--listing-gallery-h-tablet)',
+  md: 'var(--listing-gallery-h-desktop)',
+}
 
 export interface MantineListingGalleryImage {
   url: string
@@ -66,19 +74,18 @@ export function MantineListingGalleryPattern({ images, title, labels }: MantineL
 
   if (images.length === 0) {
     return (
-      <Paper
-        withBorder
-        radius="lg"
-        className="flex items-center justify-center bg-muted h-[var(--listing-gallery-h-mobile)] sm:h-[var(--listing-gallery-h-tablet)] md:h-[var(--listing-gallery-h-desktop)]"
-      >
-        <Maximize2 className="h-10 w-10 text-muted-foreground" aria-hidden="true" />
+      <Paper withBorder radius="lg" bg="var(--muted)" h={GALLERY_FRAME_HEIGHT}>
+        <Center h="100%">
+          <Maximize2 size={theme.other.iconSize.banner} color="var(--muted-foreground)" aria-hidden="true" />
+        </Center>
       </Paper>
     )
   }
 
   return (
     <div>
-      <div className="relative overflow-hidden rounded-lg h-[var(--listing-gallery-h-mobile)] sm:h-[var(--listing-gallery-h-tablet)] md:h-[var(--listing-gallery-h-desktop)]">
+      {/* `bdrs="xl"` is the 12px of the former `rounded-lg` (`globals.css` `--radius-lg` = `--radius` = 0.75rem). */}
+      <Box pos="relative" h={GALLERY_FRAME_HEIGHT} bdrs="xl" style={photoFrameStyle}>
         {/* Mobile: full-bleed transform-driven track, one photo per swipe/drag/arrow-key, no
             adjacent-photo peeking — `useSwipeTrackSync` owns the gesture directly, clamping live
             drag offset to one slide width and animating a settle by at most one internal step;
@@ -91,14 +98,18 @@ export function MantineListingGalleryPattern({ images, title, labels }: MantineL
         {!isMobile ? (
           <UnstyledButton
             onClick={() => setOpened(true)}
-            className="absolute inset-0 block h-full w-full"
+            pos="absolute"
+            inset={0}
+            display="block"
+            w="100%"
+            h="100%"
             aria-label={title}
           >
             {/* Task 886 R41: AppImage (gallery-main fills its parent), so a failed photo shows the canonical placeholder. */}
             <AppImage variant="gallery-main" src={images[activeIndex].url} alt={title} />
           </UnstyledButton>
         ) : (
-          <div ref={mobileContainerRef} {...containerA11yProps} className="h-full w-full" style={mobileFrameStyle}>
+          <Box ref={mobileContainerRef} {...containerA11yProps} w="100%" h="100%" style={mobileFrameStyle}>
             <div ref={mobileTrackRef} style={mobileTrackStyle}>
               {buildWrappedSlides(images).map((img, i) => {
                 const isVisible = i === activeWrappedIndex
@@ -107,7 +118,7 @@ export function MantineListingGalleryPattern({ images, title, labels }: MantineL
                     key={i}
                     onClick={() => setOpened(true)}
                     style={mobileSlideStyle}
-                    className="block h-full shrink-0"
+                    display="block"
                     aria-label={isVisible ? title : undefined}
                     aria-hidden={isVisible ? undefined : true}
                     tabIndex={isVisible ? undefined : -1}
@@ -117,7 +128,7 @@ export function MantineListingGalleryPattern({ images, title, labels }: MantineL
                 )
               })}
             </div>
-          </div>
+          </Box>
         )}
 
         <GalleryDesktopNavigation
@@ -128,17 +139,17 @@ export function MantineListingGalleryPattern({ images, title, labels }: MantineL
           nextLabel={labels.next}
           hasMultiple={images.length > 1}
         />
-        {/* The photo counter is the card's photo-count badge (R58, GR-12): the same `MantineBadge` neutral tone, text only
+        {/* The photo counter is the card's photo-count badge (R58, GR-12): the same `MantineBadge` `onPhoto` tone (O1152-17), text only
             (D78-29), placed with the theme's `xs` inset. `pointerEvents: 'none'` is behaviour, not look: the
             counter sits over the main photo, whose click opens the lightbox. */}
         {images.length > 1 && (
           <Box pos="absolute" bottom={resolveGalleryOffsetValue(theme, 'xs')} left={resolveGalleryOffsetValue(theme, 'xs')} style={{ pointerEvents: 'none' }}>
-            <MantineBadge variant="tone" tone="neutral">
+            <MantineBadge variant="tone" tone="onPhoto">
               {labels.counter(activeIndex + 1, images.length)}
             </MantineBadge>
           </Box>
         )}
-      </div>
+      </Box>
 
       {/* Desktop-only thumbnail row: a non-stretching horizontal strip of canonical squares.
           `ScrollArea` + `Group wrap="nowrap"` keeps every square the token's fixed size regardless

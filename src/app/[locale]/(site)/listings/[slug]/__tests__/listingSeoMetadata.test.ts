@@ -100,6 +100,10 @@ describe('listing SEO metadata (Task 1036 AC2)', () => {
     // sq uses the Albanian location name
     expect((await meta('sq', 'apartament-1')).title).toContain('Durrës')
 
+    // Task 1151 AC1: sq and it name the rooms and the area too
+    expect((await meta('sq', 'apartament-1')).title).toBe('Apartament në shitje në Durrës, 2 dhoma, 65 m² | Lero.al')
+    expect((await meta('it', 'apartament-1')).title).toBe('Appartamento in vendita a Durres, 2 locali, 65 m² | Lero.al')
+
     for (const [locale, m] of [['en', en], ['uk', uk]] as const) {
       expect(m.title, `${locale}: the SEO title has no author's text`).not.toContain('AUTHOR')
       expect(m.description, `${locale}: the SEO description has no author's text`).not.toContain('AUTHOR')
@@ -125,6 +129,8 @@ describe('listing SEO metadata (Task 1036 AC2)', () => {
   it('Task 1151 AC1: a one-room listing names its room in the singular of the page\'s language', async () => {
     expect((await meta('en', 'one-room')).title).toBe('Apartment for sale in Durres, 1 room, 65 m² | Lero.al')
     expect((await meta('uk', 'one-room')).title).toBe('Квартира — продаж, Durres, 1 кімната, 65 м² | Lero.al')
+    expect((await meta('sq', 'one-room')).title).toBe('Apartament në shitje në Durrës, 1 dhomë, 65 m² | Lero.al')
+    expect((await meta('it', 'one-room')).title).toBe('Appartamento in vendita a Durres, 1 locale, 65 m² | Lero.al')
   })
 
   it('a hidden, a non-public, a closed-past-limit and a synthetic listing keep their noindex metadata and carry no alternates', async () => {

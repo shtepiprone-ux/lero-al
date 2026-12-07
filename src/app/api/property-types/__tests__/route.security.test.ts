@@ -7,14 +7,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const asked: string[] = []
+let readFails = false
 vi.mock('@/modules/admin/lib/propertyTypes', () => ({
-  getLocalizedPropertyTypes: vi.fn(async (locale: string) => { asked.push(locale); return [{ slug: 'flat', name: `flat-${locale}` }] }),
+  getLocalizedPropertyTypes: vi.fn(async (locale: string) => {
+    asked.push(locale)
+    if (readFails) throw new Error('property_types read failed')
+    return [{ slug: 'flat', name: `flat-${locale}` }]
+  }),
 }))
 
 import { GET } from '../route'
 
 const get = (qs: string) => GET(new Request(`https://lero.al/api/property-types${qs}`))
-beforeEach(() => { asked.length = 0 })
+beforeEach(() => { asked.length = 0; readFails = false })
 
 describe('GET /api/property-types', () => {
   it.each(['sq', 'en', 'uk', 'it'])('asks for the supported locale %s', async (l) => {
@@ -42,6 +47,24 @@ describe('GET /api/property-types', () => {
     const res = await get('?locale=en')
     expect(res.headers.get('cache-control')).toMatch(/public/)
     expect(res.headers.get('set-cookie')).toBeNull()
+  })
+
+  // Task 1166 AC2: a failed read is never cached, by the CDN or the browser, as an empty list
+  it('a failed read answers 503 with no-store and no list', async () => {
+    readFails = true
+    const res = await get('?locale=en')
+    expect(res.status).toBe(503)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    const body: unknown = await res.json()
+    expect(Array.isArray(body)).toBe(false)
+    expect(body).toEqual({ error: 'unavailable' })
+  })
+
+  it('a successful read keeps 200, the list and the shared cache header', async () => {
+    const res = await get('?locale=en')
+    expect(res.status).toBe(200)
+    expect(res.headers.get('cache-control')).toBe('public, s-maxage=3600, stale-while-revalidate=600')
+    expect(await res.json()).toEqual([{ slug: 'flat', name: 'flat-en' }])
   })
 })
 

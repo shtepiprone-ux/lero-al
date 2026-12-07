@@ -9,7 +9,17 @@ import { createFakeDb } from '@/tests/fakeSupabase'
 let db = createFakeDb()
 let dbThrows = false
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => { if (dbThrows) throw new Error('db down'); return db.client } }))
-vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }))
+// As `unstable_cache` does: a fulfilled value is kept, a rejection is not (Task 1166); the store is emptied before each test.
+const cached = new Map<string, unknown>()
+vi.mock('next/cache', () => ({
+  unstable_cache: (fn: (...args: unknown[]) => Promise<unknown>, keyParts: string[]) => async (...args: unknown[]) => {
+    const key = JSON.stringify([keyParts, args])
+    if (cached.has(key)) return cached.get(key)
+    const value = await fn(...args)
+    cached.set(key, value)
+    return value
+  },
+}))
 vi.mock('@/modules/listings/constants', () => ({ ARCHIVED_NOINDEX_DAYS: 90 }))
 
 import { getAllSettings, getArchivedNoindexDays, getDefaultSiteLocale, getSetting, getSettings } from '../settings'
@@ -20,6 +30,7 @@ const setSetting = (key: string, value: string) => { db.tables.site_settings = [
 beforeEach(() => {
   db = createFakeDb({ site_settings: [{ key: 'site_name', value: 'Lero.al' }] })
   dbThrows = false
+  cached.clear()
 })
 
 describe('getSetting', () => {
@@ -114,6 +125,20 @@ describe('property types', () => {
 
   it('an empty table gives an empty list', async () => {
     expect(await getPropertyTypes()).toEqual([])
+  })
+
+  it('a failed read rejects and is not cached: the next call reads the database again (Task 1166 AC1)', async () => {
+    db.tables.property_types = [type({})]
+    const failure = { message: 'connection refused' }
+    const failing: Record<string, unknown> = { select: () => failing, order: () => failing, then: (resolve: (v: unknown) => void) => resolve({ data: null, error: failure }) }
+    const healthy = db.client.from
+    let down = true
+    let reads = 0
+    db.client.from = ((table: string) => { reads++; return down ? failing : healthy(table) }) as never
+    await expect(getPropertyTypes()).rejects.toBe(failure)
+    down = false
+    expect((await getPropertyTypes()).map((t) => t.slug)).toEqual(['flat'])
+    expect(reads).toBe(2)
   })
 
   it('shows only active types, with the label in the language asked for', async () => {

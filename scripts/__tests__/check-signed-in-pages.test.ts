@@ -14,7 +14,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 
-import { ROLES, ROUTES, WIDTHS, checkRouteTable, installReadOnlyGuard, judgeVisit, listPages, readModeratorPageKeys, resolveTemplate, runCheck } from '../check-signed-in-pages.mjs'
+import { ROLES, ROUTES, WIDTHS, checkRouteTable, installReadOnlyGuard, judgeVisit, listPages, readFinalPath, readModeratorPageKeys, resolveTemplate, runCheck } from '../check-signed-in-pages.mjs'
 import { ADMIN_PAGES } from '../../src/lib/auth/adminPages'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -59,7 +59,7 @@ interface Setup {
 const ALL_KEYS: string[] = ADMIN_PAGES.map(page => page.key)
 
 function setup(options: Setup = {}) {
-  const calls = { createRun: 0, makeUser: [] as string[], makeListing: [] as string[], cleanup: 0, cookies: 0, visited: [] as string[], opened: [] as string[], events: [] as string[] }
+  const calls = { createRun: 0, makeUser: [] as string[], makeListing: [] as string[], cleanup: 0, cookies: 0, visited: [] as string[], wanted: [] as string[], opened: [] as string[], events: [] as string[] }
   const logs: string[] = []
   const createRun = () => {
     calls.createRun++
@@ -84,8 +84,9 @@ function setup(options: Setup = {}) {
       openSession: async (role: Role) => {
         calls.opened.push(role)
         return {
-          visit: async (requested: string, width: number) => {
+          visit: async (requested: string, width: number, wanted?: string) => {
             calls.visited.push(`${role} ${requested} @${width}`)
+            calls.wanted.push(`${role} ${requested} @${width} -> ${wanted}`)
             calls.events.push(`visit ${role} ${requested}`)
             if (options.visitThrows) throw new Error('page.goto: Timeout 60000ms exceeded.')
             const correct = correctObservation(role, requested)
@@ -616,5 +617,165 @@ describe('Task 1007 — the moderator\'s expected result follows the page switch
     ])
     // the table is read through these four calls only: any other method on the client (insert, upsert, update, delete) is not defined on the double and would throw
     await expect(readModeratorPageKeys({ admin: { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ in: async () => ({ data: null, error: { code: '42501' } }) }) }) }) }) } })).rejects.toThrow('could not be read')
+  })
+})
+
+// ── Task 1172: a row whose expected result is a redirect waits for it ───────────
+
+const BASE = 'http://127.0.0.1:3000'
+const EDIT_ROW = (ROUTES as Row[]).find(row => row.path === '/sq/listings/{listingSlug}/edit') as Row
+const EDIT = resolveTemplate(EDIT_ROW.path, PARAMS)
+const LISTING = resolveTemplate('/sq/listings/{listingSlug}', PARAMS)
+type WaitOptions = { waitUntil?: string; timeout?: number }
+
+/**
+ * A browser page on `start` whose address moves to each `to` `at` ms after it is made (the client redirect of a streamed page, Task 1172): `waitForTimeout` waits, `waitForURL`
+ * resolves when its predicate holds on the address and rejects with Playwright's `TimeoutError` when its timeout runs out first.
+ */
+function fakePage(start: string, moves: { at: number; to: string }[] = []) {
+  let address = `${BASE}${start}`
+  const listeners = new Set<() => void>()
+  const calls = { waitForTimeout: [] as number[], waitForURL: [] as WaitOptions[] }
+  for (const move of moves) setTimeout(() => { address = `${BASE}${move.to}`; for (const listener of [...listeners]) listener() }, move.at)
+  const page = {
+    url: () => address,
+    waitForTimeout: (ms: number) => { calls.waitForTimeout.push(ms); return new Promise<void>(resolve => { setTimeout(resolve, ms) }) },
+    waitForURL: (match: (url: URL) => boolean, options: WaitOptions = {}) => {
+      calls.waitForURL.push(options)
+      return new Promise<void>((resolve, reject) => {
+        const check = () => {
+          if (!match(new URL(address))) return
+          clearTimeout(timer)
+          listeners.delete(check)
+          resolve()
+        }
+        const timer = setTimeout(() => {
+          listeners.delete(check)
+          reject(Object.assign(new Error(`page.waitForURL: Timeout ${options.timeout}ms exceeded.`), { name: 'TimeoutError' }))
+        }, options.timeout)
+        listeners.add(check)
+        check()
+      })
+    },
+  }
+  return { page, calls }
+}
+
+/** Runs `readFinalPath` on fake timers to its end; the settle is 100 ms and the wait 1000 ms. */
+async function read(page: ReturnType<typeof fakePage>['page'], requested: string, wanted: string) {
+  const pending = readFinalPath(page, { requested, wanted, settleMs: 100, redirectWaitMs: 1000 }) as Promise<string>
+  await vi.runAllTimersAsync()
+  return pending
+}
+
+const judgeEdit = (finalPath: string, role: Role = 'user') => judgeVisit({ row: EDIT_ROW, role, params: PARAMS, observed: { ...GOOD, finalPath } }) as string[]
+
+describe('Task 1172 AC1 — readFinalPath waits for the redirect a row expects, within a bound', () => {
+  it('a redirect that commits after the settle and within the wait is read as its address, and the row passes', async () => {
+    vi.useFakeTimers()
+    try {
+      const { page, calls } = fakePage(EDIT, [{ at: 400, to: LISTING }])
+      const finalPath = await read(page, EDIT, LISTING)
+      expect(finalPath).toBe(LISTING)
+      expect(calls.waitForTimeout).toEqual([100])
+      expect(calls.waitForURL).toEqual([{ waitUntil: 'commit', timeout: 1000 }])
+      expect(judgeEdit(finalPath)).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a redirect that has not come when the wait runs out leaves the requested address, and the row fails as an unexpected redirect', async () => {
+    vi.useFakeTimers()
+    try {
+      const { page, calls } = fakePage(EDIT, [{ at: 5000, to: LISTING }])
+      const pending = readFinalPath(page, { requested: EDIT, wanted: LISTING, settleMs: 100, redirectWaitMs: 1000 }) as Promise<string>
+      await vi.advanceTimersByTimeAsync(1100)
+      const finalPath = await pending
+      expect(finalPath).toBe(EDIT)
+      expect(calls.waitForURL).toEqual([{ waitUntil: 'commit', timeout: 1000 }])
+      expect(judgeEdit(finalPath)).toEqual([`unexpected redirect: wanted ${LISTING}, got ${EDIT}`])
+      await vi.runAllTimersAsync()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a redirect to another address is read as that address when the wait runs out, and the row fails naming it', async () => {
+    vi.useFakeTimers()
+    try {
+      const { page } = fakePage(EDIT, [{ at: 400, to: '/en/auth/login' }])
+      const finalPath = await read(page, EDIT, LISTING)
+      expect(finalPath).toBe('/en/auth/login')
+      expect(judgeEdit(finalPath)).toEqual([`unexpected redirect: wanted ${LISTING}, got /en/auth/login`])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a redirect already on its address after the settle is read with no wait', async () => {
+    vi.useFakeTimers()
+    try {
+      const { page, calls } = fakePage(EDIT, [{ at: 50, to: LISTING }])
+      expect(await read(page, EDIT, LISTING)).toBe(LISTING)
+      expect(calls.waitForURL).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a row that expects the page is read after the settle alone, with no waitForURL: a client redirect within the settle still fails it, one after it is not waited for', async () => {
+    vi.useFakeTimers()
+    try {
+      const stays = fakePage(EDIT, [{ at: 400, to: LISTING }])
+      expect(await read(stays.page, EDIT, EDIT)).toBe(EDIT)
+      expect(stays.calls.waitForTimeout).toEqual([100])
+      expect(stays.calls.waitForURL).toEqual([])
+      expect(judgeEdit(EDIT, 'agent')).toEqual([])
+      const sent = fakePage(EDIT, [{ at: 50, to: '/en/auth/login' }])
+      const finalPath = await read(sent.page, EDIT, EDIT)
+      expect(finalPath).toBe('/en/auth/login')
+      expect(sent.calls.waitForURL).toEqual([])
+      expect(judgeEdit(finalPath, 'agent')).toEqual([`unexpected redirect: wanted ${EDIT}, got /en/auth/login`])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('an error of the wait that is not its timeout is not swallowed', async () => {
+    const page = { url: () => `${BASE}${EDIT}`, waitForTimeout: async () => {}, waitForURL: async () => { throw new Error('page.waitForURL: Target page, context or browser has been closed') } }
+    await expect(readFinalPath(page, { requested: EDIT, wanted: LISTING, settleMs: 0, redirectWaitMs: 1000 })).rejects.toThrow('has been closed')
+  })
+})
+
+describe('Task 1172 AC2 — runCheck hands each visit the final path its row expects', () => {
+  it('the user\'s listing edit row the listing, a staff redirect its target, a page row its own path', async () => {
+    const env = setup()
+    const result = await env.run()
+    expect(result.ok).toBe(true)
+    expect(env.calls.wanted).toContain(`user ${EDIT} @1280 -> ${LISTING}`)
+    expect(env.calls.wanted).toContain(`user ${EDIT} @390 -> ${LISTING}`)
+    expect(env.calls.wanted).toContain(`agent ${EDIT} @1280 -> ${EDIT}`)
+    expect(env.calls.wanted).toContain('admin /sq/admin/reports @1280 -> /sq/admin/reports')
+    expect(env.calls.wanted).toContain('admin /sq/admin/inquiries @390 -> /sq/admin/inquiries/support')
+    expect(env.calls.wanted).toContain('user /sq/admin/reports @1280 -> /sq')
+    expect(env.calls.wanted).toContain('moderator /sq/admin/footer @1280 -> /sq/admin/footer')
+    expect(env.calls.wanted).toHaveLength(env.calls.visited.length)
+  })
+
+  it('a moderator\'s switched row gets the address of the switches as read: the landing\'s redirect, a page switched off its own path', async () => {
+    const keys = ['page.reports', 'page.support']
+    const env = setup({ moderatorKeys: keys, observe: moderatorSees(keys, '/sq/admin/support') })
+    const result = await env.run()
+    expect(result.ok, failedRows(result.rows).map(label).join(', ')).toBe(true)
+    expect(env.calls.wanted).toContain('moderator /sq/admin @1280 -> /sq/admin/support')
+    expect(env.calls.wanted).toContain('moderator /sq/admin @390 -> /sq/admin/support')
+    expect(env.calls.wanted).toContain('moderator /sq/admin/inquiries @1280 -> /sq/admin/inquiries')
+    expect(env.calls.wanted).toContain('moderator /sq/admin/users @1280 -> /sq/admin/users')
+    // with every switch on the landing is the page and the inquiries row its own redirect
+    const all = setup()
+    await all.run()
+    expect(all.calls.wanted).toContain('moderator /sq/admin @1280 -> /sq/admin')
+    expect(all.calls.wanted).toContain('moderator /sq/admin/inquiries @1280 -> /sq/admin/inquiries/support')
   })
 })

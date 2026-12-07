@@ -28,6 +28,7 @@ import type { AdminUser, VerifiedAgent } from '@/components/admin/AdminUsersTabl
 import type { SupportTicketRow, SupportTicketEventRow } from '@/components/admin/AdminSupportManager'
 import type { AllSettings } from '@/components/admin/AdminSettings'
 import type { InquiryRow, ReplyRow } from '@/components/admin/AdminInquiriesManager'
+import type { Location } from '@/components/admin/AdminLocationsManager'
 
 // ── CompanyRow (internal type mirrors AdminCompaniesManager.tsx) ──────────────
 
@@ -889,4 +890,16 @@ export const FIXTURE_PICKER_USERS = [
   { id: 'a1a1a1a1-0000-0000-0000-000000000001', name: 'Agim', last_name: 'Krasniqi', phone: '+355691234567', role: 'agent', status: 'active', company_name: 'Tirana Real Estate Group' },
   { id: 'b2b2b2b2-0000-0000-0000-000000000002', name: 'Blerina', last_name: 'Hoxha', phone: null, role: 'user', status: 'blocked', company_name: null },
   { id: 'c3c3c3c3-0000-0000-0000-000000000003', name: 'Driton', last_name: 'Berisha', phone: '+355697654321', role: 'moderator', status: 'inactive', company_name: 'Berisha Real Estate' },
+]
+
+// ── Location fixtures (Task 1152) ─────────────────────────────────────────────
+// The /admin/locations list and form: a region, two cities (one featured, one with its image), a village and a district.
+// The village carries the longest name of the four locales, so the wrapping of a long name is rendered.
+
+export const FIXTURE_LOCATIONS: Location[] = [
+  { id: 1, name_al: 'Qarku i Tiranës', name_en: 'Tirana County', name_uk: 'Область Тирана', name_it: 'Prefettura di Tirana', type: 'region', slug: 'qarku-i-tiranes', parent_id: null, image_url: null, is_featured: false, display_order: 99 },
+  { id: 2, name_al: 'Tirana', name_en: 'Tirana', name_uk: 'Тирана', name_it: 'Tirana', type: 'city', slug: 'tirana', parent_id: 1, image_url: 'https://res.cloudinary.com/demo/image/upload/sample.jpg', is_featured: true, display_order: 1 },
+  { id: 3, name_al: 'Durrës', name_en: 'Durres', name_uk: null, name_it: null, type: 'city', slug: 'durres', parent_id: null, image_url: null, is_featured: false, display_order: 2 },
+  { id: 4, name_al: 'Fshati Shën Gjergj i Malësisë së Madhe', name_en: 'Saint George Village of Malësia e Madhe', name_uk: 'Село Святого Георгія у Великій Малесії', name_it: 'Villaggio di San Giorgio della Grande Malësia', type: 'village', slug: 'fshati-shen-gjergj', parent_id: 1, image_url: null, is_featured: false, display_order: 99 },
+  { id: 5, name_al: 'Blloku', name_en: null, name_uk: null, name_it: null, type: 'district', slug: 'blloku', parent_id: 2, image_url: null, is_featured: false, display_order: 99 },
 ]

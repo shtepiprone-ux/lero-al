@@ -848,6 +848,8 @@
       "delete_confirm": "Видалити цей населений пункт?",
       "name_al_label": "Назва (AL)",
       "name_en_label": "Назва (EN)",
+      "name_uk_label": "Назва (UK)",
+      "name_it_label": "Назва (IT)",
       "type_label": "Тип",
       "slug_label": "Slug",
       "parent_label": "Батьківський регіон / місто",

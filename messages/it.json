@@ -848,6 +848,8 @@
       "delete_confirm": "Eliminare questa località?",
       "name_al_label": "Nome (AL)",
       "name_en_label": "Nome (EN)",
+      "name_uk_label": "Nome (UK)",
+      "name_it_label": "Nome (IT)",
       "type_label": "Tipo",
       "slug_label": "Slug",
       "parent_label": "Regione / città genitore",

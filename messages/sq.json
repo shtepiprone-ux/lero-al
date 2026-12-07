@@ -848,6 +848,8 @@
       "delete_confirm": "Të fshihet kjo vendndodhje?",
       "name_al_label": "Emri (AL)",
       "name_en_label": "Emri (EN)",
+      "name_uk_label": "Emri (UK)",
+      "name_it_label": "Emri (IT)",
       "type_label": "Lloji",
       "slug_label": "Slug",
       "parent_label": "Rajoni / qyteti prind",

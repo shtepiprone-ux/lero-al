@@ -107,12 +107,13 @@ describe('AdminLocationsManager', () => {
   const loc = (id: number, name: string): Location => ({ id, name_al: name, name_en: null, type: 'city', slug: `l-${id}` })
 
   it('shows the locations it was given and replaces them when the server sends a new list', () => {
+    // Task 1152 (owner, 2026-12-07): the list is the shared AdminTable, which renders the table and the cards together and shows one by CSS, so a name is found in both
     const view = render(wrap(<AdminLocationsManager locations={[loc(1, 'Tirana'), loc(2, 'Durres')]} parents={[]} activeType="" />))
-    expect(screen.getByText('Tirana')).toBeInTheDocument()
-    expect(screen.getByText('Durres')).toBeInTheDocument()
+    expect(screen.getAllByText('Tirana').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Durres').length).toBeGreaterThan(0)
     view.rerender(wrap(<AdminLocationsManager locations={[loc(2, 'Durres'), loc(3, 'Vlore')]} parents={[]} activeType="" />))
-    expect(screen.queryByText('Tirana')).toBeNull()
-    expect(screen.getByText('Vlore')).toBeInTheDocument()
+    expect(screen.queryAllByText('Tirana')).toHaveLength(0)
+    expect(screen.getAllByText('Vlore').length).toBeGreaterThan(0)
   })
 
   it('shows "nothing found" when the server sends no locations', () => {

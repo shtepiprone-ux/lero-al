@@ -4,51 +4,37 @@ import { useState, useTransition, useMemo } from 'react'
 import { useStateFromProp } from '@/hooks/useStateFromProp'
 import { useLocale, useTranslations } from 'next-intl'
 import { useRouter } from 'next/navigation'
-import { Plus, Loader2, Star } from 'lucide-react'
 import { toast } from '@/lib/toast'
-import { AdminInput } from '@/components/admin/AdminInput'
-import { Label } from '@/components/ui/label'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
-import { Combobox } from '@/components/shared/Combobox'
 import { createLocation, updateLocation, deleteLocation, toggleLocationFeatured } from '@/modules/admin/actions'
-import { AppImage } from '@/design-system/media/AppImage'
-import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
 import { adminHref } from '@/lib/auth/adminPages'
-
-function toSlug(str: string) {
-  return str.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-}
+import { AdminLocationsView } from '@/components/admin/AdminLocationsView'
+import { LocationFormDialogView, toLocationData, toSlug, type LocationFormValues } from '@/components/admin/LocationFormDialogView'
 
 export interface Location {
-  id: number; name_al: string; name_en?: string | null; type: string; slug?: string; parent_id?: number | null;
+  id: number; name_al: string; name_en?: string | null; name_uk?: string | null; name_it?: string | null; type: string; slug?: string; parent_id?: number | null;
   image_url?: string | null; is_featured?: boolean; display_order?: number
 }
 
-function LocationModal({
+// ── Form dialog (create / edit) ───────────────────────────────────────────────
+
+function LocationFormDialog({
   location, parents, onClose, onDone, onDelete,
 }: {
   location?: Location; parents: Location[]; onClose: () => void; onDone: () => void; onDelete?: () => void
 }) {
   const t = useTranslations('admin.locations')
-  const tc = useTranslations('common')
-  const [nameAl, setNameAl] = useState(location?.name_al ?? '')
-  const [nameEn, setNameEn] = useState(location?.name_en ?? '')
-  const [type, setType] = useState(location?.type ?? 'city')
-  const [slug, setSlug] = useState(location?.slug ?? '')
-  const [parentId, setParentId] = useState<string>(location?.parent_id ? String(location.parent_id) : '')
-  const [imageUrl, setImageUrl] = useState(location?.image_url ?? '')
-  const [displayOrder, setDisplayOrder] = useState(location?.display_order ?? 99)
+  const [values, setValues] = useState<LocationFormValues>({
+    nameAl: location?.name_al ?? '',
+    nameEn: location?.name_en ?? '',
+    nameUk: location?.name_uk ?? '',
+    nameIt: location?.name_it ?? '',
+    type: location?.type ?? 'city',
+    slug: location?.slug ?? '',
+    parentId: location?.parent_id ? String(location.parent_id) : '',
+    imageUrl: location?.image_url ?? '',
+    displayOrder: location?.display_order ?? 99,
+  })
   const [saving, setSaving] = useState(false)
-
-  const isCity = type === 'city'
-
-  const typeOptions = useMemo(() => [
-    { value: 'region',   label: t('type_region') },
-    { value: 'city',     label: t('type_city') },
-    { value: 'village',  label: t('type_village') },
-    { value: 'district', label: t('type_district') },
-  ], [t])
 
   const parentOptions = useMemo(() => {
     const labelMap: Record<string, string> = {
@@ -66,17 +52,19 @@ function LocationModal({
       }))
   }, [parents, location?.id, t])
 
+  function handleFieldChange<K extends keyof LocationFormValues>(field: K, value: LocationFormValues[K]) {
+    setValues(prev => ({
+      ...prev,
+      [field]: value,
+      // the slug follows the AL name only while creating, as on main
+      ...(field === 'nameAl' && !location && { slug: toSlug(value as string) }),
+    }))
+  }
+
   async function handleSave() {
-    if (!nameAl.trim()) return
+    if (!values.nameAl.trim()) return
     setSaving(true)
-    const data = {
-      name_al: nameAl.trim(),
-      name_en: nameEn.trim() || undefined,
-      type,
-      slug: slug.trim() || toSlug(nameAl),
-      parent_id: parentId ? Number(parentId) : null,
-      ...(isCity && { image_url: imageUrl.trim() || null, display_order: displayOrder }),
-    }
+    const data = toLocationData(values)
     const result = location
       ? await updateLocation(location.id, data)
       : await createLocation(data)
@@ -92,97 +80,21 @@ function LocationModal({
   }
 
   return (
-    <Dialog open onOpenChange={(isOpen) => { if (!isOpen) onClose() }}>
-      <DialogContent className="max-w-md p-6 bg-card" showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>{location ? t('edit_title') : t('add_title')}</DialogTitle>
-        </DialogHeader>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-xs">{t('name_al_label')} *</Label>
-            <AdminInput
-              value={nameAl}
-              onChange={e => { setNameAl(e.target.value); if (!location) setSlug(toSlug(e.target.value)) }}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-xs">{t('name_en_label')}</Label>
-            <AdminInput value={nameEn} onChange={e => setNameEn(e.target.value)} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-xs">{t('type_label')}</Label>
-            <Combobox
-              options={typeOptions}
-              value={type}
-              onChange={v => { if (v) setType(v) }}
-              variant="button"
-              size="sm"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-xs">{t('slug_label')}</Label>
-            <AdminInput value={slug} onChange={e => setSlug(e.target.value)} className="font-mono text-xs" />
-          </div>
-          <div className="flex flex-col gap-1.5 col-span-2">
-            <Label className="text-xs">{t('parent_label')}</Label>
-            <Combobox
-              options={parentOptions}
-              value={parentId}
-              onChange={setParentId}
-              placeholder={t('no_parent')}
-              portal
-            />
-          </div>
-
-          {isCity && (
-            <>
-              <div className="flex flex-col gap-1.5 col-span-2">
-                <Label className="text-xs">{t('image_url_label')}</Label>
-                <AdminInput
-                  value={imageUrl}
-                  onChange={e => setImageUrl(e.target.value)}
-                  placeholder="https://res.cloudinary.com/..."
-                  className="font-mono text-xs"
-                />
-                {imageUrl && (
-                  <AppImage
-                    variant="listing-thumb"
-                    src={imageUrl}
-                    alt=""
-                    className="h-20 mt-1 rounded-xl"
-                  />
-                )}
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label className="text-xs">{t('display_order_label')}</Label>
-                <AdminInput
-                  type="number"
-                  min={1}
-                  max={999}
-                  value={displayOrder}
-                  onChange={e => setDisplayOrder(Number(e.target.value))}
-                />
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-2 pt-2">
-          {location && onDelete && (
-            <Button variant="destructive" onClick={onDelete} size="lg" className="rounded-xl">
-              {tc('delete')}
-            </Button>
-          )}
-          <Button variant="outline" onClick={onClose} size="lg" className="flex-1 rounded-xl">{t('cancel')}</Button>
-          <Button onClick={handleSave} disabled={saving || !nameAl.trim()} size="lg" className="flex-1 rounded-xl">
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : t('save')}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <LocationFormDialogView
+      opened
+      isEdit={!!location}
+      values={values}
+      onFieldChange={handleFieldChange}
+      parentOptions={parentOptions}
+      saving={saving}
+      onSubmit={handleSave}
+      onClose={onClose}
+      onDelete={onDelete}
+    />
   )
 }
+
+// ── Main manager ──────────────────────────────────────────────────────────────
 
 interface Props { locations: Location[]; parents: Location[]; activeType: string }
 
@@ -191,31 +103,12 @@ export function AdminLocationsManager({ locations: init, parents, activeType }: 
   const locale = useLocale()
   const router = useRouter()
   const [, startTransition] = useTransition()
-  const tc = useTranslations('common')
   const [modal, setModal] = useState<'create' | Location | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Location | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
   const [togglingId, setTogglingId] = useState<number | null>(null)
   // Re-sync from server after router.refresh() delivers new props.
   const [items, setItems] = useStateFromProp(init)
-
-  const typeLabels: Record<string, string> = {
-    region: t('type_region'),
-    city: t('type_city'),
-    village: t('type_village'),
-    district: t('type_district'),
-  }
-
-  const typeFilters: [string, string][] = [
-    ['', t('filter_all')],
-    ['region', t('type_region')],
-    ['city', t('type_city')],
-    ['village', t('type_village')],
-    ['district', t('type_district')],
-  ]
-
-  function openCreate() { setModal('create') }
-  function openEdit(loc: Location) { setModal(loc) }
 
   function handleDone() {
     setModal(null)
@@ -245,120 +138,27 @@ export function AdminLocationsManager({ locations: init, parents, activeType }: 
   }
 
   return (
-    <>
-      {modal && (
-        <LocationModal
-          location={modal === 'create' ? undefined : modal as Location}
+    <AdminLocationsView
+      locations={items}
+      activeType={activeType}
+      onTypeChange={type => router.push(adminHref(locale, `/admin/locations${type ? `?type=${type}` : ''}`))}
+      onAdd={() => setModal('create')}
+      onEdit={loc => setModal(loc)}
+      onToggleFeatured={handleToggleFeatured}
+      togglingId={togglingId}
+      deletingId={deletingId}
+      deleteTarget={deleteTarget}
+      onCancelDelete={() => setDeleteTarget(null)}
+      onConfirmDelete={handleDelete}
+      formSlot={modal ? (
+        <LocationFormDialog
+          location={modal === 'create' ? undefined : modal}
           parents={parents}
           onClose={() => setModal(null)}
           onDone={handleDone}
-          onDelete={modal !== 'create' ? () => { setModal(null); setDeleteTarget(modal as Location) } : undefined}
+          onDelete={modal !== 'create' ? () => { setModal(null); setDeleteTarget(modal) } : undefined}
         />
-      )}
-
-      {/* Delete confirmation dialog — replaces window.confirm() */}
-      {deleteTarget && (
-        <Dialog open onOpenChange={v => !v && setDeleteTarget(null)}>
-          <DialogContent className="max-w-sm">
-            <DialogHeader>
-              <DialogTitle>{t('delete_confirm')}</DialogTitle>
-              <DialogDescription>{deleteTarget.name_al}</DialogDescription>
-            </DialogHeader>
-            <DialogFooter className="gap-2">
-              <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={!!deletingId}>
-                {tc('cancel')}
-              </Button>
-              <Button variant="destructive" onClick={handleDelete} disabled={!!deletingId} className="gap-1.5">
-                {!!deletingId && <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />}
-                {tc('delete')}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
-
-      <div className="flex flex-col gap-4">
-        <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div className="flex gap-2 flex-wrap">
-            {typeFilters.map(([key, label]) => (
-              <a
-                key={key}
-                href={adminHref(locale, `/admin/locations${key ? `?type=${key}` : ''}`)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                  activeType === key
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'border-border text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {label}
-              </a>
-            ))}
-          </div>
-          <Button onClick={openCreate} size="lg" className="gap-2 rounded-xl">
-            <Plus className="h-4 w-4" />
-            {t('add_btn')}
-          </Button>
-        </div>
-
-        <div className="bg-card rounded-2xl border shadow-sm overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b bg-muted/40">
-                <th className="text-left px-5 py-3 font-medium text-muted-foreground">ID</th>
-                <th className="text-left px-5 py-3 font-medium text-muted-foreground">{t('name_al_label')}</th>
-                <th className="text-left px-5 py-3 font-medium text-muted-foreground hidden md:table-cell">{t('name_en_label')}</th>
-                <th className="text-left px-5 py-3 font-medium text-muted-foreground">{t('type_label')}</th>
-                <th className="text-left px-5 py-3 font-medium text-muted-foreground hidden sm:table-cell">{t('featured_col')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {items.length === 0 ? (
-                <tr><td colSpan={5} className="px-5 py-8 text-center text-muted-foreground">{t('nothing_found')}</td></tr>
-              ) : items.map((l) => (
-                <tr key={l.id} className={`hover:bg-muted/20 transition-colors ${deletingId === l.id ? 'opacity-50' : ''}`}>
-                  <td className="px-5 py-3 text-muted-foreground text-xs">{l.id}</td>
-                  {/* Name — primary click affordance → opens edit (K.1 canonical) */}
-                  <td className="px-5 py-3">
-                    <button
-                      type="button"
-                      onClick={() => openEdit(l)}
-                      className="font-medium hover:text-primary transition-colors text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring rounded"
-                      disabled={deletingId === l.id}
-                    >
-                      {l.name_al}
-                    </button>
-                  </td>
-                  <td className="px-5 py-3 text-muted-foreground hidden md:table-cell">{l.name_en ?? '—'}</td>
-                  <td className="px-5 py-3">
-                    <MantineBadge variant="tone" tone="neutral">
-                      {typeLabels[l.type] ?? l.type}
-                    </MantineBadge>
-                  </td>
-                  <td className="px-5 py-3 hidden sm:table-cell">
-                    {l.type === 'city' && (
-                      togglingId === l.id
-                        ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                        : (
-                          <button
-                            onClick={() => handleToggleFeatured(l)}
-                            title={t('featured_toggle_title')}
-                            className={`h-7 w-7 rounded-lg border flex items-center justify-center transition-colors ${
-                              l.is_featured
-                                ? 'border-badge-premium/40 text-badge-premium hover:bg-badge-premium/10'
-                                : 'border-border text-muted-foreground hover:border-badge-premium/40'
-                            }`}
-                          >
-                            <Star className={`h-3.5 w-3.5 ${l.is_featured ? 'fill-current' : ''}`} />
-                          </button>
-                        )
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </>
+      ) : null}
+    />
   )
 }

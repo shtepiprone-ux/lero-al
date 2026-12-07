@@ -177,5 +177,8 @@
   "src/components/shared/YearCombobox.tsx",
   "src/design-system/mantine/patterns/MantineDeleteIconButton.tsx",
   "src/components/admin/AdminFooterManager.tsx",
-  "src/components/admin/AdminSettings.tsx"
+  "src/components/admin/AdminSettings.tsx",
+  "src/components/admin/AdminLocationsManager.tsx",
+  "src/components/admin/AdminLocationsView.tsx",
+  "src/components/admin/LocationFormDialogView.tsx"
 ]

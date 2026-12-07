@@ -421,6 +421,29 @@ it('[SEC-S46-SRV-DENY] Admin location, page and settings writes accept only know
   expect(db.log.filter((l) => l.op !== 'select')).toHaveLength(before)
 })
 
+// Task 1152 AC2: the Ukrainian and Italian names of a location are two more allow-listed fields of both writes; anything else is still dropped
+it('[SEC-1152-SRV-ALLOW] createLocation and updateLocation store name_uk and name_it', async () => {
+  const { createLocation, updateLocation } = await import('../index')
+  db.tables.locations = [{ id: 1, name_al: 'Tirana', type: 'city', slug: 'tirana' }]
+  await createLocation({ name_al: 'Durrës', name_uk: 'Дуррес', name_it: 'Durazzo', type: 'city', slug: 'durres' })
+  expect(db.tables.locations.at(-1)).toMatchObject({ name_uk: 'Дуррес', name_it: 'Durazzo' })
+  await updateLocation(1, { name_al: 'Tirana', name_uk: 'Тирана', name_it: 'Tirana' })
+  expect(db.tables.locations[0]).toMatchObject({ name_uk: 'Тирана', name_it: 'Tirana' })
+  await updateLocation(1, { name_uk: null, name_it: null })   // an emptied field clears the name
+  expect(db.tables.locations[0]).toMatchObject({ name_uk: null, name_it: null })
+})
+
+it('[SEC-1152-SRV-DENY] createLocation and updateLocation still drop a column outside the form', async () => {
+  const { createLocation, updateLocation } = await import('../index')
+  db.tables.locations = [{ id: 1, name_al: 'Tirana', type: 'city', slug: 'tirana' }]
+  await createLocation({ name_al: 'Durrës', name_uk: 'Дуррес', type: 'city', slug: 'durres', id: 99, region_id: 7, name_de: 'x' } as never)
+  const created = db.log.find((l) => l.table === 'locations' && l.op === 'insert')!
+  expect(Object.keys(created.values as object).sort()).toEqual(['name_al', 'name_uk', 'slug', 'type'])
+  await updateLocation(1, { name_it: 'Tirana', id: 5, region_id: 7, lat: 1 } as never)
+  const updated = db.log.find((l) => l.table === 'locations' && l.op === 'update')!
+  expect(Object.keys(updated.values as object)).toEqual(['name_it'])
+})
+
 it('[SEC-S56-SRV-ERR] A currency code is three letters on create and update', async () => {
   for (const code of ['(', 'A.*', 'EURO', 'EU', 'E1R']) {
     expect(await createCurrency({ ...CUR, code }), code).toEqual({ error: 'Currency code must be 3 letters' })

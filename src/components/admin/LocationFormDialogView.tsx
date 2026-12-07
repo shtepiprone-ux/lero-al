@@ -93,6 +93,9 @@ export function LocationFormDialogView({
   const tc = useTranslations('common')
   const theme = useMantineTheme()
   const isCity = values.type === 'city'
+  // Review 1 F2: the slug and the image URL keep `main`'s monospace face. Mantine routes the `ff` style prop to the input wrapper, while the input reads its
+  // own font family, so the face goes through `styles.input` with the theme token, as `PageEditorDialogView`.
+  const monospaceInput = { input: { fontFamily: theme.fontFamilyMonospace } }
 
   const typeOptions = [
     { value: 'region', label: t('type_region') },
@@ -122,7 +125,7 @@ export function LocationFormDialogView({
         <MantineDialogSection>
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
             <TextInput required label={t('name_al_label')} value={values.nameAl} onChange={e => onFieldChange('nameAl', e.target.value)} />
-            <TextInput label={t('name_en_label')} value={values.nameEn} onChange={e => onFieldChange('nameEn', e.target.value)} />
+            <TextInput label={t('name_en_optional_label')} value={values.nameEn} onChange={e => onFieldChange('nameEn', e.target.value)} />
             <TextInput label={t('name_uk_label')} value={values.nameUk} onChange={e => onFieldChange('nameUk', e.target.value)} />
             <TextInput label={t('name_it_label')} value={values.nameIt} onChange={e => onFieldChange('nameIt', e.target.value)} />
           </SimpleGrid>
@@ -136,16 +139,16 @@ export function LocationFormDialogView({
               allowDeselect={false}
               onChange={v => { if (v) onFieldChange('type', v) }}
             />
-            <TextInput label={t('slug_label')} value={values.slug} onChange={e => onFieldChange('slug', e.target.value)} />
+            <TextInput label={t('slug_label')} styles={monospaceInput} value={values.slug} onChange={e => onFieldChange('slug', e.target.value)} />
           </SimpleGrid>
-          <Input.Wrapper label={t('parent_label')}>
+          <Input.Wrapper label={t('parent_optional_label')}>
             <MantineCombobox
               options={parentOptions}
               value={values.parentId}
               onChange={v => onFieldChange('parentId', v)}
               placeholder={t('no_parent')}
               noResultsLabel={tc('no_results')}
-              triggerAriaLabel={t('parent_label')}
+              triggerAriaLabel={t('parent_optional_label')}
               sheetTitle={t('parent_label')}
               triggerWidth="100%"
             />
@@ -155,12 +158,13 @@ export function LocationFormDialogView({
           <MantineDialogSection>
             <TextInput
               label={t('image_url_label')}
+              styles={monospaceInput}
               placeholder="https://res.cloudinary.com/..."
               value={values.imageUrl}
               onChange={e => onFieldChange('imageUrl', e.target.value)}
             />
             {values.imageUrl && (
-              <Card padding={0} radius="lg" h={theme.other.boxSize.thumbnail}>
+              <Card padding={0} radius="xl" h={theme.other.boxSize.thumbnail}>
                 <AppImage variant="listing-thumb" src={values.imageUrl} alt="" />
               </Card>
             )}

@@ -26,6 +26,22 @@ export const BADGE_TONES: Record<BadgeSemanticTone, MantineColor> = {
   purple: 'purple',
 }
 
+/**
+ * The look of a `tone` badge (owner O1152-15 b, 2026-12-07, Task 1152 Revision 1): the `neutral` tone, a label that is not a status (a location's
+ * type, a support topic), is the theme's light gray chip, the look of the neutral count (`BADGE_COUNT_EMPHASIS.neutral`), so it stays lighter than
+ * the text of its row; every other tone is the solid fill of the `Badge` theme entry. A `status` badge is always solid.
+ */
+export const BADGE_TONE_VARIANT: Record<BadgeSemanticTone, 'filled' | 'light'> = {
+  neutral: 'light',
+  info: 'filled',
+  success: 'filled',
+  warning: 'filled',
+  danger: 'filled',
+  brand: 'filled',
+  sale: 'filled',
+  purple: 'filled',
+}
+
 export interface BadgeToneEntry {
   color: MantineColor
   /** Full message key (root namespace) of the label, e.g. `admin.support.support_status_open`. */

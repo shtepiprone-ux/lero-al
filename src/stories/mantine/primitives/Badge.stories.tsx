@@ -9,7 +9,8 @@ import { MantineStoryShell, MantineStorySection, MantineStoryStack } from '../_M
 // renders a Mantine `Badge`. Its meaning (entity + value, or a semantic tone) lives in `badgeTones.ts`; its one look is
 // the `Badge` theme entry (pill, solid fill at the colour's index-7 stop, white text, 12px/500), the same as the
 // `ListingCard` Story and on every other surface. `Default` shows the tones, the sizes and the counts (a badge is text only, D78-29);
-// `Statuses` shows every registry entity x every value with its label. Every caption is a locale key, and the
+// `Statuses` shows every registry entity x every value with its label. Task 1152 Revision 1 (owner O1152-15 b): the `neutral` tone is the one tone
+// on the theme's light gray chip (the neutral count's look), lighter than the text of its row; a gray status stays solid. Every caption is a locale key, and the
 // captioned sections come from the Story-chrome owner (`MantineStorySection`), so this Story writes no presentation
 // (Task 859 Revision 8, R56).
 const meta: Meta = {

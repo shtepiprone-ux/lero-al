@@ -848,6 +848,58 @@
           ]
         }
       ]
+    },
+    {
+      "id": "admin-locations-view",
+      "component": "src/components/admin/AdminLocationsView.tsx",
+      "stories": [
+        "src/stories/patterns/mantine/AdminLocationsView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts",
+        "src/design-system/mantine/badgeTones.ts"
+      ],
+      "parity": [
+        {
+          "element": "admin locations list (type tabs, search and add, the table and its cards, pages, featured star)",
+          "storyExports": [
+            "Default",
+            "Paged",
+            "Toggling"
+          ]
+        },
+        {
+          "element": "empty list with the Add action, and the delete confirmation",
+          "storyExports": [
+            "Empty",
+            "DeleteConfirm",
+            "Deleting"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "location-form-dialog-view",
+      "component": "src/components/admin/LocationFormDialogView.tsx",
+      "stories": [
+        "src/stories/patterns/mantine/LocationFormDialogView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts",
+        "src/design-system/mantine/patterns/MantineModal.tsx"
+      ],
+      "parity": [
+        {
+          "element": "location create and edit form dialog (the four names, type, slug, parent, city image and order, the footer pair)",
+          "storyExports": [
+            "New",
+            "EditCity",
+            "EditRegion",
+            "LongestNames",
+            "Saving"
+          ]
+        }
+      ]
     }
   ]
 }

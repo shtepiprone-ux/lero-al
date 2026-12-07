@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { Plus, Search } from 'lucide-react'
-import { Button, Flex, Group, Stack, Text, TextInput, UnstyledButton, useMantineTheme } from '@mantine/core'
+import { Anchor, Button, Flex, Group, Stack, Text, TextInput, UnstyledButton, useMantineTheme } from '@mantine/core'
 import { MantineDeleteConfirmModal } from '@/design-system/mantine/patterns/MantineDeleteConfirmModal'
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable'
 import { CurrencyDetailDialogView } from '@/components/admin/CurrencyDetailDialogView'
@@ -88,7 +88,8 @@ export function AdminCurrenciesView({
           }}
         >
           <Group gap="xs" wrap="nowrap">
-            <Text size="sm" fw={600} ff="monospace" c="gray.7">{c.code}</Text>
+            {/* Owner O1152-15 d (Task 1152 Revision 1): the code that opens the currency looks interactive, the theme's link colour underlined on hover */}
+            <Anchor component="span" size="sm" fw={600} ff="monospace" underline="hover">{c.code}</Anchor>
             <Text size="sm" c="dimmed">{c.symbol}</Text>
           </Group>
         </UnstyledButton>
@@ -135,7 +136,7 @@ export function AdminCurrenciesView({
         onRowClick={onOpenDetail}
         emptyState={t('empty')}
         cardRow={c => ({
-          title: <Text component="span" size="sm" fw={600} ff="monospace">{c.code}</Text>,
+          title: <Anchor component="span" size="sm" fw={600} ff="monospace" underline="hover">{c.code}</Anchor>,
           subtitle: <Text component="span" size="sm" c="dimmed">{c.symbol} · {c.name_en || c.name_sq}</Text>,
           meta: statusBadges(c),
         })}

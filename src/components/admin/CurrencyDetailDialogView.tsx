@@ -97,7 +97,7 @@ export function CurrencyDetailDialogView({
               {
                 label: t('is_active'),
                 value: (
-                  <Group gap="xs" justify="flex-end">
+                  <Group gap="xs">
                     {currency.is_default && <MantineBadge variant="tone" tone="brand">{t('default_badge')}</MantineBadge>}
                     <MantineBadge variant="status" entity="currency" value={currency.is_active ? 'active' : 'inactive'}>
                       {currency.is_active ? t('is_active') : t('status_inactive')}

@@ -5,6 +5,7 @@ import { Badge } from '@mantine/core'
 import {
   BADGE_COUNT_EMPHASIS,
   BADGE_STATUS_REGISTRY,
+  BADGE_TONE_VARIANT,
   BADGE_TONES,
   type BadgeCountEmphasis,
   type BadgeSemanticTone,
@@ -59,7 +60,8 @@ export type MantineBadgeProps = MantineBadgeBaseProps & (StatusBadgeProps | Tone
  * The only component that renders a Mantine `Badge` in production (Task 859 Revision 2, R25, owner decision D78-18).
  * Meaning comes from `badgeTones.ts` (entity + value, or one semantic tone); the one look of a status or tone badge
  * is the `Badge` theme entry (pill, solid fill at the colour's index-7 stop, white text, 12px/500; owner decision
- * D78-26, Revision 7), the same on every surface. It takes no `color`, `style`, `className`, `styles`, `variant`-look or
+ * D78-26, Revision 7), the same on every surface; the one exception is the `neutral` tone, the theme's light gray chip (`BADGE_TONE_VARIANT`, owner
+ * O1152-15 b). It takes no `color`, `style`, `className`, `styles`, `variant`-look or
  * shape prop: a caller picks a meaning, never a colour or a corner. A badge is text only: it has no icon prop and the
  * registry stores no icon (owner decision D78-29, 2026-10-08). Variants: `status` (a registry entity and value), `tone`
  * (one semantic tone with children) and `count` (a number, optionally round).
@@ -83,7 +85,7 @@ export function MantineBadge(props: MantineBadgeProps) {
       <Badge
         size={size}
         color={BADGE_TONES[props.tone]}
-        variant={outline ? 'outline' : undefined}
+        variant={outline ? 'outline' : BADGE_TONE_VARIANT[props.tone]}
         {...testIdProps}
       >
         {children}

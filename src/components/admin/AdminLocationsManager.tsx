@@ -2,11 +2,11 @@
 
 import { useState, useTransition, useMemo } from 'react'
 import { useStateFromProp } from '@/hooks/useStateFromProp'
-import { useLocale, useTranslations } from 'next-intl'
-import { useRouter } from 'next/navigation'
+import { useTranslations } from 'next-intl'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { toast } from '@/lib/toast'
 import { createLocation, updateLocation, deleteLocation, toggleLocationFeatured } from '@/modules/admin/actions'
-import { adminHref } from '@/lib/auth/adminPages'
+import { useAdminSearchQuery } from '@/components/admin/useAdminSearchQuery'
 import { AdminLocationsView } from '@/components/admin/AdminLocationsView'
 import { LocationFormDialogView, toLocationData, toSlug, type LocationFormValues } from '@/components/admin/LocationFormDialogView'
 
@@ -96,12 +96,21 @@ function LocationFormDialog({
 
 // ── Main manager ──────────────────────────────────────────────────────────────
 
-interface Props { locations: Location[]; parents: Location[]; activeType: string }
+interface Props {
+  locations: Location[]; parents: Location[]; activeType: string
+  /** The search text of the URL (`?q=`), as the page read it (owner O1152-16: every location is reachable). */
+  searchQuery?: string
+  /** The page shown (`?page=`), the number of locations the filter and the search match, and the rows a page. */
+  page?: number; total?: number; perPage?: number
+}
 
-export function AdminLocationsManager({ locations: init, parents, activeType }: Props) {
+export function AdminLocationsManager({ locations: init, parents, activeType, searchQuery = '', page = 1, total, perPage }: Props) {
   const t = useTranslations('admin.locations')
-  const locale = useLocale()
   const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const search = useAdminSearchQuery(searchQuery)
+  const totalPages = total && perPage ? Math.ceil(total / perPage) : 1
   const [, startTransition] = useTransition()
   const [modal, setModal] = useState<'create' | Location | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Location | null>(null)
@@ -109,6 +118,13 @@ export function AdminLocationsManager({ locations: init, parents, activeType }: 
   const [togglingId, setTogglingId] = useState<number | null>(null)
   // Re-sync from server after router.refresh() delivers new props.
   const [items, setItems] = useStateFromProp(init)
+
+  // The type, the search and the page live in the URL, as the admin listings (`AdminListingsTable`): a change keeps the other parameters.
+  function navigate(updates: Record<string, string | null>) {
+    const params = new URLSearchParams(searchParams.toString())
+    Object.entries(updates).forEach(([k, v]) => v === null ? params.delete(k) : params.set(k, v))
+    router.push(`${pathname}?${params.toString()}`)
+  }
 
   function handleDone() {
     setModal(null)
@@ -141,7 +157,11 @@ export function AdminLocationsManager({ locations: init, parents, activeType }: 
     <AdminLocationsView
       locations={items}
       activeType={activeType}
-      onTypeChange={type => router.push(adminHref(locale, `/admin/locations${type ? `?type=${type}` : ''}`))}
+      onTypeChange={type => navigate({ type: type || null, page: null })}
+      search={search}
+      page={page}
+      totalPages={totalPages}
+      onPageChange={p => navigate({ page: String(p) })}
       onAdd={() => setModal('create')}
       onEdit={loc => setModal(loc)}
       onToggleFeatured={handleToggleFeatured}

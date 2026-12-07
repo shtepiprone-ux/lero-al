@@ -1,7 +1,7 @@
 # Dependency and action updates (governance reset 2026-11-06). OWASP basis: Vulnerable Dependency Management (automate
 # detection and update), NPM Security and CI/CD Security (a cooldown keeps brand-new releases, the usual carrier of a
 # compromised package, out until the ecosystem has looked at them). Security updates are not delayed by the cooldown.
-# Every update arrives as a pull request and passes "CI Required" before the owner merges it.
+# Every update arrives as a pull request that is a signal, never merged; a task branch takes the update (O972-4).
 version: 2
 updates:
   - package-ecosystem: npm

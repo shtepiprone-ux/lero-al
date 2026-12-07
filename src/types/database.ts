@@ -253,6 +253,8 @@ export interface Location {
   id: number
   name_al: string
   name_en: string | null
+  name_uk: string | null
+  name_it: string | null
   slug: string
   type: LocationType
   parent_id: number | null

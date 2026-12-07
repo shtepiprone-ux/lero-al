@@ -198,3 +198,14 @@ describe('MantineListingCardPattern — badge and photo-count offsets resolve to
     expect(count.style.right).toBe('var(--mantine-spacing-xs)')
   })
 })
+
+// Task 1152 Revision 2 (owner O1152-17, 2026-12-07, translated: "On a photo the dark one stays"): the photo count keeps
+// `main`'s solid gray badge (D78-26), not the light neutral chip of rows and dialogs.
+describe('MantineListingCardPattern — the photo count is the solid badge (Task 1152 O1152-17)', () => {
+  it.each(['grid', 'list'] as const)('layout="%s": the photo-count badge is data-variant="filled"', layout => {
+    const { container } = renderPattern(baseProps(layout))
+    const badge = container.querySelector('[data-card-part="photo-count"] .mantine-Badge-root')
+    expect(badge).not.toBeNull()
+    expect(badge?.getAttribute('data-variant')).toBe('filled')
+  })
+})

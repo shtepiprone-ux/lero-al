@@ -3,6 +3,7 @@ import { setRequestLocale } from 'next-intl/server'
 import { createClient } from '@/lib/supabase/server'
 import { routing } from '@/i18n/routing'
 import { isReservedSlug } from '@/lib/reserved-slugs'
+import { localeAlternates } from '@/lib/seo/alternates'
 import { CmsPageView } from '@/modules/cms/components/CmsPageView'
 import type { PageContent } from '@/types/database'
 import type { Metadata } from 'next'
@@ -27,7 +28,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!content) return {}
   const loc = locale as keyof PageContent
   const localeContent = (content[loc]?.title ? content[loc] : content.sq) ?? null
-  return { title: localeContent?.title ?? '' }
+  return { title: localeContent?.title ?? '', alternates: localeAlternates(locale, `/${encodeURIComponent(slug)}`) }
 }
 
 export default async function CmsSlugPage({ params }: Props) {

@@ -6,7 +6,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 let activeCodes: string[] | 'error' | 'empty' = ['EUR', 'USD', 'GBP']
-vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown) => fn }))
+/** the key and the options each `unstable_cache` call was given (Task 1163): the rates cache must carry the tag the currency actions expire */
+const cacheCalls: unknown[][] = []
+vi.mock('next/cache', () => ({ unstable_cache: (fn: unknown, keyParts: unknown, options: unknown) => { cacheCalls.push([keyParts, options]); return fn } }))
 // the last good set, stored on the server (Task 923 R79 (b)): `currency_rates` with one row per currency
 const stored: Record<string, number> = {}
 vi.mock('@/lib/supabase/admin', () => ({
@@ -40,6 +42,7 @@ let crossRates: Record<string, number> | null = null
 let crossOk = true
 
 beforeEach(async () => {
+  cacheCalls.length = 0
   vi.resetModules()
   ;({ convertPrice, getExchangeRate, getExchangeRates } = await import('../getExchangeRateServer'))
   for (const key of Object.keys(stored)) delete stored[key]
@@ -59,6 +62,14 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', fetchMock)
 })
 afterEach(() => vi.unstubAllGlobals())
+
+describe('the rates cache expires with the currency catalog (Task 1163)', () => {
+  it('is created for an hour under the tag the currency actions expire, and the tag is "currencies"', async () => {
+    const { CURRENCIES_CACHE_TAG } = await import('../getExchangeRateServer')
+    expect(CURRENCIES_CACHE_TAG).toBe('currencies')
+    expect(cacheCalls).toEqual([[['exchange-rates'], { revalidate: 3600, tags: [CURRENCIES_CACHE_TAG] }]])
+  })
+})
 
 describe('scraping the page', () => {
   it('averages the two numbers after the currency image', async () => {

@@ -8,11 +8,13 @@ export const PROPERTY_TYPES_CACHE_TAG = 'property-types'
 export const getPropertyTypes = unstable_cache(
   async (): Promise<DBPropertyType[]> => {
     const db = createAdminClient()
-    const { data } = await db
+    const { data, error } = await db
       .from('property_types')
       .select('id, slug, name_sq, name_en, name_uk, name_it, is_active, sort_order, created_at, updated_at')
       .order('sort_order', { ascending: true })
       .order('created_at', { ascending: true })
+    // a failed read throws: a throw is not cached, so one failure is never kept for an hour as an empty list (Task 1166)
+    if (error) throw error
     return (data ?? []) as DBPropertyType[]
   },
   [PROPERTY_TYPES_CACHE_TAG],

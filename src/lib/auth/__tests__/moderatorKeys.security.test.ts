@@ -61,7 +61,7 @@ vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ from: (t:
 vi.mock('next/cache', () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined, updateTag: () => undefined, unstable_cache: (fn: unknown) => fn }))
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined, set: () => undefined, getAll: () => [] }), headers: async () => ({ get: () => null }) }))
 vi.mock('@/lib/cloudinaryDelete', () => ({ deleteAsset: async () => undefined }))
-vi.mock('@/lib/getExchangeRateServer', () => ({ isRatePublished: async () => true }))   // the single rate source (Task 923 R79): published, so the catalogue actions reach their database
+vi.mock('@/lib/getExchangeRateServer', () => ({ CURRENCIES_CACHE_TAG: 'currencies', isRatePublished: async () => true }))   // the single rate source (Task 923 R79): published, so the catalogue actions reach their database
 vi.mock('@/modules/notifications/lib/createNotification', () => ({ createNotification: async () => undefined }))
 vi.mock('@/modules/notifications/lib/emails/send', () => ({ sendEmail: async () => ({ id: 'x' }) }))
 vi.mock('@/modules/notifications/lib/emails/contactInquiry', () => ({ sendContactInquiryReply: async () => ({ ok: true }), sendContactInquiryNotification: async () => ({ ok: true }) }))

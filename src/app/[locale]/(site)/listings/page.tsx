@@ -8,6 +8,7 @@ import { LISTINGS_PER_PAGE } from '@/modules/listings/constants'
 import { parseSearchParams, applyListingFilters, countActiveFilters } from '@/modules/listings/domain/filterEngine'
 import { LISTING_SELECT } from '@/modules/listings/lib/listingSelect'
 import { applyPublicVisibility } from '@/modules/listings/lib/visibility'
+import { localeAlternates } from '@/lib/seo/alternates'
 
 interface Props {
   params: Promise<{ locale: string }>
@@ -16,9 +17,12 @@ interface Props {
 
 export async function generateMetadata({ params }: Props) {
   const { locale } = await params
-  const t = await getTranslations({ locale, namespace: 'listing' })
+  const [t, tSeo] = await Promise.all([getTranslations({ locale, namespace: 'listing' }), getTranslations({ locale, namespace: 'seo' })])
+  // Task 1036: its own description, and a canonical without the query string, so filtered and paged addresses consolidate to the catalogue
   return {
     title: `${t('listings_page_title')} | Lero.al`,
+    description: tSeo('listings_description'),
+    alternates: localeAlternates(locale, '/listings'),
   }
 }
 

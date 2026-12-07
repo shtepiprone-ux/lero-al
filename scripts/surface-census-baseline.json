@@ -391,26 +391,8 @@
     "src/app/[locale]/admin/locations/page.tsx :: src/app/[locale]/admin/locations/page.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
-    "src/app/[locale]/admin/locations/page.tsx :: src/components/admin/AdminInput.tsx :: tier1-unenrolled-or-unstoried": {
-      "reasonCode": "tier1-unenrolled-or-unstoried"
-    },
     "src/app/[locale]/admin/locations/page.tsx :: src/components/admin/AdminLocationsManager.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
-    },
-    "src/app/[locale]/admin/locations/page.tsx :: src/components/shared/Combobox.tsx :: tier1-unenrolled-or-unstoried": {
-      "reasonCode": "tier1-unenrolled-or-unstoried"
-    },
-    "src/app/[locale]/admin/locations/page.tsx :: src/components/ui/button.tsx :: tier2-legacy-primitive": {
-      "reasonCode": "tier2-legacy-primitive"
-    },
-    "src/app/[locale]/admin/locations/page.tsx :: src/components/ui/dialog.tsx :: tier2-legacy-primitive": {
-      "reasonCode": "tier2-legacy-primitive"
-    },
-    "src/app/[locale]/admin/locations/page.tsx :: src/components/ui/input.tsx :: tier2-legacy-primitive": {
-      "reasonCode": "tier2-legacy-primitive"
-    },
-    "src/app/[locale]/admin/locations/page.tsx :: src/components/ui/label.tsx :: tier2-legacy-primitive": {
-      "reasonCode": "tier2-legacy-primitive"
     },
     "src/app/[locale]/admin/page.tsx :: src/app/[locale]/admin/page.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"

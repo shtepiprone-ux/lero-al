@@ -1276,8 +1276,10 @@ export const theme = createTheme({
       // variant: D78-21's light tint is withdrawn. `MantineBadge` is the only caller and passes a meaning, never a look.
       defaultProps: { radius: 'pill', variant: 'filled', size: 'sm' },
       // The one other look a badge has, owned here and not in a caller: the `light` variant is the neutral count chip
-      // (inside a light host button or beside a tab label, `MantineBadge` `count` `neutral`): the colour's index-2 tint
-      // with its index-7 text (gray-2 / gray-7, owner correction 2026-07-09). Every other badge is `filled`.
+      // (inside a light host button or beside a tab label, `MantineBadge` `count` `neutral`) and the `neutral` tone (a
+      // label in a row or a dialog, owner O1152-15 b, Task 1152): the colour's index-2 tint with its index-7 text
+      // (gray-2 / gray-7, owner correction 2026-07-09). A badge over a photo (the `onPhoto` tone, owner O1152-17) and
+      // every other tone and status are `filled`.
       vars: (theme: MantineTheme, props: BadgeProps) => {
         if (props.variant !== 'light') return { root: {} }
         const parsed = parseThemeColor({ color: props.color ?? theme.primaryColor, theme })

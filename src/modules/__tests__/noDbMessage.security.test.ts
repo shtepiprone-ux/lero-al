@@ -49,7 +49,7 @@ vi.mock('@/lib/auth/permissions', () => ({ hasPermission: async () => true, asse
 vi.mock('next/cache', () => ({ revalidatePath: () => undefined, revalidateTag: () => undefined, updateTag: () => undefined, unstable_cache: (fn: unknown) => fn }))
 vi.mock('next/headers', () => ({ headers: async () => ({ get: () => null }), cookies: async () => ({ get: () => undefined, set: () => undefined, getAll: () => [] }) }))
 vi.mock('@/lib/cloudinaryDelete', () => ({ deleteAsset: async () => undefined }))
-vi.mock('@/lib/getExchangeRateServer', () => ({ isRatePublished: async () => true }))   // the single rate source (Task 923 R79): published, so the catalogue actions reach their database
+vi.mock('@/lib/getExchangeRateServer', () => ({ CURRENCIES_CACHE_TAG: 'currencies', isRatePublished: async () => true }))   // the single rate source (Task 923 R79): published, so the catalogue actions reach their database
 
 beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}) })
 

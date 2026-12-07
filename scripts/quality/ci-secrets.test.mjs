@@ -8,9 +8,12 @@
 //   `ci.yml`; the `secrets` job scans base..head with the pinned, sha256-verified gitleaks, never `gitleaks-action`
 //   (Task 970); `.gitleaksignore` holds exactly the fingerprints reviewed in Task 970.
 // - Task 963 AC13 (owner, 2026-11-14: "add a case"): every job runs on the pinned `ubuntu-24.04` image.
+// - Task 1150 (O1150-1, O1150-2, owner 2026-12-07): the two jobs that reach Supabase run on a pull request and by hand
+//   only; `CI Required` takes their skipped result on a push to `main` and the daily run, and no other skipped result.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
@@ -195,6 +198,121 @@ test('planted: a job left out of CI Required, an unknown need, no always() and n
   wf = copy();
   delete wf.jobs.required;
   assert.equal(requiredProblems(wf).length, 1, 'no CI Required job');
+});
+
+// Task 1150: the jobs bound to the `security-ci` environment sign in synthetic users and query the one Supabase project.
+const DATABASE_JOBS = ['authz', 'click-shield'];
+const DATABASE_IF = "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'";
+const EVENTS = ['pull_request', 'push', 'schedule', 'workflow_dispatch'];
+
+/** Why a database job would run on a push or the daily run, or another job would lose an event; empty when it holds. */
+export function databaseJobProblems(workflow) {
+  const jobs = workflow?.jobs ?? {};
+  const out = [];
+  const on = Object.keys(workflow?.on ?? {}).sort();
+  if (on.join(' ') !== EVENTS.join(' ')) out.push(`the workflow runs on ${EVENTS.join(', ')} (it runs on ${on.join(', ')})`);
+  const bound = Object.keys(jobs).filter((id) => jobs[id].environment === 'security-ci');
+  if (bound.join(' ') !== DATABASE_JOBS.join(' ')) out.push(`the security-ci jobs are ${DATABASE_JOBS.join(', ')} (they are ${bound.join(', ')})`);
+  for (const id of DATABASE_JOBS) if (jobs[id]?.if !== DATABASE_IF) out.push(`${id} runs only if: ${DATABASE_IF}`);
+  for (const [id, job] of Object.entries(jobs)) {
+    if (!DATABASE_JOBS.includes(id) && /github\.event_name/.test(String(job.if ?? ''))) out.push(`${id} keeps every event (if: ${job.if})`);
+  }
+  return out;
+}
+
+test('the two jobs that reach Supabase run on a pull request and by hand only (O1150-1, O1150-2)', () => {
+  assert.deepEqual(databaseJobProblems(ci), []);
+  const copy = () => structuredClone(ci);
+  let wf = copy();
+  delete wf.jobs.authz.if;
+  assert.deepEqual(databaseJobProblems(wf), [`authz runs only if: ${DATABASE_IF}`], 'planted: authz on every event');
+  wf = copy();
+  wf.jobs['click-shield'].if = `${DATABASE_IF} || github.event_name == 'push'`;
+  assert.deepEqual(databaseJobProblems(wf), [`click-shield runs only if: ${DATABASE_IF}`], 'planted: click-shield on a push');
+  wf = copy();
+  wf.jobs.quality.if = DATABASE_IF;
+  assert.equal(databaseJobProblems(wf).length, 1, 'planted: another job loses push and schedule');
+  wf = copy();
+  delete wf.on.schedule;
+  assert.equal(databaseJobProblems(wf).length, 1, 'planted: the daily run removed');
+  wf = copy();
+  wf.jobs.unit.environment = 'security-ci';
+  assert.equal(databaseJobProblems(wf).length, 1, 'planted: a third job reaches the security-ci secrets');
+});
+
+/** The value of one `${{ … }}` env expression of the CI Required step; only the forms the step uses, else it throws. */
+function expression(value, event, results) {
+  const text = String(value).trim();
+  if (text === '${{ github.event_name }}') return event;
+  if (text === "${{ join(needs.*.result, ' ') }}") return Object.values(results).join(' ');
+  const one = /^\$\{\{ needs\.([\w-]+)\.result \}\}$/.exec(text);
+  if (one && one[1] in results) return results[one[1]];
+  throw new Error(`the CI Required step reads an expression this test does not evaluate: ${text}`);
+}
+
+// The bash that runs the step, resolved once as `check-files.mjs` `checkShell` resolves it (Task 1150 R1-1): PowerShell
+// often has no bash on PATH; Git for Windows ships one next to git.exe.
+const BASH = (() => {
+  const candidates = ['bash'];
+  if (process.platform === 'win32') {
+    for (const base of [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs')]) {
+      if (base) candidates.push(path.join(base, 'Git', 'bin', 'bash.exe'), path.join(base, 'Git', 'usr', 'bin', 'bash.exe'));
+    }
+  }
+  return candidates.find((c) => (c === 'bash' || existsSync(c)) && spawnSync(c, ['-c', 'exit 0'], { encoding: 'utf8', windowsHide: true }).status === 0);
+})();
+
+/** Runs the "Every gate passed" step as GitHub runs it (`bash -e`) and returns its exit status. */
+function gateStatus(step, event, results) {
+  if (!BASH) throw new Error('no bash available to run the CI Required step');
+  const env = { ...process.env };
+  for (const [key, value] of Object.entries(step.env ?? {})) env[key] = expression(value, event, results);
+  return spawnSync(BASH, ['-e', '-c', String(step.run)], { env, encoding: 'utf8', windowsHide: true }).status;
+}
+
+/** Each event and set of results for which the step's answer is wrong; empty when it passes exactly the allowed ones. */
+export function requiredRuleProblems(workflow) {
+  const required = workflow?.jobs?.required;
+  const step = (required?.steps ?? []).find((s) => /needs\.\*\.result/.test(JSON.stringify(s.env ?? {})));
+  if (!step) return ['no step reads needs.*.result'];
+  const success = Object.fromEntries([required.needs ?? []].flat().map((id) => [id, 'success']));
+  const other = Object.keys(success).find((id) => !DATABASE_JOBS.includes(id));
+  const cases = [
+    ['every job succeeded', {}, true],
+    ['authz skipped', { authz: 'skipped' }, 'push-schedule'],
+    ['click-shield skipped', { 'click-shield': 'skipped' }, 'push-schedule'],
+    ['both database jobs skipped', { authz: 'skipped', 'click-shield': 'skipped' }, 'push-schedule'],
+    ['authz failed', { authz: 'failure' }, false],
+    ['click-shield cancelled', { 'click-shield': 'cancelled' }, false],
+    [`${other} skipped`, { [other]: 'skipped' }, false],
+    [`both database jobs and ${other} skipped`, { authz: 'skipped', 'click-shield': 'skipped', [other]: 'skipped' }, false],
+    [`${other} failed`, { [other]: 'failure' }, false],
+  ];
+  const out = [];
+  for (const event of EVENTS) {
+    for (const [name, changed, pass] of cases) {
+      const expected = pass === 'push-schedule' ? event === 'push' || event === 'schedule' : pass;
+      const status = gateStatus(step, event, { ...success, ...changed });
+      if ((status === 0) !== expected) out.push(`${event}, ${name}: CI Required ${expected ? 'passes' : 'fails'} (exit ${status})`);
+    }
+  }
+  return out;
+}
+
+test('CI Required takes a skipped database job only on push and schedule', () => {
+  assert.deepEqual(requiredRuleProblems(ci), []);
+  const planted = (from, to) => {
+    const wf = structuredClone(ci);
+    const step = wf.jobs.required.steps.find((s) => s.name === 'Every gate passed');
+    assert.ok(step.run.includes(from), `the step holds ${from}`);
+    step.run = step.run.replace(from, to);
+    return requiredRuleProblems(wf);
+  };
+  // T1: a skipped database job passes a pull request
+  assert.ok(planted('push|schedule)', 'push|schedule|pull_request)').some((p) => p.startsWith('pull_request, authz skipped')), 'planted: a pull request takes a skip');
+  // any skipped job is taken, not only the two
+  assert.ok(planted('[ "$result" = "skipped" ] && [ "$allowed" -gt 0 ]', '[ "$result" = "skipped" ]').some((p) => /^push, .* skipped/.test(p)), 'planted: every skip taken');
+  assert.ok(planted('exit 1', 'exit 0').length > 0, 'planted: a failed gate passes');
 });
 
 test('the secrets job scans base..head with the pinned, sha256-verified gitleaks, no gitleaks-action (R5-2, Task 970)', () => {

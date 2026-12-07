@@ -21,6 +21,7 @@ import { ListingDetailView } from '@/modules/listings/components/ListingDetailVi
 import { ListingAccessRestrictedView } from '@/modules/listings/components/ListingAccessRestrictedView'
 import { getListingAccessState } from '@/modules/listings/lib/listingAccessState'
 import { isListingIndexable } from '@/modules/listings/lib/indexing'
+import { localeAlternates } from '@/lib/seo/alternates'
 
 // ── Date-fns locale map (mirrors RelativeTime.tsx — server-side only) ─────────
 const DATE_LOCALE_MAP: Record<string, Locale> = { sq, en: enUS, uk, it }
@@ -76,8 +77,8 @@ export async function generateMetadata({ params }: Props) {
     supabase
       .from('listings')
       .select(`
-        title, description, status, updated_at, price, currency,
-        location:locations(name_al),
+        title, description, status, updated_at, price, currency, listing_type, property_type, rooms, area_gross, area_net,
+        location:locations(name_al, name_en),
         images:listing_images(url, is_cover, "order")
       `)
       .eq('slug', slug)
@@ -123,10 +124,24 @@ export async function generateMetadata({ params }: Props) {
   const ogLocale = OG_LOCALE[locale] ?? 'sq_AL'
   const siteName = 'Lero.al'
 
+  // Task 1036: the SEO title and description in the page's language, from the templates and the listing's characteristics (a part with no value is left out); the author's
+  // title and text stay on the page and in Open Graph. The location's display name follows PopularLocations.tsx: name_al for sq, name_en ?? name_al otherwise.
+  const [tSeo, tListing] = await Promise.all([getTranslations({ locale, namespace: 'seo' }), getTranslations({ locale, namespace: 'listing' })])
+  const loc = (Array.isArray(data.location) ? data.location[0] : data.location) as { name_al: string; name_en: string | null } | null
+  const area = data.area_gross ?? data.area_net
+  const seoValues = {
+    type: tListing(`property_type_${data.property_type}`),
+    deal: data.listing_type,
+    location: (loc && (locale === 'sq' ? loc.name_al : (loc.name_en ?? loc.name_al))) || 'none',
+    rooms: data.rooms != null ? String(data.rooms) : 'none',
+    area: area != null ? String(area) : 'none',
+    price: priceStr || 'none',
+  }
+
   return {
-    title: `${data.title} | ${siteName}`,
-    description,
-    ...(robots && { robots }),
+    title: `${tSeo('listing_title', seoValues)} | ${siteName}`,
+    description: tSeo('listing_description', seoValues),
+    ...(robots ? { robots } : { alternates: localeAlternates(locale, `/listings/${encodeURIComponent(slug)}`) }),
     openGraph: {
       title: data.title,
       description,

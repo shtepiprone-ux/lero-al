@@ -3,7 +3,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useTranslations } from 'next-intl'
 import { X } from 'lucide-react'
-import { ActionIcon, Divider, Group, Modal, Stack, Box, Text, ThemeIcon, useMantineTheme } from '@mantine/core'
+import { ActionIcon, Divider, Flex, FocusTrap, Group, Modal, Stack, Box, Text, ThemeIcon, useMantineTheme } from '@mantine/core'
 import { useResponsiveDropdown, ResponsiveBottomSheet, SheetContent } from './responsiveBottomSheet'
 
 export interface MantineModalProps {
@@ -46,8 +46,13 @@ interface DialogHeadingProps {
   asModalTitle?: boolean
 }
 
-/** Icon tile + title + description of a structured dialog (§23.7 "Header"), shared by the modal and the sheet. */
+/**
+ * Icon tile + title + description of a structured dialog (§23.7 "Header"), shared by the modal and the sheet. In the centred dialog the title row is as
+ * tall as the 44px close button (`theme.other.touchTarget`, ActionIcon `xl`) and centres the title in it, so the title and the close button share one
+ * vertical centre also when a description follows (owner O1152-15 a, Task 1152 Revision 1: the title sat 8px above the button's centre).
+ */
 function DialogHeading({ icon, title, description, asModalTitle }: DialogHeadingProps) {
+  const theme = useMantineTheme()
   const titleText = (
     <Text component="span" fz="lg" fw={600}>
       {title}
@@ -57,7 +62,11 @@ function DialogHeading({ icon, title, description, asModalTitle }: DialogHeading
     <Group wrap="nowrap" align="flex-start" gap="md" flex={1} miw={0}>
       {icon && <ThemeIcon variant="light" size="xl" radius="md">{icon}</ThemeIcon>}
       <Stack gap="tight" flex={1} miw={0}>
-        {asModalTitle ? <Modal.Title>{titleText}</Modal.Title> : titleText}
+        {asModalTitle ? (
+          <Flex mih={theme.other.touchTarget} align="center" data-title-row>
+            <Modal.Title>{titleText}</Modal.Title>
+          </Flex>
+        ) : titleText}
         {description && <Text fz="sm" c="dimmed">{description}</Text>}
       </Stack>
     </Group>
@@ -92,7 +101,11 @@ function StructuredModal({ opened, onClose, title, description, icon, children, 
         footer={footer}
         covered={covered}
       >
-        <SheetContent>{children}</SheetContent>
+        <SheetContent>
+          {/* Owner O1152-15 a: the sheet, too, opens with the focus on the hidden initial-focus element, not with a focus ring on its first button. */}
+          <FocusTrap.InitialFocus />
+          {children}
+        </SheetContent>
       </ResponsiveBottomSheet>
     )
   }
@@ -101,6 +114,9 @@ function StructuredModal({ opened, onClose, title, description, icon, children, 
     <Modal.Root opened={opened} onClose={onClose} centered size={size} {...(covered && { 'aria-hidden': true, inert: true })}>
       <Modal.Overlay />
       <Modal.Content>
+        {/* Owner O1152-15 a: opening by pointer puts no focus ring on the close button. The focus goes to Mantine's visually hidden initial-focus
+            element (Modal "Initial focus"), inside the dialog; it leaves the tab order once left, so Tab reaches the close button with its visible ring. */}
+        <FocusTrap.InitialFocus />
         {/* The header, the body (the only scroll region) and the footer are siblings: only the body scrolls (R51). */}
         <Modal.Header p={0}>
           <Stack gap={0} w="100%">

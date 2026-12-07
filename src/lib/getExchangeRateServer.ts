@@ -194,10 +194,13 @@ async function fetchAllRates(): Promise<ExchangeRates> {
   return rates
 }
 
+/** the tag the admin's currency actions expire after each write (Task 1163): the rates read the active catalog, so a catalog change expires them */
+export const CURRENCIES_CACHE_TAG = 'currencies'
+
 const cachedRates = unstable_cache(
   fetchAllRates,
   ['exchange-rates'],
-  { revalidate: 3600 },
+  { revalidate: 3600, tags: [CURRENCIES_CACHE_TAG] },
 )
 
 /**

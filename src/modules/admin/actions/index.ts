@@ -259,8 +259,8 @@ export async function toggleUserVerified(userId: string, isVerified: boolean): P
 
 // ── Locations ────────────────────────────────────────────────────────────────
 
-const LOCATION_CREATE_FIELDS = ['name_al', 'name_en', 'type', 'slug', 'parent_id', 'image_url', 'is_featured', 'display_order'] as const
-const LOCATION_UPDATE_FIELDS = ['name_al', 'name_en', 'type', 'slug', 'image_url', 'is_featured', 'display_order'] as const
+const LOCATION_CREATE_FIELDS = ['name_al', 'name_en', 'name_uk', 'name_it', 'type', 'slug', 'parent_id', 'image_url', 'is_featured', 'display_order'] as const
+const LOCATION_UPDATE_FIELDS = ['name_al', 'name_en', 'name_uk', 'name_it', 'type', 'slug', 'image_url', 'is_featured', 'display_order'] as const
 
 /** Copies only the named fields (Task 923 Revision 7, finding S44): a Server Action receives whatever the caller sent, not only what its type allows. */
 function pickFields(source: unknown, fields: readonly string[]): Record<string, unknown> {
@@ -271,7 +271,7 @@ function pickFields(source: unknown, fields: readonly string[]): Record<string, 
 }
 
 export async function createLocation(data: {
-  name_al: string; name_en?: string; type: string; slug: string; parent_id?: number | null;
+  name_al: string; name_en?: string; name_uk?: string | null; name_it?: string | null; type: string; slug: string; parent_id?: number | null;
   image_url?: string | null; is_featured?: boolean; display_order?: number
 }): Promise<{ error?: string }> {
   await assertPermission('locations.manage')
@@ -284,7 +284,7 @@ export async function createLocation(data: {
 
 export async function updateLocation(
   id: number,
-  data: { name_al?: string; name_en?: string; type?: string; slug?: string; image_url?: string | null; is_featured?: boolean; display_order?: number }
+  data: { name_al?: string; name_en?: string; name_uk?: string | null; name_it?: string | null; type?: string; slug?: string; image_url?: string | null; is_featured?: boolean; display_order?: number }
 ): Promise<{ error?: string }> {
   await assertPermission('locations.manage')
   const db = createAdminClient()

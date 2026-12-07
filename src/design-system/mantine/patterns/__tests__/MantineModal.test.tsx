@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, screen } from '@testing-library/react'
 import { MantineModal } from '../MantineModal'
 import { renderApp, setViewport } from './viewportKit'
+import { theme } from '../../theme'
 
 const baseProps = { opened: true, onClose: () => {}, title: 'Edit listing', children: <p>Body text</p> }
 
@@ -86,6 +87,41 @@ describe('MantineModal — structured anatomy', () => {
     setViewport(320)
     renderApp(<MantineModal {...props} />)
     expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
+  })
+
+  // Task 1152 Revision 1 (owner O1152-15 a, 2026-12-07): the title sat 8px above the centre of the 44px close button, and the dialog opened with the focus
+  // ring on that button. The title row is as tall as the close button and centres the title in it; the dialog opens with the focus on Mantine's visually
+  // hidden initial-focus element (Modal "Initial focus", `FocusTrap.InitialFocus`), so Tab still reaches the close button with its visible focus.
+  it('the centred dialog centres its title on the close button: the title row is the close button\'s height', () => {
+    renderApp(<MantineModal {...props} />)
+    const title = screen.getByText('Edit listing')
+    const row = title.closest('[data-title-row]') as HTMLElement | null
+    expect(row).not.toBeNull()
+    expect(row!.style.minHeight).toBe(theme.other?.touchTarget)
+    expect(row!.style.alignItems).toBe('center')
+    expect(screen.getByRole('button', { name: 'Close' }).getAttribute('data-size')).toBe('xl')
+  })
+
+  it('the centred dialog opens with the focus on its hidden initial-focus element, not on the close button', () => {
+    vi.useFakeTimers()
+    renderApp(<MantineModal {...props} />)
+    act(() => { vi.advanceTimersByTime(400) })
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement
+    const close = screen.getByRole('button', { name: 'Close' })
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    expect(document.activeElement).not.toBe(close)
+    expect(document.activeElement?.hasAttribute('data-autofocus')).toBe(true)
+  })
+
+  it('the sheet opens with the focus on its hidden initial-focus element too, not on its first button', () => {
+    vi.useFakeTimers()
+    setViewport(320)
+    renderApp(<MantineModal {...props} footer={<button type="button">Cancel</button>} />)
+    act(() => { vi.advanceTimersByTime(400) })
+    const dialog = document.querySelector('[role="dialog"]') as HTMLElement
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    expect(document.activeElement).not.toBe(screen.getByRole('button', { name: 'Cancel' }))
+    expect(document.activeElement?.hasAttribute('data-autofocus')).toBe(true)
   })
 
   it('Escape closes it in both presentations', () => {

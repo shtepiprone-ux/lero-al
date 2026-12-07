@@ -10,7 +10,13 @@ const isSupportedLocale = (value: string | null): value is (typeof routing.local
 export async function GET(req: Request) {
   const requested = new URL(req.url).searchParams.get('locale')
   const locale = isSupportedLocale(requested) ? requested : DEFAULT_LOCALE
-  const types = await getLocalizedPropertyTypes(locale)
+  let types: Awaited<ReturnType<typeof getLocalizedPropertyTypes>>
+  try {
+    types = await getLocalizedPropertyTypes(locale)
+  } catch {
+    // a failed read is never kept by a shared cache or the browser; usePropertyTypes shows its fallback list on a non-OK answer (Task 1166)
+    return Response.json({ error: 'unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store' } })
+  }
   return Response.json(types, {
     headers: { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=600' },
   })

@@ -41,7 +41,9 @@ describe('MantineBadge', () => {
     expect(container.querySelector('[data-position="left"]')).toBeNull()
   })
 
-  it('status and tone badges are the one solid look (D78-26), whatever the meaning', () => {
+  // Task 1152 Revision 1 (owner O1152-15 b, 2026-12-07; this file edited with the owner's permission the same day): the `neutral` tone is the theme's
+  // light gray chip, lighter than the text of its row; every status badge (also a gray one) and every other tone keep the one solid look.
+  it('status and tone badges are the one solid look (D78-26), whatever the meaning, except the light neutral tone (O1152-15 b)', () => {
     const { container } = renderBadge(
       <>
         <MantineBadge variant="tone" tone="success">A</MantineBadge>
@@ -50,8 +52,9 @@ describe('MantineBadge', () => {
         <MantineBadge variant="status" entity="report" value="reviewed">D</MantineBadge>
       </>,
     )
-    expect(container.querySelectorAll('[data-variant="filled"]').length).toBe(4)
-    expect(container.querySelector('[data-variant="light"]')).toBeNull()
+    expect(container.querySelectorAll('[data-variant="filled"]').length).toBe(3)
+    expect(container.querySelectorAll('[data-variant="light"]').length).toBe(1)
+    expect(screen.getByText('B').closest('.mantine-Badge-root')?.getAttribute('data-variant')).toBe('light')
   })
 
   it('every badge is a pill: the component takes no shape prop and the theme radius is pill', () => {

@@ -101,3 +101,12 @@ test('the repository: every mapped and every listed interface exists, and every 
   for (const name of exported) assert.ok(Object.hasOwn(TABLE_TYPES, name) || Object.hasOwn(NOT_TABLE_TYPES, name), `${name} is not classified`);
   assert.equal(new Set(Object.values(TABLE_TYPES)).size, Object.values(TABLE_TYPES).length, 'two interfaces map to one table');
 });
+
+test('Task 1158 AC3: no table type and no map entry names the four dropped tables', () => {
+  const source = readFileSync(new URL('../../src/types/database.ts', import.meta.url), 'utf8');
+  for (const table of ['conversations', 'messages', 'support_messages', 'agent_reviews']) assert.ok(!Object.values(TABLE_TYPES).includes(table), `${table} is still mapped`);
+  for (const name of ['Conversation', 'Message', 'SupportMessage', 'AgentReview']) {
+    assert.ok(!Object.hasOwn(TABLE_TYPES, name), `${name} is still mapped`);
+    assert.doesNotMatch(source, new RegExp(`^export interface ${name}\\b`, 'm'), `${name} is still in src/types/database.ts`);
+  }
+});

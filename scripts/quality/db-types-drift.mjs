@@ -21,14 +21,12 @@ const ts = createRequire(import.meta.url)('typescript');
 
 /** Interface of src/types/database.ts → the public table or view whose row it describes. */
 export const TABLE_TYPES = {
-  AgentReview: 'agent_reviews',
   Amenity: 'amenities',
   Collection: 'collections',
   CollectionItem: 'collection_items',
   Company: 'companies',
   ContactInquiry: 'contact_inquiries',
   ContactInquiryReply: 'contact_inquiry_replies',
-  Conversation: 'conversations',
   CurrencyRate: 'currency_rates',
   DBCurrency: 'currencies',
   DBPropertyType: 'property_types',
@@ -49,7 +47,6 @@ export const TABLE_TYPES = {
   ListingReport: 'listing_reports',
   ListingView: 'listing_views',
   Location: 'locations',
-  Message: 'messages',
   Notification: 'notifications',
   NotificationSettings: 'notification_settings',
   Page: 'pages',
@@ -61,7 +58,6 @@ export const TABLE_TYPES = {
   SavedSearch: 'saved_searches',
   SiteFooter: 'site_footer',
   SiteSetting: 'site_settings',
-  SupportMessage: 'support_messages',
   SupportTicket: 'support_tickets',
   SupportTicketEvent: 'support_ticket_events',
   User: 'users',

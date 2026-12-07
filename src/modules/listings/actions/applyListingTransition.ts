@@ -158,10 +158,7 @@ async function writeListingStatus(
     try { (await import('next/server')).after(notifyOwner) } catch { void notifyOwner() }
   }
 
-  // Invalidate the homepage stats counter — any status transition may affect the
-  // public active-listing count (approve: +1, deactivate/archive: -1, etc.)
   // Next 16: `updateTag` expires the tag at once and works only inside a Server Action; every importer of this gateway is a 'use server' file (src/__tests__/security/cacheTags.test.ts).
-  updateTag('site-stats')
   // Task 964 R1-2: a status change decides which listings are public, so the sitemap files and robots.txt expire with it (only here, after the one row was written)
   updateTag(PUBLIC_LISTINGS_CACHE_TAG)
 

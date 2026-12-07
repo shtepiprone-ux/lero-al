@@ -8,6 +8,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeDb } from '@/tests/fakeSupabase'
+import { PUBLIC_LISTINGS_CACHE_TAG } from '@/modules/listings/lib/cacheTags'
 
 let db = createFakeDb()
 let currentUser: { id: string } | null = null
@@ -89,7 +90,9 @@ describe('deleteListingAction', () => {
     expect(res).toEqual({})
     expect(db.tables.listings.some((l) => l.id === 'l-a')).toBe(false)
     expect(cleaned).toEqual(['pic-1'])
-    expect(revalidated).toContain('tag:site-stats')
+    // Task 1164: no cache carries 'site-stats', so it is not expired; the public-listings tag of the sitemap files is
+    expect(revalidated).not.toContain('tag:site-stats')
+    expect(revalidated).toContain(`tag:${PUBLIC_LISTINGS_CACHE_TAG}`)
   })
 
   it('a staff member with the listings.delete permission may delete another person\'s listing', async () => {

@@ -2,8 +2,8 @@
 /**
  * Task 964 AC7 (Revision 1, R1-2): the sitemap files and robots.txt are cached under `PUBLIC_LISTINGS_CACHE_TAG`, so a new listing reaches search engines at once and not
  * at the next deployment. The tag is expired by every Server Action that changes which listings are public, or a field a sitemap shows (`slug`, `updated_at`). The
- * per-action tests assert the observed calls; this file guards the rule over the whole product code, so a new action that expires the homepage counter, or deletes an
- * account (whose cascade removes the listings), cannot forget the tag. The tag is one constant, never a second literal.
+ * per-action tests assert the observed calls; this file guards the rule over the whole product code, so the named functions that change the public listings, and a new
+ * action that deletes an account (whose cascade removes the listings), cannot forget the tag. The tag is one constant, never a second literal.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -21,8 +21,17 @@ function walk(dir: string, acc: string[] = []): string[] {
 }
 const product = walk(join(ROOT, 'src')).filter((f) => /\.tsx?$/.test(f) && !/\.(test|spec|stories)\.tsx?$/.test(f) && !rel(f).startsWith('src/tests/'))
 
-const SITE_STATS = "'site-stats'"
 const TAG = 'PUBLIC_LISTINGS_CACHE_TAG'
+/** the named functions that change the public listings (Task 1164: they replace the 'site-stats' calls, a tag no cache carried, as the anchor of this guard) */
+const CHANGERS: ReadonlyArray<readonly [string, string]> = [
+  ['src/modules/listings/actions/applyListingTransition.ts', 'writeListingStatus'],
+  ['src/modules/listings/actions/deleteListing.ts', 'deleteListingAction'],
+  ['src/modules/admin/actions/index.ts', 'deleteListing'],
+  ['src/modules/listings/actions/updateListing.ts', 'updateListing'],
+  ['src/modules/admin/actions/index.ts', 'hardDeleteUser'],
+  ['src/modules/cabinet/actions/index.ts', 'deleteOwnAccount'],
+]
+const isChanger = (file: string, name: string) => CHANGERS.some(([f, n]) => f === file && n === name)
 
 interface UpdateTagCall { arg: string; position: number }
 interface Fn { name: string; updateTags: UpdateTagCall[]; deletesAccountAt: number[] }
@@ -72,15 +81,11 @@ describe('the public-listings tag is expired by every change of the public listi
     }
   })
 
-  it("[AC7] every product file that calls updateTag('site-stats') also calls updateTag(PUBLIC_LISTINGS_CACHE_TAG)", () => {
-    const statsFiles = all.filter((f) => f.updateTags.some((c) => c.arg === SITE_STATS))
-    // the three files that expire the homepage counter today: the status gateway, the owner deletion and the admin actions
-    expect(statsFiles.map((f) => f.file).sort()).toEqual([
-      'src/modules/admin/actions/index.ts',
-      'src/modules/listings/actions/applyListingTransition.ts',
-      'src/modules/listings/actions/deleteListing.ts',
-    ])
-    expect(statsFiles.filter((f) => !callsTag(f)).map((f) => f.file)).toEqual([])
+  it('[AC7] the functions that expire PUBLIC_LISTINGS_CACHE_TAG are exactly the named functions that change the public listings', () => {
+    const expiring = all.flatMap((f) => f.fns.filter((fn) => fn.updateTags.some((c) => c.arg === TAG)).map((fn) => `${f.file}:${fn.name}`))
+    expect(expiring.sort()).toEqual(CHANGERS.map(([file, name]) => `${file}:${name}`).sort())
+    // every call of the tag sits inside one of them, none at module level or in an anonymous function
+    expect(all.flatMap((f) => f.updateTags).filter((c) => c.arg === TAG)).toHaveLength(CHANGERS.length)
   })
 
   it('[AC7] updateListing.ts and both account-deleting action files call updateTag(PUBLIC_LISTINGS_CACHE_TAG)', () => {
@@ -89,14 +94,13 @@ describe('the public-listings tag is expired by every change of the public listi
     }
   })
 
-  it("[AC7] inside a file, each function that expires 'site-stats' or deletes an account also expires the tag, and only after that deletion", () => {
+  it('[AC7] inside a file, each named function that changes the public listings, and each function that deletes an account, expires the tag once, and only after that deletion', () => {
     const missing: string[] = []
-    let checked = 0
+    const checked: string[] = []
     for (const f of all) {
       for (const fn of f.fns) {
-        const expiresStats = fn.updateTags.some((c) => c.arg === SITE_STATS)
-        if (!expiresStats && fn.deletesAccountAt.length === 0) continue
-        checked += 1
+        if (!isChanger(f.file, fn.name) && fn.deletesAccountAt.length === 0) continue
+        checked.push(`${f.file}:${fn.name}`)
         const tagCalls = fn.updateTags.filter((c) => c.arg === TAG)
         if (tagCalls.length !== 1) { missing.push(`${f.file}:${fn.name}`); continue }
         // a refused deletion returns before the call: the tag is expired after the deletion that succeeded, never ahead of it
@@ -104,8 +108,8 @@ describe('the public-listings tag is expired by every change of the public listi
       }
     }
     expect(missing).toEqual([])
-    // writeListingStatus, deleteListingAction, the admin deleteListing, hardDeleteUser, deleteOwnAccount
-    expect(checked).toBeGreaterThanOrEqual(5)
+    // every named function was found and checked (a renamed or moved one fails here, not silently)
+    for (const [file, name] of CHANGERS) expect(checked, `${file} ${name}`).toContain(`${file}:${name}`)
   })
 
   it('[AC7] deleteOwnAccount and hardDeleteUser expire the tag after deleteAccount, and the admin deleteListing and updateListing are named functions that expire it', () => {

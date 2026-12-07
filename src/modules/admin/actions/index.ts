@@ -164,7 +164,6 @@ export async function deleteListing(listingId: string): Promise<{ error?: string
   const cleanup = await deleteListingPhotos((images ?? []).map((i) => i.url), 'listing_deleted_by_staff').catch((err) => ({ errors: [err] }))
   for (const err of cleanup.errors) console.error('[deleteListing] image cleanup failed:', err)
 
-  updateTag('site-stats')
   // Task 964 R1-2: the deleted listing leaves the sitemap files at once (only after the one row was deleted)
   updateTag(PUBLIC_LISTINGS_CACHE_TAG)
   revalidatePath('/[locale]/admin/listings', 'page')

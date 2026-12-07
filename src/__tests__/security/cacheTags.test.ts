@@ -21,7 +21,7 @@ function walk(dir: string, acc: string[] = []): string[] {
 }
 const product = walk(join(ROOT, 'src')).filter((f) => /\.tsx?$/.test(f) && !/\.(test|spec|stories)\.tsx?$/.test(f) && !rel(f).startsWith('src/tests/'))
 
-interface Call { file: string; line: number; callee: string; args: number; firstArg: string; secondArg: string | null }
+interface Call { file: string; line: number; callee: string; args: number; firstArg: string; firstArgIsIdentifier: boolean; secondArg: string | null }
 function cacheCalls(): Call[] {
   const out: Call[] = []
   for (const f of product) {
@@ -31,7 +31,31 @@ function cacheCalls(): Call[] {
     const visit = (n: ts.Node) => {
       if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && (n.expression.text === 'revalidateTag' || n.expression.text === 'updateTag')) {
         const second = n.arguments[1]
-        out.push({ file: rel(f), line: sf.getLineAndCharacterOfPosition(n.getStart()).line + 1, callee: n.expression.text, args: n.arguments.length, firstArg: n.arguments[0]?.getText(sf) ?? '', secondArg: second && ts.isStringLiteralLike(second) ? second.text : null })
+        out.push({ file: rel(f), line: sf.getLineAndCharacterOfPosition(n.getStart()).line + 1, callee: n.expression.text, args: n.arguments.length, firstArg: n.arguments[0]?.getText(sf) ?? '', firstArgIsIdentifier: !!n.arguments[0] && ts.isIdentifier(n.arguments[0]), secondArg: second && ts.isStringLiteralLike(second) ? second.text : null })
+      }
+      ts.forEachChild(n, visit)
+    }
+    visit(sf)
+  }
+  return out
+}
+
+/** the identifiers named in the `tags: [...]` option of every `unstable_cache(fn, keys, options)` call of the product code */
+function declaredTags(): Set<string> {
+  const out = new Set<string>()
+  for (const f of product) {
+    const text = readFileSync(f, 'utf8')
+    if (!/unstable_cache/.test(text)) continue
+    const sf = ts.createSourceFile(f, text, ts.ScriptTarget.Latest, true, f.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
+    const visit = (n: ts.Node) => {
+      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'unstable_cache') {
+        const options = n.arguments[2]
+        if (options && ts.isObjectLiteralExpression(options)) {
+          for (const prop of options.properties) {
+            if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name) || prop.name.text !== 'tags' || !ts.isArrayLiteralExpression(prop.initializer)) continue
+            for (const el of prop.initializer.elements) if (ts.isIdentifier(el)) out.add(el.text)
+          }
+        }
       }
       ts.forEachChild(n, visit)
     }
@@ -49,12 +73,22 @@ describe('cache tags expire as before (Next 16)', () => {
     expect(bad).toEqual([])
   })
 
-  it('[SEC-T3-SRV-TAG-UPDATE] the twelve former revalidateTag(tag) calls of the Server Actions are updateTag(tag) with exactly the tag', () => {
-    // Task 964 R1-2 added calls with the public-listings constant, one per change of the public listings (guarded by publicListingsTag.test.ts); the twelve are the others
+  it('[SEC-T3-SRV-TAG-UPDATE] the nine former revalidateTag(tag) calls of the Server Actions are updateTag(tag) with exactly the tag', () => {
+    // Task 964 R1-2 added calls with the public-listings constant, one per change of the public listings (guarded by publicListingsTag.test.ts); the nine are the others:
+    // five of the currencies, four of the property types (Task 1164 removed the three of 'site-stats', a tag no cache carried)
     const calls = cacheCalls().filter((c) => c.callee === 'updateTag' && c.firstArg !== 'PUBLIC_LISTINGS_CACHE_TAG')
-    expect(calls.length).toBe(12)
+    expect(calls.length).toBe(9)
     expect(cacheCalls().filter((c) => c.callee === 'updateTag' && c.firstArg === 'PUBLIC_LISTINGS_CACHE_TAG').every((c) => c.args === 1)).toBe(true)
     expect(calls.filter((c) => c.args !== 1).map((c) => `${c.file}:${c.line}`)).toEqual([])
+  })
+
+  it('[SEC-T1164-SRV-TAG-DECLARED] every updateTag argument is a constant that the tags of an unstable_cache call declare, never a string literal', () => {
+    // Task 1164: updateTag('site-stats') expired a tag no cache carried; a tag that names no cache expires nothing and tells a reader a cache exists
+    const declared = declaredTags()
+    const calls = cacheCalls().filter((c) => c.callee === 'updateTag')
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.filter((c) => !c.firstArgIsIdentifier).map((c) => `${c.file}:${c.line} ${c.firstArg}`)).toEqual([])
+    expect(calls.filter((c) => !declared.has(c.firstArg)).map((c) => `${c.file}:${c.line} ${c.firstArg}`)).toEqual([])
   })
 
   it('updateTag is called only in a Server Action file, or in the status gateway whose importers are all Server Action files', () => {

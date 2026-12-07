@@ -13,7 +13,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
@@ -250,11 +250,24 @@ function expression(value, event, results) {
   throw new Error(`the CI Required step reads an expression this test does not evaluate: ${text}`);
 }
 
+// The bash that runs the step, resolved once as `check-files.mjs` `checkShell` resolves it (Task 1150 R1-1): PowerShell
+// often has no bash on PATH; Git for Windows ships one next to git.exe.
+const BASH = (() => {
+  const candidates = ['bash'];
+  if (process.platform === 'win32') {
+    for (const base of [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs')]) {
+      if (base) candidates.push(path.join(base, 'Git', 'bin', 'bash.exe'), path.join(base, 'Git', 'usr', 'bin', 'bash.exe'));
+    }
+  }
+  return candidates.find((c) => (c === 'bash' || existsSync(c)) && spawnSync(c, ['-c', 'exit 0'], { encoding: 'utf8', windowsHide: true }).status === 0);
+})();
+
 /** Runs the "Every gate passed" step as GitHub runs it (`bash -e`) and returns its exit status. */
 function gateStatus(step, event, results) {
+  if (!BASH) throw new Error('no bash available to run the CI Required step');
   const env = { ...process.env };
   for (const [key, value] of Object.entries(step.env ?? {})) env[key] = expression(value, event, results);
-  return spawnSync('bash', ['-e', '-c', String(step.run)], { env, encoding: 'utf8', windowsHide: true }).status;
+  return spawnSync(BASH, ['-e', '-c', String(step.run)], { env, encoding: 'utf8', windowsHide: true }).status;
 }
 
 /** Each event and set of results for which the step's answer is wrong; empty when it passes exactly the allowed ones. */

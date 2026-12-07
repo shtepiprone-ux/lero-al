@@ -3,10 +3,8 @@
 import { updateTag } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { checkStaff } from '@/lib/auth/staff'
-import { isRatePublished } from '@/lib/getExchangeRateServer'
+import { CURRENCIES_CACHE_TAG, isRatePublished } from '@/lib/getExchangeRateServer'
 import type { DBCurrency } from '@/types/database'
-
-const CURRENCIES_CACHE_TAG = 'currencies'
 
 // An ISO 4217 style code (Task 923 Revision 7): the code is used as a word in a pattern that reads the exchange-rate page, so a code such as "(" or "A.*" would
 // break the rates for every visitor.

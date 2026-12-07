@@ -49,7 +49,7 @@ vi.mock('@/lib/auth/permissions', () => ({
 }))
 
 // The single exchange-rate source (Task 923 R79 (a)): `createCurrency` asks it whether the code is published, over the network. This suite is about the write guards, so the source answers yes.
-vi.mock('@/lib/getExchangeRateServer', () => ({ isRatePublished: async () => true }))
+vi.mock('@/lib/getExchangeRateServer', () => ({ CURRENCIES_CACHE_TAG: 'currencies', isRatePublished: async () => true }))
 
 // next/headers — used by submitContactInquiry for IP
 const mockHeadersGet = vi.fn()

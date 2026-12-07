@@ -19,7 +19,8 @@ let rpcResult: { data: unknown; error: { message: string; code?: string } | null
 let defaultCurrencyFails: { message: string; code?: string } | null = null
 /** the codes the single rate source publishes (Task 923 R79 (a)); an empty set stands for a page that publishes nothing, `null` for a page that cannot be read */
 let published: Set<string> | null = new Set(['EUR', 'USD', 'GBP', 'CHF', 'XXX'])
-vi.mock('@/lib/getExchangeRateServer', () => ({ isRatePublished: async (code: string) => (code.trim().toUpperCase() === 'ALL' ? true : published === null ? null : published.has(code.trim().toUpperCase())) }))   // ALL is the pivot and needs no rate, as in the real function
+// the real module's CURRENCIES_CACHE_TAG (Task 1163): the actions must expire the tag the rates cache carries, not a copy of it
+vi.mock('@/lib/getExchangeRateServer', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/getExchangeRateServer')>()), isRatePublished: async (code: string) => (code.trim().toUpperCase() === 'ALL' ? true : published === null ? null : published.has(code.trim().toUpperCase())) }))   // ALL is the pivot and needs no rate, as in the real function
 
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: (t: string) => db.client.from(t), rpc: async (name: string, args: Record<string, unknown>) => {
   rpcCalls.push({ name, args })
@@ -44,6 +45,7 @@ vi.mock('@/lib/auth/permissions', () => {
 vi.mock('next/cache', () => ({ updateTag: (t: string) => { tags.push(t) }, revalidateTag: (t: string, profile?: string) => { tags.push(`revalidateTag:${t}:${profile}`) }, revalidatePath: (p: string) => { paths.push(p) }, unstable_cache: (fn: unknown) => fn }))
 
 import { createCurrency, deleteCurrency, getAllCurrenciesAdmin, setDefaultCurrency, toggleCurrencyActive, updateCurrency } from '../currencies'
+import { CURRENCIES_CACHE_TAG } from '@/lib/getExchangeRateServer'
 import { createPropertyType, deletePropertyType, getAllPropertyTypesAdmin, togglePropertyTypeActive, updatePropertyType } from '../propertyTypes'
 import { clearHistoryForEntity, clearHistoryRow } from '../clearHistory'
 import { PROPERTY_TYPES_CACHE_TAG } from '@/modules/admin/lib/propertyTypes'
@@ -98,7 +100,7 @@ describe('currencies', () => {
     const res = await createCurrency({ ...CUR, decimals: 2 })
     expect(res.error).toBeUndefined()
     expect(db.tables.currencies.at(-1)).toMatchObject({ code: 'EUR', symbol: '€', name_sq: 'Euro', name_uk: 'Євро', decimals: 2 })
-    expect(tags).toEqual(['currencies'])
+    expect(tags).toEqual([CURRENCIES_CACHE_TAG])
   })
 
   it('decimals default to 0', async () => {
@@ -125,6 +127,7 @@ describe('currencies', () => {
     expect(await createCurrency(CUR)).toEqual({ error: 'create_failed' })      // a fixed code, never the database's message (Task 923 R71 (f))
     failing('currencies', 'update', { code: 'XX', message: 'boom2' })
     expect(await updateCurrency(2, CUR)).toEqual({ error: 'update_failed' })
+    expect(tags).toEqual([])                                                    // a failed write expires nothing (Task 1163 AC2)
   })
 
   it('update changes only the named currency', async () => {
@@ -146,7 +149,7 @@ describe('currencies', () => {
     expect(await toggleCurrencyActive(2, true)).toEqual({})
     expect(await deleteCurrency(3)).toEqual({})
     expect(db.tables.currencies.map((c) => c.id)).toEqual([1, 2])
-    expect(tags).toEqual(['currencies', 'currencies', 'currencies'])
+    expect(tags).toEqual([CURRENCIES_CACHE_TAG, CURRENCIES_CACHE_TAG, CURRENCIES_CACHE_TAG])
   })
 
   it('a currency that does not exist is "not_found"', async () => {
@@ -158,13 +161,14 @@ describe('currencies', () => {
     expect(await toggleCurrencyActive(2, true)).toEqual({ error: 'update_failed' })
     failing('currencies', 'delete', { message: 'del' })
     expect(await deleteCurrency(3)).toEqual({ error: 'delete_failed' })
+    expect(tags).toEqual([])                                                    // a failed write expires nothing (Task 1163 AC2)
   })
 
   it('only an active currency can become the default; there is then exactly one', async () => {
     expect(await setDefaultCurrency(3)).toEqual({ error: 'Cannot set an inactive currency as default' })
     expect(await setDefaultCurrency(2)).toEqual({})
     expect(db.tables.currencies.filter((c) => c.is_default).map((c) => c.id)).toEqual([2])
-    expect(tags).toEqual(['currencies'])
+    expect(tags).toEqual([CURRENCIES_CACHE_TAG])
   })
 
   it('setting the default goes through the database function in one call, and a failure is reported with no database message and no cache refresh (Task 923 R67 (f))', async () => {

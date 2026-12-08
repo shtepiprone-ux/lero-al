@@ -73,11 +73,12 @@ describe('cache tags expire as before (Next 16)', () => {
     expect(bad).toEqual([])
   })
 
-  it('[SEC-T3-SRV-TAG-UPDATE] the nine former revalidateTag(tag) calls of the Server Actions are updateTag(tag) with exactly the tag', () => {
-    // Task 964 R1-2 added calls with the public-listings constant, one per change of the public listings (guarded by publicListingsTag.test.ts); the nine are the others:
-    // five of the currencies, four of the property types (Task 1164 removed the three of 'site-stats', a tag no cache carried)
+  it('[SEC-T3-SRV-TAG-UPDATE] the nine former revalidateTag(tag) calls of the Server Actions and the four of the site settings and footer are updateTag(tag) with exactly the tag', () => {
+    // Task 964 R1-2 added calls with the public-listings constant, one per change of the public listings (guarded by publicListingsTag.test.ts); the thirteen are the others:
+    // five of the currencies, four of the property types (Task 1164 removed the three of 'site-stats', a tag no cache carried), and Task 1110's four: one of
+    // saveSettings, two of saveFooterShared (the settings tag and the footer tag), one of upsertFooterContent
     const calls = cacheCalls().filter((c) => c.callee === 'updateTag' && c.firstArg !== 'PUBLIC_LISTINGS_CACHE_TAG')
-    expect(calls.length).toBe(9)
+    expect(calls.length).toBe(13)
     expect(cacheCalls().filter((c) => c.callee === 'updateTag' && c.firstArg === 'PUBLIC_LISTINGS_CACHE_TAG').every((c) => c.args === 1)).toBe(true)
     expect(calls.filter((c) => c.args !== 1).map((c) => `${c.file}:${c.line}`)).toEqual([])
   })

@@ -1,4 +1,5 @@
 import 'server-only'
+import { unstable_cache } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ARCHIVED_NOINDEX_DAYS } from '@/modules/listings/constants'
 import type { FooterLink, SiteFooter } from '@/types/database'
@@ -19,26 +20,41 @@ export async function getDefaultSiteLocale(): Promise<SupportedLocale> {
   }
 }
 
+export const SITE_SETTINGS_CACHE_TAG = 'site-settings'
+export const SITE_FOOTER_CACHE_TAG = 'site-footer'
+
+/**
+ * Every `site_settings` row (each is public: the policy `site_settings_public_read`), cached one hour and expired by the admin's saves (Task 1110, O1110-1). A failed
+ * read throws: a throw is not cached, so one failure is never served for an hour.
+ */
+const readSiteSettings = unstable_cache(
+  async (): Promise<Record<string, string>> => {
+    const db = createAdminClient()
+    const { data, error } = await db.from('site_settings').select('key, value')
+    if (error) throw new Error('site_settings read failed')
+    return Object.fromEntries((data ?? []).map((row) => [row.key as string, row.value as string]))
+  },
+  [SITE_SETTINGS_CACHE_TAG],
+  { revalidate: 3600, tags: [SITE_SETTINGS_CACHE_TAG] },
+)
+
 export async function getSetting(key: string, fallback: string): Promise<string> {
-  const db = createAdminClient()
-  const { data } = await db
-    .from('site_settings')
-    .select('value')
-    .eq('key', key)
-    .single()
-  return data?.value ?? fallback
+  try {
+    const all = await readSiteSettings()
+    return (Object.hasOwn(all, key) ? all[key] : undefined) ?? fallback
+  } catch {
+    return fallback
+  }
 }
 
 /**
- * The named settings in one query (Task 989: the layouts and the footer read several keys per request). A key without a row is absent from the result; a failed
+ * The named settings (Task 989: the layouts and the footer read several keys per request). A key without a row is absent from the result; a failed
  * read is an error, and each caller then renders what it shows without the setting (the wordmark, the fixed favicon, a footer without the contacts).
  */
 export async function getSettings(keys: readonly string[]): Promise<Record<string, string>> {
   if (keys.length === 0) return {}
-  const db = createAdminClient()
-  const { data, error } = await db.from('site_settings').select('key, value').in('key', [...keys])
-  if (error) throw new Error('site_settings read failed')
-  return Object.fromEntries((data ?? []).map((row) => [row.key as string, row.value as string]))
+  const all = await readSiteSettings()
+  return Object.fromEntries(keys.filter((key) => Object.hasOwn(all, key)).map((key) => [key, all[key]]))
 }
 
 export async function getArchivedNoindexDays(): Promise<number> {
@@ -56,6 +72,24 @@ export type PublicFooter = Omit<SiteFooter, 'updated_at' | 'updated_by'>
 const PUBLIC_FOOTER_COLUMNS = 'locale, brand_title, tagline, nav_section_title, nav_links, info_section_title, info_links, social_section_title, social_links, copyright_template'
 
 /**
+ * The footer rows of one supported language and Albanian, display columns only, cached one hour per language and expired by the admin's saves (Task 1110). The
+ * language is normalised by the caller first, so there are at most four entries; a failed read throws and is not cached.
+ */
+const readFooterRows = unstable_cache(
+  async (locale: string): Promise<Array<Record<string, unknown> & { locale: string }>> => {
+    const db = createAdminClient()
+    const { data, error } = await db
+      .from('site_footer')
+      .select(PUBLIC_FOOTER_COLUMNS)
+      .in('locale', locale !== LOCALE_FALLBACK ? [locale, LOCALE_FALLBACK] : [LOCALE_FALLBACK])
+    if (error) throw new Error('site_footer read failed')
+    return (data ?? []) as unknown as Array<Record<string, unknown> & { locale: string }>
+  },
+  [SITE_FOOTER_CACHE_TAG],
+  { revalidate: 3600, tags: [SITE_FOOTER_CACHE_TAG] },
+)
+
+/**
  * Public footer read for the site footer (server rendering only).
  *
  * It lives here and not in `actions/footer.ts` on purpose (Task 923 R66 (n)): every export of a `'use server'` module is a Server Action that any visitor can call by id,
@@ -66,14 +100,8 @@ export async function getFooterContent(locale: string): Promise<PublicFooter | n
   // called with a value the visitor can influence: anything but a supported language is Albanian (Task 923 Revision 7)
   if (!(SUPPORTED_LOCALES as readonly string[]).includes(locale)) locale = LOCALE_FALLBACK
   try {
-    const db = createAdminClient()
-    const { data, error } = await db
-      .from('site_footer')
-      .select(PUBLIC_FOOTER_COLUMNS)
-      .in('locale', locale !== LOCALE_FALLBACK ? [locale, LOCALE_FALLBACK] : [LOCALE_FALLBACK])
-    if (error) return null
-    if (!data?.length) return null
-    const rows = data as unknown as Array<Record<string, unknown> & { locale: string }>
+    const rows = await readFooterRows(locale)
+    if (!rows.length) return null
     const row = rows.find(r => r.locale === locale) ?? rows.find(r => r.locale === LOCALE_FALLBACK) ?? null
     if (!row) return null
     // the fields are copied one by one: whatever else a row carries (now or after a column is added) is not passed on

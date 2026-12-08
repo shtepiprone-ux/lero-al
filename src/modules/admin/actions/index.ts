@@ -18,6 +18,7 @@ import { orContains } from '@/lib/postgrest/escape'
 import { safeExternalUrl } from '@/lib/security/safeUrl'
 import { isCmsBodyEmpty } from '@/modules/cms/lib/isCmsBodyEmpty'
 import { validSettingValue } from '@/modules/admin/lib/settingKeys'
+import { SITE_SETTINGS_CACHE_TAG } from '@/modules/admin/lib/settings'
 import { isE164, isProfileCompanyFieldWithinBound, isProfileNameWithinBound, MAX_PROFILE_WEBSITE_LENGTH } from '@/lib/security/inputs'
 import { isTrustedImageUrl } from '@/lib/uploads/imageUrl'
 import { syncAccountAccess } from '@/lib/auth/accountAccess'
@@ -334,6 +335,7 @@ export async function saveSettings(entries: Record<string, string>): Promise<{ e
     console.error('saveSettings failed', { error })
     return { error: 'save_failed' }
   }
+  updateTag(SITE_SETTINGS_CACHE_TAG)
   // Always revalidate the settings page so the admin sees fresh values.
   revalidatePath('/[locale]/admin/settings', 'page')
   // Any setting change may affect layout (header, footer, SEO metadata) —

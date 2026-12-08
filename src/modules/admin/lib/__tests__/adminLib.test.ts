@@ -39,9 +39,12 @@ describe('getSetting', () => {
     expect(await getSetting('missing', 'fallback')).toBe('fallback')
   })
 
-  it('asks for exactly the key it was given', async () => {
+  // Task 1110: the settings are read once, every row, into the cache; a key is looked up in that map (owner, 2026-12-08: this case follows the new read)
+  it('reads every row of site_settings once, with no filter', async () => {
     await getSetting('og_image', 'x')
-    expect(db.log[0].filters).toEqual([['key', 'eq', 'og_image']])
+    expect(db.log).toHaveLength(1)
+    expect(db.log[0].table).toBe('site_settings')
+    expect(db.log[0].filters).toEqual([])
   })
 })
 
@@ -53,7 +56,7 @@ describe('getSettings', () => {
     expect(db.log).toHaveLength(0)
   })
 
-  it('maps the rows to key and value, and asks for exactly the keys given', async () => {
+  it('maps the rows to key and value, only the keys given, from one read of every row', async () => {
     setSetting('logo_url', 'https://res.cloudinary.com/x/logo.png')
     setSetting('favicon_url', 'https://res.cloudinary.com/x/icon.png')
     expect(await getSettings(['logo_url', 'favicon_url', 'missing'])).toEqual({
@@ -62,12 +65,12 @@ describe('getSettings', () => {
     })
     expect(db.log).toHaveLength(1)
     expect(db.log[0].table).toBe('site_settings')
-    expect(db.log[0].filters).toEqual([['key', 'in', ['logo_url', 'favicon_url', 'missing']]])
+    expect(db.log[0].filters).toEqual([])
   })
 
   it('a read error throws', async () => {
     const failing = { data: null, error: { message: 'down' } }
-    const chain = { select: () => chain, in: () => Promise.resolve(failing) }
+    const chain = { select: () => Promise.resolve(failing) }
     ;(db as { client: unknown }).client = { from: () => chain }
     await expect(getSettings(['logo_url'])).rejects.toThrow('site_settings read failed')
   })

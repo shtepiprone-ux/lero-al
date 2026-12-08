@@ -9,15 +9,12 @@ import { hasPermission } from '@/lib/auth/permissions'
 import { routing } from '@/i18n/routing'
 import { deleteListingPhotos } from '@/lib/media/listingPhoto'
 import { PUBLIC_LISTINGS_CACHE_TAG } from '@/modules/listings/lib/cacheTags'
+import { expirePublic } from '@/lib/cache/publicData'
 
 /**
  * Deletes a listing owned by the authenticated user.
  * Ownership (or the `listings.delete` permission) is decided in this action, with the session's client; the DELETE itself runs with the service role and must
  * delete exactly one row (Task 923 R71 (l)): the session has no DELETE policy on listings, so a delete through it removed nothing and still answered success.
- *
- * Calls updateTag('site-stats') on success so the homepage active-listing
- * counter reflects the deletion immediately instead of waiting for the 1-hour
- * cache TTL.
  */
 export async function deleteListingAction(
   listingId: string
@@ -68,9 +65,10 @@ export async function deleteListingAction(
     for (const err of cleanup.errors) console.error('[deleteListingAction] image cleanup failed:', err)
   }
 
-  updateTag('site-stats')
   // Task 964 R1-2: the deleted listing leaves the sitemap files at once (only after the one row was deleted)
   updateTag(PUBLIC_LISTINGS_CACHE_TAG)
+  // Task 1157: the guest pages' cached listings expire with it
+  await expirePublic('listings')
   // Removed listing must disappear from the public listings index immediately.
   for (const locale of routing.locales) {
     revalidatePath(`/${locale}/listings`, 'page')

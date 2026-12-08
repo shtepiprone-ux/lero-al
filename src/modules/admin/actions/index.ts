@@ -10,6 +10,7 @@ import { normalizeInternalPath } from '@/lib/footer-route-allowlist'
 import { validateSlug } from '@/lib/slug-validator'
 import { applyListingTransitionByStatus } from '@/modules/listings/actions/applyListingTransition'
 import { PUBLIC_LISTINGS_CACHE_TAG } from '@/modules/listings/lib/cacheTags'
+import { expirePublic } from '@/lib/cache/publicData'
 import { routing } from '@/i18n/routing'
 import { assertPermission, hasPermission, roleHasPermission } from '@/lib/auth/permissions'
 import type { AccessKey } from '@/lib/auth/adminPages'
@@ -18,6 +19,7 @@ import { orContains } from '@/lib/postgrest/escape'
 import { safeExternalUrl } from '@/lib/security/safeUrl'
 import { isCmsBodyEmpty } from '@/modules/cms/lib/isCmsBodyEmpty'
 import { validSettingValue } from '@/modules/admin/lib/settingKeys'
+import { SITE_SETTINGS_CACHE_TAG } from '@/modules/admin/lib/settings'
 import { isE164, isProfileCompanyFieldWithinBound, isProfileNameWithinBound, MAX_PROFILE_WEBSITE_LENGTH } from '@/lib/security/inputs'
 import { isTrustedImageUrl } from '@/lib/uploads/imageUrl'
 import { syncAccountAccess } from '@/lib/auth/accountAccess'
@@ -122,6 +124,8 @@ export async function setListingPremium(
     }
     return { error: 'transient' }
   }
+  // Task 1157: the guest pages' cached listings carry is_premium
+  await expirePublic('listings')
 
   revalidatePath('/[locale]/admin/listings', 'page')
   revalidatePath('/[locale]/admin/badges', 'page')
@@ -164,9 +168,10 @@ export async function deleteListing(listingId: string): Promise<{ error?: string
   const cleanup = await deleteListingPhotos((images ?? []).map((i) => i.url), 'listing_deleted_by_staff').catch((err) => ({ errors: [err] }))
   for (const err of cleanup.errors) console.error('[deleteListing] image cleanup failed:', err)
 
-  updateTag('site-stats')
   // Task 964 R1-2: the deleted listing leaves the sitemap files at once (only after the one row was deleted)
   updateTag(PUBLIC_LISTINGS_CACHE_TAG)
+  // Task 1157: the guest pages' cached listings expire with it
+  await expirePublic('listings')
   revalidatePath('/[locale]/admin/listings', 'page')
   for (const locale of routing.locales) {
     revalidatePath(`/${locale}/listings`, 'page')
@@ -278,6 +283,7 @@ export async function createLocation(data: {
   const db = createAdminClient()
   const { error } = await db.from('locations').insert(pickFields(data, LOCATION_CREATE_FIELDS))
   if (error) { console.error('createLocation failed', { error }); return { error: 'create_failed' } }
+  await expirePublic('locations')
   revalidatePath('/[locale]/admin/locations', 'page')
   return {}
 }
@@ -290,6 +296,9 @@ export async function updateLocation(
   const db = createAdminClient()
   const { error } = await db.from('locations').update(pickFields(data, LOCATION_UPDATE_FIELDS)).eq('id', id)
   if (error) { console.error('updateLocation failed', { error, id }); return { error: 'update_failed' } }
+  await expirePublic('locations')
+  // Task 1157: the guest pages' cached listings embed the location's names
+  await expirePublic('listings')
   revalidatePath('/[locale]/admin/locations', 'page')
   return {}
 }
@@ -299,6 +308,7 @@ export async function toggleLocationFeatured(id: number, isFeatured: boolean): P
   const db = createAdminClient()
   const { error } = await db.from('locations').update({ is_featured: isFeatured }).eq('id', id)
   if (error) { console.error('toggleLocationFeatured failed', { error, id }); return { error: 'update_failed' } }
+  await expirePublic('locations')
   revalidatePath('/[locale]/admin/locations', 'page')
   return {}
 }
@@ -308,6 +318,9 @@ export async function deleteLocation(id: number): Promise<{ error?: string }> {
   const db = createAdminClient()
   const { error } = await db.from('locations').delete().eq('id', id)
   if (error) { console.error('deleteLocation failed', { error, id }); return { error: 'delete_failed' } }
+  await expirePublic('locations')
+  // Task 1157: the guest pages' cached listings embed the location's names
+  await expirePublic('listings')
   revalidatePath('/[locale]/admin/locations', 'page')
   return {}
 }
@@ -335,6 +348,7 @@ export async function saveSettings(entries: Record<string, string>): Promise<{ e
     console.error('saveSettings failed', { error })
     return { error: 'save_failed' }
   }
+  updateTag(SITE_SETTINGS_CACHE_TAG)
   // Always revalidate the settings page so the admin sees fresh values.
   revalidatePath('/[locale]/admin/settings', 'page')
   // Any setting change may affect layout (header, footer, SEO metadata) —
@@ -367,6 +381,7 @@ export async function createPage(data: {
     is_published: data.is_published,
   })
   if (error) { console.error('createPage failed', { error }); return { error: 'save_error' } }
+  await expirePublic('pages')
   revalidatePath('/[locale]/admin/pages', 'page')
   return {}
 }
@@ -453,6 +468,7 @@ export async function updatePage(
     if (refused) return refused
     console.error('updatePage failed', { error, id }); return { error: 'save_error' }
   }
+  await expirePublic('pages')
   revalidatePath('/[locale]/admin/pages', 'page')
   return {}
 }
@@ -470,6 +486,7 @@ export async function deletePage(id: number): Promise<{ error?: string; locales?
     if (refused) return refused
     console.error('deletePage failed', { error, id }); return { error: 'delete_error' }
   }
+  await expirePublic('pages')
   revalidatePath('/[locale]/admin/pages', 'page')
   return {}
 }
@@ -811,6 +828,8 @@ export async function hardDeleteUser(userId: string): Promise<{ error?: string }
 
   // Task 964 R1-2: the cascade of the account deletion removed the person's listings, so they leave the sitemap files at once (never after a refused deletion)
   updateTag(PUBLIC_LISTINGS_CACHE_TAG)
+  // Task 1157: the guest pages' cached listings expire with it
+  await expirePublic('listings')
   revalidatePath('/[locale]/admin/users', 'page')
   revalidatePath('/[locale]/admin/listings', 'page')
   return {}
@@ -848,6 +867,7 @@ export async function addLocation(data: {
     console.error('addLocation failed', { error })
     return { error: 'add_failed' }
   }
+  await expirePublic('locations')
 
   revalidatePath('/[locale]/admin/users', 'page')
   return { id: loc.id }

@@ -450,23 +450,6 @@ export interface ReportAction {
   created_at: string
 }
 
-export interface Conversation {
-  id: string
-  listing_id: string | null
-  buyer_id: string
-  seller_id: string
-  created_at: string
-}
-
-export interface Message {
-  id: string
-  conversation_id: string
-  sender_id: string
-  content: string
-  created_at: string
-  read_at: string | null
-}
-
 export type ComplaintType =
   | 'fraud_or_scam'
   | 'fake_listing_or_profile'
@@ -503,14 +486,6 @@ export interface SupportTicketEvent {
   old_status: string | null
   new_status: string | null
   note: string | null
-  created_at: string
-}
-
-export interface SupportMessage {
-  id: string
-  ticket_id: string
-  sender_id: string
-  content: string
   created_at: string
 }
 
@@ -623,16 +598,6 @@ export interface SiteSetting {
   key: string
   value: string
   updated_at: string
-}
-
-export interface AgentReview {
-  id: string
-  agent_id: string
-  reviewer_id: string
-  listing_id: string | null
-  rating: number
-  comment: string | null
-  created_at: string
 }
 
 export interface VerificationRequest {

@@ -3014,6 +3014,11 @@
       "google_welcome_demo_email": "ar•••••@example.com"
     }
   },
+  "not_found": {
+    "title": "Faqja nuk u gjet",
+    "text": "Faqja që kërkoni nuk ekziston ose është zhvendosur.",
+    "home_action": "Shko te faqja kryesore"
+  },
   "ui": {
     "pagination": {
       "previous": "E mëparshme",

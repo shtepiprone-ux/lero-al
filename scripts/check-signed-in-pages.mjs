@@ -13,6 +13,7 @@
  *   3. puts each session into a browser as the `@supabase/ssr` auth cookie and opens every row of the table at each of the two widths (1280 and 390), each width a row of
  *      its own; a row fails on a status of 500 or more, a page error, a
  *      hydration message, or a final address that is not the expected one (an unexpected redirect, or a page where the role should have been sent away);
+ *      Task 1172: a row whose expected result is a redirect waits, within a bound, for the browser to reach that address (a page under a `loading.tsx` redirects on the client);
  *      Task 1007: a moderator's expected result on the pages of `ADMIN_PAGES` follows the page's switch, read from `role_permissions` just before the visit (the walk never writes one);
  *   4. READS ONLY: every request that is not GET, HEAD or OPTIONS is aborted before it leaves the browser, and counted;
  *   5. removes everything it created, whether the walk passed or failed, and the step fails if the clean-up leaves a row or cannot prove it left none.
@@ -274,6 +275,9 @@ export async function installReadOnlyGuard(context) {
 
 const NAVIGATION_TIMEOUT_MS = 60_000;
 const SETTLE_MS = 2_000; // after the load event: hydration, then any client-side redirect
+// Task 1172: a redirect thrown after a `loading.tsx` shell has streamed is a client redirect (a meta refresh of one second, then the new page's own server answer), which a
+// loaded runner can commit later than the settle; a row that expects it waits this long for its address, and fails as on `main` when it never comes.
+const REDIRECT_WAIT_MS = 15_000;
 const CLOSE_TIMEOUT_MS = 15_000;
 
 function withTimeout(promise, ms, label) {
@@ -284,9 +288,26 @@ function withTimeout(promise, ms, label) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+/**
+ * The final address of a visit, read after `settleMs`. When the row expects a redirect (`wanted !== requested`) that has not reached its address yet, it waits up to
+ * `redirectWaitMs` for the address to commit; a wait that runs out reads the address the browser is on, so the row fails in `judgeVisit`. A row that expects the page is read
+ * after the settle alone.
+ */
+export async function readFinalPath(page, { requested, wanted, settleMs, redirectWaitMs }) {
+  await page.waitForTimeout(settleMs);
+  if (wanted !== requested && new URL(page.url()).pathname !== wanted) {
+    try {
+      await page.waitForURL((url) => url.pathname === wanted, { waitUntil: 'commit', timeout: redirectWaitMs });
+    } catch (error) {
+      if (error?.name !== 'TimeoutError') throw error;
+    }
+  }
+  return new URL(page.url()).pathname;
+}
+
 const VIEWPORT_HEIGHT = 900;
 
-async function visitPage(context, guard, base, requested, width) {
+async function visitPage(context, guard, base, requested, width, wanted) {
   const page = await context.newPage();
   await page.setViewportSize({ width, height: VIEWPORT_HEIGHT });
   const pageErrors = [];
@@ -302,8 +323,7 @@ async function visitPage(context, guard, base, requested, width) {
   try {
     const response = await page.goto(`${base}${requested}`, { waitUntil: 'load', timeout: NAVIGATION_TIMEOUT_MS });
     status = response ? response.status() : null;
-    await page.waitForTimeout(SETTLE_MS);
-    finalPath = new URL(page.url()).pathname;
+    finalPath = await readFinalPath(page, { requested, wanted, settleMs: SETTLE_MS, redirectWaitMs: REDIRECT_WAIT_MS });
   } catch (error) {
     navigationError = String(error?.message ?? error);
   }
@@ -324,7 +344,7 @@ export async function playwrightBrowser({ base, chromium }) {
       await context.addCookies(cookies.map((cookie) => ({ name: cookie.name, value: cookie.value, url: base })));
       const guard = await installReadOnlyGuard(context);
       return {
-        visit: (requested, width) => visitPage(context, guard, base, requested, width),
+        visit: (requested, width, wanted) => visitPage(context, guard, base, requested, width, wanted),
         blocked: () => guard.blocked(),
         close: () => withTimeout(context.close(), CLOSE_TIMEOUT_MS, 'context.close'),
       };
@@ -418,7 +438,10 @@ export async function runCheck({ createRun, launchBrowser, buildCookies, readMod
               // Task 1007: the moderator's switches are role-wide rows another job may change (the Authorization regression job switches `page.users`), so they are read
               // here, just before the visit, and the row's expected result follows what was read. A failed read is this row's failure.
               const expectation = role === 'moderator' && readsSwitches(row) ? moderatorExpectation(row, await readSwitches(run)) : undefined;
-              observed = await session.visit(requested, width);
+              // Task 1172: the visit waits for the address the row expects, as `judgeVisit` computes it
+              const expected = expectation ?? row.expect[role];
+              const wanted = expected.kind === 'redirect' ? resolveTemplate(expected.to, params) : requested;
+              observed = await session.visit(requested, width, wanted);
               failures = judgeVisit({ row, role, params, observed, expectation });
             } catch (error) {
               failures = [`the visit could not be made: ${errorText(error)}`];

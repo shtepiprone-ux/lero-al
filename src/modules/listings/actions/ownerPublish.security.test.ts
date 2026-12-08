@@ -68,7 +68,8 @@ describe('status gateway: publishing is staff-only', () => {
       expect(notify).toHaveBeenCalledTimes(1)
       expect(notify.mock.calls[0][0]).toMatchObject({ userId: 'owner-1', type: 'listing_status_change' })
       // Next 16: a Server Action expires the tag at once with updateTag (the one-argument revalidateTag is deprecated and would only mark it stale)
-      expect(updateTag).toHaveBeenCalledWith('site-stats')
+      // Task 1164: 'site-stats' is not expired, no cache carries it
+      expect(updateTag).not.toHaveBeenCalledWith('site-stats')
       // Task 964 R1-2: a publish changes the public listings, so the sitemap files and robots.txt are expired once, at the same moment
       expect(updateTag.mock.calls.filter(([tag]) => tag === PUBLIC_LISTINGS_CACHE_TAG)).toHaveLength(1)
       expect(revalidateTag).not.toHaveBeenCalled()

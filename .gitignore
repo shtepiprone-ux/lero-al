@@ -108,6 +108,9 @@ supabase/*
 !supabase/sql_migrations/
 # the catalog snapshot `db-catalog-audit.mjs --save` writes and `db-types-drift.mjs` reads (Task 956, committed for Task 978)
 !supabase/catalog.json
+# the Supabase CLI's migrations and config, recorded by the local repository only (Task 1159, O1159-4); `.temp/` stays out
+!supabase/migrations/
+!supabase/config.jsonc
 # Logs, editor backups and tool scratch output never belong in the repository (governance reset 2026-11-06;
 # scripts/quality/check-files.mjs refuses them).
 *.log

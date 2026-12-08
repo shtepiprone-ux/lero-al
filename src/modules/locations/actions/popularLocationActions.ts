@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { checkStaff } from '@/lib/auth/staff'
+import { expirePublic } from '@/lib/cache/publicData'
 import { routing } from '@/i18n/routing'
 
 async function requireLocationsManager() {
@@ -45,6 +46,8 @@ export async function setLocationFeatured(
     return { error: 'save_failed' }
   }
 
+  // Task 1157: the guests' cached popular list expires with it
+  await expirePublic('locations')
   revalidatePopularLocations()
   return {}
 }
@@ -71,6 +74,8 @@ export async function setLocationUnfeatured(
     return { error: 'remove_failed' }
   }
 
+  // Task 1157: the guests' cached popular list expires with it
+  await expirePublic('locations')
   revalidatePopularLocations()
   return {}
 }

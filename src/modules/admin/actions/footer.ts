@@ -2,11 +2,12 @@
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { checkStaff } from '@/lib/auth/staff'
-import { revalidatePath } from 'next/cache'
+import { revalidatePath, updateTag } from 'next/cache'
 import { resolveLinkTarget } from '@/lib/security/safeUrl'
 import type { SiteFooter, FooterLink } from '@/types/database'
 import { isValidFooterUrl, normalizeInternalPath, STATIC_INTERNAL_PATHS } from '@/lib/footer-route-allowlist'
 import { FOOTER_SETTING_KEYS, validFooterSettingValue, withinFooterBounds } from '@/modules/admin/lib/settingKeys'
+import { SITE_FOOTER_CACHE_TAG, SITE_SETTINGS_CACHE_TAG } from '@/modules/admin/lib/settings'
 
 const VALID_LOCALES = ['sq', 'en', 'uk', 'it'] as const
 
@@ -191,6 +192,7 @@ export async function saveFooterShared(payload: {
       console.error('[footer] shared settings upsert failed', { error: settingsError })
       return { error: 'transient' }
     }
+    updateTag(SITE_SETTINGS_CACHE_TAG)
   }
 
   const { error } = await db
@@ -203,6 +205,7 @@ export async function saveFooterShared(payload: {
     console.error('[footer] social links update failed', { error })
     return { error: 'transient' }
   }
+  updateTag(SITE_FOOTER_CACHE_TAG)
 
   revalidatePath('/', 'layout')
   return {}
@@ -263,6 +266,7 @@ export async function upsertFooterContent(
     console.error('[footer] upsert failed', { locale, error })
     return { error: 'transient' }
   }
+  updateTag(SITE_FOOTER_CACHE_TAG)
 
   revalidatePath('/', 'layout')
   return {}

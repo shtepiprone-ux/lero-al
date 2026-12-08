@@ -1,5 +1,7 @@
 import { getTranslations, getLocale } from 'next-intl/server'
 import { createClient } from '@/lib/supabase/server'
+import { createAnonClient } from '@/lib/supabase/anon'
+import { isGuestRequest, readPublic } from '@/lib/cache/publicData'
 import type { Location } from '@/types/database'
 import { PopularLocationsView, type PopularLocationsViewLocation } from '@/modules/locations/components/PopularLocationsView'
 
@@ -14,8 +16,8 @@ import { PopularLocationsView, type PopularLocationsViewLocation } from '@/modul
  * J.3 (Task 153) will finalize the canonical filter param.
  */
 export async function PopularLocations() {
-  const supabase = await createClient()
-  const { data: locations } = await supabase
+  // Task 1157: a guest's featured cities come from Redis, filled by the anon client; otherwise (or on a failed read) the query of before
+  const query = (client: Pick<Awaited<ReturnType<typeof createClient>>, 'from'>) => client
     .from('locations')
     .select('id, name_al, name_en, slug, type, parent_id, region_id, lat, lng, image_url, is_featured, display_order')
     .eq('is_featured', true)
@@ -23,6 +25,8 @@ export async function PopularLocations() {
     .order('display_order', { ascending: true })
     .order('name_al', { ascending: true })
     .limit(8)
+  const guest = (await isGuestRequest()) ? await readPublic('locations', 'popular', async () => (await query(createAnonClient())).data) : null
+  const { data: locations } = guest ? { data: guest } : await query(await createClient())
 
   if (!locations?.length) return null
 

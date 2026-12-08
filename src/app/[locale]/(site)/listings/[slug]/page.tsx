@@ -4,6 +4,9 @@ import { formatDistanceToNow } from 'date-fns'
 import { enUS, it, uk, sq } from 'date-fns/locale'
 import type { Locale } from 'date-fns'
 import { createClient } from '@/lib/supabase/server'
+import { createAnonClient } from '@/lib/supabase/anon'
+import { isGuestRequest, readPublic } from '@/lib/cache/publicData'
+import { isListingOpenableByAddress } from '@/modules/listings/lib/visibility'
 import { getUser } from '@/lib/auth/server'
 import { requireViewer } from '@/lib/auth/requireViewer'
 import { getArchivedNoindexDays, getSetting } from '@/modules/admin/lib/settings'
@@ -55,6 +58,20 @@ const OG_LOCALE: Record<string, string> = {
   sq: 'sq_AL', en: 'en_US', uk: 'uk_UA', it: 'it_IT',
 }
 
+// Task 1157: a guest's metadata and page read the listing from Redis, filled by the anon client (a guest's row-level security view). A row is served only while it may
+// still be opened by its address (an expiry passed within the hour hides it); anything else (a signed-in request, no Redis, no row, a row no longer open) reads as before.
+const LISTING_META_GUEST_SELECT = `
+  title, description, status, expires_at, updated_at, price, currency, listing_type, property_type, rooms, area_gross, area_net,
+  location:locations(name_al, name_en),
+  images:listing_images(url, is_cover, "order")
+`
+
+async function readGuestListing<T extends { status: ListingStatus; expires_at: string | null }>(id: string, read: () => Promise<T | null>): Promise<T | null> {
+  if (!(await isGuestRequest())) return null
+  const row = await readPublic('listings', id, read)
+  return row && isListingOpenableByAddress(row) ? row : null
+}
+
 /** Apply Cloudinary transform for optimal OG image (1200×630, center crop). */
 function toOgImageUrl(url: string): string {
   return url.replace('/upload/', '/upload/w_1200,h_630,c_fill,g_auto,q_80,f_jpg/')
@@ -74,7 +91,8 @@ export async function generateMetadata({ params }: Props) {
 
   const supabase = await createClient()
   const [{ data }, fallbackOgImage] = await Promise.all([
-    supabase
+    readGuestListing(`meta:${slug}`, async () => (await createAnonClient().from('listings').select(LISTING_META_GUEST_SELECT).eq('slug', slug).in('status', PUBLIC_LISTING_STATUSES).maybeSingle()).data)
+      .then(async (row) => row ? { data: row } : await supabase
       .from('listings')
       .select(`
         title, description, status, updated_at, price, currency, listing_type, property_type, rooms, area_gross, area_net,
@@ -82,7 +100,7 @@ export async function generateMetadata({ params }: Props) {
         images:listing_images(url, is_cover, "order")
       `)
       .eq('slug', slug)
-      .single(),
+      .single()),
     getSetting('og_image', `${siteUrl}/og-default.png`),
   ])
 
@@ -176,12 +194,13 @@ export default async function ListingPage({ params }: Props) {
   const supabase = await createClient()
   const [authUser, { data: publicListing }, exchangeRates] = await Promise.all([
     getUser(),
-    supabase
+    readGuestListing(`page:${slug}`, async () => (await createAnonClient().from('listings').select(LISTING_PAGE_SELECT).eq('slug', slug).in('status', PUBLIC_LISTING_STATUSES).maybeSingle()).data)
+      .then(async (row) => row ? { data: row } : await supabase
       .from('listings')
       .select(LISTING_PAGE_SELECT)
       .eq('slug', slug)
       .in('status', PUBLIC_LISTING_STATUSES)
-      .single(),
+      .single()),
     getExchangeRates(),
   ])
 

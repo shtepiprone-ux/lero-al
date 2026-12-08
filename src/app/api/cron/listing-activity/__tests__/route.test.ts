@@ -8,9 +8,13 @@
  *   4. RPC error → 500 { ok: false } and a failure refresh row (message truncated to 500 chars).
  *   5. A refresh-row insert that fails after a good recompute is reported, never swallowed.
  *   6. The route exports GET only.
+ *   7. The header's job line names the cadence `ACTIVITY_REFRESH_CADENCE` sets (Task 1165).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { NextRequest } from 'next/server'
+import { ACTIVITY_REFRESH_CADENCE } from '@/modules/analytics/activity/types'
 
 const state = vi.hoisted(() => ({
   createCalls: 0,
@@ -192,5 +196,20 @@ describe('/api/cron/listing-activity — route surface', () => {
     expect(typeof route.GET).toBe('function')
     expect((route as Record<string, unknown>).POST).toBeUndefined()
     expect(route.dynamic).toBe('force-dynamic')
+  })
+
+  it('the header names ACTIVITY_REFRESH_CADENCE, and its job line says that cadence, never the other one', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/app/api/cron/listing-activity/route.ts'), 'utf8')
+    const header = source.slice(0, source.indexOf('*/'))
+    expect(header).toContain('`ACTIVITY_REFRESH_CADENCE`')
+
+    const lines = header.split('\n').map((line) => line.replace(/^\s*\/?\*+\s?/, '').trim())
+    const pathIndex = lines.indexOf('GET /api/cron/listing-activity')
+    expect(pathIndex).toBeGreaterThanOrEqual(0)
+    const jobLine = lines.slice(pathIndex + 1).find((line) => line !== '') ?? ''
+
+    const other = ACTIVITY_REFRESH_CADENCE === 'daily' ? 'hourly' : 'daily'
+    expect(jobLine).toMatch(new RegExp(`\\b${ACTIVITY_REFRESH_CADENCE}\\b`, 'i'))
+    expect(jobLine).not.toMatch(new RegExp(`\\b${other}\\b`, 'i'))
   })
 })

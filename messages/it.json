@@ -3014,6 +3014,11 @@
       "google_welcome_demo_email": "ar•••••@example.com"
     }
   },
+  "not_found": {
+    "title": "Pagina non trovata",
+    "text": "La pagina che cerchi non esiste o è stata spostata.",
+    "home_action": "Vai alla home page"
+  },
   "ui": {
     "pagination": {
       "previous": "Precedente",

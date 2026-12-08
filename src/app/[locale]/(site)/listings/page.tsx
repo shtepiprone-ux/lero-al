@@ -1,5 +1,7 @@
 import { getTranslations } from 'next-intl/server'
 import { createClient } from '@/lib/supabase/server'
+import { createAnonClient } from '@/lib/supabase/anon'
+import { isGuestRequest, readPublic } from '@/lib/cache/publicData'
 import { getUser } from '@/lib/auth/server'
 import { ListingsPageFrame } from '@/modules/listings/components/ListingsPageFrame'
 import { ListingsShell } from '@/modules/listings/components/ListingsShell'
@@ -24,6 +26,12 @@ export async function generateMetadata({ params }: Props) {
     description: tSeo('listings_description'),
     alternates: localeAlternates(locale, '/listings'),
   }
+}
+
+async function readGuestRegionsCities() {
+  if (!(await isGuestRequest())) return null
+  return readPublic('locations', 'regions-cities', async () =>
+    (await createAnonClient().from('locations').select('id, name_al, type').in('type', ['region', 'city']).order('name_al')).data)
 }
 
 export default async function ListingsPage({ params, searchParams }: Props) {
@@ -67,7 +75,8 @@ export default async function ListingsPage({ params, searchParams }: Props) {
 
   const [listingsResult, locationsResult, favsResult] = await Promise.all([
     query.range(from, to),
-    supabase.from('locations').select('id, name_al, type').in('type', ['region', 'city']).order('name_al'),
+    // Task 1157: a guest's regions and cities come from Redis, filled by the anon client; otherwise (or on a failed read) the query of before
+    readGuestRegionsCities().then(async (rows) => rows ? { data: rows } : await supabase.from('locations').select('id, name_al, type').in('type', ['region', 'city']).order('name_al')),
     authUser
       ? supabase.from('favorites').select('listing_id').eq('user_id', authUser.id)
       : Promise.resolve({ data: [] as { listing_id: string }[] }),

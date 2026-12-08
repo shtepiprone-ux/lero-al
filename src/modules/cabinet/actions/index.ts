@@ -9,6 +9,7 @@ import { getUser } from '@/lib/auth/server'
 import { getBlockedError } from '@/lib/auth/blockCheck'
 import { revalidatePath, updateTag } from 'next/cache'
 import { PUBLIC_LISTINGS_CACHE_TAG } from '@/modules/listings/lib/cacheTags'
+import { expirePublic } from '@/lib/cache/publicData'
 import type { PreferredCurrency } from '@/types/database'
 import { sendEmailChangeEmails } from '@/modules/notifications/lib/emails/emailChange'
 import { allPasswordRulesMet } from '@/lib/passwordRules'
@@ -367,6 +368,8 @@ export async function deleteOwnAccount(data?: { password?: string }): Promise<{ 
   if (!result.ok) return { error: 'delete_failed' }
   // Task 964 R1-2: the cascade of the account deletion removed the person's listings, so they leave the sitemap files at once (never after a refused deletion)
   updateTag(PUBLIC_LISTINGS_CACHE_TAG)
+  // Task 1157: the guest pages' cached listings expire with it
+  await expirePublic('listings')
   return {}
 }
 

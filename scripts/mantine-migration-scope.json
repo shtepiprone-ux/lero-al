@@ -139,6 +139,7 @@
   "src/components/admin/CreateTicketDialogView.tsx",
   "src/modules/listings/components/ListingInquiryDialogView.tsx",
   "src/modules/listings/components/ListingAccessRestrictedView.tsx",
+  "src/components/layout/NotFoundView.tsx",
   "src/components/admin/UserPickerFieldView.tsx",
   "src/components/admin/StatusChangeSelect.tsx",
   "src/design-system/mantine/patterns/MantineRichTextEditor.tsx",

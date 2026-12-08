@@ -155,11 +155,13 @@ describe('setListingPremium', () => {
 })
 
 describe('deleteListing', () => {
-  it('deletes one listing and refreshes the counters and the public lists', async () => {
+  it('deletes one listing and refreshes the public lists', async () => {
     db.tables.listings.push({ id: 'l2', slug: 'x' })
     await deleteListing('l1')
     expect(db.tables.listings.map((l) => l.id)).toEqual(['l2'])
-    expect(tags).toEqual(['site-stats', PUBLIC_LISTINGS_CACHE_TAG])     // Task 964 R1-2: the sitemap files expire with the counter
+    // Task 964 R1-2: the sitemap files expire; Task 1164: 'site-stats', a tag no cache carries, is not expired
+    expect(tags).not.toContain('site-stats')
+    expect(tags).toEqual([PUBLIC_LISTINGS_CACHE_TAG])
     expect(paths).toEqual(['/[locale]/admin/listings', '/sq/listings', '/en/listings', '/uk/listings', '/it/listings'])
   })
 

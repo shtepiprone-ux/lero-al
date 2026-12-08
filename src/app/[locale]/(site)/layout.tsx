@@ -32,7 +32,8 @@ function brandImage(value: string | undefined): string | null {
 }
 
 // Task 989: the default title and description of the page's language and the favicon come from the settings; an empty value gives today's text. The tab has
-// exactly one icon (Revision 1, F2): the saved favicon when `isBrandImageUrl` accepts it, else the fixed `public/favicon.ico`, also when the read fails.
+// exactly one icon (Revision 1, F2): the saved favicon when `isBrandImageUrl` accepts it, else the fixed `public/favicon.ico`, also when the read fails. Task 1181:
+// the iPhone home-screen icon is always the fixed `public/apple-touch-icon.png` (`scripts/brand/icons.mjs`).
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale: raw } = await params
   const locale = (SITE_LOCALES as readonly string[]).includes(raw) ? raw : 'sq'
@@ -40,7 +41,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   return {
     title: settings[`meta_title_${locale}`]?.trim() || DEFAULT_TITLE,
     description: settings[`meta_desc_${locale}`]?.trim() || DEFAULT_DESCRIPTION,
-    icons: { icon: brandImage(settings.favicon_url) ?? '/favicon.ico' },
+    icons: { icon: brandImage(settings.favicon_url) ?? '/favicon.ico', apple: '/apple-touch-icon.png' },
   }
 }
 

@@ -246,6 +246,26 @@
       ]
     },
     {
+      "id": "not-found-view",
+      "component": "src/components/layout/NotFoundView.tsx",
+      "stories": [
+        "src/stories/patterns/mantine/NotFoundView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts",
+        "src/design-system/mantine/patterns/MantineEmptyLoadingErrorState.tsx",
+        "src/modules/listings/components/ListingsPageFrame.tsx"
+      ],
+      "parity": [
+        {
+          "element": "not-found empty state (icon, title, text, action) in the page frame",
+          "storyExports": [
+            "Default"
+          ]
+        }
+      ]
+    },
+    {
       "id": "cabinet-email-change-section-view",
       "component": "src/modules/cabinet/components/CabinetEmailChangeSectionView.tsx",
       "stories": [

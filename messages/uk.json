@@ -3014,6 +3014,11 @@
       "google_welcome_demo_email": "ar•••••@example.com"
     }
   },
+  "not_found": {
+    "title": "Сторінку не знайдено",
+    "text": "Сторінки, яку ви шукаєте, не існує або її перенесено.",
+    "home_action": "На головну"
+  },
   "ui": {
     "pagination": {
       "previous": "Назад",

@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "83c625b11adf15bcd6e4f4957ddc1fe013e6eeac",
- "fetchedOn": "2026-12-05T06:30:13.773Z",
+ "commit": "3454b71cf515c284f2d3600d073e161e7be2d772",
+ "fetchedOn": "2026-12-08T06:48:42.950Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -617,7 +617,7 @@
    "name": "Passkey_Security",
    "file": "Passkey_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Passkey_Security_Cheat_Sheet.html",
-   "sha": "f1ceb517d84976e71c8bf2d0a56baffb7c725a5a",
+   "sha": "a030f893fce4dab2cd622ab85947b2a106c6cd90",
    "title": "Passkey Security Cheat Sheet"
   },
   {
@@ -806,7 +806,7 @@
    "name": "Software_Supply_Chain_Security",
    "file": "Software_Supply_Chain_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html",
-   "sha": "161561dc10cb251c497e9736cd8b6c0387a27555",
+   "sha": "0f21868b77533bf778887257f0f2910d07bb0977",
    "title": "Software Supply Chain Security"
   },
   {

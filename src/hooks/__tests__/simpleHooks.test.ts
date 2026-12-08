@@ -351,22 +351,30 @@ describe('usePropertyTypes', () => {
 })
 
 describe('useLocations and useCompanies', () => {
+  // Task 1182 AC5: the hook asks the server route, never Supabase from the browser
   it('useLocations gives the searchable locations; a failure is logged and ends loading with an empty list', async () => {
-    const getLocations = vi.fn()
-    vi.doMock('@/modules/locations/lib/queries', () => ({ getSearchableLocations: getLocations }))
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
     const { useLocations } = await import('@/modules/locations/hooks/useLocations')
-    getLocations.mockResolvedValueOnce([{ id: 1 }])
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve([{ id: 1 }]) } as Response)
     const ok = renderHook(() => useLocations())
     expect(ok.result.current).toEqual({ locations: [], loading: true })
     await waitFor(() => expect(ok.result.current.loading).toBe(false))
+    expect(fetchMock).toHaveBeenCalledWith('/api/locations')
     expect(ok.result.current.locations).toEqual([{ id: 1 }])
 
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
-    getLocations.mockRejectedValueOnce(new Error('db'))
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503, json: () => Promise.resolve({ error: 'unavailable' }) } as Response)
+    const notOk = renderHook(() => useLocations())
+    await waitFor(() => expect(notOk.result.current.loading).toBe(false))
+    expect(notOk.result.current).toEqual({ locations: [], loading: false })
+    expect(err).toHaveBeenCalledTimes(1)
+
+    fetchMock.mockRejectedValueOnce(new Error('offline'))
     const bad = renderHook(() => useLocations())
     await waitFor(() => expect(bad.result.current.loading).toBe(false))
-    expect(bad.result.current.locations).toEqual([])
-    expect(err).toHaveBeenCalled()
+    expect(bad.result.current).toEqual({ locations: [], loading: false })
+    expect(err).toHaveBeenCalledTimes(2)
   })
 
   it('useCompanies gives the companies, a failure keeps the list empty, and refetch loads again', async () => {

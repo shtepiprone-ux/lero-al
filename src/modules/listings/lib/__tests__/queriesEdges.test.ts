@@ -58,7 +58,7 @@ describe('a database that answers with no data', () => {
 
   it('reference lists are empty', async () => {
     noData('locations', 'currencies', 'companies')
-    expect(await getSearchableLocations()).toEqual([])
+    expect(await getSearchableLocations(db.client as never)).toEqual([])
     expect(await getActiveCurrencies()).toEqual([])
     expect(await getCompanies()).toEqual([])
   })

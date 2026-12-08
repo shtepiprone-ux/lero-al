@@ -194,7 +194,7 @@ describe('loadUserFavoriteListingIds', () => {
 
 describe('reference data reads', () => {
   it('searchable locations: regions, cities and villages only, ordered', async () => {
-    expect((await getSearchableLocations()).map((l) => l.id).sort()).toEqual([1, 2, 4])
+    expect((await getSearchableLocations(db.client as never)).map((l) => l.id).sort()).toEqual([1, 2, 4])
   })
 
   it('active currencies: the default first', async () => {
@@ -207,7 +207,7 @@ describe('reference data reads', () => {
 
   it('a database error is thrown by each', async () => {
     failing('locations'); failing('currencies'); failing('companies')
-    await expect(getSearchableLocations()).rejects.toMatchObject({ message: 'boom' })
+    await expect(getSearchableLocations(db.client as never)).rejects.toMatchObject({ message: 'boom' })
     await expect(getActiveCurrencies()).rejects.toMatchObject({ message: 'boom' })
     await expect(getCompanies()).rejects.toMatchObject({ message: 'boom' })
   })

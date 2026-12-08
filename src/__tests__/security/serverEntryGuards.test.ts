@@ -92,6 +92,7 @@ const PUBLIC_BY_DESIGN: Record<string, string> = {
   'src/app/api/listings/route.ts#GET': 'public read of publicly visible listings through the row-level-security client (applyPublicVisibility)',
   'src/app/api/property-types/route.ts#GET': 'public read of the property-type catalogue (no user data)',
   'src/app/api/locations/route.ts#GET': 'public read of the searchable location list (no user data), Task 1182: a guest\'s from the cache the cookie-less anon client fills, a signed-in visitor\'s under their own session',
+  'src/app/api/currencies/route.ts#GET': 'public read of the active currency catalogue (no user data), Task 1183: a guest\'s from the cache the cookie-less anon client fills, a signed-in visitor\'s under their own session',
   'src/app/api/health/route.ts#GET': 'uptime check (Task 1101): a constant {"status":"ok"}, Cache-Control no-store; reads no request, session, database, settings or environment',
   'src/app/api/listings/[slug]/view/route.ts#POST': 'anonymous view counter for a publicly visible listing; deduplicated by a one-way hash; bots filtered',
   'src/app/api/auth/me/route.ts#GET': 'returns the caller\'s own session profile or null (resolveSession is the check)',

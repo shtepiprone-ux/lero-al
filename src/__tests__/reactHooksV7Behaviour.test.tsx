@@ -12,7 +12,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({
   locale: 'en',
   user: null as { id: string } | null,
-  currencies: vi.fn(),
   companies: vi.fn(),
   channels: [] as Array<{ name: string; handler: (payload: unknown) => void }>,
   removed: [] as string[],
@@ -20,7 +19,6 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock('next-intl', () => ({ useLocale: () => state.locale }))
-vi.mock('@/modules/currency/lib/queries', () => ({ getActiveCurrencies: () => state.currencies() }))
 vi.mock('@/modules/companies/lib/queries', () => ({ getCompanies: () => state.companies() }))
 vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({
@@ -290,34 +288,49 @@ describe('useCurrencies', () => {
     return (await import('@/modules/currency/hooks/useCurrencies')).useCurrencies
   }
   const row = (code: string) => ({ id: 9, code, symbol: code, name_sq: code, name_en: code, name_uk: code, name_it: code, is_active: true, is_default: false, decimals: 2, created_at: '', updated_at: '' })
+  // Task 1183 AC5: the hook asks the server route, never Supabase from the browser
+  const answer = (rows: unknown, ok = true, status = 200) => ({ ok, status, json: async () => rows } as Response)
 
   it('starts on the fallback currencies, loads the database ones once and serves them from the cache', async () => {
     const useCurrencies = await loadHook()
-    state.currencies.mockResolvedValue([row('CHF')])
+    vi.mocked(global.fetch).mockResolvedValue(answer([row('CHF')]))
     const first = renderHook(() => useCurrencies())
     expect(first.result.current.loading).toBe(true)
     expect(first.result.current.currencies.map(c => c.code)).toEqual(['ALL', 'EUR', 'USD', 'GBP'])
     await waitFor(() => expect(first.result.current.loading).toBe(false))
     expect(first.result.current.currencies.map(c => c.code)).toEqual(['CHF'])
+    expect(vi.mocked(global.fetch)).toHaveBeenCalledWith('/api/currencies')
 
     const second = renderHook(() => useCurrencies())
     expect(second.result.current.loading).toBe(false)
     expect(second.result.current.currencies.map(c => c.code)).toEqual(['CHF'])
     await act(async () => { await Promise.resolve() })
-    expect(state.currencies).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(global.fetch)).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the fallback list when the database answers with none', async () => {
     const useCurrencies = await loadHook()
-    state.currencies.mockResolvedValue([])
+    vi.mocked(global.fetch).mockResolvedValue(answer([]))
     const { result } = renderHook(() => useCurrencies())
     await waitFor(() => expect(result.current.loading).toBe(false))
     expect(result.current.currencies.map(c => c.code)).toEqual(['ALL', 'EUR', 'USD', 'GBP'])
   })
 
+  it('stops loading on the fallback list when the route answers an error', async () => {
+    const useCurrencies = await loadHook()
+    vi.mocked(global.fetch).mockResolvedValue(answer({ error: 'unavailable' }, false, 503))
+    const { result } = renderHook(() => useCurrencies())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.currencies.map(c => c.code)).toEqual(['ALL', 'EUR', 'USD', 'GBP'])
+    // the error answer is not remembered as the list: the next component starts on the fallback list too
+    const next = renderHook(() => useCurrencies())
+    expect(next.result.current.currencies.map(c => c.code)).toEqual(['ALL', 'EUR', 'USD', 'GBP'])
+    await waitFor(() => expect(next.result.current.loading).toBe(false))
+  })
+
   it('stops loading on the fallback list when the query fails', async () => {
     const useCurrencies = await loadHook()
-    state.currencies.mockRejectedValue(new Error('down'))
+    vi.mocked(global.fetch).mockRejectedValue(new Error('down'))
     const { result } = renderHook(() => useCurrencies())
     await waitFor(() => expect(result.current.loading).toBe(false))
     expect(result.current.currencies.map(c => c.code)).toEqual(['ALL', 'EUR', 'USD', 'GBP'])

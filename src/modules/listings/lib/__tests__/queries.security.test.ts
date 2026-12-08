@@ -198,7 +198,7 @@ describe('reference data reads', () => {
   })
 
   it('active currencies: the default first', async () => {
-    expect((await getActiveCurrencies()).map((c) => c.code)).toEqual(['ALL', 'EUR'])
+    expect((await getActiveCurrencies(db.client as never)).map((c) => c.code)).toEqual(['ALL', 'EUR'])
   })
 
   it('companies by name', async () => {
@@ -208,7 +208,7 @@ describe('reference data reads', () => {
   it('a database error is thrown by each', async () => {
     failing('locations'); failing('currencies'); failing('companies')
     await expect(getSearchableLocations(db.client as never)).rejects.toMatchObject({ message: 'boom' })
-    await expect(getActiveCurrencies()).rejects.toMatchObject({ message: 'boom' })
+    await expect(getActiveCurrencies(db.client as never)).rejects.toMatchObject({ message: 'boom' })
     await expect(getCompanies()).rejects.toMatchObject({ message: 'boom' })
   })
 })

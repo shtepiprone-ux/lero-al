@@ -125,8 +125,8 @@ async function visit(browser, baseUrl, route) {
   }
 }
 
-async function report(client) {
-  const { rows } = await client.query(readFileSync(REPORT_FILE, 'utf8'))
+async function report(client, readReport) {
+  const { rows } = await client.query(readReport())
   return rows
 }
 
@@ -142,8 +142,16 @@ async function defaultLaunch() {
   return chromium.launch()
 }
 
-/** the whole run; `deps` replaces the database client, the browser and the output in tests */
-export async function run(argv, deps = { connect: defaultConnect, launch: defaultLaunch, log: (line) => console.log(line) }) {
+/** the database client, the browser, the report query and the output of a real run */
+export const DEFAULT_DEPS = {
+  connect: defaultConnect,
+  launch: defaultLaunch,
+  readReport: () => readFileSync(REPORT_FILE, 'utf8'),
+  log: (line) => console.log(line),
+}
+
+/** the whole run; `deps` replaces the database client, the browser, the report query and the output in tests */
+export async function run(argv, deps = DEFAULT_DEPS) {
   const opts = parseArgs(argv)
   const client = await deps.connect(opts.databaseUrl)
   let browser
@@ -151,14 +159,14 @@ export async function run(argv, deps = { connect: defaultConnect, launch: defaul
     browser = await deps.launch()
     await client.query(RESET)
     await visit(browser, opts.baseUrl, PAGE_TYPES[0].paths[0])
-    assertWarmup(await report(client))
+    assertWarmup(await report(client, deps.readReport))
     const results = []
     for (const pageType of PAGE_TYPES) {
       await client.query(RESET)
       for (const route of pageType.paths) {
         for (let i = 0; i < opts.views; i += 1) await visit(browser, opts.baseUrl, route)
       }
-      const rows = await report(client)
+      const rows = await report(client, deps.readReport)
       const views = pageType.paths.length * opts.views
       deps.log(formatPageType(pageType.type, views, rows).join('\n'))
       results.push({ type: pageType.type, views, rows })

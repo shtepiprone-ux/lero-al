@@ -12,7 +12,24 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
-import { LOCAL_DATABASE_URL, PAGE_TYPES, assertWarmup, formatPageType, localBaseUrl, localDatabaseUrl, parseArgs, run } from '../db-load-bench.mjs'
+import { DEFAULT_DEPS, LOCAL_DATABASE_URL, PAGE_TYPES, assertWarmup, formatPageType, localBaseUrl, localDatabaseUrl, parseArgs, run } from '../db-load-bench.mjs'
+
+/**
+ * The report file is internal (Task 1115) and absent from the public tree: while `answering` is set, the case of the
+ * default `deps` gets its read answered here; every other read, and every read of the run() cases, is real.
+ */
+const report = vi.hoisted(() => ({ answering: false, reads: [] as unknown[][] }))
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>()
+  const readFileSync = ((...args: Parameters<typeof actual.readFileSync>) => {
+    if (report.answering && String(args[0]).endsWith('task1156-load-report.sql')) {
+      report.reads.push(args)
+      return 'select 1'
+    }
+    return actual.readFileSync(...args)
+  }) as typeof actual.readFileSync
+  return { ...actual, readFileSync, default: { ...actual, readFileSync } }
+})
 
 const role = (name: string, calls: number) => ({ part: 1, section: 'role', n: '1', role: name, calls: String(calls), rows: '0', total_ms: '0', mean_ms: null, calls_pct: null, query: null })
 const top = (n: number, name: string, calls: number, rows: number, query: string) => ({ part: 2, section: 'top', n: String(n), role: name, calls: String(calls), rows: String(rows), total_ms: null, mean_ms: '0.1', calls_pct: '10', query })
@@ -129,7 +146,7 @@ describe('db-load-bench run (Task 1156 AC2)', () => {
     const { browser, goto } = fakeBrowser()
     const query = vi.fn(async (sql: string) => ({ rows: sql.includes('pg_stat_statements_reset') ? [] : [windowRow(1), role('postgres', 1)] }))
     const end = vi.fn(async () => {})
-    await expect(run([], deps({ connect: async () => ({ query, end }), launch: async () => browser, log: () => {} }))).rejects.toThrow(/another database/)
+    await expect(run([], deps({ connect: async () => ({ query, end }), launch: async () => browser, readReport: () => 'select report', log: () => {} }))).rejects.toThrow(/another database/)
     expect(goto).toHaveBeenCalledTimes(1)
     expect(goto.mock.calls[0][0]).toBe('http://127.0.0.1:3000/sq')
     expect(end).toHaveBeenCalled()
@@ -140,7 +157,7 @@ describe('db-load-bench run (Task 1156 AC2)', () => {
     const { browser, goto } = fakeBrowser()
     const query = vi.fn(async (sql: string) => ({ rows: sql.includes('pg_stat_statements_reset') ? [] : [windowRow(10), role('anon', 10)] }))
     const log = vi.fn()
-    await run(['--views=2'], deps({ connect: async () => ({ query, end: async () => {} }), launch: async () => browser, log }))
+    await run(['--views=2'], deps({ connect: async () => ({ query, end: async () => {} }), launch: async () => browser, readReport: () => 'select report', log }))
     const resets = query.mock.calls.filter(([sql]) => sql === 'select extensions.pg_stat_statements_reset()').length
     expect(resets).toBe(1 + PAGE_TYPES.length)
     const pages = PAGE_TYPES.reduce((sum: number, p: { paths: string[] }) => sum + p.paths.length, 0)
@@ -160,5 +177,15 @@ describe('db-load-bench run (Task 1156 AC2)', () => {
     const { browser, goto } = fakeBrowser()
     goto.mockImplementation(async () => ({ status: () => 421 }))
     await expect(run([], deps({ connect: async () => ({ query: async () => ({ rows: [] }), end: async () => {} }), launch: async () => browser, log: () => {} }))).rejects.toThrow(/HTTP 421/)
+  })
+
+  it('reads the report query from supabase/sql_migrations/task1156/task1156-load-report.sql by default', () => {
+    report.answering = true
+    try {
+      expect(DEFAULT_DEPS.readReport()).toBe('select 1')
+    } finally {
+      report.answering = false
+    }
+    expect(report.reads).toEqual([[path.resolve(process.cwd(), 'supabase/sql_migrations/task1156/task1156-load-report.sql'), 'utf8']])
   })
 })

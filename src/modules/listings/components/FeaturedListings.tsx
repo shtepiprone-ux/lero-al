@@ -1,18 +1,19 @@
 'use client'
 
 import { useLocale } from 'next-intl'
-import { useFeaturedListings } from '@/modules/listings/hooks/useListings'
 import { useExchangeRate } from '@/hooks/useExchangeRate'
 import { useAuth } from '@/modules/auth/context/AuthContext'
+import type { CardListingData } from './ListingCard'
 import { FeaturedListingsView } from './FeaturedListingsView'
 
 interface FeaturedListingsProps {
+  /** Task 1180: read on the server by the home page (`loadHomeListings`) */
+  listings: CardListingData[]
   /** SSR-resolved Set of listing IDs the current user has favorited. Empty Set for guests. */
   favoriteIds?: ReadonlySet<string>
 }
 
-export function FeaturedListings({ favoriteIds }: FeaturedListingsProps = {}) {
-  const { listings, loading } = useFeaturedListings()
+export function FeaturedListings({ listings, favoriteIds }: FeaturedListingsProps) {
   const locale = useLocale()
   const { rates } = useExchangeRate()
   const { user } = useAuth()
@@ -22,7 +23,7 @@ export function FeaturedListings({ favoriteIds }: FeaturedListingsProps = {}) {
   return (
     <FeaturedListingsView
       listings={listings}
-      loading={loading}
+      loading={false}
       rates={rates}
       displayCurrency={displayCurrency}
       favoriteIds={favSet}

@@ -11,7 +11,8 @@ let serverUser: { id: string } | null = null
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => db.client }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ ...db.client, auth: { getUser: async () => ({ data: { user: serverUser } }) } }) }))
 
-import { getFeaturedListings, getLatestListings, getListings } from '../queries'
+import { getListings } from '../queries'
+import { featuredQuery, latestQuery } from '../homeListings'
 import { buildCabinetListingsQuery } from '@/modules/cabinet/lib/queries'
 import { getFavoriteIds, getFavoriteListings, getFavoriteListingsPaginated, getFavoriteTypeCounts, getUserCollections } from '../favoritesQueries'
 import { loadUserFavoriteListingIds } from '../loadUserFavoriteListingIds'
@@ -57,16 +58,16 @@ afterEach(() => vi.useRealTimers())
 
 describe('public listing reads show only public listings', () => {
   it('featured: only premium, active and not expired, newest first', async () => {
-    expect((await getFeaturedListings()).map((l: { id: string }) => l.id)).toEqual(['l7', 'l1'])
+    expect((await featuredQuery(db.client as never)).map((l: { id: string }) => l.id)).toEqual(['l7', 'l1'])
   })
 
   it('latest: premium first, then newest; never a pending, sold, expired or no-expiry listing', async () => {
-    const ids = (await getLatestListings()).map((l: { id: string }) => l.id)
+    const ids = (await latestQuery(db.client as never)).map((l: { id: string }) => l.id)
     expect(ids).toEqual(['l7', 'l1', 'l2'])
   })
 
   it('the visibility rule asks for "active" and an expiry from now on, on every read', async () => {
-    await getFeaturedListings(); await getLatestListings(); await getListings()
+    await featuredQuery(db.client as never); await latestQuery(db.client as never); await getListings()
     for (const log of db.log) {
       expect(log.filters).toEqual(expect.arrayContaining([['status', 'eq', 'active'], ['expires_at', 'gte', '2026-10-17T10:00:00.000Z']]))
     }
@@ -74,8 +75,8 @@ describe('public listing reads show only public listings', () => {
 
   it('a database error is thrown, not turned into "no listings"', async () => {
     failing('listings')
-    await expect(getFeaturedListings()).rejects.toMatchObject({ message: 'boom' })
-    await expect(getLatestListings()).rejects.toMatchObject({ message: 'boom' })
+    await expect(featuredQuery(db.client as never)).rejects.toMatchObject({ message: 'boom' })
+    await expect(latestQuery(db.client as never)).rejects.toMatchObject({ message: 'boom' })
     await expect(getListings()).rejects.toMatchObject({ message: 'boom' })
   })
 })

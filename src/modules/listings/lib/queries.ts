@@ -26,36 +26,6 @@ export interface ListingFilters {
   page?: number
 }
 
-export async function getFeaturedListings() {
-  const supabase = createClient()
-  const { data, error } = await applyPublicVisibility(
-    supabase
-      .from('listings')
-      .select(LISTING_SELECT),
-  )
-    .eq('is_premium', true)
-    .order('created_at', { ascending: false })
-    .limit(6)
-
-  if (error) throw error
-  return data ?? []
-}
-
-export async function getLatestListings() {
-  const supabase = createClient()
-  const { data, error } = await applyPublicVisibility(
-    supabase
-      .from('listings')
-      .select(LISTING_SELECT),
-  )
-    .order('is_premium', { ascending: false })
-    .order('created_at', { ascending: false })
-    .limit(8)
-
-  if (error) throw error
-  return data ?? []
-}
-
 export async function getListings(filters: ListingFilters = {}) {
   const supabase = createClient()
   const page = filters.page ?? 1

@@ -9,6 +9,7 @@ import { hasPermission } from '@/lib/auth/permissions'
 import { routing } from '@/i18n/routing'
 import { deleteListingPhotos } from '@/lib/media/listingPhoto'
 import { PUBLIC_LISTINGS_CACHE_TAG } from '@/modules/listings/lib/cacheTags'
+import { expirePublic } from '@/lib/cache/publicData'
 
 /**
  * Deletes a listing owned by the authenticated user.
@@ -66,6 +67,8 @@ export async function deleteListingAction(
 
   // Task 964 R1-2: the deleted listing leaves the sitemap files at once (only after the one row was deleted)
   updateTag(PUBLIC_LISTINGS_CACHE_TAG)
+  // Task 1157: the guest pages' cached listings expire with it
+  await expirePublic('listings')
   // Removed listing must disappear from the public listings index immediately.
   for (const locale of routing.locales) {
     revalidatePath(`/${locale}/listings`, 'page')

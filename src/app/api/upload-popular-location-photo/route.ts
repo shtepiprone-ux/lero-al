@@ -6,6 +6,7 @@ import { uploadToCloudinary, publicIdFromUrl } from '@/lib/cloudinaryUpload'
 import { deleteAsset } from '@/lib/cloudinaryDelete'
 import { declaredTypeMatchesBytes } from '@/lib/uploads/imageSniff'
 import { revalidatePath } from 'next/cache'
+import { expirePublic } from '@/lib/cache/publicData'
 
 // ── Route handler ───────────────────────────────────────────────────────────
 //
@@ -76,6 +77,8 @@ export async function POST(req: NextRequest) {
     console.error('[upload-popular-location-photo] DB update failed:', updateErr)
     return NextResponse.json({ error: 'db_save_failed' }, { status: 500 })
   }
+  // Task 1157: the popular cities the guest pages keep in Redis show the new photo at once
+  await expirePublic('locations')
 
   // Task 923 R71 (g): the photo that was replaced is released, now that the row points at the new one (never before the row is saved). A file that is
   // still referenced somewhere else is kept by `deleteAsset` itself, and a failure here is logged, not returned: the replacement has already happened.

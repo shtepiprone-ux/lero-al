@@ -53,6 +53,7 @@ import { updateTag, revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { routing } from '@/i18n/routing'
 import { PUBLIC_LISTINGS_CACHE_TAG } from '@/modules/listings/lib/cacheTags'
+import { expirePublic } from '@/lib/cache/publicData'
 import {
   resolveTransition,
   canSetStatusPrivileged,
@@ -161,6 +162,8 @@ async function writeListingStatus(
   // Next 16: `updateTag` expires the tag at once and works only inside a Server Action; every importer of this gateway is a 'use server' file (src/__tests__/security/cacheTags.test.ts).
   // Task 964 R1-2: a status change decides which listings are public, so the sitemap files and robots.txt expire with it (only here, after the one row was written)
   updateTag(PUBLIC_LISTINGS_CACHE_TAG)
+  // Task 1157: the guest pages' cached listings expire with it
+  await expirePublic('listings')
 
   // Invalidate the public listings index AND the detail page across all locales
   // so status changes (approve, archive, sell) are immediately visible everywhere.

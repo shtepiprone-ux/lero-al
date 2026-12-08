@@ -1,11 +1,14 @@
 import { getTranslations, getLocale } from 'next-intl/server'
 import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
+import { createAnonClient } from '@/lib/supabase/anon'
+import { isGuestRequest, readPublic } from '@/lib/cache/publicData'
 import { getUser } from '@/lib/auth/server'
 import { getExchangeRates } from '@/lib/getExchangeRateServer'
 import { jsonForScript } from '@/lib/security/inputs'
 import type { CardListingData } from '@/modules/listings/components/ListingCard'
-import { applyPublicVisibility } from '@/modules/listings/lib/visibility'
+import { applyPublicVisibility, isListingPubliclyVisible } from '@/modules/listings/lib/visibility'
+import type { ListingStatus } from '@/types/database'
 import {
   applySimilarityEntries,
   buildSimilarityEntries,
@@ -37,7 +40,7 @@ interface Props {
 
 const SELECT = `
   id, public_id, slug, title, price, price_old, currency, listing_type, property_type,
-  rooms, bedrooms, bathrooms, area_gross, floor, total_floors, is_premium, status, created_at,
+  rooms, bedrooms, bathrooms, area_gross, floor, total_floors, is_premium, status, expires_at, created_at,
   location:locations(id, name_al, slug, type),
   images:listing_images(url, is_cover, order)
 `
@@ -183,13 +186,26 @@ export async function SimilarListings({
 
   // Relaxation ladder (R5/D72-4) — at most 4 Supabase round trips, stopping at the first
   // non-empty rung. Attempt 4 (core only) reproduces pre-Task-803 behaviour exactly.
-  const baseQuery = () => supabase.from('listings').select(SELECT)
-  const { listings, settledEntries } = await runSimilarityLadder(async attempt => {
-    const q = buildSimilarityRungQuery(baseQuery, core, entries, attempt)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- .limit() exists on every rung's real Postgrest query; buildSimilarityRungQuery's unconstrained `Q` doesn't carry it through.
-    const { data } = await (q as any).limit(QUERY_LIMIT)
-    return data
-  }, entries)
+  const ladder = (client: Pick<typeof supabase, 'from'>) => {
+    const baseQuery = () => client.from('listings').select(SELECT)
+    return runSimilarityLadder(async attempt => {
+      const q = buildSimilarityRungQuery(baseQuery, core, entries, attempt)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- .limit() exists on every rung's real Postgrest query; buildSimilarityRungQuery's unconstrained `Q` doesn't carry it through.
+      const { data } = await (q as any).limit(QUERY_LIMIT)
+      return data
+    }, entries)
+  }
+  // Task 1157: a guest's ladder runs once per hour on the anon client and is kept in Redis; a kept row that is no longer publicly visible (an expiry passed within the hour)
+  // is dropped. A signed-in request, no Redis or no similar listing runs the ladder as before.
+  const guest = (await isGuestRequest())
+    ? await readPublic('listings', `similar:${currentId}`, async () => {
+      const result = await ladder(createAnonClient())
+      return result.listings ? { listings: result.listings, settledEntries: result.settledEntries } : null
+    })
+    : null
+  const { listings, settledEntries } = guest
+    ? { listings: guest.listings.filter(l => isListingPubliclyVisible(l as { status: ListingStatus; expires_at: string | null }).visible), settledEntries: guest.settledEntries }
+    : await ladder(supabase)
 
   if (!listings?.length) return null
 

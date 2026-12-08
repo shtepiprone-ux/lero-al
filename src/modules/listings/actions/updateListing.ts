@@ -2,6 +2,7 @@
 
 import { revalidatePath, updateTag } from 'next/cache'
 import { PUBLIC_LISTINGS_CACHE_TAG } from '@/modules/listings/lib/cacheTags'
+import { expirePublic } from '@/lib/cache/publicData'
 import { createClient } from '@/lib/supabase/server'
 import { getUser } from '@/lib/auth/server'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -160,6 +161,8 @@ export async function updateListing(
 
   // Task 964 R1-2: the row was written, so `updated_at` (and the slug) a sitemap shows changed: the sitemap files expire at once, never after a refused or failed write
   updateTag(PUBLIC_LISTINGS_CACHE_TAG)
+  // Task 1157: the guest pages' cached listings expire with it
+  await expirePublic('listings')
 
   // Capture the old image rows before wiping: their URLs feed the H.5 Cloudinary cleanup below, and the whole rows restore the gallery if the new rows cannot be
   // written (Task 923 R67 (a)). A failed read refuses before anything is deleted: without the old rows a failure could not be undone.
@@ -194,9 +197,14 @@ export async function updateListing(
         const { error: restoreError } = await writer.from('listing_images').insert(oldImages)
         if (restoreError) console.error('Failed to restore listing images', { error: restoreError, listingId, rows: oldImages.length })
       }
+      // Task 1157: a guest read while the gallery was empty would stay cached for an hour: the cached listings expire again once the old rows are back
+      await expirePublic('listings')
       return { error: 'images_failed' }
     }
   }
+
+  // Task 1157: the gallery is written after the first expiry above, so a guest read in between could cache the listing without its photos: they expire again
+  await expirePublic('listings')
 
   // H.5: delete the files of images that are no longer in the listing (a Cloudinary asset, or both objects of an R2 photo and then their CDN purge, Task 1038).
   // New images are now in DB — the reference check of the delete will skip any that are re-used.

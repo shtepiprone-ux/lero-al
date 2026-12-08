@@ -66,4 +66,29 @@ describe('status gateway against the real database', () => {
     expect(notified.error).toBeNull()
     expect((notified.data ?? []).length).toBeGreaterThanOrEqual(1)                                  // the owner is told that staff published their listing
   })
+
+  it('[SEC-T1160-INT-WINDOW] a session insert 90 days ahead passes the guard and one 92 days ahead is refused (Task 1160 AC3, T1)', async () => {
+    // a plain slug (the guard refuses `_`), so the run prefix's clean-up does not find these rows: they are removed and counted here
+    const slugOf = (tag: string) => `${run.RUN.replace(/_/g, '').toLowerCase()}-${tag}`
+    const slugs = [slugOf('window90'), slugOf('window92')]
+    const ownListing = (slug: string, days: number) => ({
+      user_id: owner.id, slug, title: `${run.RUN} window`, price: 1, listing_type: 'sale', property_type: 'apartment',
+      status: 'pending', expires_at: new Date(Date.now() + days * 864e5).toISOString(), views_count: 0,
+    })
+    try {
+      const allowed = await owner.client.from('listings').insert(ownListing(slugs[0], 90)).select('id')
+      expect(allowed.error, 'an expires_at 90 days ahead is accepted').toBeNull()
+      expect(allowed.data).toHaveLength(1)
+
+      const refused = await owner.client.from('listings').insert(ownListing(slugs[1], 92)).select('id')
+      expect(refused.error?.code, 'an expires_at 92 days ahead is refused 42501').toBe('42501')
+      expect(refused.data, 'nothing returned').toBeNull()
+    } finally {
+      const removed = await run.admin.from('listings').delete().in('slug', slugs)
+      expect(removed.error, 'the listings of this case are removed').toBeNull()
+    }
+    const left = await run.admin.from('listings').select('id', { count: 'exact', head: true }).in('slug', slugs)
+    expect(left.error).toBeNull()
+    expect(left.count, 'no listing of this case is left').toBe(0)
+  })
 })

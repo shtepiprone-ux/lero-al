@@ -7,17 +7,17 @@ import {
 import type { ListingStatus } from '@/types/database'
 
 describe('LISTING_ACTIVE_WINDOW_MS', () => {
-  it('equals 30 days in milliseconds', () => {
-    expect(LISTING_ACTIVE_WINDOW_MS).toBe(30 * 24 * 60 * 60 * 1000)
+  it('equals 90 days in milliseconds (Task 1160 AC1, O1160-2)', () => {
+    expect(LISTING_ACTIVE_WINDOW_MS).toBe(90 * 24 * 60 * 60 * 1000)
   })
 })
 
 describe('computeExpiresAt', () => {
-  it('returns ISO string 30 days from provided timestamp', () => {
+  it('returns ISO string 90 days from provided timestamp (Task 1160 AC1)', () => {
     const now = new Date('2026-06-18T12:00:00Z').getTime()
     const result = computeExpiresAt(now)
     const parsed = new Date(result)
-    expect(parsed.toISOString()).toBe('2026-07-18T12:00:00.000Z')
+    expect(parsed.toISOString()).toBe('2026-09-16T12:00:00.000Z')
   })
 
   it('returns future date from Date.now() when no arg', () => {

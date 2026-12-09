@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "3454b71cf515c284f2d3600d073e161e7be2d772",
- "fetchedOn": "2026-12-08T06:48:42.950Z",
+ "commit": "7015723182d50032d6f80b6036ef7260775f8c15",
+ "fetchedOn": "2026-12-09T07:02:41.103Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -876,7 +876,7 @@
    "name": "Transport_Layer_Security",
    "file": "Transport_Layer_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
-   "sha": "8b71cf85b6ab751eb659f9afdea9a081c591a4cb",
+   "sha": "1e943dde644ec81755de504bc13939af7b555fd7",
    "title": "Transport Layer Security Cheat Sheet"
   },
   {

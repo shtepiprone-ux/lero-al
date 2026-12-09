@@ -2,6 +2,7 @@
 # detection and update), NPM Security and CI/CD Security (a cooldown keeps brand-new releases, the usual carrier of a
 # compromised package, out until the ecosystem has looked at them). Security updates are not delayed by the cooldown.
 # Every update arrives as a pull request that is a signal, never merged; a task branch takes the update (O972-4).
+# rebase-strategy: disabled (O1184-1): a rebase after every merge into main reran the whole CI on such a pull request.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -15,6 +16,7 @@ updates:
       default-days: 14
       semver-major-days: 30
     open-pull-requests-limit: 5
+    rebase-strategy: disabled
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
@@ -30,6 +32,7 @@ updates:
     cooldown:
       default-days: 14
     open-pull-requests-limit: 5
+    rebase-strategy: disabled
     groups:
       actions:
         patterns: ["*"]

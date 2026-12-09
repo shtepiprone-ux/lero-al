@@ -186,6 +186,49 @@ test('the session context: the TLS watch findings after the OWASP brief, a 24 h 
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+// Task 1187 AC4: the CI secrets record's findings follow the TLS watch lines; a missing or broken record is one line.
+test('the session context: the CI secrets findings after the TLS watch lines, a missing or broken record one line', () => {
+  const root = fixture();
+  const save = (rel, v) => { mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); writeFileSync(path.join(root, rel), typeof v === 'string' ? v : JSON.stringify(v)); };
+  const now = Date.parse('2027-02-20T08:00:00Z');
+  const watch = () => ({ status: 0, stdout: JSON.stringify({ findings: [{ level: 'warn', message: 'supabase (Supabase): planted' }] }), stderr: '' });
+  const ctx = () => sessionContext({ root, now, sync: () => ({ status: 0 }), watch }).split('\n');
+  const ci = (lines) => lines.filter((l) => /CI secrets/.test(l));
+  try {
+    save(CONTROLS, controls());
+    save(REGISTRY, registry({ fetchedOn: new Date(now).toISOString() }));
+    save('docs/security/tls-inventory.json', { hosts: [] });
+    save('.github/workflows/ci.yml', 'jobs:\n  a:\n    env:\n      K: ${{ secrets.SECURITY_CI_KEY }}\n      T: ${{ secrets.READ_TOKEN }}\n');
+    // no record: one line, after the TLS watch lines; the OWASP brief still leads
+    let lines = ctx();
+    assert.match(lines[0], /^OWASP reference: /);
+    assert.deepEqual(ci(lines), ['CI secrets: no record (docs/security/ci-secrets.json)']);
+    assert.ok(lines.indexOf(ci(lines)[0]) > lines.findIndex((l) => /^  warn supabase/.test(l)), lines.join('\n'));
+    // a record: its findings, a fail for the unrecorded secret, a warn for the rotation due within 14 days
+    save('docs/security/ci-secrets.json', {
+      rotateEveryDays: 90, warnDays: 14, removed: [],
+      secrets: [{ name: 'READ_TOKEN', store: 'repository', kind: 'token', readBy: ['.github/workflows/ci.yml:5'], rotatedOn: '2026-12-05', rotate: 'Regenerate it, then gh secret set READ_TOKEN' }],
+    });
+    lines = ctx();
+    assert.match(lines[0], /^OWASP reference: /);
+    const head = lines.findIndex((l) => l.startsWith('CI secrets ('));
+    assert.ok(head > lines.findIndex((l) => /^  warn supabase/.test(l)), lines.join('\n'));
+    assert.equal(lines[head], 'CI secrets (2027-02-20): 1 fail, 1 warn, 1 recorded');
+    assert.match(lines[head + 1], /^ {2}fail SECURITY_CI_KEY .*\.github\/workflows\/ci\.yml:4.*record it/);
+    assert.equal(lines[head + 2], '  warn READ_TOKEN (repository): rotate READ_TOKEN by 2027-03-05: hand the owner the commands');
+    // a broken record and a refused field are one line each, the refused value never in it; nothing throws
+    save('docs/security/ci-secrets.json', '{ "secrets": [ "TOPSECRETVALUE');
+    lines = ctx();
+    assert.match(lines[0], /^OWASP reference: /);
+    assert.deepEqual(ci(lines), ['CI secrets: the record could not be read (the record is not JSON).']);
+    save('docs/security/ci-secrets.json', { rotateEveryDays: 90, warnDays: 14, removed: [], secrets: [{ name: 'READ_TOKEN', store: 'repository', kind: 'TOPSECRETVALUE`', readBy: [], rotatedOn: '2026-12-05', rotate: 'x' }] });
+    lines = ctx();
+    assert.equal(ci(lines).length, 1, lines.join('\n'));
+    assert.match(ci(lines)[0], /entry 1 \(READ_TOKEN\): kind is not allowed text/);
+    assert.ok(!lines.join('\n').includes('TOPSECRETVALUE'));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 // Task 974 R5-6: the one agent hook (.claude/settings.json) is `owasp.mjs session`; Claude Code reads only
 // `hookSpecificOutput.additionalContext` of a SessionStart event, so the command's output is pinned, not only its text.
 test('owasp.mjs session prints the SessionStart hook output Claude Code reads', () => {

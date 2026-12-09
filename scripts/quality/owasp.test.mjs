@@ -178,7 +178,7 @@ test('the session context: the TLS watch findings after the OWASP brief, a 24 h 
     const failed = s.split('\n').filter((l) => /TLS watch/.test(l));
     assert.equal(failed.length, 1, s);
     assert.match(failed[0], /spawnSync node ETIMEDOUT/);
-    assert.match(failed[0], new RegExp(new Date(fresh + 25 * 3_600_000).toISOString().replace(/[.]/g, '\\.')));
+    assert.ok(failed[0].includes(new Date(fresh + 25 * 3_600_000).toISOString()), failed[0]);
     // output that is not the watch's JSON is a runner failure too, and nothing throws
     s = sessionContext({ root, now: now + 60 * 86_400_000, sync: () => ({ status: 0 }), watch: () => ({ status: 2, stdout: 'not json', stderr: 'usage' }) });
     assert.equal(s.split('\n').filter((l) => /TLS watch/.test(l)).length, 1);

@@ -111,6 +111,8 @@ supabase/*
 # the Supabase CLI's migrations and config, recorded by the local repository only (Task 1159, O1159-4); `.temp/` stays out
 !supabase/migrations/
 !supabase/config.jsonc
+# the synthetic seed `supabase db reset` loads (config.jsonc "db.seed"), recorded the same way (Task 1188 R2, O1188-3)
+!supabase/seed.sql
 # Logs, editor backups and tool scratch output never belong in the repository (governance reset 2026-11-06;
 # scripts/quality/check-files.mjs refuses them).
 *.log

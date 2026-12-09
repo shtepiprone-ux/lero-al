@@ -2086,7 +2086,7 @@
   "seo": {
     "listings_description": "Shfletoni apartamente, shtëpi, toka dhe prona komerciale në shitje dhe me qira në të gjithë Shqipërinë. Filtroni sipas qytetit, çmimit, sipërfaqes dhe dhomave në Lero.al.",
     "listing_title": "{type} {deal, select, rent {me qira} other {në shitje}}{location, select, none {} other { në {location}}}{rooms, select, none {} other {, {rooms, plural, one {# dhomë} other {# dhoma}}}}{area, select, none {} other {, {area} m²}}",
-    "listing_description": "{type} {deal, select, rent {me qira} other {në shitje}}{location, select, none {} other { në {location}}}{rooms, select, none {} other {, dhoma: {rooms}}}{area, select, none {} other {, {area} m²}}{price, select, none {} other {. Çmimi: {price}}}. Foto dhe detaje në Lero.al."
+    "listing_description": "{type} {deal, select, rent {me qira} other {në shitje}}{location, select, none {} other { në {location}}}{rooms, select, none {} other {, dhoma: {rooms}}}{area, select, none {} other {, {area} m²}}{price, select, none {} other {. Çmimi: {price}}}. Foto, përshkrimi i plotë dhe kontakti me pronarin në Lero.al, prona në Shqipëri."
   },
   "dashboard": {
     "common": {

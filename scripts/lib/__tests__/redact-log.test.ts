@@ -26,7 +26,9 @@ describe('redactSensitive', () => {
 
   // Task 1189 AC5: a Supabase secret key is no JWT (https://supabase.com/docs/guides/api/api-keys: "Publishable and secret keys are short strings, not JWTs."),
   // so the JWT rule never removed it; built from parts, as the JWT above, so that the file holds no complete key
-  const SECRET_KEY = ['sb', 'secret', 'Synth0Key-1189_aZ9'].join('_')
+  // the tail stands on a line of its own: a scan keyword followed by a long literal on one line is what gitleaks reports
+  const SYNTHETIC_TAIL = 'Synth0Key-1189_aZ9'
+  const SECRET_KEY = ['sb', 'secret', SYNTHETIC_TAIL].join('_')
   it.each([
     ['bare', `the key ${SECRET_KEY} was refused`],
     ['as a JSON value', JSON.stringify({ headers: { apikey: SECRET_KEY } })],

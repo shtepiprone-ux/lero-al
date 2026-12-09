@@ -6,7 +6,7 @@
 //   install among them.
 // - Task 974 R5-2 (owner, 2026-11-14: "add the 3 cases to ci-secrets"): `CI Required` waits for every other job of
 //   `ci.yml`; the `secrets` job scans base..head with the pinned, sha256-verified gitleaks, never `gitleaks-action`
-//   (Task 970); `.gitleaksignore` holds exactly the fingerprints reviewed in Task 970.
+//   (Task 970); `.gitleaksignore` holds exactly the fingerprints reviewed in Tasks 970 and 1189.
 // - Task 963 AC13 (owner, 2026-11-14: "add a case"): every job runs on the pinned `ubuntu-24.04` image.
 // - Task 1150 (O1150-1, O1150-2, owner 2026-12-07): the two jobs that reach Supabase run on a pull request and by hand
 //   only; `CI Required` takes their skipped result on a push to `main` and the daily run, and no other skipped result.
@@ -94,9 +94,9 @@ export function secretScanProblems(job) {
   return out;
 }
 
-// Each fingerprint was read and judged no secret in Task 970 (its kickoff "Goal"; the same six as
-// `main:scripts/quality/ci-workflow.test.mjs:145-150`); a new entry changes this list, so it is reviewed before it can
-// hide anything.
+// Each fingerprint was read and judged no secret: six in Task 970 (its kickoff "Goal"; the same six as
+// `main:scripts/quality/ci-workflow.test.mjs:145-150`), the last in Task 1189 (O1189-5, the redaction test's synthetic
+// Supabase secret key of commit 144e10afc); a new entry changes this list, so it is reviewed before it can hide anything.
 const REVIEWED_FINGERPRINTS = [
   'b1c7b41479675d9a1737b19d216d8ac55f770cf4:scripts/lib/__tests__/redact-log.test.ts:generic-api-key:17',
   'd8a07a3c7841022207fd5331f53e5a80b4d7c7e2:docs/sessions/evidence/task927/review-11/rv11-07-authorize-probe.txt:generic-api-key:14',
@@ -104,14 +104,15 @@ const REVIEWED_FINGERPRINTS = [
   'd8a07a3c7841022207fd5331f53e5a80b4d7c7e2:docs/sessions/evidence/task927/review-8/g-branding-guidelines.html:gcp-api-key:4400',
   '0295d7f10d3165b4947de99a3fea14e33b099bf8:docs/reviews/artifacts/2026-08-14-task741/before-storybook-static/assets/iframe-BWqC60Cj.js:generic-api-key:1034',
   '1cb0ba80cce1a2cff555492fad86a872b16751bb:tasks/kickoff_prompt_Task_646_Homepage_Inline_Chrome_Mantine.md:generic-api-key:161',
+  '144e10afc6462e60ed679aa60140f48cbd09b10c:scripts/lib/__tests__/redact-log.test.ts:generic-api-key:29',
 ];
 
 /** The entries of `.gitleaksignore` that are not a reviewed fingerprint, and the reviewed ones it lacks. */
 export function gitleaksIgnoreProblems(text) {
   const entries = String(text).split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
   return [
-    ...entries.filter((e) => !REVIEWED_FINGERPRINTS.includes(e)).map((e) => `not reviewed in Task 970: ${e}`),
-    ...REVIEWED_FINGERPRINTS.filter((f) => !entries.includes(f)).map((f) => `reviewed in Task 970 but missing: ${f}`),
+    ...entries.filter((e) => !REVIEWED_FINGERPRINTS.includes(e)).map((e) => `not reviewed in Tasks 970 and 1189: ${e}`),
+    ...REVIEWED_FINGERPRINTS.filter((f) => !entries.includes(f)).map((f) => `reviewed in Tasks 970 and 1189 but missing: ${f}`),
   ];
 }
 
@@ -351,14 +352,14 @@ test('planted: gitleaks-action, a binary without its sha256, a scan without the 
   assert.ok(secretScanProblems(job).some((p) => /gitleaks\.toml/.test(p)), 'a config in the tree would replace the rules');
 });
 
-test('.gitleaksignore holds exactly the six fingerprints reviewed in Task 970 (R5-2)', () => {
+test('.gitleaksignore holds exactly the seven fingerprints reviewed in Tasks 970 and 1189 (R5-2, O1189-5)', () => {
   assert.deepEqual(gitleaksIgnoreProblems(readFileSync(path.join(ROOT, '.gitleaksignore'), 'utf8')), []);
 });
 
 test('planted: an extra or a missing .gitleaksignore line is refused; comments and blank lines are not entries', () => {
   const text = readFileSync(path.join(ROOT, '.gitleaksignore'), 'utf8');
   const extra = 'abc0000000000000000000000000000000000000:src/lib/key.ts:generic-api-key:3';
-  assert.deepEqual(gitleaksIgnoreProblems(`${text}\n${extra}\n`), [`not reviewed in Task 970: ${extra}`]);
-  assert.deepEqual(gitleaksIgnoreProblems(text.replace(`${REVIEWED_FINGERPRINTS[0]}\n`, '')), [`reviewed in Task 970 but missing: ${REVIEWED_FINGERPRINTS[0]}`]);
+  assert.deepEqual(gitleaksIgnoreProblems(`${text}\n${extra}\n`), [`not reviewed in Tasks 970 and 1189: ${extra}`]);
+  assert.deepEqual(gitleaksIgnoreProblems(text.replace(`${REVIEWED_FINGERPRINTS[0]}\n`, '')), [`reviewed in Tasks 970 and 1189 but missing: ${REVIEWED_FINGERPRINTS[0]}`]);
   assert.deepEqual(gitleaksIgnoreProblems(`# a comment\n\n${REVIEWED_FINGERPRINTS.join('\r\n')}\r\n`), []);
 });

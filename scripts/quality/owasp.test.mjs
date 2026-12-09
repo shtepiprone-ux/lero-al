@@ -131,6 +131,61 @@ test('the session context: upstream re-read after a day, a change or a read fail
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+// Task 1138 AC5: the session text tells the orchestrator what the TLS watch found, after the OWASP brief.
+test('the session context: the TLS watch findings after the OWASP brief, a 24 h cache, a runner failure, no inventory', () => {
+  const root = fixture();
+  const save = (rel, v) => { mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); writeFileSync(path.join(root, rel), JSON.stringify(v)); };
+  const calls = [];
+  const findings = [
+    { level: 'warn', label: 'supabase', message: 'supabase (Supabase): CA WE1 has a P-256 key; 96 days to 2027-03-15' },
+    { level: 'fail', label: 'www', message: 'www (Vercel): the leaf certificate is valid to Dec 12 2026: renewal failed: tell the owner today' },
+  ];
+  const watch = (status, out = { findings }) => (r) => { calls.push(r); return { status, stdout: JSON.stringify(out), stderr: '' }; };
+  const now = Date.parse('2026-12-09T08:00:00Z');
+  try {
+    save(CONTROLS, controls());
+    save(REGISTRY, registry());
+    // no inventory: one line, the watch is not run
+    let s = sessionContext({ root, now: Date.now(), sync: () => ({ status: 0 }), watch: watch(0) });
+    assert.match(s.split('\n')[0], /^OWASP reference: /);
+    assert.equal(calls.length, 0);
+    assert.deepEqual(s.split('\n').filter((l) => /TLS watch/.test(l)), ['TLS watch: no inventory']);
+    // inventory, no cache: the watch runs once and its findings follow the OWASP lines
+    save('docs/security/tls-inventory.json', { hosts: [] });
+    const fresh = Date.now();
+    s = sessionContext({ root, now: fresh, sync: () => ({ status: 0 }), watch: watch(1) });
+    assert.equal(calls.length, 1);
+    const lines = s.split('\n');
+    assert.match(lines[0], /^OWASP reference: /);
+    const at = lines.findIndex((l) => l.startsWith('TLS watch ('));
+    assert.ok(at > 0, s);
+    assert.equal(lines[at], `TLS watch (${new Date(fresh).toISOString()}): 1 fail, 1 warn`);
+    assert.match(lines[at + 1], /warn supabase \(Supabase\): CA WE1 has a P-256 key/);
+    assert.match(lines[at + 2], /fail www \(Vercel\): .*renewal failed: tell the owner today/);
+    const cache = JSON.parse(readFileSync(path.join(root, '.cache', 'tls-watch.json'), 'utf8'));
+    assert.equal(cache.checkedOn, new Date(fresh).toISOString());
+    assert.deepEqual(cache.findings, findings);
+    // a cache younger than 24 h is not re-run
+    s = sessionContext({ root, now: fresh + 23 * 3_600_000, sync: () => ({ status: 0 }), watch: watch(1) });
+    assert.equal(calls.length, 1);
+    assert.match(s, /TLS watch \([^)]+\): 1 fail, 1 warn/);
+    // older than 24 h: run again
+    sessionContext({ root, now: fresh + 25 * 3_600_000, sync: () => ({ status: 0 }), watch: watch(0, { findings: [] }) });
+    assert.equal(calls.length, 2);
+    // a runner failure is one line naming it and the last cache's date; the OWASP brief still leads
+    s = sessionContext({ root, now: now + 30 * 86_400_000, sync: () => ({ status: 0 }), watch: () => ({ status: null, error: new Error('spawnSync node ETIMEDOUT'), stdout: '', stderr: '' }) });
+    assert.match(s.split('\n')[0], /^OWASP reference: /);
+    const failed = s.split('\n').filter((l) => /TLS watch/.test(l));
+    assert.equal(failed.length, 1, s);
+    assert.match(failed[0], /spawnSync node ETIMEDOUT/);
+    assert.match(failed[0], new RegExp(new Date(fresh + 25 * 3_600_000).toISOString().replace(/[.]/g, '\\.')));
+    // output that is not the watch's JSON is a runner failure too, and nothing throws
+    s = sessionContext({ root, now: now + 60 * 86_400_000, sync: () => ({ status: 0 }), watch: () => ({ status: 2, stdout: 'not json', stderr: 'usage' }) });
+    assert.equal(s.split('\n').filter((l) => /TLS watch/.test(l)).length, 1);
+    assert.match(s, /TLS watch: .*exit 2/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 // Task 974 R5-6: the one agent hook (.claude/settings.json) is `owasp.mjs session`; Claude Code reads only
 // `hookSpecificOutput.additionalContext` of a SessionStart event, so the command's output is pinned, not only its text.
 test('owasp.mjs session prints the SessionStart hook output Claude Code reads', () => {

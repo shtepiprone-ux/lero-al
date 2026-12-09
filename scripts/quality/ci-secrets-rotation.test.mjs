@@ -41,6 +41,9 @@ test('workflowSecrets: every secrets.NAME and secrets[NAME] with its path:line; 
   const computed = assess(record([]), dyn.filter((s) => s.name === '*'), at('2026-12-09T08:00:00'));
   assert.deepEqual(levels(computed), ['fail *']);
   assert.equal(computed[0].message, 'a workflow reads secrets by a computed name at w.yml:1, w.yml:2: name each secret');
+  // Task 1187 Review 1 F1: an expression with a brace inside or over two lines, named at the line where it starts
+  const spread = workflowSecrets([{ path: 'w.yml', text: "a: ${{ format('{0}', toJSON(secrets)) }}\nb: ${{ toJSON(\n  secrets) }}\nc: ${{ secrets[format('{0}_KEY', matrix.env)] }}\nsecrets: inherit\nneeds: [secrets]\n# secrets stay in the environment\n" }]);
+  assert.deepEqual(spread, [{ name: '*', at: 'w.yml:1' }, { name: '*', at: 'w.yml:2' }, { name: '*', at: 'w.yml:4' }]);
   const live = workflowFiles(ROOT);
   assert.ok(live.length > 0 && live.every((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f.path)), 'the repository workflows are read');
 });

@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "48077f69f5a2b5d623a8720aeb39a7ad95b03aa1",
- "fetchedOn": "2026-12-09T09:03:17.703Z",
+ "commit": "9ff879f349af120a209925688a76941b8b5844e9",
+ "fetchedOn": "2026-12-09T12:47:38.464Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -659,7 +659,7 @@
    "name": "Post_Quantum_Cryptography",
    "file": "Post_Quantum_Cryptography_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Post_Quantum_Cryptography_Cheat_Sheet.html",
-   "sha": "4c5245f3d1eb9ad66a8866fefe8f1326b5ae459b",
+   "sha": "d66f0a9a1f72f860af86010ac36d47a61490054e",
    "title": "Post-Quantum Cryptography Cheat Sheet"
   },
   {

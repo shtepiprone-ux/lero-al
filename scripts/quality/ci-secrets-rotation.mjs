@@ -37,8 +37,9 @@ const GITHUB_OWN = new Set(['GITHUB_TOKEN']);
 // (`check-browser-secrets.mjs`, `steps.browser-secrets.outcome`); one alternation of disjoint branches, no nested quantifier.
 const SECRET_REF = /(?<![\w.\-/])secrets(?:\.([A-Za-z_][A-Za-z0-9_]{0,99})|\[\s*'([A-Za-z_][A-Za-z0-9_]{0,99})'\s*\])/g;
 // Inside an expression `${{ … }}`, every use of the secrets context; one that is not a literal name above
-// (`toJSON(secrets)`, `secrets[matrix.key]`) reads a secret the record cannot name: DYNAMIC.
-const EXPRESSION = /\$\{\{([^}]{0,2000})\}\}/g;
+// (`toJSON(secrets)`, `secrets[matrix.key]`) reads a secret the record cannot name: DYNAMIC. Matched over the whole file
+// text, lazy and bounded, so it ends at the first `}}`: a brace inside (`format('{0}', …)`) or a line break does not hide it.
+const EXPRESSION = /\$\{\{([\s\S]{0,2000}?)\}\}/g;
 const SECRET_CONTEXT = /(?<![\w.\-/])secrets\b/g;
 export const DYNAMIC = '*';
 
@@ -49,11 +50,18 @@ export class RecordError extends Error {}
 export function workflowSecrets(files) {
   const out = [];
   for (const f of files) {
-    String(f.text).split(/\r?\n/).forEach((line, i) => {
-      const at = `${f.path}:${i + 1}`;
-      for (const [, expr] of line.matchAll(EXPRESSION)) {
-        if ((expr.match(SECRET_CONTEXT) ?? []).length > (expr.match(SECRET_REF) ?? []).length) out.push({ name: DYNAMIC, at });
+    const text = String(f.text);
+    // The line of each computed read: the line where its expression starts.
+    const dynamic = new Set();
+    for (const m of text.matchAll(EXPRESSION)) {
+      const expr = m[1];
+      if ((expr.match(SECRET_CONTEXT) ?? []).length > (expr.match(SECRET_REF) ?? []).length) {
+        dynamic.add(text.slice(0, m.index).split('\n').length);
       }
+    }
+    text.split(/\r?\n/).forEach((line, i) => {
+      const at = `${f.path}:${i + 1}`;
+      if (dynamic.has(i + 1)) out.push({ name: DYNAMIC, at });
       for (const m of line.matchAll(SECRET_REF)) {
         const name = (m[1] ?? m[2]).toUpperCase();
         if (!GITHUB_OWN.has(name)) out.push({ name, at });

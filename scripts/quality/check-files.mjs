@@ -99,7 +99,8 @@ export const CAUSE_GRANDFATHERED = new Map([
   ['954', '3d232dd0cd9eb1f5f04220611fd430f4d8f17b6e6ff3338de893d0d6007f4646'],
   ['955', 'bd2148064d63723bc0d756ce52c9185ea2d542a2ee0b008b41d245acd39319dc'],
   ['957', '14c70fdca0575335097e13773f2945fada9e3ebc1f83292ae85580b588a8ac01'],
-  ['958', 'e3183b63925fc77c77a388c24e6e7b1e650f372203c70789bd336206e9b410f8'],
+  // 958: its text with the "## OWASP" Secrets_Management quote replaced on 2026-12-09, because the remap of Task 1186 moved the old one to CI_CD_Security; no design change (owner, 2026-12-09, O1189-4)
+  ['958', '08eadd16fc44edef0347a1bf1fa6845365de5cf82771ca37002f550bd0a44a9a'],
   ['959', '575dab5fb22fdb1011dfa45e8c94f56381060b853610c44ad8a8aa2cdcfed4dd'],
   ['962', '4bd89a630299e1b1681cd45baf790c0e824c0a0a3c2c8e67b3fedbc1c1d8d858'],
   ['963', '323199cdcaebf74fcb04aa11a2893789ef8a0d4cc6974e9af7375c9b0e3f1762'],

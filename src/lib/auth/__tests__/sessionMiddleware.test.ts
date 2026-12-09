@@ -2,7 +2,7 @@
 /**
  * Session refresh and routing at the edge (Task 923 Revision 7): refreshSession and the proxy (`src/proxy.ts`, the Next 16 name of the middleware; Task 952 merged the two former test groups, one file is live).
  *  - the refreshed auth cookies reach the browser with the options Supabase chose (httpOnly / secure / sameSite are never weakened);
- *  - the service-role key goes only to the Supabase REST address, and a locale value from the database is checked against the four supported ones;
+ *  - the default locale comes from `rpc/site_default_locale` with the publishable key on `apikey` only (Task 1189), and the value is checked against the four supported ones;
  *  - /admin and /api never get a locale prefix; a timed-out database call keeps the previous behaviour instead of failing the request.
  */
 import { NextRequest, NextResponse } from 'next/server'
@@ -94,7 +94,8 @@ describe('proxy.ts: session cookies and matcher', () => {
 })
 
 describe('proxy.ts: default locale', () => {
-  const fetchOk = (value: unknown) => vi.fn(async () => ({ ok: true, json: async () => [{ value }] }) as unknown as Response)
+  // Task 1189: `rpc/site_default_locale` answers the scalar itself (a JSON string, or null), not a row
+  const fetchOk = (value: unknown) => vi.fn(async () => ({ ok: true, json: async () => value }) as unknown as Response)
 
   // Task 988: the admin lives under the language slug; only /api stays outside locale routing
   it('/api is never given a locale prefix, but the session is still refreshed', async () => {
@@ -108,15 +109,16 @@ describe('proxy.ts: default locale', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('takes the default locale from the database and sends the service key only to the Supabase address', async () => {
+  // Task 1189 AC1: one function of the database, the publishable key on `apikey` only (https://supabase.com/docs/guides/api/api-keys), never the service key
+  it('takes the default locale from rpc/site_default_locale with the publishable key on apikey only', async () => {
     const f = fetchOk('it')
     vi.stubGlobal('fetch', f)
     const { proxy } = await import('@/proxy')
     const res = await proxy(req('/listings'))
     expect(res.headers.get('x-intl-default')).toBe('it')
     const [url, init] = f.mock.calls[0] as unknown as [string, { headers: Record<string, string> }]
-    expect(url.startsWith('https://x.supabase.co/rest/v1/site_settings?')).toBe(true)
-    expect(init.headers.Authorization).toBe('Bearer service-SECRET')
+    expect(url).toBe('https://x.supabase.co/rest/v1/rpc/site_default_locale')
+    expect(init.headers).toEqual({ apikey: 'anon' })
   })
 
   it.each([['xx'], [''], [null], ['sq"; drop table'], [42], ['EN']])('a database value %j is not a locale: keeps "sq"', async (value) => {
@@ -157,7 +159,7 @@ describe('proxy.ts: default locale', () => {
   })
 
   it('without the Supabase address or key the database is not asked', async () => {
-    delete process.env.SUPABASE_SERVICE_ROLE_KEY
+    delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
     const f = fetchOk('en')
     vi.stubGlobal('fetch', f)
     const { proxy } = await import('@/proxy')

@@ -50,7 +50,7 @@ const address = (tag: string) => `${run.RUN}_${tag}@example.com`
 async function ask(path: string, body: Record<string, unknown>) {
   const response = await fetch(`${run.env.url}/auth/v1/${path}`, {
     method: 'POST',
-    headers: { apikey: run.env.anonKey, authorization: `Bearer ${run.env.anonKey}`, 'content-type': 'application/json' },
+    headers: { apikey: run.env.anonKey, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   })
   return { status: response.status, body: (await response.json()) as Record<string, unknown> }

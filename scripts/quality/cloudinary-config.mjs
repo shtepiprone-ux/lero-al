@@ -156,7 +156,7 @@ async function readReferences(env) {
   for (const [table, idColumn, column] of REFERENCE_COLUMNS) {
     for (let from = 0; ; from += PAGE) {
       const url = `${base.replace(/\/$/, '')}/rest/v1/${table}?select=${idColumn},${column}&${column}=not.is.null&order=${idColumn}`;
-      const res = await fetch(url, { headers: { apikey: key, Authorization: `Bearer ${key}`, Range: `${from}-${from + PAGE - 1}` }, signal: AbortSignal.timeout(15000) });
+      const res = await fetch(url, { headers: { apikey: key, Range: `${from}-${from + PAGE - 1}` }, signal: AbortSignal.timeout(15000) });
       if (!res.ok) throw new Error(`the database answered ${res.status} for ${table}.${column}`);
       const rows = await res.json();
       for (const row of rows) for (const address of cloudinaryAddresses(row[column])) out.push({ column: `${table}.${column}`, row: String(row[idColumn]), url: address });

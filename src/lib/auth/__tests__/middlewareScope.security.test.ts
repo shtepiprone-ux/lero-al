@@ -4,8 +4,8 @@
  *  - SEC-X-SRV-SESSION-REFRESH-SCOPE: the session is refreshed on /admin and on the API routes, so a refused (banned or deleted) session ends there too (R45 (a)) and an
  *    expired one is renewed before a page or handler reads it; the routes that carry no session (the cron jobs and the Auth e-mail hook) are left out of the matcher;
  *    /api gets no locale routing (no prefix, no redirect); since Task 988 the admin lives under the language slug and is locale routed like every page.
- *  - R72 (e): the staff-chosen default language drives locale routing, is cached for five minutes, accepts only the four supported languages, and the service-role key
- *    goes only to the Supabase REST address. (Before Task 952 an older copy of this logic sat in a `src/proxy.ts` that Next 15 never ran; Next 16 runs `src/proxy.ts` itself, and it is the only gate.)
+ *  - R72 (e): the staff-chosen default language drives locale routing, is cached for five minutes, accepts only the four supported languages, and is read from
+ *    `rpc/site_default_locale` with the publishable key on `apikey` only (Task 1189). (Before Task 952 an older copy of this logic sat in a `src/proxy.ts` that Next 15 never ran; Next 16 runs `src/proxy.ts` itself, and it is the only gate.)
  * The real middleware runs; the Supabase client, next-intl's middleware and the network are doubles. Every value is synthetic.
  */
 import { NextRequest, NextResponse } from 'next/server'
@@ -31,7 +31,8 @@ vi.mock('@/i18n/routing', () => ({ routing: { locales: ['sq', 'en', 'uk', 'it'],
 
 const ENV = { ...process.env }
 const req = (path: string) => new NextRequest(`https://lero.al${path}`)
-const fetchOk = (value: unknown) => vi.fn(async () => ({ ok: true, json: async () => [{ value }] }) as unknown as Response)
+// Task 1189: `rpc/site_default_locale` answers the scalar itself (a JSON string, or null), not a row
+const fetchOk = (value: unknown) => vi.fn(async () => ({ ok: true, json: async () => value }) as unknown as Response)
 
 beforeEach(() => {
   state.getUserCalls = 0
@@ -118,10 +119,10 @@ describe('middlewareScope', () => {
     const res = await proxy(req('/'))
     expect(res.headers.get('x-intl-default')).toBe('en')
     expect(fetchSpy).toHaveBeenCalledTimes(1)
-    // the key goes to the Supabase REST address and nowhere else
+    // Task 1189 AC1: the one function of the Supabase REST address, the publishable key on `apikey` only; the service key, which bypasses RLS, is never sent
     const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, { headers: Record<string, string> }]
-    expect(url.startsWith('https://x.supabase.co/rest/v1/site_settings?key=eq.default_locale')).toBe(true)
-    expect(init.headers.apikey).toBe('service-SECRET')
+    expect(url).toBe('https://x.supabase.co/rest/v1/rpc/site_default_locale')
+    expect(init.headers).toEqual({ apikey: 'anon' })
     // cached: a second request inside five minutes does not ask again; after five minutes it does
     await proxy(req('/sq'))
     expect(fetchSpy).toHaveBeenCalledTimes(1)

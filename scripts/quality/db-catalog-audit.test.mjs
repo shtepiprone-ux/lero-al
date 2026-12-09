@@ -81,6 +81,18 @@ test('I3 (AC9): caller_has_permission is allow-listed, so a session may execute 
   assert.deepEqual(checkCatalog(lookalike).map((f) => `${f.id} ${f.object}`), ['I3 public.caller_has_permissions(key text)']);
 });
 
+// Task 1189 AC4: the proxy reads the default locale through public.site_default_locale(), which anon may execute; every other definer function anon may execute is still a finding.
+test('I3 (Task 1189 AC4): site_default_locale is allow-listed for anon; a lookalike or another definer function anon may execute is not', () => {
+  assert.ok(Object.hasOwn(DEFINER_EXECUTE_ALLOWED, 'site_default_locale'));
+  const cat = clean();
+  cat.functions.push({ name: 'site_default_locale', args: '', definer: true, config: ['search_path=""'], anon_exec: true, auth_exec: false });
+  assert.deepEqual(checkCatalog(cat), []);
+  const others = clean();
+  others.functions.push({ name: 'site_default_locales', args: '', definer: true, config: ['search_path=""'], anon_exec: true, auth_exec: false });
+  others.functions.push({ name: 'site_settings_value', args: 'p_key text', definer: true, config: ['search_path=""'], anon_exec: true, auth_exec: false });
+  assert.deepEqual(checkCatalog(others).map((f) => `${f.id} ${f.object}`), ['I3 public.site_default_locales()', 'I3 public.site_settings_value(p_key text)']);
+});
+
 test('I5 (AC9): a moderator write policy calling caller_has_permission with a literal key passes, in every form Postgres prints', () => {
   for (const call of ["caller_has_permission('listings.moderate'::text)", "( SELECT caller_has_permission('listings.moderate'::text) AS caller_has_permission)",
     "public.caller_has_permission('email_templates.manage'::text)", "caller_has_permission( 'reports.delete' )"]) {

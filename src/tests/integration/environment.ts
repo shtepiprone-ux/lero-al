@@ -15,7 +15,6 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const NAMES = ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY'] as const
-const LOCAL_SUPABASE_URL = 'http://127.0.0.1:54321'
 
 export interface IntegrationEnv {
   url: string
@@ -42,16 +41,8 @@ export function loadIntegrationEnv(): IntegrationEnv {
   if (missing.length) throw new Error(`Integration suite cannot start: missing ${missing.join(', ')} (names only; values are never printed).`)
 
   const url = get('NEXT_PUBLIC_SUPABASE_URL') as string
-  let parsed: URL
-  try { parsed = new URL(url) } catch { throw new Error('Integration suite cannot start: NEXT_PUBLIC_SUPABASE_URL is not a URL.') }
-  // Task 1188 (O1188-1): the owner's local Docker Supabase stack (`scripts/quality/local-db-gates.mjs`), only at the API port of `supabase/config.jsonc`.
-  if (process.env.SECURITY_TEST_TARGET === 'local') {
-    const local = parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1' && parsed.port === '54321' && !parsed.username && !parsed.password &&
-      parsed.pathname === '/' && !parsed.search && !parsed.hash
-    if (!local) throw new Error(`Integration suite cannot start: SECURITY_TEST_TARGET=local accepts only the local Supabase stack at ${LOCAL_SUPABASE_URL}.`)
-    return { url, anonKey: get('NEXT_PUBLIC_SUPABASE_ANON_KEY') as string, serviceKey: get('SUPABASE_SERVICE_ROLE_KEY') as string, projectRef: 'local' }
-  }
-  const host = parsed.hostname
+  let host: string
+  try { host = new URL(url).hostname } catch { throw new Error('Integration suite cannot start: NEXT_PUBLIC_SUPABASE_URL is not a URL.') }
   if (!host.endsWith('.supabase.co')) throw new Error('Integration suite cannot start: the Supabase URL is not a hosted *.supabase.co project, so its identity cannot be confirmed.')
   const projectRef = host.slice(0, -'.supabase.co'.length)
 

@@ -8,9 +8,8 @@
 //   `ci.yml`; the `secrets` job scans base..head with the pinned, sha256-verified gitleaks, never `gitleaks-action`
 //   (Task 970); `.gitleaksignore` holds exactly the fingerprints reviewed in Task 970.
 // - Task 963 AC13 (owner, 2026-11-14: "add a case"): every job runs on the pinned `ubuntu-24.04` image.
-// - Task 1188 (O1188-1, owner 2026-12-09): the two jobs that reached Supabase (Task 1150 had kept them to a pull request
-//   and a manual run) left CI for the owner's local run; no job is bound to an environment or reads a `SECURITY_CI_*`
-//   secret, every job runs on every event, and `CI Required` passes only when every job succeeded.
+// - Task 1150 (O1150-1, O1150-2, owner 2026-12-07): the two jobs that reach Supabase run on a pull request and by hand
+//   only; `CI Required` takes their skipped result on a push to `main` and the daily run, and no other skipped result.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -201,54 +200,44 @@ test('planted: a job left out of CI Required, an unknown need, no always() and n
   assert.equal(requiredProblems(wf).length, 1, 'no CI Required job');
 });
 
-// Task 1188 (O1188-1, owner 2026-12-09): the database gates left GitHub for the owner's PC
-// (`scripts/quality/local-db-gates.mjs`), with them the `security-ci` environment and its three `SECURITY_CI_*` keys
-// (`docs/security/ci-secrets.json`: removed). No job is bound to an environment, no expression reads a `SECURITY_CI_*`
-// secret, and every job runs on every event of the workflow (Task 1150's pull-request-only jobs are gone).
+// Task 1150: the jobs bound to the `security-ci` environment sign in synthetic users and query the one Supabase project.
+const DATABASE_JOBS = ['authz', 'click-shield'];
+const DATABASE_IF = "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'";
 const EVENTS = ['pull_request', 'push', 'schedule', 'workflow_dispatch'];
-// `SECURITY_CI_` anywhere inside an expression (`secrets.X`, `secrets['X']`); one quantifier over a class that excludes
-// the closing brace, no alternation: linear in the length of the text, as SECRET.
-const SECURITY_CI = /\$\{\{[^}]*\bSECURITY_CI_/;
 
-/** Why a job would reach an environment's secrets or a removed `SECURITY_CI_*` key, or skip an event; empty when it holds. */
+/** Why a database job would run on a push or the daily run, or another job would lose an event; empty when it holds. */
 export function databaseJobProblems(workflow) {
   const jobs = workflow?.jobs ?? {};
   const out = [];
   const on = Object.keys(workflow?.on ?? {}).sort();
   if (on.join(' ') !== EVENTS.join(' ')) out.push(`the workflow runs on ${EVENTS.join(', ')} (it runs on ${on.join(', ')})`);
-  if (SECURITY_CI.test(JSON.stringify(workflow?.env ?? {}))) out.push('the workflow-level env reads a SECURITY_CI_* secret');
+  const bound = Object.keys(jobs).filter((id) => jobs[id].environment === 'security-ci');
+  if (bound.join(' ') !== DATABASE_JOBS.join(' ')) out.push(`the security-ci jobs are ${DATABASE_JOBS.join(', ')} (they are ${bound.join(', ')})`);
+  for (const id of DATABASE_JOBS) if (jobs[id]?.if !== DATABASE_IF) out.push(`${id} runs only if: ${DATABASE_IF}`);
   for (const [id, job] of Object.entries(jobs)) {
-    if (job.environment !== undefined) out.push(`${id} is bound to the environment ${JSON.stringify(job.environment)}`);
-    if (SECURITY_CI.test(JSON.stringify(job))) out.push(`${id} reads a SECURITY_CI_* secret`);
-    if (/github\.event_name/.test(String(job.if ?? ''))) out.push(`${id} keeps every event (if: ${job.if})`);
+    if (!DATABASE_JOBS.includes(id) && /github\.event_name/.test(String(job.if ?? ''))) out.push(`${id} keeps every event (if: ${job.if})`);
   }
   return out;
 }
 
-test('no job is bound to an environment or reads a SECURITY_CI_* secret, and every job runs on every event (Task 1188 AC4)', () => {
+test('the two jobs that reach Supabase run on a pull request and by hand only (O1150-1, O1150-2)', () => {
   assert.deepEqual(databaseJobProblems(ci), []);
   const copy = () => structuredClone(ci);
   let wf = copy();
-  wf.jobs.unit.environment = 'security-ci';
-  assert.deepEqual(databaseJobProblems(wf), ['unit is bound to the environment "security-ci"'], 'planted: environment: security-ci put back');
+  delete wf.jobs.authz.if;
+  assert.deepEqual(databaseJobProblems(wf), [`authz runs only if: ${DATABASE_IF}`], 'planted: authz on every event');
   wf = copy();
-  wf.jobs.unit.environment = { name: 'security-ci' };
-  assert.equal(databaseJobProblems(wf).length, 1, 'planted: the object form of environment');
+  wf.jobs['click-shield'].if = `${DATABASE_IF} || github.event_name == 'push'`;
+  assert.deepEqual(databaseJobProblems(wf), [`click-shield runs only if: ${DATABASE_IF}`], 'planted: click-shield on a push');
   wf = copy();
-  wf.jobs.unit.steps.push({ run: 'node x.mjs', env: { KEY: '${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}' } });
-  assert.deepEqual(databaseJobProblems(wf), ['unit reads a SECURITY_CI_* secret'], 'planted: a removed key read again');
-  wf = copy();
-  wf.jobs.unit.steps.push({ run: 'node x.mjs', env: { KEY: "${{ secrets['SECURITY_CI_SUPABASE_URL'] }}" } });
-  assert.equal(databaseJobProblems(wf).length, 1, 'planted: the index form');
-  wf = copy();
-  wf.env = { KEY: '${{ secrets.SECURITY_CI_SUPABASE_ANON_KEY }}' };
-  assert.equal(databaseJobProblems(wf).length, 1, 'planted: a workflow-level read');
-  wf = copy();
-  wf.jobs.quality.if = "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'";
-  assert.equal(databaseJobProblems(wf).length, 1, 'planted: a job loses push and schedule');
+  wf.jobs.quality.if = DATABASE_IF;
+  assert.equal(databaseJobProblems(wf).length, 1, 'planted: another job loses push and schedule');
   wf = copy();
   delete wf.on.schedule;
   assert.equal(databaseJobProblems(wf).length, 1, 'planted: the daily run removed');
+  wf = copy();
+  wf.jobs.unit.environment = 'security-ci';
+  assert.equal(databaseJobProblems(wf).length, 1, 'planted: a third job reaches the security-ci secrets');
 });
 
 /** The value of one `${{ … }}` env expression of the CI Required step; only the forms the step uses, else it throws. */
@@ -281,30 +270,36 @@ function gateStatus(step, event, results) {
   return spawnSync(BASH, ['-e', '-c', String(step.run)], { env, encoding: 'utf8', windowsHide: true }).status;
 }
 
-/** Each event and set of results for which the step's answer is wrong; empty when it passes only when every job succeeded. */
+/** Each event and set of results for which the step's answer is wrong; empty when it passes exactly the allowed ones. */
 export function requiredRuleProblems(workflow) {
   const required = workflow?.jobs?.required;
   const step = (required?.steps ?? []).find((s) => /needs\.\*\.result/.test(JSON.stringify(s.env ?? {})));
   if (!step) return ['no step reads needs.*.result'];
-  const ids = [required.needs ?? []].flat();
-  const success = Object.fromEntries(ids.map((id) => [id, 'success']));
+  const success = Object.fromEntries([required.needs ?? []].flat().map((id) => [id, 'success']));
+  const other = Object.keys(success).find((id) => !DATABASE_JOBS.includes(id));
   const cases = [
     ['every job succeeded', {}, true],
-    ...ids.map((id) => [`${id} skipped`, { [id]: 'skipped' }, false]),
-    [`${ids[0]} failed`, { [ids[0]]: 'failure' }, false],
-    [`${ids.at(-1)} cancelled`, { [ids.at(-1)]: 'cancelled' }, false],
+    ['authz skipped', { authz: 'skipped' }, 'push-schedule'],
+    ['click-shield skipped', { 'click-shield': 'skipped' }, 'push-schedule'],
+    ['both database jobs skipped', { authz: 'skipped', 'click-shield': 'skipped' }, 'push-schedule'],
+    ['authz failed', { authz: 'failure' }, false],
+    ['click-shield cancelled', { 'click-shield': 'cancelled' }, false],
+    [`${other} skipped`, { [other]: 'skipped' }, false],
+    [`both database jobs and ${other} skipped`, { authz: 'skipped', 'click-shield': 'skipped', [other]: 'skipped' }, false],
+    [`${other} failed`, { [other]: 'failure' }, false],
   ];
   const out = [];
   for (const event of EVENTS) {
     for (const [name, changed, pass] of cases) {
+      const expected = pass === 'push-schedule' ? event === 'push' || event === 'schedule' : pass;
       const status = gateStatus(step, event, { ...success, ...changed });
-      if ((status === 0) !== pass) out.push(`${event}, ${name}: CI Required ${pass ? 'passes' : 'fails'} (exit ${status})`);
+      if ((status === 0) !== expected) out.push(`${event}, ${name}: CI Required ${expected ? 'passes' : 'fails'} (exit ${status})`);
     }
   }
   return out;
 }
 
-test('CI Required passes only when every job succeeded, on every event (Task 1188 AC4)', () => {
+test('CI Required takes a skipped database job only on push and schedule', () => {
   assert.deepEqual(requiredRuleProblems(ci), []);
   const planted = (from, to) => {
     const wf = structuredClone(ci);
@@ -313,8 +308,10 @@ test('CI Required passes only when every job succeeded, on every event (Task 118
     step.run = step.run.replace(from, to);
     return requiredRuleProblems(wf);
   };
-  // a skip allowance put back: a skipped gate would pass a merge
-  assert.ok(planted('[ "$result" != "success" ]', '[ "$result" != "success" ] && [ "$result" != "skipped" ]').some((p) => /^push, .* skipped/.test(p)), 'planted: a skip taken');
+  // T1: a skipped database job passes a pull request
+  assert.ok(planted('push|schedule)', 'push|schedule|pull_request)').some((p) => p.startsWith('pull_request, authz skipped')), 'planted: a pull request takes a skip');
+  // any skipped job is taken, not only the two
+  assert.ok(planted('[ "$result" = "skipped" ] && [ "$allowed" -gt 0 ]', '[ "$result" = "skipped" ]').some((p) => /^push, .* skipped/.test(p)), 'planted: every skip taken');
   assert.ok(planted('exit 1', 'exit 0').length > 0, 'planted: a failed gate passes');
 });
 

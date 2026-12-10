@@ -19,6 +19,9 @@ const MAX_ID_LENGTH = 200
 const TIMEOUT_MS = 300
 
 let client: { key: string; redis: Redis } | null = null
+/** Task 1198: whether the client has sent a command, and whether one has succeeded; both start again with a client of another URL and token pair */
+let sent = false
+let succeeded = false
 
 /** the client of the configured pair (the Upstash names first, then the names of the Vercel Marketplace integration), or `null` when neither pair is set */
 function getRedis(): Redis | null {
@@ -29,6 +32,8 @@ function getRedis(): Redis | null {
   if (client?.key !== key) {
     // owner decision O1157-6: the SDK telemetry is off; no retry and a fresh 300 ms timeout per command, then the database answers (T4)
     client = { key, redis: new Redis({ url, token, enableTelemetry: false, retry: false, signal: () => AbortSignal.timeout(TIMEOUT_MS) }) }
+    sent = false
+    succeeded = false
   }
   return client.redis
 }
@@ -39,12 +44,40 @@ const generationKey = (namespace: PublicNamespace) => `${prefix()}:gen:${namespa
 /** one log line per request: Redis down must not flood the log */
 const requestLog = cache(() => ({ logged: false }))
 
-/** the namespace and the error's name only: never the URL, the token or a value (T5) */
-function logFailure(namespace: PublicNamespace, err: unknown): void {
+type Command = 'get' | 'set' | 'incr'
+
+/** a Redis command that failed: the error itself, the command, the whole milliseconds it ran and whether it was the client's first (Task 1198) */
+class CommandFailure {
+  constructor(readonly error: unknown, readonly command: Command, readonly ms: number, readonly first: boolean) {}
+}
+
+/**
+ * Task 1198: runs one Redis command and times it. The first command of a client that succeeds writes its duration once; a failure is rethrown as a `CommandFailure`
+ * for `logFailure`. The line holds the command's name and two numbers, never the key or the value.
+ */
+async function timed<T>(command: Command, send: () => Promise<T>): Promise<T> {
+  const first = !sent
+  sent = true
+  const start = performance.now()
+  try {
+    const value = await send()
+    if (!succeeded) {
+      succeeded = true
+      console.info('[publicData] first Redis command', { command, ms: Math.round(performance.now() - start) })
+    }
+    return value
+  } catch (err) {
+    throw new CommandFailure(err, command, Math.round(performance.now() - start), first)
+  }
+}
+
+/** the namespace, the error's name, the command, its duration and whether it was the client's first command only: never the URL, the token, a key or a value (T5) */
+function logFailure(namespace: PublicNamespace, failure: unknown): void {
   const state = requestLog()
   if (state.logged) return
   state.logged = true
-  console.error('[publicData] Redis unavailable, the database answers', { namespace, error: err instanceof Error ? err.name : typeof err })
+  const { error, ...timing } = failure instanceof CommandFailure ? failure : { error: failure }
+  console.error('[publicData] Redis unavailable, the database answers', { namespace, error: error instanceof Error ? error.name : typeof error, ...timing })
 }
 
 /**
@@ -56,9 +89,9 @@ export async function readPublic<T>(namespace: PublicNamespace, id: string, load
   if (!redis || id.length > MAX_ID_LENGTH) return loader()
   let key: string
   try {
-    const generation = (await redis.get<number>(generationKey(namespace))) ?? 0
+    const generation = (await timed('get', () => redis.get<number>(generationKey(namespace)))) ?? 0
     key = `${prefix()}:${namespace}:${generation}:${id}`
-    const hit = await redis.get<T>(key)
+    const hit = await timed('get', () => redis.get<T>(key))
     if (hit !== null && hit !== undefined) return hit
   } catch (err) {
     logFailure(namespace, err)
@@ -67,7 +100,7 @@ export async function readPublic<T>(namespace: PublicNamespace, id: string, load
   const value = await loader()
   if (value === null || value === undefined) return value
   try {
-    await redis.set(key, value, { ex: TTL_SECONDS })
+    await timed('set', () => redis.set(key, value, { ex: TTL_SECONDS }))
   } catch (err) {
     logFailure(namespace, err)
   }
@@ -79,7 +112,7 @@ export async function expirePublic(namespace: PublicNamespace): Promise<void> {
   const redis = getRedis()
   if (!redis) return
   try {
-    await redis.incr(generationKey(namespace))
+    await timed('incr', () => redis.incr(generationKey(namespace)))
   } catch (err) {
     logFailure(namespace, err)
   }

@@ -26,6 +26,8 @@ export const EXCLUDED = ['o4511243338973184.ingest.de.sentry.io', 'telemetry.nex
 // Choice 2: the only wildcards, for hosts whose name changes per run (the results storage, the runner's own service,
 // and, Revision 1, the regional Ubuntu mirror apt reads over HTTP).
 export const WILDCARDS = ['*.blob.core.windows.net:443', '*.githubapp.com:443', '*.ec2.archive.ubuntu.com:80'];
+// Revision 2: a runner reads the Ubuntu archive from either mirror, by the run, not by the job; a job lists both or none.
+export const UBUNTU_MIRRORS = ['*.ec2.archive.ubuntu.com:80', 'azure.archive.ubuntu.com:80'];
 
 const LABEL = /^[a-z0-9-]{1,63}$/;
 const PORT = /^[1-9][0-9]{0,4}$/;
@@ -63,6 +65,8 @@ export function egressProblems(workflow, file = 'ci.yml') {
       const problem = entryProblem(entry);
       if (problem) out.push(`${name}: ${problem}`);
     }
+    const mirrors = UBUNTU_MIRRORS.filter((m) => entries.includes(m));
+    if (mirrors.length === 1) out.push(`${name}: the Ubuntu archive only as ${mirrors[0]}; a run may read either of ${UBUNTU_MIRRORS.join(' and ')}`);
   }
   return out;
 }
@@ -105,7 +109,9 @@ test('planted: an excluded host, a wide wildcard and an entry that is not host:p
   for (const wide of ['*.archive.ubuntu.com:80', '*.ubuntu.com:80', '*.ec2.archive.ubuntu.com:443']) {
     assert.equal(list(`github.com:443 ${wide}`).length, 1, wide);
   }
-  assert.deepEqual(list(WILDCARDS.join('\n')), []);
+  // Revision 2: a list with one Ubuntu mirror and not the other is refused.
+  for (const one of UBUNTU_MIRRORS) assert.equal(list(`github.com:443 ${one}`).length, 1, one);
+  assert.deepEqual(list([...WILDCARDS, 'azure.archive.ubuntu.com:80'].join('\n')), []);
   assert.deepEqual(list('registry.npmjs.org:443 productionresultssa6.blob.core.windows.net:443'), []);
   assert.deepEqual(list('*.ec2.archive.ubuntu.com:80 azure.archive.ubuntu.com:80'), []);
 });

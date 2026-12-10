@@ -739,6 +739,7 @@ jobs:
           allowed-endpoints: >
             api.github.com:443
             api.snapcraft.io:443
+            azure.archive.ubuntu.com:80
             esm.ubuntu.com:443
             fonts.googleapis.com:443
             fonts.gstatic.com:443

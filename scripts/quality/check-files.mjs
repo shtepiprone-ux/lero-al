@@ -489,8 +489,12 @@ export function kickoffFindings(body, { task, lineCount: count = lineCount, atCo
   // The "## OWASP" section is a checklist with one line per required sheet; it does not count towards the length limit.
   const owaspStart = lines.findIndex((l) => l.trim() === '## OWASP');
   const owaspEnd = owaspStart < 0 ? -1 : lines.findIndex((l, i) => i > owaspStart && /^## /.test(l));
-  const owaspLines = owaspStart < 0 ? 0 : (owaspEnd < 0 ? lines.length : owaspEnd) - owaspStart;
-  if (lines.length - owaspLines > KICKOFF_MAX_LINES + 1) out.push(finding('kickoff', `${lines.length - owaspLines} lines > ${KICKOFF_MAX_LINES}, the "## OWASP" checklist not counted (flow.md §1: split the task)`));
+  // The "## Checklist D" record of checklist A16 is the last section; it does not count either.
+  const recordStart = lines.findIndex((l) => l.trim() === '## Checklist D');
+  const recordEnd = recordStart < 0 ? -1 : lines.findIndex((l, i) => i > recordStart && /^## /.test(l));
+  const owaspLines = (owaspStart < 0 ? 0 : (owaspEnd < 0 ? lines.length : owaspEnd) - owaspStart)
+    + (recordStart < 0 ? 0 : (recordEnd < 0 ? lines.length : recordEnd) - recordStart);
+  if (lines.length - owaspLines > KICKOFF_MAX_LINES + 1) out.push(finding('kickoff', `${lines.length - owaspLines} lines > ${KICKOFF_MAX_LINES}, the "## OWASP" checklist and the "## Checklist D" record not counted (flow.md §1: split the task)`));
   if (!/^# Task \d+ — \S/.test(lines[0] ?? '')) out.push(finding('kickoff', 'first line must be "# Task <n> — <outcome>"', 1));
   let last = -1;
   // the text recorded on 2026-11-16, unchanged: written before the rule; any revision since is held to it

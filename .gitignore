@@ -71,6 +71,8 @@ playwright/.auth/
 # Shared enforcement is versioned; local credentials, state, worktrees and settings.local.json stay ignored.
 !.claude/settings.json
 !.claude/agent-settings.test.mjs
+!.claude/checklist-gate.test.mjs
+!.claude/tools/
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/create-task/

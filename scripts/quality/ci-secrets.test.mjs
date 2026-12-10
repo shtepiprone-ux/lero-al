@@ -345,7 +345,7 @@ test('planted: gitleaks-action, a binary without its sha256, a scan without the 
   scan(job).env.BASE_SHA = '${{ github.event.before }}';
   assert.ok(secretScanProblems(job).some((p) => /base/.test(p)), 'a pull request scanned from the previous push only');
   job = copy();
-  job.steps[1].with['fetch-depth'] = 1;
+  job.steps.find((s) => String(s.uses ?? '').startsWith('actions/checkout@')).with['fetch-depth'] = 1;
   assert.ok(secretScanProblems(job).some((p) => /history/.test(p)), 'a shallow checkout has no base commit');
   job = copy();
   scan(job).run = scan(job).run.replace(/if \[ -e \.gitleaks\.toml \]/, 'if false');

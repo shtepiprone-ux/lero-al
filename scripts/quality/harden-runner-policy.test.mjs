@@ -9,6 +9,8 @@
 // - AC2: no excluded host (choice 1 of the kickoff: production Sentry, Next.js and Storybook telemetry), and no wildcard
 //   but the three of choice 2.
 // - AC3: planted cases: a job without the step, in `audit`, with an empty list, and the AC1 and AC2 refusals.
+// - AC5 (Revision 3, Review 4 F4): the step right after Harden-Runner fails the job unless the block is in force: the
+//   agent wrote `Initialized` and never `Reverted changes`, an allowed host answers and example.org (in no list) does not.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -19,8 +21,18 @@ import yaml from 'js-yaml';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ci = yaml.load(readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'));
 
-// v2.22.2, the pin every job keeps (kickoff, "Kept as on main").
-export const PIN = 'step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2';
+// v2.24.0 (Revision 3, Review 4 F3: v2.22.2 refused allowed hosts; the owner, 2026-12-10, "v2.24.0 as a security update").
+export const PIN = 'step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab';
+// Revision 3 R2: the second step of every job. The agent writes `Initialized` to agent.status once its rules are set
+// (agent v0.18.2 `agent.go:325`) and `Reverted changes` to agent.log when it takes them away (`agent.go:479`); the
+// allowed host is the one every job lists (results-receiver.actions.githubusercontent.com), so no list is widened.
+export const BLOCK_STEP = 'Egress block in force';
+export const BLOCK_CHECKS = [
+  '[ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }',
+  'if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi',
+  'curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }',
+  'if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi',
+];
 // Choice 1: seen in the audit, read by no test; the built server's errors must not reach production Sentry.
 export const EXCLUDED = ['o4511243338973184.ingest.de.sentry.io', 'telemetry.nextjs.org', 'storybook.js.org'];
 // Choice 2: the only wildcards, for hosts whose name changes per run (the results storage, the runner's own service,
@@ -67,7 +79,22 @@ export function egressProblems(workflow, file = 'ci.yml') {
     }
     const mirrors = UBUNTU_MIRRORS.filter((m) => entries.includes(m));
     if (mirrors.length === 1) out.push(`${name}: the Ubuntu archive only as ${mirrors[0]}; a run may read either of ${UBUNTU_MIRRORS.join(' and ')}`);
+    out.push(...blockStepProblems(steps, at, name));
   }
+  return out;
+}
+
+/** Why the step after Harden-Runner does not prove the block is in force (AC5); empty when it does. */
+export function blockStepProblems(steps, at, name) {
+  const next = steps[at + 1];
+  if (next?.name !== BLOCK_STEP) {
+    const later = steps.findIndex((s) => s.name === BLOCK_STEP);
+    return [`${name}: "${BLOCK_STEP}" is ${later < 0 ? 'missing' : `step ${later + 1}`}, not right after Harden-Runner`];
+  }
+  const out = [];
+  if (next.if !== undefined || next['continue-on-error'] !== undefined) out.push(`${name}: "${BLOCK_STEP}" has an if or continue-on-error, so it may not fail the job`);
+  const lines = String(next.run ?? '').split('\n').map((l) => l.trim());
+  for (const check of BLOCK_CHECKS) if (!lines.includes(check)) out.push(`${name}: "${BLOCK_STEP}" lacks the check ${check}`);
   return out;
 }
 
@@ -80,16 +107,18 @@ test('planted: a job without the step, in audit, with an empty or missing list, 
   const ok = () => ({ uses: PIN, with: { 'egress-policy': 'block', 'allowed-endpoints': 'github.com:443\napi.github.com:443\n' } });
   const run = { run: 'npm ci' };
   const one = (steps) => egressProblems({ jobs: { a: { 'runs-on': 'ubuntu-24.04', steps } } });
-  assert.deepEqual(one([ok(), run]), []);
+  assert.deepEqual(one([ok(), block(), run]), []);
   assert.equal(one([run]).length, 1, 'no step');
-  assert.equal(one([{ ...ok(), with: { ...ok().with, 'egress-policy': 'audit' } }, run]).length, 1, 'audit');
-  assert.equal(one([{ uses: PIN, with: { 'allowed-endpoints': 'github.com:443' } }, run]).length, 1, 'no egress-policy');
-  assert.equal(one([{ ...ok(), with: { ...ok().with, 'allowed-endpoints': '' } }, run]).length, 1, 'empty list');
-  assert.equal(one([{ ...ok(), with: { ...ok().with, 'allowed-endpoints': ' \n ' } }, run]).length, 1, 'blank list');
-  assert.equal(one([{ uses: PIN, with: { 'egress-policy': 'block' } }, run]).length, 1, 'no list');
-  assert.equal(one([{ uses: PIN }, run]).length, 2, 'no with: the default block with no list, and no policy named');
-  assert.equal(one([run, ok()]).length, 1, 'not the first step');
-  assert.equal(one([{ ...ok(), uses: 'step-security/harden-runner@v2' }, run]).length, 1, 'not the pin');
+  assert.equal(one([{ ...ok(), with: { ...ok().with, 'egress-policy': 'audit' } }, block(), run]).length, 1, 'audit');
+  assert.equal(one([{ uses: PIN, with: { 'allowed-endpoints': 'github.com:443' } }, block(), run]).length, 1, 'no egress-policy');
+  assert.equal(one([{ ...ok(), with: { ...ok().with, 'allowed-endpoints': '' } }, block(), run]).length, 1, 'empty list');
+  assert.equal(one([{ ...ok(), with: { ...ok().with, 'allowed-endpoints': ' \n ' } }, block(), run]).length, 1, 'blank list');
+  assert.equal(one([{ uses: PIN, with: { 'egress-policy': 'block' } }, block(), run]).length, 1, 'no list');
+  assert.equal(one([{ uses: PIN }, block(), run]).length, 2, 'no with: the default block with no list, and no policy named');
+  assert.equal(one([run, ok(), block()]).length, 1, 'not the first step');
+  assert.equal(one([{ ...ok(), uses: 'step-security/harden-runner@v2' }, block(), run]).length, 1, 'not the pin');
+  // Revision 3 R1: the old pin v2.22.2 refused allowed hosts (Review 4 F3).
+  assert.equal(one([{ ...ok(), uses: 'step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2' }, block(), run]).length, 1, 'the old pin');
   // a job added later without the step is held too (T4)
   const wf = structuredClone(ci);
   wf.jobs.newgate = { 'runs-on': 'ubuntu-24.04', steps: [run] };
@@ -97,7 +126,7 @@ test('planted: a job without the step, in audit, with an empty or missing list, 
 });
 
 test('planted: an excluded host, a wide wildcard and an entry that is not host:port are refused (AC2, AC3)', () => {
-  const list = (entries) => egressProblems({ jobs: { a: { steps: [{ uses: PIN, with: { 'egress-policy': 'block', 'allowed-endpoints': entries } }] } } });
+  const list = (entries) => egressProblems({ jobs: { a: { steps: [{ uses: PIN, with: { 'egress-policy': 'block', 'allowed-endpoints': entries } }, block()] } } });
   for (const host of EXCLUDED) assert.equal(list(`github.com:443 ${host}:443`).length, 1, host);
   for (const wide of ['*.windows.net:443', '*.core.windows.net:443', '*.com:443', '*:443', '*', '*.githubapp.com:80', '*.blob.core.windows.net']) {
     assert.equal(list(`github.com:443 ${wide}`).length, 1, wide);
@@ -115,3 +144,25 @@ test('planted: an excluded host, a wide wildcard and an entry that is not host:p
   assert.deepEqual(list('registry.npmjs.org:443 productionresultssa6.blob.core.windows.net:443'), []);
   assert.deepEqual(list('*.ec2.archive.ubuntu.com:80 azure.archive.ubuntu.com:80'), []);
 });
+
+test('planted: a job whose block is not proved in force is refused (AC5, Revision 3 R2, R3)', () => {
+  const hr = { uses: PIN, with: { 'egress-policy': 'block', 'allowed-endpoints': 'github.com:443' } };
+  const run = { run: 'npm ci' };
+  const one = (steps) => egressProblems({ jobs: { a: { steps } } });
+  assert.deepEqual(one([hr, block(), run]), []);
+  assert.equal(one([hr, run]).length, 1, 'without the step');
+  assert.equal(one([hr, run, block()]).length, 1, 'later than second');
+  for (const check of BLOCK_CHECKS) {
+    const without = block();
+    without.run = without.run.split('\n').filter((l) => l.trim() !== check).join('\n');
+    assert.equal(one([hr, without, run]).length, 1, `without ${check}`);
+  }
+  assert.equal(one([hr, { ...block(), run: block().run.replace('https://example.org', 'https://github.com') }, run]).length, 1, 'the refusal probes an allowed host');
+  assert.equal(one([hr, { ...block(), 'continue-on-error': true }, run]).length, 1, 'continue-on-error');
+  assert.equal(one([hr, { ...block(), if: 'always()' }, run]).length, 1, 'an if');
+  assert.equal(one([hr, { ...block(), name: 'Egress check' }, run]).length, 1, 'renamed');
+});
+
+function block() {
+  return { name: BLOCK_STEP, run: `${BLOCK_CHECKS.join('\n')}\n` };
+}

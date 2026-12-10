@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { getActiveCurrencies } from '@/modules/currency/lib/queries'
 import type { DBCurrency } from '@/types/database'
 
 // Module-level singleton cache — survives SPA navigations, resets on full reload.
@@ -20,7 +19,12 @@ function fetchCurrenciesSingleton(): Promise<DBCurrency[]> {
   }
   if (inflight) return inflight
 
-  inflight = getActiveCurrencies()
+  // Task 1183: the server route answers, a guest's list from the public cache
+  inflight = fetch('/api/currencies')
+    .then(res => {
+      if (!res.ok) throw new Error(`/api/currencies answered ${res.status}`)
+      return res.json() as Promise<DBCurrency[]>
+    })
     .then(data => {
       cachedCurrencies = data
       fetchedAt = Date.now()

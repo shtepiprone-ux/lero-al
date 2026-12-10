@@ -207,31 +207,46 @@ describe('useExchangeRate', () => {
 
 describe('useCurrencies', () => {
   const ROW = { id: 9, code: 'CHF', symbol: 'Fr', name_en: 'Franc' } as never
+  // Task 1183 AC5: the hook asks the server route, never Supabase from the browser
   const getActive = vi.fn()
+  const answer = (rows: unknown, ok = true, status = 200) => ({ ok, status, json: () => Promise.resolve(rows) } as Response)
 
   async function load() {
     vi.resetModules()
     getActive.mockReset()
-    vi.doMock('@/modules/currency/lib/queries', () => ({ getActiveCurrencies: getActive }))
+    vi.stubGlobal('fetch', getActive)
     return (await import('@/modules/currency/hooks/useCurrencies')).useCurrencies
   }
 
   it('starts with the built-in list so a price can be shown at once, then uses the real list', async () => {
     const useCurrencies = await load()
-    getActive.mockResolvedValue([ROW])
+    getActive.mockResolvedValue(answer([ROW]))
     const { result } = renderHook(() => useCurrencies())
     expect(result.current.loading).toBe(true)
     expect(result.current.currencies.map((c) => c.code)).toEqual(['ALL', 'EUR', 'USD', 'GBP'])
     await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(getActive).toHaveBeenCalledWith('/api/currencies')
     expect(result.current.currencies).toEqual([ROW])
   })
 
   it('an empty list from the server keeps the built-in list', async () => {
     const useCurrencies = await load()
-    getActive.mockResolvedValue([])
+    getActive.mockResolvedValue(answer([]))
     const { result } = renderHook(() => useCurrencies())
     await waitFor(() => expect(result.current.loading).toBe(false))
     expect(result.current.currencies.map((c) => c.code)).toEqual(['ALL', 'EUR', 'USD', 'GBP'])
+  })
+
+  it('a non-OK answer of the server keeps the built-in list and ends loading', async () => {
+    const useCurrencies = await load()
+    getActive.mockResolvedValue(answer({ error: 'unavailable' }, false, 503))
+    const { result } = renderHook(() => useCurrencies())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.currencies.map((c) => c.code)).toEqual(['ALL', 'EUR', 'USD', 'GBP'])
+    // the error answer is not remembered as the list: the next component starts on the built-in list too
+    const next = renderHook(() => useCurrencies())
+    expect(next.result.current.currencies.map((c) => c.code)).toEqual(['ALL', 'EUR', 'USD', 'GBP'])
+    await waitFor(() => expect(next.result.current.loading).toBe(false))
   })
 
   it('a server failure keeps the built-in list and ends loading', async () => {
@@ -245,7 +260,7 @@ describe('useCurrencies', () => {
   it('is fetched once for several components and cached for five minutes', async () => {
     const useCurrencies = await load()
     vi.useFakeTimers({ toFake: ['Date'] })
-    getActive.mockResolvedValue([ROW])
+    getActive.mockImplementation(async () => answer([ROW]))
     const a = renderHook(() => useCurrencies())
     const b = renderHook(() => useCurrencies())
     await waitFor(() => expect(a.result.current.loading || b.result.current.loading).toBe(false))
@@ -261,12 +276,12 @@ describe('useCurrencies', () => {
 
   it('a component that is gone before the answer arrives is not updated', async () => {
     const useCurrencies = await load()
-    let release!: (v: unknown[]) => void
+    let release!: (v: Response) => void
     getActive.mockImplementation(() => new Promise((r) => { release = r }))
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { unmount } = renderHook(() => useCurrencies())
     unmount()
-    await act(async () => { release([ROW]); await Promise.resolve() })
+    await act(async () => { release(answer([ROW])); await Promise.resolve(); await Promise.resolve() })
     expect(err).not.toHaveBeenCalled()
   })
 })
@@ -351,22 +366,30 @@ describe('usePropertyTypes', () => {
 })
 
 describe('useLocations and useCompanies', () => {
+  // Task 1182 AC5: the hook asks the server route, never Supabase from the browser
   it('useLocations gives the searchable locations; a failure is logged and ends loading with an empty list', async () => {
-    const getLocations = vi.fn()
-    vi.doMock('@/modules/locations/lib/queries', () => ({ getSearchableLocations: getLocations }))
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
     const { useLocations } = await import('@/modules/locations/hooks/useLocations')
-    getLocations.mockResolvedValueOnce([{ id: 1 }])
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: () => Promise.resolve([{ id: 1 }]) } as Response)
     const ok = renderHook(() => useLocations())
     expect(ok.result.current).toEqual({ locations: [], loading: true })
     await waitFor(() => expect(ok.result.current.loading).toBe(false))
+    expect(fetchMock).toHaveBeenCalledWith('/api/locations')
     expect(ok.result.current.locations).toEqual([{ id: 1 }])
 
     const err = vi.spyOn(console, 'error').mockImplementation(() => {})
-    getLocations.mockRejectedValueOnce(new Error('db'))
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503, json: () => Promise.resolve({ error: 'unavailable' }) } as Response)
+    const notOk = renderHook(() => useLocations())
+    await waitFor(() => expect(notOk.result.current.loading).toBe(false))
+    expect(notOk.result.current).toEqual({ locations: [], loading: false })
+    expect(err).toHaveBeenCalledTimes(1)
+
+    fetchMock.mockRejectedValueOnce(new Error('offline'))
     const bad = renderHook(() => useLocations())
     await waitFor(() => expect(bad.result.current.loading).toBe(false))
-    expect(bad.result.current.locations).toEqual([])
-    expect(err).toHaveBeenCalled()
+    expect(bad.result.current).toEqual({ locations: [], loading: false })
+    expect(err).toHaveBeenCalledTimes(2)
   })
 
   it('useCompanies gives the companies, a failure keeps the list empty, and refetch loads again', async () => {

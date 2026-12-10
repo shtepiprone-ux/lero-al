@@ -61,12 +61,13 @@ beforeEach(() => {
   vi.resetModules()
   process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://x.supabase.co'
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon'
-  delete process.env.SUPABASE_SERVICE_ROLE_KEY     // no staff-default lookup: next-intl routes with the default `sq`
+  // the staff-default lookup is answered "not ok" (Task 1189: it takes the publishable key, so no deleted key stops it): next-intl routes with the default `sq`
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false }) as unknown as Response))
   // Task 984 (O984-3): the proxy serves only the origins of the configuration; these cases ask https://lero.al as production
   process.env.VERCEL_ENV = 'production'
   process.env.NEXT_PUBLIC_SITE_URL = 'https://lero.al'
 })
-afterEach(() => { process.env = { ...ENV } })
+afterEach(() => { process.env = { ...ENV }; vi.unstubAllGlobals() })
 
 describe('proxyLocale', () => {
   it('[AC2] a page in another language goes to the session language, private, with the refreshed session cookies and the policy', async () => {

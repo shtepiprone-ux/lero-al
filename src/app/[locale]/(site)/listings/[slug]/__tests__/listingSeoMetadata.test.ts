@@ -88,11 +88,11 @@ describe('listing SEO metadata (Task 1036 AC2)', () => {
 
     const en = await meta('en', 'apartament-1')
     expect(en.title).toBe('Apartment for sale in Durres, 2 rooms, 65 m² | Lero.al')
-    expect(en.description).toBe(`Apartment for sale in Durres, rooms: 2, 65 m². Price: ${price}. Photos and details on Lero.al.`)
+    expect(en.description).toBe(`Apartment for sale in Durres, rooms: 2, 65 m². Price: ${price}. Photos, full description and owner contact on Lero.al, real estate in Albania.`)
 
     const uk = await meta('uk', 'apartament-1')
     expect(uk.title).toBe('Квартира — продаж, Durres, 2 кімнати, 65 м² | Lero.al')
-    expect(uk.description).toBe(`Квартира — продаж, Durres, кімнат: 2, 65 м². Ціна: ${price}. Фото та подробиці на Lero.al.`)
+    expect(uk.description).toBe(`Квартира — продаж, Durres, кімнат: 2, 65 м². Ціна: ${price}. Фото, повний опис і зв'язок із власником на Lero.al, нерухомість в Албанії.`)
 
     // the property type is the language's own word, from listing.property_type_apartment
     expect(en.title).toContain(messagesOf('en').listing.property_type_apartment)
@@ -123,7 +123,7 @@ describe('listing SEO metadata (Task 1036 AC2)', () => {
     expect((await meta('sq', 'toke-1')).title).toBe('Tokë me qira | Lero.al')
     expect((await meta('uk', 'toke-1')).title).toBe('Земля — оренда | Lero.al')
     expect((await meta('it', 'toke-1')).title).toBe('Terreno in affitto | Lero.al')
-    expect(land.description).toBe(`Land for rent. Price: ${formatCount(300, 'en')} EUR. Photos and details on Lero.al.`)
+    expect(land.description).toBe(`Land for rent. Price: ${formatCount(300, 'en')} EUR. Photos, full description and owner contact on Lero.al, real estate in Albania.`)
     expect(land.description).not.toContain('rooms')
     expect(land.description).not.toContain('m²')
     expect(land.alternates).toEqual(localeAlternates('en', '/listings/toke-1'))
@@ -138,6 +138,24 @@ describe('listing SEO metadata (Task 1036 AC2)', () => {
     expect((await meta('uk', 'one-room')).title).toBe('Квартира — продаж, Durres, 1 кімната, 65 м² | Lero.al')
     expect((await meta('sq', 'one-room')).title).toBe('Apartament në shitje në Durrës, 1 dhomë, 65 m² | Lero.al')
     expect((await meta('it', 'one-room')).title).toBe('Appartamento in vendita a Durres, 1 locale, 65 m² | Lero.al')
+  })
+
+  it('Task 1185 AC1: a listing with its place, rooms, area and price has a meta description of 120 to 160 characters in every language, ending in the approved closing sentence', async () => {
+    const closing = {
+      sq: '. Foto, përshkrimi i plotë dhe kontakti me pronarin në Lero.al, prona në Shqipëri.',
+      en: '. Photos, full description and owner contact on Lero.al, real estate in Albania.',
+      uk: '. Фото, повний опис і зв\'язок із власником на Lero.al, нерухомість в Албанії.',
+      it: '. Foto, descrizione e contatto del proprietario su Lero.al, immobili in Albania.',
+    } as const
+
+    for (const locale of ['sq', 'en', 'uk', 'it'] as const) {
+      const description = (await meta(locale, 'apartament-1')).description ?? ''
+      const length = [...description].length
+      expect(length, `${locale}: ${length} characters`).toBeGreaterThanOrEqual(120)
+      expect(length, `${locale}: ${length} characters`).toBeLessThanOrEqual(160)
+      expect(description.endsWith(closing[locale]), `${locale}: ends in the approved closing sentence`).toBe(true)
+      expect(description, `${locale}: no author's text`).not.toContain('AUTHOR')
+    }
   })
 
   it('a hidden, a non-public, a closed-past-limit and a synthetic listing keep their noindex metadata and carry no alternates', async () => {

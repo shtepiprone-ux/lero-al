@@ -18,6 +18,8 @@ export function redactSensitive(text, secrets = []) {
     .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [redacted]')
     // a JSON Web Token
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g, '[redacted-jwt]')
+    // a Supabase secret key, which is no JWT (Task 1189)
+    .replace(/sb_secret_[A-Za-z0-9_-]+/g, '[redacted-key]')
     // the value of a secret-like parameter in a query string, a cookie string or key=value text
     .replace(/((?:access_token|refresh_token|id_token|token|apikey|api_key|password|passwd|secret|signature|code)=)[^&\s"';]+/gi, '$1[redacted]');
 }

@@ -23,21 +23,22 @@ async function getI18nMiddleware(): Promise<ReturnType<typeof createIntlMiddlewa
   if (Date.now() < _cacheExpiry) return _cachedMiddleware
 
   try {
+    // Task 1189: the publishable key on `apikey` only, never the service key (it bypasses RLS) on a per-page path; the one value comes from
+    // public.site_default_locale(), which anon may execute, as a JSON string (or null)
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
     if (url && key) {
       const res = await fetch(
-        `${url}/rest/v1/site_settings?key=eq.default_locale&select=value&limit=1`,
+        `${url}/rest/v1/rpc/site_default_locale`,
         {
-          headers: { apikey: key, Authorization: `Bearer ${key}` },
+          headers: { apikey: key },
           cache: 'no-store',
           signal: AbortSignal.timeout(2000),
         }
       )
       if (res.ok) {
-        const data = await res.json() as { value: string }[]
-        const raw = data[0]?.value
-        const locale: Locale = (SUPPORTED as readonly string[]).includes(raw) ? raw as Locale : 'sq'
+        const raw: unknown = await res.json()
+        const locale: Locale = typeof raw === 'string' && isLocale(raw) ? raw : 'sq'
         if (locale !== _cachedLocale) {
           _cachedLocale = locale
           _cachedMiddleware = createIntlMiddleware({ ...routing, defaultLocale: locale })

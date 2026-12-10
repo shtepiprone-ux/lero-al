@@ -1,0 +1,35 @@
+# The daily TLS watch (Task 1138): reads the certificate chain, keys, key-exchange groups and expiry of the hosts the
+# project's users reach (scripts/quality/tls-watch.mjs). A due action fails the run, and GitHub e-mails the owner.
+# OWASP Transport Layer Security ("alert on certificates that are close to expiry"); GitHub Actions Security
+# (permissions: {}, SHA-pinned actions, the secret on the one step that reads it). Not part of "CI Required": the hosts'
+# certificates are not changed by a pull request.
+name: TLS watch
+
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  watch:
+    name: TLS chains, keys, groups and expiry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2 # v2.22.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "22.22.3"
+      - name: Read the hosts (the Supabase host is a secret, so the log masks it)
+        env:
+          SUPABASE_HOST: ${{ secrets.TLS_WATCH_SUPABASE_HOST }}
+        run: node scripts/quality/tls-watch.mjs site=lero.al www=www.lero.al "supabase=$SUPABASE_HOST"

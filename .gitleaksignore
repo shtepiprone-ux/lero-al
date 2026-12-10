@@ -1,4 +1,4 @@
-# gitleaks fingerprints read and judged no secret (Task 970, 2026-11-09). History cannot change, so the daily scan of the
+# gitleaks fingerprints read and judged no secret (Task 970, 2026-11-09; Task 1189, 2026-12-09). History cannot change, so the daily scan of the
 # whole history would fail on them. scripts/quality/ci-secrets.test.mjs pins this exact list: a new entry is reviewed.
 
 # The redaction test's fake key (`apikey=` in a URL it must redact); built from parts since Task 970.
@@ -12,3 +12,5 @@ d8a07a3c7841022207fd5331f53e5a80b4d7c7e2:docs/sessions/evidence/task927/review-8
 0295d7f10d3165b4947de99a3fea14e33b099bf8:docs/reviews/artifacts/2026-08-14-task741/before-storybook-static/assets/iframe-BWqC60Cj.js:generic-api-key:1034
 # "token, …" in the prose of the Task 646 kickoff (deleted since).
 1cb0ba80cce1a2cff555492fad86a872b16751bb:tasks/kickoff_prompt_Task_646_Homepage_Inline_Chrome_Mantine.md:generic-api-key:161
+# The redaction test's synthetic Supabase secret key, Task 1189, 2026-12-09.
+144e10afc6462e60ed679aa60140f48cbd09b10c:scripts/lib/__tests__/redact-log.test.ts:generic-api-key:29

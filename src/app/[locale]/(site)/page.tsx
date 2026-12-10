@@ -7,6 +7,7 @@ import { LatestListings } from '@/modules/listings/components/LatestListings'
 import { PopularLocations } from '@/modules/locations/components/PopularLocations'
 import { createClient } from '@/lib/supabase/server'
 import { loadUserFavoriteListingIds } from '@/modules/listings/lib/loadUserFavoriteListingIds'
+import { loadHomeListings } from '@/modules/listings/lib/homeListings'
 import { AgentCtaButton } from '@/components/shared/AgentCtaButton'
 import { ViewAllLink } from '@/components/shared/ViewAllLink'
 import { HowItWorksSteps } from '@/components/shared/HowItWorksSteps'
@@ -35,6 +36,7 @@ export default async function HomePage() {
 
   const supabase = await createClient()
   const favoriteIds = await loadUserFavoriteListingIds(supabase)
+  const { featured, latest } = await loadHomeListings(supabase)
 
   return (
     <Stack gap={0}>
@@ -57,7 +59,7 @@ export default async function HomePage() {
 
       {/* ── Featured listings ── */}
       <MantineHomeSection variant="muted" containIntrinsicSize="auto 600px">
-        <FeaturedListings favoriteIds={favoriteIds} />
+        <FeaturedListings listings={featured} favoriteIds={favoriteIds} />
       </MantineHomeSection>
 
       {/* ── Latest listings ── */}
@@ -66,7 +68,7 @@ export default async function HomePage() {
           <Title order={2} fw={700} fz={SECTION_HEADING_FZ}>{tl('latest')}</Title>
           <ViewAllLink href={`/${locale}/listings`} label={tl('view_all')} />
         </Group>
-        <LatestListings favoriteIds={favoriteIds} />
+        <LatestListings listings={latest} favoriteIds={favoriteIds} />
       </MantineHomeSection>
 
       {/* ── Popular locations — section wrapper + heading live inside PopularLocations (J.2);

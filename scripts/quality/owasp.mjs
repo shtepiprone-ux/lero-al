@@ -31,7 +31,9 @@
 //                     and the approved reviews together cover every sheet the diff triggers (a version-only dependency
 //                     update is held by the dependency gates instead); CI ran it until Task 1115 (O1115-3)
 //   session           the Claude Code SessionStart hook (.claude/settings.json): prints `hookSpecificOutput` whose
-//                     `additionalContext` is the state of the reference and the plan / review commands (sessionContext)
+//                     `additionalContext` is the state of the reference and the plan / review commands (sessionContext),
+//                     then the TLS watch's findings (tlsWatchLines, Task 1138), then the CI secrets record's findings
+//                     (ciSecretLines, Task 1187)
 // OWASP: Secure Code Review (the reference is part of the review), Threat Modeling (re-done when the reference changes),
 // Vulnerable Dependency Management (a reference is a dependency: track its version), Secure Coding with AI (the agent's
 // claim of having read a source is checked against the source).
@@ -41,6 +43,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isEntryPoint } from '../lib/entry-point.mjs';
+import { RECORD as CI_SECRETS_RECORD, RecordError as CiSecretsRecordError, assess as assessCiSecrets, readRecord as readCiSecrets, workflowFiles, workflowSecrets } from './ci-secrets-rotation.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const REGISTRY = 'scripts/quality/owasp-sheets.json';
@@ -221,10 +224,73 @@ function syncVerify(root) {
   return spawnSync(process.execPath, [path.join(root, 'scripts', 'quality', 'owasp.mjs'), 'sync', '--verify'], { cwd: root, encoding: 'utf8', timeout: 30_000, windowsHide: true });
 }
 
-/** The SessionStart context (owasp.mjs session). Upstream is read again when the last read is older than
+export const TLS_INVENTORY = 'docs/security/tls-inventory.json';
+export const TLS_CACHE = '.cache/tls-watch.json';
+
+/** The TLS watch (Task 1138) in a child process: Node with an argv array, no shell; 20 s at most. */
+function runTlsWatch(root) {
+  return spawnSync(process.execPath, [path.join(root, 'scripts', 'quality', 'tls-watch.mjs'), '--json', '--inventory', TLS_INVENTORY], { cwd: root, encoding: 'utf8', timeout: 20_000, windowsHide: true });
+}
+
+/** The TLS watch's lines of the session text: its findings, read again when the cache is a day old or absent, each with
+ *  the action the orchestrator takes (design a task, tell the owner). Never throws. */
+export function tlsWatchLines({ root = ROOT, now = Date.now(), watch = runTlsWatch } = {}) {
+  try {
+    if (!existsSync(path.join(root, TLS_INVENTORY))) return ['TLS watch: no inventory'];
+    const file = path.join(root, TLS_CACHE);
+    let cache = null;
+    try { cache = JSON.parse(readFileSync(file, 'utf8')); } catch { /* absent or broken: read the hosts now */ }
+    if (!(now - Date.parse(cache?.checkedOn) < 86_400_000)) {
+      const r = watch(root);
+      let findings = null;
+      try { if (r.status === 0 || r.status === 1) findings = JSON.parse(r.stdout).findings; } catch { /* not the watch's JSON */ }
+      if (!Array.isArray(findings)) {
+        const why = r.error ? r.error.message : `exit ${r.status}`;
+        return [`TLS watch: the watch could not run (${String(why).slice(0, 200)}); last read ${cache?.checkedOn ?? 'never'}.`];
+      }
+      cache = { checkedOn: new Date(now).toISOString(), findings };
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, `${JSON.stringify(cache)}\n`);
+    }
+    const list = Array.isArray(cache.findings) ? cache.findings : [];
+    const n = (level) => list.filter((f) => f?.level === level).length;
+    return [`TLS watch (${cache.checkedOn}): ${n('fail')} fail, ${n('warn')} warn`, ...list.map((f) => `  ${f?.level} ${f?.message}`)];
+  } catch (e) {
+    return [`TLS watch: could not run (${e && e.message ? e.message : e}).`];
+  }
+}
+
+/** The CI secrets lines of the session text (Task 1187): the record held against the workflows and the dates, in-process,
+ *  no network, no cache; each finding names the action the orchestrator takes. Never throws. */
+export function ciSecretLines({ root = ROOT, now = Date.now() } = {}) {
+  try {
+    const file = path.join(root, CI_SECRETS_RECORD);
+    if (!existsSync(file)) return [`CI secrets: no record (${CI_SECRETS_RECORD})`];
+    let record;
+    try {
+      record = readCiSecrets(readFileSync(file, 'utf8'));
+    } catch (e) {
+      // A RecordError names the entry only; any other error is named by its code, never by text read from the file.
+      return [`CI secrets: the record could not be read (${e instanceof CiSecretsRecordError ? e.message : e?.code ?? 'error'}).`];
+    }
+    const list = assessCiSecrets(record, workflowSecrets(workflowFiles(root)), now);
+    const n = (level) => list.filter((f) => f.level === level).length;
+    return [`CI secrets (${new Date(now).toISOString().slice(0, 10)}): ${n('fail')} fail, ${n('warn')} warn, ${record.secrets.length} recorded`,
+      ...list.map((f) => `  ${f.level} ${f.message}`)];
+  } catch (e) {
+    return [`CI secrets: could not run (${e?.code ?? 'error'}).`];
+  }
+}
+
+/** The SessionStart context (owasp.mjs session): the OWASP brief, then the TLS watch's lines, then the CI secrets lines. */
+export function sessionContext({ root = ROOT, now = Date.now(), refreshMs = 86_400_000, sync = syncVerify, watch = runTlsWatch } = {}) {
+  return [owaspSession({ root, now, refreshMs, sync }), ...tlsWatchLines({ root, now, watch }), ...ciSecretLines({ root, now })].join('\n');
+}
+
+/** The OWASP brief. Upstream is read again when the last read is older than
  *  `refreshMs`; a difference is reported (`sync` plus the mapping update is then the session's first job), a failure to
  *  read is reported and the last read counts. Never throws: the session always starts, and always with this text. */
-export function sessionContext({ root = ROOT, now = Date.now(), refreshMs = 86_400_000, sync = syncVerify } = {}) {
+function owaspSession({ root, now, refreshMs, sync }) {
   try {
     let refresh = null;
     if (!(now - lastRead(loadJson(REGISTRY, root), root) <= refreshMs)) {

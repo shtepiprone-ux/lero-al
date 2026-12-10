@@ -63,18 +63,11 @@ afterAll(async () => {
 
 /**
  * A synthetic Cloudinary address inside the project's own cloud: the table `listing_images` accepts only `https://res.cloudinary.com/<the project's cloud>/` (check constraint
- * `listing_images_url_prefix_check`). The cloud name is the public part of every image address, so it is read from the prefix of an existing row (read only); the id after it
- * carries the run's prefix, names no real file, and with `CLOUDINARY_DELETE_MODE=dry-run` nothing at Cloudinary is touched.
+ * `listing_images_url_prefix_check`). The cloud name is the public part of every image address, taken from the environment as `updateListing.integration.test.ts` takes it
+ * (Task 1188 R3, O1188-4: a database built from the migrations holds no image to read it from); the id after it carries the run's prefix, names no real file, and with
+ * `CLOUDINARY_DELETE_MODE=dry-run` nothing at Cloudinary is touched.
  */
-let cloudPrefix = ''
-async function readCloudPrefix(): Promise<void> {
-  if (cloudPrefix) return
-  const { data, error } = await run.admin.from('listing_images').select('url').like('url', 'https://res.cloudinary.com/%').limit(1)
-  expect(error, 'an existing image address is readable').toBeNull()
-  const match = /^https:\/\/res\.cloudinary\.com\/[^/]+\//.exec((data?.[0] as { url?: string } | undefined)?.url ?? '')
-  if (!match) throw new Error('the cloud prefix of the project cannot be read from an existing listing image (names only; no value is printed)')
-  cloudPrefix = match[0]
-}
+const cloudPrefix = `https://res.cloudinary.com/${process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME || 'die7okukn'}/`
 // A listing photo lies in its owner's folder (the trigger `listing_images_owner_folder`, `task957.sql:58-88`): `cloud(name, `${ownerId}/listings`)`; any other address keeps the run's folder.
 const cloud = (name: string, folder: string = run.RUN) => `${cloudPrefix}image/upload/v1700000000/${folder}/${name}.jpg`
 
@@ -122,7 +115,6 @@ interface AllowWorld {
 }
 
 async function buildAllowWorld(): Promise<AllowWorld> {
-  await readCloudPrefix()
   const administrator = await run.makeUser('allow-admin', { role: 'admin' })
   const agent = await run.makeUser('allow-agent', { role: 'agent' })
   const second = await run.makeUser('allow-second-agent', { role: 'agent' })

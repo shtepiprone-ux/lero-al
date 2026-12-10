@@ -3,12 +3,13 @@ import { cache } from 'react'
 import { Redis } from '@upstash/redis'
 
 /**
- * Task 1157: the rows every guest page reads for every visitor (a listing by its address, its similar listings, a CMS page, the location lists) are kept in Upstash Redis
+ * Task 1157: the rows every guest page reads for every visitor (a listing by its address, its similar listings, a CMS page, the location lists, and since Task 1183
+ * the active currency list) are kept in Upstash Redis
  * for one hour, filled on a miss by the cookie-less anon client (a guest's row-level security view), and expired at once by the writers of their namespace, which move
  * the namespace to a new generation. With the Redis variables unset (CI, a clone) nothing here is used and every page reads the database as before.
  */
 
-export type PublicNamespace = 'listings' | 'pages' | 'locations'
+export type PublicNamespace = 'listings' | 'pages' | 'locations' | 'currencies'
 
 /** owner decision O1157-3 (2026-12-08): an entry lives one hour */
 const TTL_SECONDS = 3600

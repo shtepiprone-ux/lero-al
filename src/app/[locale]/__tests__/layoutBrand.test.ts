@@ -46,6 +46,8 @@ const TODAY_TITLE = 'Lero.al — Real estate marketplace in Albania'
 const TODAY_DESCRIPTION = 'Gjeni shtëpinë tuaj të ëndrrave në Shqipëri'
 /** the fixed tab icon, served from `public/` */
 const FIXED_ICON = { icon: '/favicon.ico' }
+/** Task 1181 AC3: the site also declares the iPhone icon; the admin does not (O1181-3) */
+const SITE_APPLE = { apple: '/apple-touch-icon.png' }
 
 /** SEC-989-BRAND-URL-DENY: none of these is an image of the account's Cloudinary */
 const REFUSED = [
@@ -123,20 +125,20 @@ describe('Task 989 AC2 — the site layout', () => {
 
   it('a saved favicon of the account\'s Cloudinary becomes the icon of the site and of the admin', async () => {
     store.values = { favicon_url: FAVICON }
-    expect((await siteMetadata(params('en'))).icons).toEqual({ icon: FAVICON })
+    expect((await siteMetadata(params('en'))).icons).toEqual({ icon: FAVICON, ...SITE_APPLE })
     expect((await adminMetadata()).icons).toEqual({ icon: FAVICON })
   })
 
   it.each(REFUSED)('[SEC-989-BRAND-URL-DENY] a stored favicon %s gives the fixed /favicon.ico, and only it', async (url) => {
     store.values = { favicon_url: url }
-    expect((await siteMetadata(params('en'))).icons).toEqual(FIXED_ICON)
+    expect((await siteMetadata(params('en'))).icons).toEqual({ ...FIXED_ICON, ...SITE_APPLE })
     expect((await adminMetadata()).icons).toEqual(FIXED_ICON)
   })
 
   it('[SEC-989-BRAND-URL-DENY] a failed read gives the fixed /favicon.ico and today\'s title', async () => {
     store.fail = true
     const metadata = await siteMetadata(params('en'))
-    expect(metadata.icons).toEqual(FIXED_ICON)
+    expect(metadata.icons).toEqual({ ...FIXED_ICON, ...SITE_APPLE })
     expect(metadata).toMatchObject({ title: TODAY_TITLE, description: TODAY_DESCRIPTION })
     const admin = await adminMetadata()
     expect(admin.icons).toEqual(FIXED_ICON)

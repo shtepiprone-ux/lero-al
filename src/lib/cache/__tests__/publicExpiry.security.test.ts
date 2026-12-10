@@ -1,6 +1,7 @@
 // @vitest-environment node
 /**
- * Task 1157 AC3 (T2, T6): every writer of the three cached namespaces (`listings`, `pages`, `locations`) calls `expirePublic` with its namespace once, after its successful
+ * Task 1157 AC3 (T2, T6): every writer of the four cached namespaces (`listings`, `pages`, `locations`, and `currencies` since Task 1183 AC7, right after
+ * `updateTag(CURRENCIES_CACHE_TAG)`) calls `expirePublic` with its namespace once, after its successful
  * write (for the listing writers right after `updateTag(PUBLIC_LISTINGS_CACHE_TAG)`); a refused caller or a failed write calls none. `updateListing` expires a second time
  * after its last `listing_images` write (the new rows, or the old ones put back on `images_failed`); the writers the design missed (`setListingPremium`, the location
  * renames and removals whose names the cached listings embed, the popular-location switches) expire too. A source scan pins the six listing sites after the sitemap tag
@@ -65,7 +66,20 @@ function from(table: string) {
   }
   return chain
 }
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from, rpc: async () => ({ data: false, error: null }) }) }))
+vi.mock('@/lib/supabase/admin', () => ({
+  createAdminClient: () => ({
+    from,
+    rpc: async (fn: string, args: { p_id?: number } = {}) => {
+      if (fn !== 'set_default_currency') return { data: false, error: null }
+      // the database function of setDefaultCurrency is one update of `currencies`: recorded as that write, and failed by failOn('currencies', 'update')
+      const update = from('currencies').update({ is_default: true }) as unknown as { eq: (c: string, v: unknown) => PromiseLike<{ error: unknown }> }
+      const { error } = await update.eq('id', args.p_id)
+      return { data: null, error }
+    },
+  }),
+}))
+// a new or re-coded active currency needs a published rate: the rate source answers yes, so the write is reached
+vi.mock('@/lib/getExchangeRateServer', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/getExchangeRateServer')>()), isRatePublished: async () => true }))
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     from,
@@ -105,6 +119,8 @@ import { deleteListingAction } from '@/modules/listings/actions/deleteListing'
 import { updateListing } from '@/modules/listings/actions/updateListing'
 import { POST as uploadPopularLocationPhoto } from '@/app/api/upload-popular-location-photo/route'
 import { setLocationFeatured, setLocationUnfeatured } from '@/modules/locations/actions/popularLocationActions'
+import { createCurrency, deleteCurrency, setDefaultCurrency, toggleCurrencyActive, updateCurrency } from '@/modules/admin/actions/currencies'
+import { CURRENCIES_CACHE_TAG } from '@/lib/getExchangeRateServer'
 
 const PAGE_CONTENT = { sq: { title: 'Rreth', body: '<p>Placeholder</p>' }, en: { title: 'About', body: '<p>Placeholder</p>' } } as never
 const LISTING_TAG = `tag:${PUBLIC_LISTINGS_CACHE_TAG}`
@@ -120,7 +136,7 @@ beforeEach(() => {
     site_footer: [],
     locations: [{ id: 2, type: 'city', name_al: 'City', slug: 'city', image_url: null, is_featured: false }],
     property_types: [],
-    currencies: [],
+    currencies: [{ id: 1, code: 'ALL', is_active: true, is_default: true }, { id: 2, code: 'EUR', is_active: true, is_default: false }],
     users: [],
   })
   h.events.length = 0
@@ -169,6 +185,13 @@ const upload = () => {
 const refuseStaff = () => { h.allowed = false }
 const refuseSignedOut = () => { h.user = null }
 const failOn = (table: string, op: 'insert' | 'update' | 'delete') => () => { h.failing = { table, op } }
+/** the currency writers expire right after `updateTag(CURRENCIES_CACHE_TAG)` */
+const afterCurrencyTag = () => {
+  const tagAt = h.events.indexOf(`tag:${CURRENCIES_CACHE_TAG}`)
+  expect(tagAt, 'the currencies tag expired').toBeGreaterThanOrEqual(0)
+  expect(h.events.indexOf('expire:currencies'), 'right after updateTag(CURRENCIES_CACHE_TAG)').toBe(tagAt + 1)
+}
+const CURRENCY = { code: 'CHF', symbol: 'Fr', name_sq: 'Franga', name_en: 'Franc', name_uk: 'Frank', name_it: 'Franco' }
 
 const CASES: Case[] = [
   // listings
@@ -208,6 +231,12 @@ const CASES: Case[] = [
   { name: 'POST /api/upload-popular-location-photo', expires: ['locations'], run: upload, refuse: refuseStaff, fail: failOn('locations', 'update') },
   { name: 'setLocationFeatured', expires: ['locations'], run: () => setLocationFeatured(2, 1), refuse: refuseStaff, fail: failOn('locations', 'update') },
   { name: 'setLocationUnfeatured', expires: ['locations'], run: () => setLocationUnfeatured(2), refuse: refuseStaff, fail: failOn('locations', 'update') },
+  // currencies (Task 1183 AC7)
+  { name: 'createCurrency', expires: ['currencies'], run: () => createCurrency(CURRENCY), refuse: refuseStaff, fail: failOn('currencies', 'insert'), check: afterCurrencyTag },
+  { name: 'updateCurrency', expires: ['currencies'], run: () => updateCurrency(2, { ...CURRENCY, code: 'EUR' }), refuse: refuseStaff, fail: failOn('currencies', 'update'), check: afterCurrencyTag },
+  { name: 'toggleCurrencyActive', expires: ['currencies'], run: () => toggleCurrencyActive(2, false), refuse: refuseStaff, fail: failOn('currencies', 'update'), check: afterCurrencyTag },
+  { name: 'setDefaultCurrency', expires: ['currencies'], run: () => setDefaultCurrency(2), refuse: refuseStaff, fail: failOn('currencies', 'update'), check: afterCurrencyTag },
+  { name: 'deleteCurrency', expires: ['currencies'], run: () => deleteCurrency(2), refuse: refuseStaff, fail: failOn('currencies', 'delete'), check: afterCurrencyTag },
 ]
 
 describe('Task 1157 AC3: every writer expires its namespace once, after its successful write only', () => {
@@ -286,6 +315,11 @@ describe('Task 1157 AC3: the expiry sites', () => {
   it('every expiry site is one of the named writers, with a literal namespace', () => {
     expect(expireSites()).toEqual([
       'src/app/api/upload-popular-location-photo/route.ts:POST:locations',
+      'src/modules/admin/actions/currencies.ts:createCurrency:currencies',
+      'src/modules/admin/actions/currencies.ts:deleteCurrency:currencies',
+      'src/modules/admin/actions/currencies.ts:setDefaultCurrency:currencies',
+      'src/modules/admin/actions/currencies.ts:toggleCurrencyActive:currencies',
+      'src/modules/admin/actions/currencies.ts:updateCurrency:currencies',
       'src/modules/admin/actions/index.ts:addLocation:locations',
       'src/modules/admin/actions/index.ts:createLocation:locations',
       'src/modules/admin/actions/index.ts:createPage:pages',

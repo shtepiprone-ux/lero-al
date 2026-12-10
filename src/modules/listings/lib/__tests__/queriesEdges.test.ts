@@ -11,7 +11,8 @@ let user: { id: string } | null = null
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => db.client }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ ...db.client, auth: { getUser: async () => ({ data: { user } }) } }) }))
 
-import { getFeaturedListings, getLatestListings, getListings } from '../queries'
+import { getListings } from '../queries'
+import { featuredQuery, latestQuery } from '../homeListings'
 import { getFavoriteIds, getFavoriteListings, getFavoriteListingsPaginated, getFavoriteTypeCounts, getUserCollections } from '../favoritesQueries'
 import { getRecentlyViewedForGuest, getRecentlyViewedForUser } from '../recentlyViewedQueries'
 import { getSearchableLocations } from '@/modules/locations/lib/queries'
@@ -50,15 +51,15 @@ beforeEach(() => {
 describe('a database that answers with no data', () => {
   it('public lists are empty, not a crash', async () => {
     noData('listings')
-    expect(await getFeaturedListings()).toEqual([])
-    expect(await getLatestListings()).toEqual([])
+    expect(await featuredQuery(db.client as never)).toEqual([])
+    expect(await latestQuery(db.client as never)).toEqual([])
     expect(await getListings()).toEqual({ listings: [], total: 0 })
   })
 
   it('reference lists are empty', async () => {
     noData('locations', 'currencies', 'companies')
-    expect(await getSearchableLocations()).toEqual([])
-    expect(await getActiveCurrencies()).toEqual([])
+    expect(await getSearchableLocations(db.client as never)).toEqual([])
+    expect(await getActiveCurrencies(db.client as never)).toEqual([])
     expect(await getCompanies()).toEqual([])
   })
 

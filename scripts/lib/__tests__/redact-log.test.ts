@@ -24,6 +24,23 @@ describe('redactSensitive', () => {
     expect(out).toContain('[redacted')
   })
 
+  // Task 1189 AC5: a Supabase secret key is no JWT (https://supabase.com/docs/guides/api/api-keys: "Publishable and secret keys are short strings, not JWTs."),
+  // so the JWT rule never removed it; built from parts, as the JWT above, so that the file holds no complete key
+  // the tail stands on a line of its own: a scan keyword followed by a long literal on one line is what gitleaks reports
+  const SYNTHETIC_TAIL = 'Synth0Key-1189_aZ9'
+  const SECRET_KEY = ['sb', 'secret', SYNTHETIC_TAIL].join('_')
+  it.each([
+    ['bare', `the key ${SECRET_KEY} was refused`],
+    ['as a JSON value', JSON.stringify({ headers: { apikey: SECRET_KEY } })],
+    ['in a query string', `https://x.supabase.co/rest/v1/a?apikey=${SECRET_KEY}&select=id`],
+    ['on Bearer', `Authorization: Bearer ${SECRET_KEY}`],
+  ])('removes a Supabase secret key %s', (_label, text) => {
+    const out = redactSensitive(text)
+    expect(out).not.toContain('Synth0Key-1189_aZ9')
+    expect(out).not.toContain('sb_secret_')
+    expect(out).toContain('[redacted')
+  })
+
   it('removes the exact values it is given (a session cookie value)', () => {
     expect(redactSensitive('cookie sb-abc-auth-token=base64-0123456789abcdef was rejected', ['base64-0123456789abcdef'])).not.toContain('0123456789abcdef')
   })

@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "3454b71cf515c284f2d3600d073e161e7be2d772",
- "fetchedOn": "2026-12-08T06:48:42.950Z",
+ "commit": "c7b0c24de68defd5bcb8fd4785c5f907db473cd7",
+ "fetchedOn": "2026-12-10T10:40:18.575Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -22,7 +22,7 @@
    "name": "AI_Agent_Security",
    "file": "AI_Agent_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html",
-   "sha": "acd795cc4f49057ce25faa9a518841d672cb04db",
+   "sha": "ad26551509d0dbd32e70541f00fe7e7723970193",
    "title": "AI Agent Security Cheat Sheet"
   },
   {
@@ -155,7 +155,7 @@
    "name": "CI_CD_Security",
    "file": "CI_CD_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/CI_CD_Security_Cheat_Sheet.html",
-   "sha": "3f92b986aa418d1c54beab0f565504b158fa8b43",
+   "sha": "b8975e4f69630f1e10155336dd6cad62620c354e",
    "title": "CI/CD Security Cheat Sheet"
   },
   {
@@ -164,6 +164,13 @@
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html",
    "sha": "59883600770b63dd411f854dee5d0ce6677a314c",
    "title": "Clickjacking Defense Cheat Sheet"
+  },
+  {
+   "name": "Cloud_Secrets_Management",
+   "file": "Cloud_Secrets_Management_Cheat_Sheet.md",
+   "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cloud_Secrets_Management_Cheat_Sheet.html",
+   "sha": "9377f7226bb8defb39fd9b0f6261e353ecf6b6f9",
+   "title": "Cloud Secrets Management Cheat Sheet"
   },
   {
    "name": "Content_Security_Policy",
@@ -197,7 +204,7 @@
    "name": "Cross_Site_Scripting_Prevention",
    "file": "Cross_Site_Scripting_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
-   "sha": "869f9fac7e582a15d445fef89122336902da1d1c",
+   "sha": "fa766a8c125f471f92c7acd5c87183ae7acee070",
    "title": "Cross Site Scripting Prevention Cheat Sheet"
   },
   {
@@ -239,7 +246,7 @@
    "name": "Deserialization",
    "file": "Deserialization_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html",
-   "sha": "85733863924a070bee7fb21cf358ed6ec3d42b51",
+   "sha": "875118ef4c2597ebda82cb834a48b0f3a1ebdbb5",
    "title": "Deserialization Cheat Sheet"
   },
   {
@@ -253,7 +260,7 @@
    "name": "Django_Security",
    "file": "Django_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Django_Security_Cheat_Sheet.html",
-   "sha": "cdb931c18c2cbef03bcef81f4cc4d990d72293e7",
+   "sha": "fab4a7ecf4a9cc057afffefe73dfcccc716642e3",
    "title": "Django Security Cheat Sheet"
   },
   {
@@ -295,7 +302,7 @@
    "name": "Email_Validation_and_Verification",
    "file": "Email_Validation_and_Verification_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Email_Validation_and_Verification_Cheat_Sheet.html",
-   "sha": "82a5d3a16e243ee370c9a38e5a1ac249356206ee",
+   "sha": "842c15bdfa6e049e0511f3f7247e0f21f9ce8e6e",
    "title": "Email Validation and Verification in Identity Systems Cheat Sheet"
   },
   {
@@ -316,7 +323,7 @@
    "name": "File_Upload",
    "file": "File_Upload_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html",
-   "sha": "31e92fabd2fe7b5c326d515ecbf99d8ca5ac2e52",
+   "sha": "b1fbc8d5f1385e409dc6a740af296be45f50411f",
    "title": "File Upload Cheat Sheet"
   },
   {
@@ -351,7 +358,7 @@
    "name": "HTML5_Security",
    "file": "HTML5_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html",
-   "sha": "9f0f0c80e689070977e9c1b4bb5b9b0d3cd2d3f1",
+   "sha": "458649c8194a2918c9c84380fdde61bc044600e4",
    "title": "HTML5 Security Cheat Sheet"
   },
   {
@@ -428,7 +435,7 @@
    "name": "Java_Security",
    "file": "Java_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Java_Security_Cheat_Sheet.html",
-   "sha": "382c9f085f3ce1dd3410c150621b6e9a43d4e71c",
+   "sha": "727509cb70e5c716275871e8be9e4efefe4a11bb",
    "title": "Java Security Cheat Sheet"
   },
   {
@@ -484,7 +491,7 @@
    "name": "LLM_Prompt_Injection_Prevention",
    "file": "LLM_Prompt_Injection_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html",
-   "sha": "d5cbaaad125797e8a3680f68429b76564486ca82",
+   "sha": "fd8f0d876061d16b3aa8ad045dd1d845ec18d67a",
    "title": "LLM Prompt Injection Prevention Cheat Sheet"
   },
   {
@@ -498,7 +505,7 @@
    "name": "Logging_Vocabulary",
    "file": "Logging_Vocabulary_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Vocabulary_Cheat_Sheet.html",
-   "sha": "88f77cd0b9436fd3abb9df1624b9198fe5114642",
+   "sha": "7c94ab4af4f99a09dfa9e6d5dfc242832239633e",
    "title": "Application Logging Vocabulary Cheat Sheet"
   },
   {
@@ -512,7 +519,7 @@
    "name": "MCP_Security",
    "file": "MCP_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html",
-   "sha": "507fbed487e89b74f0295873553b71c9c1279e41",
+   "sha": "bc5e6e00aad6bea02433f849b8723948775fb720",
    "title": "MCP (Model Context Protocol) Security Cheat Sheet"
   },
   {
@@ -526,7 +533,7 @@
    "name": "Microservices_based_Security_Arch_Doc",
    "file": "Microservices_based_Security_Arch_Doc_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Microservices_based_Security_Arch_Doc_Cheat_Sheet.html",
-   "sha": "605420b2f71928388eb4356004133fe416fcdbbf",
+   "sha": "8ce8dcd9f9b3c136c0d1df5700e476ec5a522444",
    "title": "Microservices based Security Arch Doc Cheat Sheet"
   },
   {
@@ -589,14 +596,14 @@
    "name": "NoSQL_Security",
    "file": "NoSQL_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/NoSQL_Security_Cheat_Sheet.html",
-   "sha": "44c8cf8e4a82581402249533cc635b4305c67882",
+   "sha": "ed44f2e70bed68932b01bdbaedd841abdb26ef3e",
    "title": "NoSQL Security Cheat Sheet"
   },
   {
    "name": "NPM_Security",
    "file": "NPM_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/NPM_Security_Cheat_Sheet.html",
-   "sha": "4324e159b28c31bd1e48569218e695f6b2931c8e",
+   "sha": "44a0d0f1b8465702f38cfdc8c0b38925f11386be",
    "title": "NPM Security best practices"
   },
   {
@@ -617,7 +624,7 @@
    "name": "Passkey_Security",
    "file": "Passkey_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Passkey_Security_Cheat_Sheet.html",
-   "sha": "a030f893fce4dab2cd622ab85947b2a106c6cd90",
+   "sha": "d78dab01ef3d1c8e7cd10e8b2e8fb0247d2f9680",
    "title": "Passkey Security Cheat Sheet"
   },
   {
@@ -652,7 +659,7 @@
    "name": "Post_Quantum_Cryptography",
    "file": "Post_Quantum_Cryptography_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Post_Quantum_Cryptography_Cheat_Sheet.html",
-   "sha": "4c5245f3d1eb9ad66a8866fefe8f1326b5ae459b",
+   "sha": "b056197b6570dff0765172dbc9409f1d9ca6d283",
    "title": "Post-Quantum Cryptography Cheat Sheet"
   },
   {
@@ -687,7 +694,7 @@
    "name": "REST_Assessment",
    "file": "REST_Assessment_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/REST_Assessment_Cheat_Sheet.html",
-   "sha": "abed78dda84c846f18bf50d58c9a97091bce7543",
+   "sha": "d2fdff73f041f323ebdde63a418617197ed1c1f7",
    "title": "REST Assessment Cheat Sheet"
   },
   {
@@ -715,7 +722,7 @@
    "name": "Secrets_Management",
    "file": "Secrets_Management_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html",
-   "sha": "62a8b7607bc66ccbc9084bac8e5633da979ae0f0",
+   "sha": "42889aa5fa1b4ddf3291471d858d557f72840f49",
    "title": "Secrets Management Cheat Sheet"
   },
   {
@@ -736,7 +743,7 @@
    "name": "Secure_Cloud_Architecture",
    "file": "Secure_Cloud_Architecture_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secure_Cloud_Architecture_Cheat_Sheet.html",
-   "sha": "cf20e0da50748c19a15f85958f100f461136ab5e",
+   "sha": "67434bff06aa39ba8ba5b17636645d66a29776fd",
    "title": "Cloud Architecture Security Cheat Sheet"
   },
   {
@@ -785,7 +792,7 @@
    "name": "Server_Side_Template_Injection_Prevention",
    "file": "Server_Side_Template_Injection_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Template_Injection_Prevention_Cheat_Sheet.html",
-   "sha": "4a4facecc876215b324e2814b44b784ca825b0e7",
+   "sha": "2754c131d6154848b3bb57bc67df79f26d3743e9",
    "title": "Server-Side Template Injection Prevention Cheat Sheet"
   },
   {
@@ -799,7 +806,7 @@
    "name": "Session_Management",
    "file": "Session_Management_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
-   "sha": "6d5502e5f8fd8677a61f2bd2101fb5b04582b0d8",
+   "sha": "807708f8ad28bb9948c312923fcdd505b4af384e",
    "title": "Session Management Cheat Sheet"
   },
   {
@@ -834,14 +841,14 @@
    "name": "Third_Party_Javascript_Management",
    "file": "Third_Party_Javascript_Management_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Third_Party_Javascript_Management_Cheat_Sheet.html",
-   "sha": "6423e932bac497d991eae91b3b1fa7d81a064041",
+   "sha": "8eaeec13142bb73e4d0ac6058af653a61ca62ae9",
    "title": "Third Party JavaScript Management Cheat Sheet"
   },
   {
    "name": "Third_Party_Payment_Gateway_Integration",
    "file": "Third_Party_Payment_Gateway_Integration_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Third_Party_Payment_Gateway_Integration_Cheat_Sheet.html",
-   "sha": "c7865fdb17878159a83e33021fd3c7610e4d5570",
+   "sha": "f1b1cf7592633575134d756f4139da6110e25199",
    "title": "Secure Integration of Third-Party Payment Gateways Cheat Sheet"
   },
   {
@@ -876,7 +883,7 @@
    "name": "Transport_Layer_Security",
    "file": "Transport_Layer_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
-   "sha": "8b71cf85b6ab751eb659f9afdea9a081c591a4cb",
+   "sha": "9b0dbc21aee824e436431411ba94f53e61091bc9",
    "title": "Transport Layer Security Cheat Sheet"
   },
   {
@@ -981,7 +988,7 @@
    "name": "XPath_Injection_Prevention",
    "file": "XPath_Injection_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/XPath_Injection_Prevention_Cheat_Sheet.html",
-   "sha": "7eca1ad517316e784738525009dfda0cb79c38f6",
+   "sha": "40a971d0b85484d473e5c0fb8ca37a7ad8f8dce2",
    "title": "XPath Injection Prevention Cheat Sheet"
   },
   {

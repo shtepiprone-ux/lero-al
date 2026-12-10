@@ -1,6 +1,7 @@
 'use server'
 
 import { updateTag } from 'next/cache'
+import { expirePublic } from '@/lib/cache/publicData'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { checkStaff } from '@/lib/auth/staff'
 import { CURRENCIES_CACHE_TAG, isRatePublished } from '@/lib/getExchangeRateServer'
@@ -86,6 +87,7 @@ export async function createCurrency(
   }
 
   updateTag(CURRENCIES_CACHE_TAG)
+  await expirePublic('currencies')
   return { id: data.id }
 }
 
@@ -131,6 +133,7 @@ export async function updateCurrency(
   }
 
   updateTag(CURRENCIES_CACHE_TAG)
+  await expirePublic('currencies')
   return {}
 }
 
@@ -170,6 +173,7 @@ export async function toggleCurrencyActive(
 
   if (error) { console.error('toggleCurrencyActive failed', { code: error.code }); return { error: 'update_failed' } }
   updateTag(CURRENCIES_CACHE_TAG)
+  await expirePublic('currencies')
   return {}
 }
 
@@ -192,6 +196,7 @@ export async function setDefaultCurrency(id: number): Promise<{ error?: string }
   }
 
   updateTag(CURRENCIES_CACHE_TAG)
+  await expirePublic('currencies')
   return {}
 }
 
@@ -220,5 +225,6 @@ export async function deleteCurrency(
   }
 
   updateTag(CURRENCIES_CACHE_TAG)
+  await expirePublic('currencies')
   return {}
 }

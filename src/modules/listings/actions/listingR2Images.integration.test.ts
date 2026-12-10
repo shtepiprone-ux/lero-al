@@ -28,6 +28,9 @@ afterAll(async () => {
   expect(result, 'the synthetic rows of this run are removed and that is verified').toEqual({ verified: true, remaining: 0, errors: [] })
 })
 
+// The Cloudinary prefix the CHECK `listing_images_url_prefix_check` accepts (supabase/migrations/20261207190944_baseline.sql:1777); a constant of the schema, so no stored row is read.
+const CLOUDINARY_PREFIX = 'https://res.cloudinary.com/die7okukn/'
+
 const photo = (ownerId: string, name = 'full.webp', host = 'media.lero.al', folder = randomUUID()) => `https://${host}/${ownerId}/listings/${folder}/${name}`
 async function insert(url: string) {
   return run.admin.from('listing_images').insert({ listing_id: listingId, url, order: 0, is_cover: false })
@@ -43,10 +46,7 @@ describe('listing_images accepts the media host only in the owner\'s folder', ()
   })
 
   it('[SEC-R2IMG-DB-ALLOW] still accepts a Cloudinary photo of the owner', async () => {
-    const { data } = await run.admin.from('listing_images').select('url').like('url', 'https://res.cloudinary.com/%').limit(1)
-    const prefix = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/)/.exec(String(data?.[0]?.url ?? ''))?.[1]
-    expect(prefix, 'the project has a Cloudinary prefix to copy').toBeTruthy()
-    const { error } = await insert(`${prefix}image/upload/v1/${owner.id}/listings/task1038-${randomUUID()}.jpg`)
+    const { error } = await insert(`${CLOUDINARY_PREFIX}image/upload/v1/${owner.id}/listings/task1038-${randomUUID()}.jpg`)
     expect(error, error?.message).toBeNull()
   })
 

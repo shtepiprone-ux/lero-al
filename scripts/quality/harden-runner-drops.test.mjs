@@ -4,7 +4,7 @@
 // it was resolved for. Planted: a run log with such a line, and one with only the canary's.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drops, SINKHOLE, validRunId } from './harden-runner-drops.mjs';
+import { drops, SINKHOLE, validRunId, verdict } from './harden-runner-drops.mjs';
 
 const POST = 'Post Run step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab';
 // `gh run view --log` names the steps of a matrix job `UNKNOWN STEP` (run 48639131407).
@@ -45,6 +45,34 @@ test('the sinkhole is the canary only in a job that refused example.org; a line 
     line('Quality', POST, 'ip address dropped: 23.192.228.80'),
   ].join('\n');
   assert.deepEqual(drops(log), [{ job: 'Unit', ip: SINKHOLE, hosts: ['telemetry.nextjs.org.'] }]);
+});
+
+// Revision 4 (Review 5 F5): every job is a positive control; a log the agent never wrote to is not a pass.
+test('a job with no agent line of the canary refusal is named and the verdict is 1', () => {
+  const log = [
+    'Unit\tUNKNOWN STEP\t2026-12-10T20:24:31.0000000Z npm ci',
+    line('Quality', POST, 'domain not allowed: example.org.'),
+    line('Quality', POST, `ip address dropped: ${SINKHOLE}`),
+    line('CI Required', POST, 'domain resolved: github.com., ip address: 140.82.113.3, TTL: 30'),
+  ].join('\n');
+  const { code, lines } = verdict(log);
+  assert.equal(code, 1);
+  assert.ok(lines.includes('Unit: no agent log with the canary refusal'), lines.join('\n'));
+  assert.ok(lines.includes('CI Required: no agent log with the canary refusal'), lines.join('\n'));
+  assert.ok(!lines.some((l) => l.startsWith('Quality:')), lines.join('\n'));
+});
+
+test('a job with the canary refusal and no other drop gives verdict 0', () => {
+  const log = [
+    line('Quality', MATRIX, 'domain resolved: github.com., ip address: 140.82.113.3, TTL: 30'),
+    line('Quality', MATRIX, 'domain not allowed: example.org.'),
+    line('Quality', MATRIX, `ip address dropped: ${SINKHOLE}`),
+  ].join('\n');
+  assert.equal(verdict(log).code, 0);
+});
+
+test('an empty log, or one with no job line, gives the usage and gh error code 2', () => {
+  for (const log of ['', '\n\n', 'no tab here\n']) assert.equal(verdict(log).code, 2, JSON.stringify(log));
 });
 
 test('only a numeric run id is accepted', () => {

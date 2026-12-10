@@ -11,6 +11,9 @@
 // - AC3: planted cases: a job without the step, in `audit`, with an empty list, and the AC1 and AC2 refusals.
 // - AC5 (Revision 3, Review 4 F4): the step right after Harden-Runner fails the job unless the block is in force: the
 //   agent wrote `Initialized` and never `Reverted changes`, an allowed host answers and example.org (in no list) does not.
+// - Revision 5 R7 (Review 7 F6, F7): that step stops the time service; the workflow turns Next.js and Storybook telemetry
+//   off; every job ends on "No refused connection" (AC6); every chromium.launch CI runs passes --disable-quic; the
+//   Sentry configurations send nothing from GitHub Actions.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -31,8 +34,37 @@ export const BLOCK_CHECKS = [
   '[ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }',
   'if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi',
   'curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }',
+  // Revision 5 R2 (Review 7 F6): the runner's time service sent NTP (UDP 123) the agent drops; which one runs is
+  // UNKNOWN, so each candidate is stopped only when it is active.
+  'for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done',
   'if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi',
 ];
+// Revision 5 R3 (Review 7 F6): Next.js and Storybook telemetry off in every job (the agent refused telemetry.nextjs.org
+// and storybook.js.org): read by node_modules/next/dist/telemetry/storage.js and storybook's common-preset.js.
+export const TELEMETRY_OFF = ['NEXT_TELEMETRY_DISABLED', 'STORYBOOK_DISABLE_TELEMETRY'];
+// Revision 5 R6 (Review 7 F7): the last step of every job reads the job's own agent log and fails on a refused
+// connection; `required` has no checkout, so it runs the same verdict in the shell.
+export const DROPS_STEP = 'No refused connection';
+export const DROPS_RUN = 'node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log';
+export const DROPS_SHELL = [
+  'log=/home/agent/agent.log',
+  'if [ ! -s "$log" ]; then echo "::error::no agent log: the refused connections cannot be read"; exit 1; fi',
+  'if ! grep -qE "GMT:domain not allowed: example\\.org\\.?$" "$log"; then echo "::error::the agent log lacks the canary refusal of example.org"; exit 1; fi',
+  'if grep -E "GMT:ip address dropped: " "$log" | grep -vE "GMT:ip address dropped: 54\\.185\\.253\\.63$"; then echo "::error::the agent dropped a connection"; exit 1; fi',
+  'if grep -E "GMT:domain not allowed: " "$log" | grep -vE "GMT:domain not allowed: example\\.org\\.?$"; then echo "::error::the agent refused a lookup other than example.org"; exit 1; fi',
+];
+// Revision 5 R1 (Review 7 F6): Chromium's QUIC (UDP 443) is dropped by the agent; every launch CI runs turns it off.
+export const LAUNCH_FILES = {
+  'scripts/check-locale-leak.mjs': 1,
+  'scripts/check-homepage-grid.mjs': 1,
+  'scripts/check-card-track-monotonicity.mjs': 1,
+  'scripts/check-click-shield.mjs': 2,
+  'scripts/check-signed-in-pages.mjs': 1,
+  'scripts/check-browser-secrets.mjs': 1,
+};
+// Revision 5 R4 (Review 7 F6): CI's built server sends no event to production Sentry; production keeps its DSN.
+export const SENTRY_FILES = ['sentry.server.config.ts', 'sentry.edge.config.ts'];
+const DSN_CI_OFF = /^ {2}dsn: process\.env\.GITHUB_ACTIONS === "true" \? undefined : "https:\/\/[0-9a-f]+@o4511243338973184\.ingest\.de\.sentry\.io\/[0-9]+",$/;
 // Choice 1: seen in the audit, read by no test; the built server's errors must not reach production Sentry.
 export const EXCLUDED = ['o4511243338973184.ingest.de.sentry.io', 'telemetry.nextjs.org', 'storybook.js.org'];
 // Choice 2: the only wildcards, for hosts whose name changes per run (the results storage, the runner's own service,
@@ -98,9 +130,125 @@ export function blockStepProblems(steps, at, name) {
   return out;
 }
 
+/** Why the workflow does not turn Next.js and Storybook telemetry off for every job (Revision 5 R3); empty when it does. */
+export function telemetryProblems(workflow, file = 'ci.yml') {
+  return TELEMETRY_OFF.filter((v) => String(workflow?.env?.[v] ?? '') !== '1').map((v) => `${file}: the workflow env lacks ${v}: "1"`);
+}
+
+/** Every job whose last step does not fail it on a refused connection (Revision 5 R6, AC6); empty when every job holds. */
+export function lastStepProblems(workflow, file = 'ci.yml') {
+  const out = [];
+  for (const [id, job] of Object.entries(workflow?.jobs ?? {})) {
+    const name = `${file} ${id}`;
+    const steps = job.steps ?? [];
+    const last = steps.at(-1);
+    if (last?.name !== DROPS_STEP) { out.push(`${name}: the last step is not "${DROPS_STEP}"`); continue; }
+    if (last.if !== 'always()') out.push(`${name}: "${DROPS_STEP}" lacks if: always(), so a failed step skips it`);
+    if (last['continue-on-error'] !== undefined) out.push(`${name}: "${DROPS_STEP}" has continue-on-error, so it may not fail the job`);
+    const checkout = steps.some((s) => String(s.uses ?? '').startsWith('actions/checkout@'));
+    const lines = String(last.run ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+    if (checkout) {
+      if (lines.length !== 1 || lines[0] !== DROPS_RUN) out.push(`${name}: "${DROPS_STEP}" does not run ${DROPS_RUN}`);
+    } else {
+      for (const check of DROPS_SHELL) if (!lines.includes(check)) out.push(`${name}: "${DROPS_STEP}" lacks the check ${check}`);
+    }
+  }
+  return out;
+}
+
+/** The text of every `chromium.launch(...)` call of a source, from the name to its closing parenthesis. */
+export function launchCalls(source) {
+  const out = [];
+  for (let at = source.indexOf('chromium.launch('); at >= 0; at = source.indexOf('chromium.launch(', at + 1)) {
+    let depth = 0;
+    let end = at + 'chromium.launch'.length;
+    for (; end < source.length; end += 1) {
+      if (source[end] === '(') depth += 1;
+      else if (source[end] === ')' && --depth === 0) break;
+    }
+    out.push(source.slice(at, end + 1));
+  }
+  return out;
+}
+
+/** Why the launches of one file do not all turn QUIC off (Revision 5 R1); empty when they do. */
+export function launchProblems(source, file, expected) {
+  const calls = launchCalls(source);
+  const out = [];
+  if (calls.length !== expected) out.push(`${file}: ${calls.length} chromium.launch call(s), expected ${expected}`);
+  for (const call of calls) if (!/args:\s*\[[^\]]*['"]--disable-quic['"]/.test(call)) out.push(`${file}: ${call.split('\n')[0]} lacks --disable-quic`);
+  return out;
+}
+
+/** Why one Sentry configuration may send CI's events to production Sentry (Revision 5 R4); empty when it cannot. */
+export function dsnProblems(source, file) {
+  const lines = source.split(/\r?\n/).filter((l) => /^\s*dsn:/.test(l));
+  if (lines.length !== 1) return [`${file}: ${lines.length} dsn lines, expected 1`];
+  return DSN_CI_OFF.test(lines[0]) ? [] : [`${file}: the dsn is not off under GitHub Actions: ${lines[0].trim()}`];
+}
+
 test('every job of ci.yml blocks egress to its own allowed-endpoints (AC1, AC2)', () => {
   assert.ok(Object.keys(ci.jobs ?? {}).length >= 14, 'the jobs of ci.yml were read');
   assert.deepEqual(egressProblems(ci), []);
+});
+
+test('ci.yml turns telemetry off and every job ends on the refused-connection check (Revision 5 R3, R6, AC6)', () => {
+  assert.deepEqual(telemetryProblems(ci), []);
+  assert.deepEqual(lastStepProblems(ci), []);
+});
+
+test('every chromium.launch CI runs turns QUIC off, and no Sentry configuration reports from CI (Revision 5 R1, R4)', () => {
+  for (const [file, expected] of Object.entries(LAUNCH_FILES)) {
+    assert.deepEqual(launchProblems(readFileSync(path.join(ROOT, file), 'utf8'), file, expected), []);
+  }
+  for (const file of SENTRY_FILES) assert.deepEqual(dsnProblems(readFileSync(path.join(ROOT, file), 'utf8'), file), []);
+});
+
+test('planted: no telemetry variable, another last step, a launch without the switch, the production DSN in CI (Revision 5 R7)', () => {
+  const env = { NEXT_TELEMETRY_DISABLED: '1', STORYBOOK_DISABLE_TELEMETRY: '1' };
+  assert.deepEqual(telemetryProblems({ env }), []);
+  for (const v of TELEMETRY_OFF) {
+    const { [v]: _gone, ...rest } = env;
+    assert.equal(telemetryProblems({ env: rest }).length, 1, `without ${v}`);
+    assert.equal(telemetryProblems({ env: { ...env, [v]: '0' } }).length, 1, `${v} 0`);
+  }
+  assert.equal(telemetryProblems({}).length, 2, 'no env');
+
+  const checkout = { uses: 'actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09' };
+  const last = { name: DROPS_STEP, if: 'always()', run: `${DROPS_RUN}\n` };
+  const shell = { name: DROPS_STEP, if: 'always()', run: `${DROPS_SHELL.join('\n')}\n` };
+  const one = (steps) => lastStepProblems({ jobs: { a: { steps } } });
+  assert.deepEqual(one([checkout, { run: 'npm ci' }, last]), []);
+  assert.deepEqual(one([{ run: 'echo gates' }, shell]), []);
+  assert.equal(one([checkout, last, { run: 'npm ci' }]).length, 1, 'another last step');
+  assert.equal(one([checkout, { run: 'npm ci' }]).length, 1, 'no such step');
+  assert.equal(one([checkout, { ...last, if: undefined }]).length, 1, 'no if: always()');
+  assert.equal(one([checkout, { ...last, if: 'success()' }]).length, 1, 'if: success()');
+  assert.equal(one([checkout, { ...last, 'continue-on-error': true }]).length, 1, 'continue-on-error');
+  assert.equal(one([checkout, { ...last, run: 'node scripts/quality/harden-runner-drops.mjs 1' }]).length, 1, 'not --agent-log');
+  assert.equal(one([checkout, { ...last, run: `${DROPS_RUN} || true` }]).length, 1, 'a swallowed exit code');
+  assert.ok(one([{ run: 'echo gates' }, last]).length >= 1, 'the node form without a checkout');
+  for (const check of DROPS_SHELL) {
+    const without = { ...shell, run: DROPS_SHELL.filter((l) => l !== check).join('\n') };
+    assert.equal(one([{ run: 'echo gates' }, without]).length, 1, `without ${check}`);
+  }
+  const wf = structuredClone(ci);
+  wf.jobs.newgate = { 'runs-on': 'ubuntu-24.04', steps: [checkout, { run: 'npm ci' }] };
+  assert.ok(lastStepProblems(wf).includes(`ci.yml newgate: the last step is not "${DROPS_STEP}"`));
+
+  assert.deepEqual(launchProblems("const b = await chromium.launch({ args: ['--disable-quic'] });", 'f', 1), []);
+  assert.deepEqual(launchProblems("await chromium.launch({ headless: true, args: ['--disable-quic'] });", 'f', 1), []);
+  assert.equal(launchProblems('const b = await chromium.launch();', 'f', 1).length, 1, 'no options');
+  assert.equal(launchProblems('const b = await chromium.launch({ headless: true });', 'f', 1).length, 1, 'no args');
+  assert.equal(launchProblems("chromium.launch({ args: ['--disable-gpu'] }); // --disable-quic", 'f', 1).length, 1, 'only a comment');
+  assert.equal(launchProblems("chromium.launch({ args: ['--disable-quic'] }); chromium.launch();", 'f', 2).length, 1, 'one of two');
+  assert.equal(launchProblems('', 'f', 1).length, 1, 'an empty file is not a pass');
+
+  const dsn = '"https://7fcf7dd0859713c0b1f918d49bb3366b@o4511243338973184.ingest.de.sentry.io/4511243349131344"';
+  assert.deepEqual(dsnProblems(`Sentry.init({\n  dsn: process.env.GITHUB_ACTIONS === "true" ? undefined : ${dsn},\n});`, 'f'), []);
+  assert.equal(dsnProblems(`Sentry.init({\n  dsn: ${dsn},\n});`, 'f').length, 1, 'the production DSN in CI');
+  assert.equal(dsnProblems(`Sentry.init({\n  dsn: process.env.CI ? undefined : ${dsn},\n});`, 'f').length, 1, 'another condition');
+  assert.equal(dsnProblems('', 'f').length, 1, 'an empty file is not a pass');
 });
 
 test('planted: a job without the step, in audit, with an empty or missing list, unpinned or not first is refused (AC3)', () => {

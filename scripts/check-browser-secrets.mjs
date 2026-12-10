@@ -313,7 +313,7 @@ async function runCheck() {
     secrets.push({ kind: 'e-mail address', value: user.email });
     const supabaseOrigin = new URL(run.env.url).origin;
 
-    browser = await chromium.launch();
+    browser = await chromium.launch({ args: ['--disable-quic'] });
     const probe = await browser.newPage();
     const userAgent = (await probe.evaluate(() => navigator.userAgent)).replace(/HeadlessChrome/g, 'Chrome');
     await probe.close();

@@ -950,7 +950,7 @@ async function main() {
   const baseUrl = `http://127.0.0.1:${PORT}`;
 
   const server = await startStaticServer(storybookStaticDir, PORT);
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--disable-quic'] });
 
   let exitCode;
   try {

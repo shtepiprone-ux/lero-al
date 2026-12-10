@@ -582,7 +582,7 @@ async function run() {
   try {
     server = await startStaticServer(storybookStaticDir, 0);
     baseUrl = `http://127.0.0.1:${server.address().port}`;
-    browser = await chromium.launch();
+    browser = await chromium.launch({ args: ['--disable-quic'] });
 
     const onRetry = retry => retries.push(retry);
 

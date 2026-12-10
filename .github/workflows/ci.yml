@@ -16,6 +16,11 @@ on:
 
 permissions: {}
 
+# Task 1190 Revision 5 R3 (Review 7 F6): Next.js and Storybook send no telemetry from CI (the egress block refuses it).
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  STORYBOOK_DISABLE_TELEMETRY: "1"
+
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -58,6 +63,7 @@ jobs:
           [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
           if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
+          for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -124,6 +130,10 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.sha }}
         run: node scripts/quality/product-gates.mjs
+      # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
+      - name: No refused connection
+        if: always()
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
 
   unit:
     name: Unit and component tests
@@ -157,6 +167,7 @@ jobs:
           [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
           if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
+          for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -178,6 +189,10 @@ jobs:
           base="$BASE_SHA"
           case "$base" in ""|0000000000000000000000000000000000000000) base="HEAD~1" ;; esac
           node scripts/quality/changed-lines-coverage.mjs --base "$base"
+      # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
+      - name: No refused connection
+        if: always()
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
 
   authz:
     name: Authorization regression (real Supabase development project)
@@ -224,6 +239,7 @@ jobs:
           [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
           if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
+          for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -262,6 +278,10 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
           SYNTHETIC_RUN_LOG: ${{ runner.temp }}/synthetic-runs.txt
         run: node scripts/sweep-synthetic.mjs
+      # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
+      - name: No refused connection
+        if: always()
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
 
   dependencies:
     name: Dependency audit (high and critical block)
@@ -294,6 +314,7 @@ jobs:
           [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
           if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
+          for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -308,6 +329,10 @@ jobs:
         run: node scripts/quality/audit-gate.mjs --omit-dev --level high
       - name: Every dependency has no high or critical advisory
         run: node scripts/quality/audit-gate.mjs --level high
+      # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
+      - name: No refused connection
+        if: always()
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
 
   change-report:
     name: Change report (sensitive paths, weakened tests, new dependencies)
@@ -331,6 +356,7 @@ jobs:
           [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
           if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
+          for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -346,6 +372,10 @@ jobs:
           base="$BASE_SHA"
           case "$base" in ""|0000000000000000000000000000000000000000) base="HEAD~1" ;; esac
           node scripts/quality/change-report.mjs "$base" HEAD
+      # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
+      - name: No refused connection
+        if: always()
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
 
   sbom:
     name: SBOM (CycloneDX, production dependencies)
@@ -375,6 +405,7 @@ jobs:
           [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
           if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
+          for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -391,6 +422,10 @@ jobs:
           name: sbom
           path: sbom.cdx.json
           retention-days: 90
+      # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
+      - name: No refused connection
+        if: always()
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
 
   codeql:
     name: CodeQL (SAST)
@@ -425,6 +460,7 @@ jobs:
           [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
           if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
+          for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -436,6 +472,10 @@ jobs:
       - uses: github/codeql-action/analyze@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         with:
           category: codeql
+      # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
+      - name: No refused connection
+        if: always()
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
 
   secrets:
     name: Secret scan (gitleaks)
@@ -458,6 +498,7 @@ jobs:
           [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
           if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
+          for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -494,6 +535,10 @@ jobs:
           esac
           echo "gitleaks ${GITLEAKS_VERSION}, ${EVENT}, range: ${range}"
           "${RUNNER_TEMP}/gitleaks" git --redact --verbose --no-banner --exit-code=2 --log-opts="${range}" .
+      # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
+      - name: No refused connection
+        if: always()
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
 
   workflows:
     name: Workflow security (zizmor)
@@ -517,6 +562,7 @@ jobs:
           [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
           if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
+          for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -524,6 +570,10 @@ jobs:
       - uses: zizmorcore/zizmor-action@85b2b9fb8e3325e7a23d7d0a9d7ba5ae0f999e3e # v0.7.1
         with:
           advanced-security: false
+      # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
+      - name: No refused connection
+        if: always()
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
 
   storybook-build:
     name: Storybook build
@@ -556,6 +606,7 @@ jobs:
           [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
           if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
+          for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -571,6 +622,10 @@ jobs:
           name: storybook-build
           path: storybook-static/
           retention-days: 1
+      # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
+      - name: No refused connection
+        if: always()
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
 
   homepage-grid:
     name: Homepage grid
@@ -621,6 +676,7 @@ jobs:
           [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
           if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
+          for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -671,6 +727,10 @@ jobs:
           path: storybook-static
       - run: npm run check:card-track-monotonicity
       - run: npm run check:homepage-grid
+      # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
+      - name: No refused connection
+        if: always()
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
 
   locale-leak:
     name: Locale leak (${{ matrix.shard }}/6)
@@ -729,6 +789,7 @@ jobs:
           [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
           if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
+          for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -787,6 +848,10 @@ jobs:
           name: locale-leak-${{ matrix.shard }}
           path: .screenshots/locale-leak/
           retention-days: 7
+      # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
+      - name: No refused connection
+        if: always()
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
 
   click-shield:
     name: Click-shield (production build, real interactions)
@@ -839,6 +904,7 @@ jobs:
           [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
           if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
+          for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -970,6 +1036,10 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
           SYNTHETIC_RUN_LOG: ${{ runner.temp }}/synthetic-runs.txt
         run: node scripts/sweep-synthetic.mjs
+      # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
+      - name: No refused connection
+        if: always()
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
 
   required:
     name: CI Required
@@ -989,6 +1059,7 @@ jobs:
           [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
           if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
+          for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
       # Task 1150 (O1150-1, O1150-2): on a push to main and the daily run, authz and click-shield may each be skipped;
       # no other job, and no other event, may skip a gate.
@@ -1011,3 +1082,12 @@ jobs:
             if [ "$result" = "skipped" ] && [ "$allowed" -gt 0 ]; then allowed=$((allowed - 1)); continue; fi
             if [ "$result" != "success" ]; then echo "::error::A required gate did not pass ($result)"; exit 1; fi
           done
+      # Task 1190 Revision 5 R6 (Review 7 F7): no checkout here, so the verdict of harden-runner-drops.mjs --agent-log in the shell.
+      - name: No refused connection
+        if: always()
+        run: |
+          log=/home/agent/agent.log
+          if [ ! -s "$log" ]; then echo "::error::no agent log: the refused connections cannot be read"; exit 1; fi
+          if ! grep -qE "GMT:domain not allowed: example\.org\.?$" "$log"; then echo "::error::the agent log lacks the canary refusal of example.org"; exit 1; fi
+          if grep -E "GMT:ip address dropped: " "$log" | grep -vE "GMT:ip address dropped: 54\.185\.253\.63$"; then echo "::error::the agent dropped a connection"; exit 1; fi
+          if grep -E "GMT:domain not allowed: " "$log" | grep -vE "GMT:domain not allowed: example\.org\.?$"; then echo "::error::the agent refused a lookup other than example.org"; exit 1; fi

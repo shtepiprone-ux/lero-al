@@ -2,8 +2,15 @@
 // Task 1190 Revision 3 R4 (Review 4 F3): `harden-runner-drops.mjs <run-id>` exits 1 when a job's agent log holds
 // `ip address dropped: <ip>` for an address no example.org lookup returned, naming the job, the address and the host
 // it was resolved for. Planted: a run log with such a line, and one with only the canary's.
-import { test } from 'node:test';
+// Revision 5 R8 (Review 7 F6, F7): a non-canary DNS refusal is a finding; `--agent-log <path>` judges one job's raw agent
+// log: a drop → 1, only the canary → 0, an empty, missing or agent-less file → 2.
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { drops, SINKHOLE, validRunId, verdict } from './harden-runner-drops.mjs';
 
 const POST = 'Post Run step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab';
@@ -73,6 +80,73 @@ test('a job with the canary refusal and no other drop gives verdict 0', () => {
 
 test('an empty log, or one with no job line, gives the usage and gh error code 2', () => {
   for (const log of ['', '\n\n', 'no tab here\n']) assert.equal(verdict(log).code, 2, JSON.stringify(log));
+});
+
+// Revision 5 R5 (a) (Review 7 F6): the agent refused telemetry.nextjs.org, storybook.js.org and production Sentry and the
+// command passed; a DNS refusal of any host but the canary is a finding.
+test('a DNS refusal of a host other than example.org is named with its job and host and the verdict is 1', () => {
+  const log = [
+    line('Unit', POST, 'domain not allowed: example.org.'),
+    line('Unit', POST, 'domain not allowed: telemetry.nextjs.org.'),
+    line('Unit', POST, `ip address dropped: ${SINKHOLE}`),
+    line('Quality', POST, 'domain not allowed: example.org.'),
+  ].join('\n');
+  const { code, lines } = verdict(log);
+  assert.equal(code, 1);
+  assert.deepEqual(lines, ['Unit: domain not allowed: telemetry.nextjs.org']);
+});
+
+// Revision 5 R5 (b), R8 (Review 7 F7): the last step of every job runs the command on the job's own agent log.
+const SCRIPT = fileURLToPath(new URL('./harden-runner-drops.mjs', import.meta.url));
+const raw = (text) => `Thu, 10 Dec 2026 22:22:44 GMT:${text}`;
+const DIR = mkdtempSync(path.join(tmpdir(), 'hr-drops-'));
+after(() => rmSync(DIR, { recursive: true, force: true }));
+let logs = 0;
+const agentLog = (content) => {
+  const file = path.join(DIR, `agent-${(logs += 1)}.log`);
+  if (content !== undefined) writeFileSync(file, content);
+  return file;
+};
+const run = (file) => spawnSync(process.execPath, [SCRIPT, '--agent-log', file], { encoding: 'utf8' });
+
+test('--agent-log: a drop no canary lookup explains, or a non-canary DNS refusal, exits 1 and is named', () => {
+  const drop = run(agentLog([
+    raw('[buildInfo] tag=v0.18.2 commit=c6d4cb03d27d3c550d1a653632b6be0492c40f93 branch=HEAD '),
+    raw('domain not allowed: example.org.'),
+    raw(`ip address dropped: ${SINKHOLE}`),
+    raw('domain resolved: images.unsplash.com., ip address: 151.101.2.208, TTL: 30'),
+    raw('ip address dropped: 151.101.2.208'),
+  ].join('\n')));
+  assert.equal(drop.status, 1, drop.stdout + drop.stderr);
+  assert.match(drop.stdout, /ip address dropped: 151\.101\.2\.208 \(resolved for: images\.unsplash\.com\)/);
+  const dns = run(agentLog([raw('domain not allowed: example.org.'), raw('domain not allowed: storybook.js.org.')].join('\n')));
+  assert.equal(dns.status, 1, dns.stdout + dns.stderr);
+  assert.match(dns.stdout, /domain not allowed: storybook\.js\.org/);
+  const noCanary = run(agentLog(raw('domain resolved: github.com., ip address: 140.82.113.3, TTL: 30')));
+  assert.equal(noCanary.status, 1, noCanary.stdout + noCanary.stderr);
+});
+
+test('--agent-log: only the canary refusal exits 0', () => {
+  const ok = run(agentLog([
+    raw('domain resolved: github.com., ip address: 140.82.113.3, TTL: 30'),
+    raw('domain not allowed: example.org.'),
+    raw(`ip address dropped: ${SINKHOLE}`),
+    '',
+  ].join('\n')));
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+});
+
+test('--agent-log: an empty file, a missing file and one with no agent line exit 2', () => {
+  for (const [label, file, why] of [
+    ['empty', agentLog(''), /holds no agent line/],
+    ['missing', agentLog(undefined), /cannot be read/],
+    ['hello world', agentLog('hello world\n'), /holds no agent line/],
+  ]) {
+    const result = run(file);
+    assert.equal(result.status, 2, label);
+    assert.match(result.stderr, why, label);
+  }
+  assert.equal(spawnSync(process.execPath, [SCRIPT, '--agent-log'], { encoding: 'utf8' }).status, 2, 'no path');
 });
 
 test('only a numeric run id is accepted', () => {

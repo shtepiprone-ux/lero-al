@@ -7,7 +7,7 @@
 // - AC1: the Harden-Runner step at the pin, first in every job, `egress-policy: block`, a non-empty `allowed-endpoints`,
 //   each entry `host:port`.
 // - AC2: no excluded host (choice 1 of the kickoff: production Sentry, Next.js and Storybook telemetry), and no wildcard
-//   but the two of choice 2.
+//   but the three of choice 2.
 // - AC3: planted cases: a job without the step, in `audit`, with an empty list, and the AC1 and AC2 refusals.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,8 +23,9 @@ const ci = yaml.load(readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.ym
 export const PIN = 'step-security/harden-runner@dc2769abcc0fcfbadfc1df54081c1608579ef6b2';
 // Choice 1: seen in the audit, read by no test; the built server's errors must not reach production Sentry.
 export const EXCLUDED = ['o4511243338973184.ingest.de.sentry.io', 'telemetry.nextjs.org', 'storybook.js.org'];
-// Choice 2: the only wildcards, for hosts whose name changes per run (the results storage, the runner's own service).
-export const WILDCARDS = ['*.blob.core.windows.net:443', '*.githubapp.com:443'];
+// Choice 2: the only wildcards, for hosts whose name changes per run (the results storage, the runner's own service,
+// and, Revision 1, the regional Ubuntu mirror apt reads over HTTP).
+export const WILDCARDS = ['*.blob.core.windows.net:443', '*.githubapp.com:443', '*.ec2.archive.ubuntu.com:80'];
 
 const LABEL = /^[a-z0-9-]{1,63}$/;
 const PORT = /^[1-9][0-9]{0,4}$/;
@@ -100,6 +101,11 @@ test('planted: an excluded host, a wide wildcard and an entry that is not host:p
   for (const bad of ['github.com', 'github.com:', 'github.com:0', 'github.com:65536', 'github.com:44a', 'localhost:443', 'GitHub.com:443', 'github..com:443', 'https://github.com:443']) {
     assert.equal(list(`api.github.com:443 ${bad}`).length, 1, bad);
   }
+  // Revision 1: apt reads the regional Ubuntu mirror over HTTP; only that name space, only on port 80.
+  for (const wide of ['*.archive.ubuntu.com:80', '*.ubuntu.com:80', '*.ec2.archive.ubuntu.com:443']) {
+    assert.equal(list(`github.com:443 ${wide}`).length, 1, wide);
+  }
   assert.deepEqual(list(WILDCARDS.join('\n')), []);
   assert.deepEqual(list('registry.npmjs.org:443 productionresultssa6.blob.core.windows.net:443'), []);
+  assert.deepEqual(list('*.ec2.archive.ubuntu.com:80 azure.archive.ubuntu.com:80'), []);
 });

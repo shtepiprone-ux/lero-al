@@ -33,7 +33,7 @@ jobs:
           egress-policy: block
           allowed-endpoints: >
             api.github.com:443
-            azure.archive.ubuntu.com:443
+            azure.archive.ubuntu.com:80
             esm.ubuntu.com:443
             github.com:443
             hosted-compute-request-orchestrator-gccus02-01.githubapp.com:443
@@ -52,7 +52,7 @@ jobs:
             registry.npmjs.org:443
             release-assets.githubusercontent.com:443
             results-receiver.actions.githubusercontent.com:443
-            us-west-2.ec2.archive.ubuntu.com:443
+            *.ec2.archive.ubuntu.com:80
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
@@ -527,7 +527,7 @@ jobs:
             a.tile.openstreetmap.org:443
             api.github.com:443
             api.snapcraft.io:443
-            azure.archive.ubuntu.com:443
+            azure.archive.ubuntu.com:80
             b.tile.openstreetmap.org:443
             c.tile.openstreetmap.org:443
             esm.ubuntu.com:443
@@ -555,7 +555,7 @@ jobs:
             res.cloudinary.com:443
             results-receiver.actions.githubusercontent.com:443
             unpkg.com:443
-            us-east-1.ec2.archive.ubuntu.com:443
+            *.ec2.archive.ubuntu.com:80
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
@@ -625,7 +625,7 @@ jobs:
             a.tile.openstreetmap.org:443
             api.github.com:443
             api.snapcraft.io:443
-            azure.archive.ubuntu.com:443
+            azure.archive.ubuntu.com:80
             b.tile.openstreetmap.org:443
             c.tile.openstreetmap.org:443
             esm.ubuntu.com:443
@@ -657,8 +657,7 @@ jobs:
             res.cloudinary.com:443
             results-receiver.actions.githubusercontent.com:443
             unpkg.com:443
-            us-east-1.ec2.archive.ubuntu.com:443
-            us-west-2.ec2.archive.ubuntu.com:443
+            *.ec2.archive.ubuntu.com:80
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
@@ -760,7 +759,7 @@ jobs:
             results-receiver.actions.githubusercontent.com:443
             run-actions-2-azure-eastus.actions.githubusercontent.com:443
             rwdmotuqwmflqrduulec.supabase.co:443
-            us-west-2.ec2.archive.ubuntu.com:443
+            *.ec2.archive.ubuntu.com:80
             va.vercel-scripts.com:443
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:

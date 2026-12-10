@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "c7b0c24de68defd5bcb8fd4785c5f907db473cd7",
- "fetchedOn": "2026-12-10T10:40:18.575Z",
+ "commit": "1ca2a035f5dcac1faa48328b4cc7894793eb6c9a",
+ "fetchedOn": "2026-12-10T14:19:51.720Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -925,7 +925,7 @@
    "name": "Vulnerable_Dependency_Management",
    "file": "Vulnerable_Dependency_Management_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html",
-   "sha": "0b545548ae4b385e187a3e0165f7dcc1a34e8091",
+   "sha": "6a35c8ffc8e149b19662810df06ab76dd7d7091d",
    "title": "Vulnerable Dependency Management Cheat Sheet"
   },
   {

@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "d2c42cf6e5f92ff1dc0921d2e2f01eabd966e85d",
- "fetchedOn": "2026-12-10T06:23:02.525Z",
+ "commit": "df90e8a5352ea105bc5004eb78ab1b2efb1449e5",
+ "fetchedOn": "2026-12-10T09:27:11.438Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -519,7 +519,7 @@
    "name": "MCP_Security",
    "file": "MCP_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html",
-   "sha": "70449be68ff61f248baa941369cde2af78c45733",
+   "sha": "bc5e6e00aad6bea02433f849b8723948775fb720",
    "title": "MCP (Model Context Protocol) Security Cheat Sheet"
   },
   {
@@ -743,7 +743,7 @@
    "name": "Secure_Cloud_Architecture",
    "file": "Secure_Cloud_Architecture_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secure_Cloud_Architecture_Cheat_Sheet.html",
-   "sha": "214cb9daddc40fb6771e240ed428a1db74dd0f4b",
+   "sha": "67434bff06aa39ba8ba5b17636645d66a29776fd",
    "title": "Cloud Architecture Security Cheat Sheet"
   },
   {

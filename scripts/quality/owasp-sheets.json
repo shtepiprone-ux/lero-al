@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "9ff879f349af120a209925688a76941b8b5844e9",
- "fetchedOn": "2026-12-09T12:47:38.464Z",
+ "commit": "d2c42cf6e5f92ff1dc0921d2e2f01eabd966e85d",
+ "fetchedOn": "2026-12-10T06:23:02.525Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -323,7 +323,7 @@
    "name": "File_Upload",
    "file": "File_Upload_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html",
-   "sha": "31e92fabd2fe7b5c326d515ecbf99d8ca5ac2e52",
+   "sha": "b1fbc8d5f1385e409dc6a740af296be45f50411f",
    "title": "File Upload Cheat Sheet"
   },
   {
@@ -358,7 +358,7 @@
    "name": "HTML5_Security",
    "file": "HTML5_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html",
-   "sha": "9f0f0c80e689070977e9c1b4bb5b9b0d3cd2d3f1",
+   "sha": "458649c8194a2918c9c84380fdde61bc044600e4",
    "title": "HTML5 Security Cheat Sheet"
   },
   {
@@ -491,7 +491,7 @@
    "name": "LLM_Prompt_Injection_Prevention",
    "file": "LLM_Prompt_Injection_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html",
-   "sha": "b2289e895c9099c9aa09d8eea444aaa809bb59f8",
+   "sha": "fd8f0d876061d16b3aa8ad045dd1d845ec18d67a",
    "title": "LLM Prompt Injection Prevention Cheat Sheet"
   },
   {
@@ -659,7 +659,7 @@
    "name": "Post_Quantum_Cryptography",
    "file": "Post_Quantum_Cryptography_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Post_Quantum_Cryptography_Cheat_Sheet.html",
-   "sha": "d66f0a9a1f72f860af86010ac36d47a61490054e",
+   "sha": "b056197b6570dff0765172dbc9409f1d9ca6d283",
    "title": "Post-Quantum Cryptography Cheat Sheet"
   },
   {

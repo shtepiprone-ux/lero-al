@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "df90e8a5352ea105bc5004eb78ab1b2efb1449e5",
- "fetchedOn": "2026-12-10T09:27:11.438Z",
+ "commit": "c7b0c24de68defd5bcb8fd4785c5f907db473cd7",
+ "fetchedOn": "2026-12-10T10:40:18.575Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -302,7 +302,7 @@
    "name": "Email_Validation_and_Verification",
    "file": "Email_Validation_and_Verification_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Email_Validation_and_Verification_Cheat_Sheet.html",
-   "sha": "82a5d3a16e243ee370c9a38e5a1ac249356206ee",
+   "sha": "842c15bdfa6e049e0511f3f7247e0f21f9ce8e6e",
    "title": "Email Validation and Verification in Identity Systems Cheat Sheet"
   },
   {

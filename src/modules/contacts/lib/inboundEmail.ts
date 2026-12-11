@@ -5,8 +5,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { isPlainEmail } from '@/lib/security/inputs'
 import { isMessageId } from '@/modules/notifications/lib/emails/send'
 import { deleteMailObjects, putMailObject } from '@/lib/media/r2'
-import { sniffImageType } from '@/lib/uploads/imageSniff'
 import type { InquiryAttachment } from '@/types/database'
+import { admitAttachment } from './attachmentPolicy'
 
 /**
  * A mail received at support@ or sales@ (Task 1044), handed over by the Cloudflare Email Worker through `/api/email/inbound` after that route checked the secret,
@@ -16,9 +16,12 @@ import type { InquiryAttachment } from '@/types/database'
  *  - An answer joins an inquiry only on proof, all three: an id of its In-Reply-To or References is a stored message id of that inquiry or of one of its replies, the
  *    sender is that inquiry's own address, and the TOPMOST Authentication-Results header, written by `mx.cloudflare.net` (Cloudflare prepends it after its DMARC check),
  *    says `dmarc=pass`. A result header lower down, or under another authserv-id, is the sender's own text and is never trusted. Anything less opens a new inquiry.
- *  - The body is kept as text only. Each attachment (Task 1047, owner decision O1047-1) is put into the private mail bucket under `mail/<inquiry id>/<uuid v4>` before the row is
- *    written; the row keeps its name, size, declared type, key and `preview`. Only JPEG, PNG, WebP and PDF bytes are stored with their type and `inline`; every other file is
- *    `application/octet-stream` and `attachment`. A failed put, or a failed write after the puts, deletes the keys it put. No mail is ever sent from here.
+ *  - The body is kept as text only. Each attachment (Task 1047, owner decision O1047-1) is first admitted by its BYTES (Task 1193, O1193-1 to O1193-4, `attachmentPolicy`): only
+ *    JPEG, PNG, WebP, PDF, HEIC/HEIF/AVIF, TIFF, BMP, DOCX, XLSX, ODT, ODS, TXT and CSV are kept, and every PDF is rebuilt without active content. A kept file is put into the
+ *    private mail bucket under `mail/<inquiry id>/<uuid v4>` before the row is written; the row keeps its name, size, declared type, key and `preview`. JPEG, PNG, WebP and PDF are
+ *    stored with their type and `inline`; every other kept file is `application/octet-stream` and `attachment`. A file that is not kept is put nowhere: its row keeps its name,
+ *    size, declared type and the reason code `refused`, and the log holds the code only. A failed put, or a failed write after the puts, deletes the keys it put. No mail is
+ *    ever sent from here.
  *  - Log lines carry the outcome and error codes only: never an address, a subject, a body or an id.
  */
 
@@ -133,13 +136,7 @@ function bodyText(email: Email): string {
   return cut(text.split(NUL).join('').trim(), MAX_BODY_LENGTH)
 }
 
-const PDF_SIGNATURE = [0x25, 0x50, 0x44, 0x46, 0x2d]   // %PDF-
 const MAX_FALLBACK_NAME = 100
-
-/** the type a browser may show inline, read from the bytes (never the declared type): JPEG, PNG, WebP or PDF; null for anything else */
-function previewType(bytes: Uint8Array): string | null {
-  return sniffImageType(bytes) ?? (PDF_SIGNATURE.every((b, i) => bytes[i] === b) ? 'application/pdf' : null)
-}
 
 /**
  * `inline` or `attachment` with the name twice (RFC 6266): `filename` an ASCII fallback (letters, digits, `.`, `_`, `-`, space; any other character `_`; at most 100; empty → `attachment`),
@@ -165,28 +162,43 @@ async function discard(keys: string[]): Promise<void> {
   }
 }
 
-/** puts the first 20 attachments into the mail bucket under `mail/<inquiryId>/`; null when a put failed (the keys already put are deleted) */
+/** what to put under a key; a refused file has none */
+interface Put {
+  key: string
+  bytes: Uint8Array<ArrayBuffer>
+  contentType: string
+  contentDisposition: string
+}
+
+/**
+ * admits the first 20 attachments by their bytes (`attachmentPolicy`) and puts the kept ones into the mail bucket under `mail/<inquiryId>/`; a refused one is put nowhere and its row
+ * keeps the reason; null when a put failed (the keys already put are deleted)
+ */
 async function storeAttachments(inquiryId: string, email: Email): Promise<{ attachments: InquiryAttachment[]; keys: string[] } | null> {
-  const files = email.attachments.slice(0, MAX_ATTACHMENTS).map((a) => {
+  const rows: InquiryAttachment[] = []
+  const puts: Put[] = []
+  // one file at a time: a PDF is parsed in memory, so the memory of a mail must not become a multiple of its size
+  for (const a of email.attachments.slice(0, MAX_ATTACHMENTS)) {
     const bytes = typeof a.content === 'string' ? new TextEncoder().encode(a.content) : new Uint8Array(a.content)
     const filename = oneLine(a.filename ?? '', MAX_FIELD_LENGTH)
-    const type = previewType(bytes)
-    const key = `mail/${inquiryId}/${crypto.randomUUID()}`
-    const row: InquiryAttachment = {
-      filename,
-      size: typeof a.content === 'string' ? a.content.length : a.content.byteLength,
-      content_type: oneLine(a.mimeType ?? '', MAX_FIELD_LENGTH),
-      key,
-      preview: type !== null,
+    const base = { filename, size: typeof a.content === 'string' ? a.content.length : a.content.byteLength, content_type: oneLine(a.mimeType ?? '', MAX_FIELD_LENGTH) }
+    // the name is read whole (the cut of the stored name may drop its extension); an unexpected failure of the check refuses the file
+    const admission = await admitAttachment(bytes, a.filename ?? '').catch((): { kept: false; refused: 'unreadable' } => ({ kept: false, refused: 'unreadable' }))
+    if (!admission.kept) {
+      console.info('[inbound-email]', { outcome: 'attachment_refused', code: admission.refused })
+      rows.push({ ...base, refused: admission.refused })
+      continue
     }
-    return { row, key, bytes, contentType: type ?? 'application/octet-stream', contentDisposition: contentDisposition(type ? 'inline' : 'attachment', filename) }
-  })
-  const outcomes = await Promise.allSettled(files.map((f) => putMailObject(f.key, f.bytes, { contentType: f.contentType, contentDisposition: f.contentDisposition })))
+    const key = `mail/${inquiryId}/${crypto.randomUUID()}`
+    rows.push({ ...base, key, preview: admission.inline })
+    puts.push({ key, bytes: admission.bytes, contentType: admission.contentType, contentDisposition: contentDisposition(admission.inline ? 'inline' : 'attachment', filename) })
+  }
+  const outcomes = await Promise.allSettled(puts.map((f) => putMailObject(f.key, f.bytes, { contentType: f.contentType, contentDisposition: f.contentDisposition })))
   if (outcomes.some((o) => o.status === 'rejected')) {
-    await discard(files.filter((_, i) => outcomes[i].status === 'fulfilled').map((f) => f.key))
+    await discard(puts.filter((_, i) => outcomes[i].status === 'fulfilled').map((f) => f.key))
     return null
   }
-  return { attachments: files.map((f) => f.row), keys: files.map((f) => f.key) }
+  return { attachments: rows, keys: puts.map((f) => f.key) }
 }
 
 /** the mailbox an inquiry belongs to, by the recipient's local part without its +tag (the same fallback as the contact form: sales falls back to support) */

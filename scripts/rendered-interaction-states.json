@@ -6693,6 +6693,17 @@
       "reason": "the Story harness leaves onClose a no-op: Escape closes nothing in the built Storybook (observed by the registry probe), so no dismissal gesture can be exercised"
     },
     {
+      "id": "patterns-mantine-inquirydetaildialogview--refused-attachments",
+      "story": "patterns-mantine-inquirydetaildialogview--refused-attachments",
+      "open": {
+        "kind": "mount"
+      },
+      "portals": 1,
+      "focus": "trap",
+      "dismiss": [],
+      "reason": "the Story harness leaves onClose a no-op: Escape closes nothing in the built Storybook (observed by the registry probe), so no dismissal gesture can be exercised"
+    },
+    {
       "id": "patterns-mantine-inquirydetaildialogview--replies-load-failed",
       "story": "patterns-mantine-inquirydetaildialogview--replies-load-failed",
       "open": {

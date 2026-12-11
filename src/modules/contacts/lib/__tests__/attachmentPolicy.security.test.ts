@@ -1,0 +1,369 @@
+// @vitest-environment node
+/**
+ * Security (Task 1193): a file of a received mail is kept only when its BYTES are an allowed type; every PDF is rebuilt without active content;
+ * a refused file leaves a reason code. Every file here is synthetic and built in the test.
+ *  - AC1 [SEC-1193-PDF-DISARM]: JavaScript, launch actions, embedded files, annotations with actions and form fields do not survive the rebuild.
+ *  - AC2 [SEC-1193-PDF-HEADER]: `%PDF-` within the first 1024 bytes routes any file, under any name, to the rebuild.
+ *  - AC3 [SEC-1193-BOMB]: a decompression bomb in a PDF or a DOCX is refused before `PDFDocument.load` runs, or outside the library.
+ *  - AC4 [SEC-1193-TYPES]: the allowlist by bytes, and its kept type and disposition.
+ *  - AC5 [SEC-1193-OFFICE]: a DOCX, XLSX, ODT or ODS with macros, embedded objects, links that run code or DDE is `active_content`.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFStream, PDFString, decodePDFRawStream } from '@cantoo/pdf-lib'
+import { strToU8, zipSync } from 'fflate'
+import { deflateSync } from 'node:zlib'
+import { admitAttachment } from '../attachmentPolicy'
+
+const MIB = 1024 * 1024
+const text = (value: string) => new TextEncoder().encode(value)
+const concat = (...parts: Uint8Array[]) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
+  let at = 0
+  for (const part of parts) { out.set(part, at); at += part.length }
+  return out
+}
+const refused = (code: string) => ({ kept: false, refused: code })
+
+afterEach(() => { vi.restoreAllMocks() })
+
+// ── PDF builders ────────────────────────────────────────────────────────────
+
+/** the hex string pdf-lib writes for `drawText('HELLO-DRAWN-TEXT')` */
+const DRAWN = '48454C4C4F2D445241574E2D54455854'
+
+type Built = { doc: PDFDocument; page: ReturnType<PDFDocument['addPage']> }
+
+/** a two-page PDF whose first page draws the text; `mutate` adds the dangerous parts */
+async function pdf(mutate?: (built: Built) => Promise<void> | void): Promise<Uint8Array> {
+  const doc = await PDFDocument.create()
+  const page = doc.addPage([200, 200])
+  doc.addPage([200, 200])
+  page.drawText('HELLO-DRAWN-TEXT', { x: 20, y: 100 })
+  await mutate?.({ doc, page })
+  return doc.save()
+}
+
+const js = (code: string) => ({ Type: 'Action', S: 'JavaScript', JS: PDFString.of(code) })
+
+/** every dangerous name, read from the objects of the output (its object streams are expanded by the parser) */
+const FORBIDDEN = /\/(JS|JavaScript|Launch|OpenAction|AA|AF|EmbeddedFile|EmbeddedFiles|AcroForm|XFA|RichMedia|Movie|Sound|Screen|FileAttachment|Widget)(?![^\s/<>[\]()%])/g
+
+async function inspect(bytes: Uint8Array) {
+  const loaded = await PDFDocument.load(bytes)
+  const names = new Set<string>()
+  for (const [, object] of loaded.context.enumerateIndirectObjects()) {
+    const written = object instanceof PDFStream ? object.dict.toString() : object.toString()
+    for (const match of written.matchAll(FORBIDDEN)) names.add(match[1])
+  }
+  const contents = loaded.getPage(0).node.Contents()
+  const refs = contents instanceof PDFArray ? contents.asArray() : contents ? [contents] : []
+  const drawn = refs
+    .map((ref) => loaded.context.lookup(ref))
+    .filter((stream): stream is PDFRawStream => stream instanceof PDFRawStream)
+    .map((stream) => Buffer.from(decodePDFRawStream(stream).decode()).toString('latin1'))
+    .join('\n')
+  return { pages: loaded.getPageCount(), names: [...names], drawn }
+}
+
+async function kept(bytes: Uint8Array, filename = 'file.pdf') {
+  const result = await admitAttachment(bytes, filename)
+  expect(result).toMatchObject({ kept: true, contentType: 'application/pdf', inline: true })
+  if (!result.kept) throw new Error('not kept')
+  return result.bytes
+}
+
+describe('AC1 a PDF is rebuilt without active content', () => {
+  it('[SEC-1193-PDF-DISARM] JavaScript, launch actions, embedded files, annotations with actions and a form with /AA are gone; pages and drawn text stay', async () => {
+    const built = await pdf(async ({ doc, page }) => {
+      const ctx = doc.context
+      doc.catalog.set(PDFName.of('OpenAction'), ctx.obj(js('app.alert(1)')))
+      doc.addJavaScript('names-js', 'app.alert(2)')
+      page.node.set(PDFName.of('AA'), ctx.obj({ O: { Type: 'Action', S: 'Launch', F: PDFString.of('calc.exe') } }))
+      await doc.attach(new Uint8Array([1, 2, 3]), 'evil.exe', { mimeType: 'application/octet-stream' })
+      page.node.addAnnot(ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [10, 10, 50, 30], Border: [0, 0, 0], A: js('app.alert(3)') })))
+      const embedded = ctx.register(ctx.flateStream(new Uint8Array([9, 9, 9]), { Type: 'EmbeddedFile' }))
+      const spec = ctx.register(ctx.obj({ Type: 'Filespec', F: PDFString.of('x.bin'), UF: PDFString.of('x.bin'), EF: { F: embedded } }))
+      page.node.addAnnot(ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'FileAttachment', Rect: [60, 10, 80, 30], FS: spec, Name: 'Paperclip' })))
+      const field = doc.getForm().createTextField('name')
+      field.setText('FILLED-VALUE')
+      field.addToPage(page, { x: 20, y: 20, width: 100, height: 20 })
+      field.acroField.dict.set(PDFName.of('AA'), ctx.obj({ K: js('app.alert(4)') }))
+    })
+    // pdf-lib drops /XFA from a form it saves, so it is added to the saved file, which is loaded with `preserveXFA`
+    const withXfa = await PDFDocument.load(built, { preserveXFA: true })
+    withXfa.catalog.lookup(PDFName.of('AcroForm'), PDFDict).set(PDFName.of('XFA'), withXfa.context.obj([PDFString.of('xfa'), PDFString.of('<xdp/>')]))
+    const hostile = await withXfa.save()
+    // the input really holds them (the control: the check below is not blind)
+    const before = await inspect(hostile)
+    expect(before.names.sort()).toEqual(expect.arrayContaining(['AA', 'AcroForm', 'EmbeddedFile', 'EmbeddedFiles', 'JS', 'JavaScript', 'Launch', 'OpenAction', 'XFA']))
+
+    const stored = await kept(hostile)
+    expect([...stored.subarray(0, 5)]).toEqual([...text('%PDF-')])
+    const after = await inspect(stored)
+    expect(after.names).toEqual([])
+    expect(after.pages).toBe(2)
+    expect(after.drawn).toContain(DRAWN)
+  })
+
+  it('[SEC-1193-PDF-DISARM] a file attached to a page or an annotation by /AF is not carried over', async () => {
+    const hostile = await pdf(async ({ doc, page }) => {
+      const ctx = doc.context
+      const embedded = ctx.register(ctx.flateStream(new Uint8Array([9, 9, 9]), { Type: 'EmbeddedFile' }))
+      const spec = ctx.register(ctx.obj({ Type: 'Filespec', F: PDFString.of('x.bin'), EF: { F: embedded } }))
+      page.node.set(PDFName.of('AF'), ctx.obj([spec]))
+      page.node.addAnnot(ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [10, 10, 50, 30], AF: [spec] })))
+    })
+    expect((await inspect(hostile)).names).toEqual(expect.arrayContaining(['AF', 'EmbeddedFile']))
+    expect((await inspect(await kept(hostile))).names).toEqual([])
+  })
+
+  it('[SEC-1193-PDF-DISARM] a PDF with no active content is rebuilt too: same pages and text', async () => {
+    const plain = await pdf()
+    const stored = await kept(plain)
+    expect(stored).not.toBe(plain)
+    expect(await inspect(stored)).toMatchObject({ pages: 2, names: [] })
+    expect((await inspect(stored)).drawn).toContain(DRAWN)
+  })
+
+  it('[SEC-1193-PDF-DISARM] a password-protected PDF is refused pdf_protected', async () => {
+    const protectedPdf = await pdf(({ doc }) => { doc.encrypt({ userPassword: 'user-secret', ownerPassword: 'owner-secret' }) })
+    expect(await admitAttachment(protectedPdf, 'locked.pdf')).toEqual(refused('pdf_protected'))
+  })
+
+  it('[SEC-1193-PDF-DISARM] a PDF that cannot be parsed, one of zero pages and empty bytes are refused, never kept', async () => {
+    expect(await admitAttachment(text('%PDF-1.7\nsynthetic'), 'a.pdf')).toEqual(refused('unreadable'))
+    const zero = await (await PDFDocument.create()).save({ addDefaultPage: false })
+    expect(await admitAttachment(zero, 'zero.pdf')).toEqual(refused('unreadable'))
+    expect(await admitAttachment(new Uint8Array(0), 'empty.pdf')).toEqual(refused('type_not_allowed'))
+  })
+})
+
+describe('AC2 the PDF header decides, not the name or the declared type', () => {
+  it('[SEC-1193-PDF-HEADER] a PDF after 500 bytes of junk, named notes.txt, is rebuilt and stored as a PDF', async () => {
+    const junked = concat(text('j'.repeat(500)), await pdf())
+    const stored = await kept(junked, 'notes.txt')
+    expect(await inspect(stored)).toMatchObject({ pages: 2, names: [] })
+  })
+
+  it('[SEC-1193-PDF-HEADER] `%PDF-` must lie fully inside the first 1024 bytes: at 1019 it is rebuilt, at 1020 it is not', async () => {
+    const body = await pdf()
+    await kept(concat(text('j'.repeat(1019)), body), 'x.bin')
+    expect(await admitAttachment(concat(text('j'.repeat(1020)), body), 'x.bin')).toEqual(refused('type_not_allowed'))
+  })
+
+  it('[SEC-1193-PDF-HEADER] the same PDF with no `%PDF-` in its first 1024 bytes is not routed to the rebuild', async () => {
+    const body = await pdf()
+    expect(await admitAttachment(concat(text('j'.repeat(2000)), body), 'notes.bin')).toEqual(refused('type_not_allowed'))
+  })
+})
+
+describe('AC3 decompression bombs are stopped before the parser', () => {
+  /** a one-object PDF whose only stream holds `data`, filtered by `filter` */
+  const rawPdf = (data: Uint8Array, filter = '/FlateDecode') =>
+    concat(text(`%PDF-1.4\n1 0 obj\n<< /Length ${data.length} /Filter ${filter} >>\nstream\n`), data, text('\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n'))
+  const zeros = (mib: number) => Buffer.alloc(mib * MIB)
+
+  it('[SEC-1193-BOMB] a Flate stream that inflates past 64 MiB is unreadable and PDFDocument.load never runs', async () => {
+    const load = vi.spyOn(PDFDocument, 'load')
+    expect(await admitAttachment(rawPdf(deflateSync(zeros(70))), 'bomb.pdf')).toEqual(refused('unreadable'))
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it('[SEC-1193-BOMB] the same bomb wrapped in a second Flate layer is unreadable too', async () => {
+    const load = vi.spyOn(PDFDocument, 'load')
+    expect(await admitAttachment(rawPdf(deflateSync(deflateSync(zeros(70)))), 'bomb2.pdf')).toEqual(refused('unreadable'))
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it('[SEC-1193-BOMB] the budget is shared: several streams of 30 MiB pass 64 MiB together', async () => {
+    const load = vi.spyOn(PDFDocument, 'load')
+    const one = deflateSync(zeros(30))
+    const many = concat(...[0, 1, 2].map(() => rawPdf(one)))
+    expect(await admitAttachment(many, 'shared.pdf')).toEqual(refused('unreadable'))
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['/LZW#44ecode (a #xx escape of the name)', '/LZW#44ecode'],
+    ['/LZWDecode', '/LZWDecode'],
+    ['/RL', '[/RL]'],
+    ['/RunLengthDecode', '/RunLengthDecode'],
+    ['/A85', '[/FlateDecode /A85]'],
+    ['/ASCII85Decode', '/ASCII85Decode'],
+    ['/AHx', '/AHx'],
+    ['/ASCIIHexDecode', '/ASCIIHexDecode'],
+    ['/#41#48x (every letter escaped)', '/#41#48#78'],
+  ])('[SEC-1193-BOMB] a PDF naming %s is unreadable and PDFDocument.load never runs', async (_label, filter) => {
+    const load = vi.spyOn(PDFDocument, 'load')
+    expect(await admitAttachment(rawPdf(new Uint8Array([1, 2, 3]), filter), 'filters.pdf')).toEqual(refused('unreadable'))
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it('[SEC-1193-BOMB] the guard is not blind: a PDF with ordinary Flate streams reaches PDFDocument.load', async () => {
+    const load = vi.spyOn(PDFDocument, 'load')
+    await kept(await pdf())
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  it('[SEC-1193-BOMB] a PDF with more than 100 000 `stream` keywords is unreadable before the parser', async () => {
+    const load = vi.spyOn(PDFDocument, 'load')
+    const marker = concat(text('stream\n'), new Uint8Array([0x78, 0x9c]))
+    const many = new Uint8Array(9 + 100_001 * marker.length)
+    many.set(text('%PDF-1.4\n'))
+    for (let i = 0; i < 100_001; i++) many.set(marker, 9 + i * marker.length)
+    expect(await admitAttachment(many, 'streams.pdf')).toEqual(refused('unreadable'))
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it('[SEC-1193-BOMB] a DOCX whose word/document.xml declares 1 KB and inflates past 32 MiB is unreadable', async () => {
+    const honest = zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'word/document.xml': new Uint8Array(40 * MIB) })
+    const lying = declareSize(honest, 'word/document.xml', 1024)
+    expect(await admitAttachment(lying, 'bomb.docx')).toEqual(refused('unreadable'))
+  })
+
+  it('[SEC-1193-BOMB] the DOCX control: a document.xml of 1 MiB is kept', async () => {
+    const docx = zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'word/document.xml': new Uint8Array(MIB) })
+    expect(await admitAttachment(docx, 'big.docx')).toMatchObject({ kept: true, inline: false })
+  })
+
+  it('[SEC-1193-BOMB] a broken ZIP is unreadable', async () => {
+    expect(await admitAttachment(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4, 5, 6, 7, 8]), 'broken.docx')).toEqual(refused('unreadable'))
+  })
+})
+
+/** the declared (uncompressed) size of an entry, in its local header and in its central directory record */
+function declareSize(zip: Uint8Array, entry: string, size: number): Uint8Array {
+  const out = zip.slice()
+  const view = new DataView(out.buffer)
+  const name = text(entry)
+  const named = (at: number, length: number) => length === name.length && name.every((byte, i) => out[at + i] === byte)
+  for (let i = 0; i + 46 < out.length; i++) {
+    const signature = view.getUint32(i, true)
+    if (signature === 0x04034b50 && named(i + 30, view.getUint16(i + 26, true))) view.setUint32(i + 22, size, true)
+    if (signature === 0x02014b50 && named(i + 46, view.getUint16(i + 28, true))) view.setUint32(i + 24, size, true)
+  }
+  return out
+}
+
+describe('AC4 only the allowlist is kept, by bytes', () => {
+  const header = (...b: number[]) => new Uint8Array([...b, 1, 2, 3, 4, 5, 6, 7, 8])
+  const JPEG = header(0xff, 0xd8, 0xff, 0xe0)
+  const PNG = header(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+  const WEBP = header(0x52, 0x49, 0x46, 0x46, 0x10, 0, 0, 0, 0x57, 0x45, 0x42, 0x50)
+  const ftyp = (brand: string) => concat(new Uint8Array([0, 0, 0, 0x18]), text(`ftyp${brand}`), new Uint8Array(12))
+  const docx = () => zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'word/document.xml': strToU8('<w:document/>') })
+  const xlsx = () => zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'xl/workbook.xml': strToU8('<workbook/>') })
+  const odf = (mime: string) => zipSync({ mimetype: [strToU8(mime), { level: 0 }], 'content.xml': strToU8('<office:document-content/>') })
+
+  it.each([
+    ['JPEG', JPEG, 'photo.jpg', 'image/jpeg'],
+    ['PNG', PNG, 'photo.png', 'image/png'],
+    ['WebP', WEBP, 'photo.webp', 'image/webp'],
+    ['a JPEG named .txt', JPEG, 'photo.txt', 'image/jpeg'],
+  ])('[SEC-1193-TYPES] %s is kept with its real type, inline', async (_label, bytes, name, type) => {
+    const result = await admitAttachment(bytes, name)
+    expect(result).toMatchObject({ kept: true, contentType: type, inline: true })
+    if (result.kept) expect([...result.bytes]).toEqual([...bytes])
+  })
+
+  it.each<[string, Uint8Array, string]>([
+    ...['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1', 'avif', 'avis'].map((brand): [string, Uint8Array, string] => [`HEIF family brand ${brand}`, ftyp(brand), `photo.${brand}`]),
+    ['TIFF little endian', header(0x49, 0x49, 0x2a, 0x00), 'scan.tif'],
+    ['TIFF big endian', header(0x4d, 0x4d, 0x00, 0x2a), 'scan.tiff'],
+    ['BMP', header(0x42, 0x4d), 'scan.bmp'],
+    ['DOCX', docx(), 'letter.docx'],
+    ['XLSX', xlsx(), 'sheet.xlsx'],
+    ['ODT', odf('application/vnd.oasis.opendocument.text'), 'letter.odt'],
+    ['ODS', odf('application/vnd.oasis.opendocument.spreadsheet'), 'sheet.ods'],
+    ['a TXT (upper-case extension)', text('plain words'), 'a.TXT'],
+    ['a CSV', text('a,b\n1,2\n'), 'b.csv'],
+    ['an HTML page named .txt (text by its name; it is downloaded as octet-stream, never rendered)', text('<html><body><script>alert(1)</script></body></html>'), 'page.txt'],
+  ])('[SEC-1193-TYPES] %s is kept as application/octet-stream and attachment', async (_label, bytes, name) => {
+    const result = await admitAttachment(bytes, name)
+    expect(result).toMatchObject({ kept: true, contentType: 'application/octet-stream', inline: false })
+    if (result.kept) expect([...result.bytes]).toEqual([...bytes])
+  })
+
+  it.each([
+    ['a GIF', text('GIF89a\u0001\u0000'), 'anim.gif'],
+    ['an SVG named .svg', text('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'), 'a.svg'],
+    ['an SVG named .png', text('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'), 'a.png'],
+    ['an HTML page', text('<html><body><script>alert(1)</script></body></html>'), 'page.html'],
+    ['an EXE', new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 3, 0, 0, 0]), 'setup.exe'],
+    ['a plain ZIP', zipSync({ 'a.txt': strToU8('hello') }), 'archive.zip'],
+    ['an empty ZIP', zipSync({}), 'empty.zip'],
+    ['a fake DOCX (a ZIP without word/document.xml)', zipSync({ '[Content_Types].xml': strToU8('<Types/>') }), 'fake.docx'],
+    ['an ODT with another mimetype', zipSync({ mimetype: [strToU8('application/zip'), { level: 0 }], 'content.xml': strToU8('<x/>') }), 'fake.odt'],
+    ['a .txt that holds a NUL', new Uint8Array([0x61, 0x00, 0x62]), 'x.txt'],
+    ['text named .png', text('plain words'), 'file.png'],
+    ['an ISO media file (MP4)', ftyp('isom'), 'clip.mp4'],
+    ['an empty file', new Uint8Array(0), 'empty.txt'],
+    ['unknown bytes', new Uint8Array([1, 2, 3, 4, 5]), 'x.dat'],
+  ])('[SEC-1193-TYPES] %s is refused type_not_allowed', async (_label, bytes, name) => {
+    expect(await admitAttachment(bytes, name)).toEqual(refused('type_not_allowed'))
+  })
+
+  it.each([
+    ['a DOC or XLS (OLE2)', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]), 'old.doc'],
+    ['a password-protected DOCX (OLE2 under a .docx name)', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]), 'locked.docx'],
+    ['an RTF', text('{\\rtf1\\ansi hello}'), 'letter.rtf'],
+    ['an RTF named .txt', text('{\\rtf1\\ansi hello}'), 'letter.txt'],
+  ])('[SEC-1193-TYPES] %s is refused office_legacy_or_protected', async (_label, bytes, name) => {
+    expect(await admitAttachment(bytes, name)).toEqual(refused('office_legacy_or_protected'))
+  })
+})
+
+describe('AC5 an Office file with active content is refused', () => {
+  const U = (value: string) => strToU8(value)
+  const docx = (extra: Record<string, Uint8Array> = {}, documentXml = '<w:document/>') =>
+    zipSync({ '[Content_Types].xml': U('<Types/>'), 'word/document.xml': U(documentXml), ...extra })
+  const xlsx = (extra: Record<string, Uint8Array> = {}) => zipSync({ '[Content_Types].xml': U('<Types/>'), 'xl/workbook.xml': U('<workbook/>'), ...extra })
+  const odf = (mime: string, extra: Record<string, Uint8Array> = {}, contentXml = '<office:document-content/>') =>
+    zipSync({ mimetype: [U(mime), { level: 0 }], 'content.xml': U(contentXml), ...extra })
+  const ODT = 'application/vnd.oasis.opendocument.text'
+  const ODS = 'application/vnd.oasis.opendocument.spreadsheet'
+  const RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+  const template = (target: string, mode = ' TargetMode="External"') =>
+    docx({ 'word/_rels/settings.xml.rels': U(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${RELS}/attachedTemplate" Target="${target}"${mode}/></Relationships>`) })
+  const field = (instruction: string) =>
+    `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${instruction}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`
+
+  it.each([
+    ['a DOCX with word/vbaProject.bin', () => docx({ 'word/vbaProject.bin': U('x') })],
+    ['a DOCX with word/vbaData.xml', () => docx({ 'word/vbaData.xml': U('x') })],
+    ['a DOCX with the part name in other letter case', () => docx({ 'word/VBAProject.BIN': U('x') })],
+    ['an XLSX with xl/macrosheets/', () => xlsx({ 'xl/macrosheets/sheet1.xml': U('x') })],
+    ['an XLSX with xl/externalLinks/', () => xlsx({ 'xl/externalLinks/externalLink1.xml': U('x') })],
+    ['a DOCX with word/embeddings/oleObject1.bin', () => docx({ 'word/embeddings/oleObject1.bin': U('x') })],
+    ['a DOCX with word/activeX/', () => docx({ 'word/activeX/activeX1.xml': U('x') })],
+    ['a DOCX whose attachedTemplate is an https: target', () => template('https://example.invalid/t.dotm')],
+    ['a DOCX whose attachedTemplate is an http: target', () => template('http://example.invalid/t.dotm')],
+    ['a DOCX whose attachedTemplate is a UNC target', () => template('\\\\host\\share\\t.dotm')],
+    ['a DOCX whose attachedTemplate target is written with character references', () => template('&#104;ttps://example.invalid/t.dotm')],
+    ['a DOCX with a DDEAUTO field', () => docx({}, field(' DDEAUTO c:\\\\windows\\\\system32\\\\cmd.exe "/k calc.exe" '))],
+    ['a DOCX with a DDE field', () => docx({}, field(' DDE "cmd" "/c calc" '))],
+    ['a DOCX with a DDEAUTO field split over two runs', () => docx({}, `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> DD</w:instrText></w:r><w:r><w:instrText>EAUTO cmd</w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`)],
+    ['a DOCX with a DDEAUTO fldSimple', () => docx({}, '<w:p><w:fldSimple w:instr=" DDEAUTO cmd "><w:r><w:t>x</w:t></w:r></w:fldSimple></w:p>')],
+    ['a DOCX with a DDEAUTO field under another namespace prefix', () => docx({}, '<p><r><fldChar fldCharType="begin"/></r><r><x:instrText xmlns:x="http://schemas.openxmlformats.org/wordprocessingml/2006/main"> DDEAUTO cmd </x:instrText></r><r><fldChar fldCharType="end"/></r></p>')],
+    ['an ODT with Basic/', () => odf(ODT, { 'Basic/Standard/Module1.xml': U('x') })],
+    ['an ODT with Scripts/', () => odf(ODT, { 'Scripts/python/a.py': U('x') })],
+    ['an ODS with Object 1/', () => odf(ODS, { 'Object 1/content.xml': U('x') })],
+    ['an ODT whose content.xml holds dde-connection', () => odf(ODT, {}, '<office:document-content><text:dde-connection-decl text:name="x"/><text:dde-connection/></office:document-content>')],
+    ['an ODS whose content.xml holds dde-source', () => odf(ODS, {}, '<office:document-content><table:dde-source table:name="x"/></office:document-content>')],
+  ])('[SEC-1193-OFFICE] %s is refused active_content', async (_label, build) => {
+    expect(await admitAttachment(build(), 'file.bin')).toEqual(refused('active_content'))
+  })
+
+  it.each([
+    ['a DOCX with a file:/// template', () => template('file:///C:/templates/normal.dotm')],
+    ['a DOCX whose external template is relative', () => template('normal.dotm')],
+    ['a DOCX with an http: target that is not external', () => template('https://example.invalid/t.dotm', '')],
+    ['a DOCX with a hyperlink field whose text holds the letters "dde"', () => docx({}, field(' HYPERLINK "https://example.invalid/hidden-address" '))],
+    ['a DOCX whose body text mentions DDE outside a field', () => docx({}, '<w:p><w:r><w:t>DDEAUTO is a feature of old Word versions</w:t></w:r></w:p>')],
+    ['a plain XLSX', () => xlsx()],
+    ['a plain ODT', () => odf(ODT)],
+    ['a plain ODS', () => odf(ODS)],
+  ])('[SEC-1193-OFFICE] %s is kept', async (_label, build) => {
+    expect(await admitAttachment(build(), 'file.bin')).toMatchObject({ kept: true, contentType: 'application/octet-stream', inline: false })
+  })
+})

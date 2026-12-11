@@ -4,6 +4,8 @@ import { InquiryDetailDialogView } from '@/components/admin/InquiryDetailDialogV
 import type { InquiryRow, ReplyRow } from '@/components/admin/AdminInquiriesManager'
 import type { StatusSelectOption } from '@/components/admin/StatusChangeSelect'
 import type { ContactStatus } from '@/types/database'
+import { expect, within } from 'storybook/test'
+import { storyT } from '@/stories/_storyI18n'
 import {
   FIXTURE_EMAIL_INQUIRY,
   FIXTURE_EMAIL_INQUIRY_REPLIES,
@@ -11,6 +13,7 @@ import {
   FIXTURE_INQUIRY_REPLIES,
   FIXTURE_LONG_ATTACHMENT_INQUIRY,
   FIXTURE_LONG_ATTACHMENT_INQUIRY_REPLIES,
+  FIXTURE_REFUSED_ATTACHMENT_INQUIRY,
   FIXTURE_STORED_ATTACHMENT_INQUIRY,
   FIXTURE_STORED_ATTACHMENT_INQUIRY_REPLIES,
 } from '@/stories/fixtures/admin.fixtures'
@@ -90,6 +93,22 @@ export const LongAttachmentName: Story = {
 // Task 1047: the files of a received mail are stored: each name is a link (a photo and a PDF open in a new tab, the DOCX is downloaded), under "Attachments".
 export const StoredAttachments: Story = {
   render: () => <DialogDemo inquiry={FIXTURE_STORED_ATTACHMENT_INQUIRY} replies={FIXTURE_STORED_ATTACHMENT_INQUIRY_REPLIES} />,
+}
+
+// Task 1193: a file that was not kept shows its name, its size and why, under "Attachments": one stored photo, then each reason code once (the last name has 200 characters and wraps).
+// The dialog is a portal, so `play` reads `document.body`; every reason is the text of the locale of the toolbar.
+export const RefusedAttachments: Story = {
+  render: () => <DialogDemo inquiry={FIXTURE_REFUSED_ATTACHMENT_INQUIRY} replies={FIXTURE_STORED_ATTACHMENT_INQUIRY_REPLIES} />,
+  play: async ({ globals }) => {
+    const locale = (globals?.locale as string | undefined) ?? 'en'
+    const body = within(document.body)
+    for (const code of ['type_not_allowed', 'office_legacy_or_protected', 'active_content', 'pdf_protected', 'unreadable']) {
+      await expect(await body.findByText(storyT(locale, `admin.inquiries.attachment_refused_${code}`))).toBeTruthy()
+    }
+    // the first list is titled "Attachments": every file is stored or has its reason
+    await expect((await body.findAllByText(storyT(locale, 'admin.inquiries.attachments_title'))).length).toBeGreaterThan(0)
+    await expect(body.queryByText(storyT(locale, 'admin.inquiries.attachments_not_kept'))).toBeNull()
+  },
 }
 
 export const Sending: Story = {

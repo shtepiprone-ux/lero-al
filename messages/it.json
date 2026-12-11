@@ -1234,7 +1234,12 @@
       "customer_message": "Messaggio del cliente",
       "attachments_not_kept": "Allegati (non conservati)",
       "attachments_title": "Allegati",
-      "attachment_unnamed": "File senza nome"
+      "attachment_unnamed": "File senza nome",
+      "attachment_refused_type_not_allowed": "Non conservato: questo tipo di file non è accettato. Accettati: foto (non GIF), PDF, DOCX, XLSX, ODT, ODS, TXT e CSV.",
+      "attachment_refused_office_legacy_or_protected": "Non conservato: un file Word o Excel vecchio o protetto da password. Chiedi al mittente un DOCX, XLSX o PDF non protetto.",
+      "attachment_refused_active_content": "Non conservato: il documento contiene macro, oggetti incorporati o collegamenti che eseguono codice.",
+      "attachment_refused_pdf_protected": "Non conservato: il PDF è protetto da password, quindi non è stato possibile controllarlo e ripulirlo.",
+      "attachment_refused_unreadable": "Non conservato: il file è danneggiato o troppo complesso da controllare."
     },
     "support": {
       "new_complaint_btn": "Nuovo reclamo",

@@ -239,8 +239,8 @@ const eslintConfig = defineConfig([
       // B: Listing status governance exceptions (see LISTING_STATUS_IGNORES above)
       ...LISTING_STATUS_IGNORES,
       // D: SSR governance exception — Mantine's ColorSchemeScript sets data-mantine-color-scheme
-      //    on <html> before hydration, so suppressHydrationWarning stays on the root layout (Task 1200)
-      "src/app/[[]locale]/layout.tsx",
+      //    on <html> before hydration, so suppressHydrationWarning stays on the one file that renders <html> (Task 1200 Revision 2: src/app/RootDocument.tsx)
+      "src/app/RootDocument.tsx",
     ],
     rules: {
       "no-restricted-syntax": [
@@ -353,14 +353,14 @@ const eslintConfig = defineConfig([
         // ── D. SSR / hydration governance ─────────────────────────────────
         //
         // suppressHydrationWarning masks hydration mismatches instead of fixing them.
-        // Exception: app/[locale]/layout.tsx (in ignores above) — Mantine ColorSchemeScript sets data-mantine-color-scheme on <html> before hydration.
+        // Exception: app/RootDocument.tsx (in ignores above) — Mantine ColorSchemeScript sets data-mantine-color-scheme on <html> before hydration.
         // All other hydration issues must be fixed at the deterministic rendering layer.
         // See: docs/ai-behavior.md §SSR/Hydration Governance Enforcement
         {
           selector: "JSXAttribute[name.name='suppressHydrationWarning']",
           message:
             "suppressHydrationWarning is forbidden. Fix the hydration mismatch at root cause. " +
-            "Exception: app/[locale]/layout.tsx (Mantine ColorSchemeScript sets data-mantine-color-scheme on <html> before hydration). " +
+            "Exception: app/RootDocument.tsx (Mantine ColorSchemeScript sets data-mantine-color-scheme on <html> before hydration). " +
             "See docs/ai-behavior.md — SSR/Hydration Governance Enforcement.",
         },
       ],

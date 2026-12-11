@@ -169,13 +169,25 @@ describe('the guest page\'s lists (Task 1200 AC8)', () => {
     expect(anonDb.log).toEqual([])
   })
 
-  it('an empty database gives two empty lists, and a failed read empties only its list', async () => {
+  it('an empty database gives two empty lists', async () => {
     anonDb = createFakeDb({ listings: [] })
     expect(await loadGuestHomeListings()).toEqual({ featured: [], latest: [] })
-    anonDb = createFakeDb(seed())
+  })
+
+  // Task 1200 Revision 2 R2-2 (Review 1 F2): the page is kept by ISR for five minutes; a read that failed must not become the kept page, so it throws and the last good page stays
+  it('[SEC-1200-GUEST-FAILED-READ-THROWS] a failed featured read, or a failed latest read, rejects: it is not an empty rail', async () => {
     failingLimit(anonDb, 6)
-    const result = await loadGuestHomeListings()
-    expect(result.featured).toEqual([])
-    expect(ids(result.latest as { id: string }[])).toEqual(['l4', 'l1', 'l2'])
+    await expect(loadGuestHomeListings()).rejects.toMatchObject({ message: 'boom' })
+    anonDb = createFakeDb(seed())
+    failingLimit(anonDb, 8)
+    await expect(loadGuestHomeListings()).rejects.toMatchObject({ message: 'boom' })
+  })
+
+  it('the signed-in loader keeps main\'s empty rail for the same failure (guest request, and a session)', async () => {
+    failingLimit(anonDb, 6)
+    expect((await loadHomeListings(sessionDb.client as never)).featured).toEqual([])
+    h.guest = false
+    failingLimit(sessionDb, 8)
+    expect((await loadHomeListings(sessionDb.client as never)).latest).toEqual([])
   })
 })

@@ -7,6 +7,10 @@
  * Task 1200 AC4: the guest frame and the guest home equal the signed-in ones for a visitor without a session: the element tree of `GuestLayout` equals that of
  * `SiteLayout` with `resolveSession` → `{ user: null }`, and `HomeContent` gets the same lists and an empty favourite set.
  *
+ * Task 1200 Revision 2 R2-2 (Review 1 F2): a failed read in the guest tree throws, so ISR keeps the last good page (`incremental-static-regeneration.md`: "the last successfully
+ * generated data will continue to be served"); a swallowed failure would be cached for every guest for five minutes. With the database (the anon double) or the settings
+ * answering an error, `GuestHomePage` and `GuestLayout` reject, while `HomePage` and `SiteLayout` still render the empty rails and the default frame as on `main`.
+ *
  * The client components (`Header`, `AuthProvider`, the three performance components) are named doubles; the database is the in-memory double (`createFakeDb`) behind
  * the anon client and the settings are none. The element trees are read; nothing is rendered. Every value is a synthetic placeholder.
  */
@@ -14,7 +18,15 @@ import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeDb, type Row } from '@/tests/fakeSupabase'
 
-const h = vi.hoisted(() => ({ deny: true, t: (key: string) => key }))
+const h = vi.hoisted(() => ({
+  deny: true,
+  t: (key: string) => key,
+  /** the settings read answers an error */
+  settingsFail: false,
+  /** the signed-in home (R2-2): its lists come from the real `loadHomeListings` with a visitor's session client and `isGuestRequest()` → false */
+  signedIn: false,
+  session: null as unknown,
+}))
 const denied = (what: string) => new Error(`REQUEST_API_READ ${what}`)
 const blocked = (what: string) => { if (h.deny) throw denied(what) }
 
@@ -22,7 +34,7 @@ vi.mock('next/headers', () => ({
   cookies: async () => { blocked('cookies()'); return { getAll: () => [], get: () => undefined } },
   headers: async () => { blocked('headers()'); return { get: () => null } },
 }))
-vi.mock('@/lib/supabase/server', () => ({ createClient: async () => { blocked('createClient()'); return { name: 'session client' } } }))
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => { blocked('createClient()'); return h.session ?? { name: 'session client' } } }))
 vi.mock('@/lib/auth/server', () => ({
   resolveSession: async () => { blocked('resolveSession()'); return { user: null } },
   getUser: async () => { blocked('getUser()'); return null },
@@ -33,7 +45,7 @@ vi.mock('next-intl/server', () => ({
   getLocale: async () => 'sq',
 }))
 vi.mock('@/modules/admin/lib/settings', () => ({
-  getSettings: async () => ({}),
+  getSettings: async () => { if (h.settingsFail) throw new Error('settings read failed'); return {} },
   getSetting: async (_key: string, fallback: string) => fallback,
   getFooterContent: async () => null,
 }))
@@ -44,7 +56,7 @@ vi.mock('@/components/shared/PerformanceStoreInit', () => ({ PerformanceStoreIni
 vi.mock('@/components/shared/PerfDevOverlay', () => ({ PerfDevOverlay: function PerfDevOverlay() { return null } }))
 vi.mock('@/lib/cache/publicData', () => ({
   readPublic: async (_namespace: string, _id: string, loader: () => Promise<unknown>) => loader(),
-  isGuestRequest: async () => { throw denied('isGuestRequest()') },
+  isGuestRequest: async () => { if (!h.signedIn) throw denied('isGuestRequest()'); return false },
 }))
 let anonDb = createFakeDb()
 vi.mock('@/lib/supabase/anon', () => ({ createAnonClient: () => anonDb.client }))
@@ -52,7 +64,7 @@ vi.mock('@/modules/listings/lib/loadUserFavoriteListingIds', () => ({ loadUserFa
 // the signed-in home reads the lists of a visitor without a session: those of the guest loader (AC4)
 vi.mock('@/modules/listings/lib/homeListings', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/modules/listings/lib/homeListings')>()
-  return { ...actual, loadHomeListings: async () => actual.loadGuestHomeListings() }
+  return { ...actual, loadHomeListings: async (session: never) => (h.signedIn ? actual.loadHomeListings(session) : actual.loadGuestHomeListings()) }
 })
 
 import GuestLayout from '../layout'
@@ -71,8 +83,22 @@ const params = Promise.resolve({ locale: 'sq' })
 
 beforeEach(() => {
   h.deny = true
+  h.settingsFail = false
+  h.signedIn = false
+  h.session = null
   anonDb = createFakeDb(seed())
 })
+
+/** the query whose `.limit(n)` is asked (6: featured, 8: latest and the cities) answers with a database error */
+function failingLimit(db: ReturnType<typeof createFakeDb>, n: number) {
+  const real = db.client.from
+  db.client.from = ((t: string) => {
+    const c = real(t) as Record<string, unknown>
+    const limit = c.limit as (k: number) => unknown
+    c.limit = (k: number) => (k === n ? { then: (r: (v: unknown) => void) => r({ data: null, error: { message: 'boom', name: 'PostgrestError' } }) } : limit(k))
+    return c
+  }) as never
+}
 
 // ── the walk ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -183,5 +209,51 @@ describe('the guest frame and home equal the signed-in ones for a visitor withou
     expect(guest.props.guest).toBe(true)
     expect(signedIn.props.guest).toBe(false)
     expect(guest.props).toEqual({ ...signedIn.props, guest: true })
+  })
+})
+
+// ── a failed read in the guest tree throws; the signed-in tree keeps main's empty rails ─────────────────────────────────────────────────────────────────────────
+describe('a failed read is not cached for every guest (Task 1200 Revision 2 R2-2)', () => {
+  it('[SEC-1200-GUEST-FAILED-READ-THROWS] GuestHomePage rejects when the featured read fails, and when the latest read fails', async () => {
+    h.deny = false
+    failingLimit(anonDb, 6)
+    await expect(GuestHomePage({ params })).rejects.toBeDefined()
+    anonDb = createFakeDb(seed())
+    failingLimit(anonDb, 8)
+    await expect(GuestHomePage({ params })).rejects.toBeDefined()
+  })
+
+  it('[SEC-1200-GUEST-FAILED-READ-THROWS] GuestLayout rejects when the settings read fails', async () => {
+    h.deny = false
+    h.settingsFail = true
+    await expect(GuestLayout({ children: <p>child</p>, params })).rejects.toThrow('settings read failed')
+  })
+
+  it('the same reads, answered, render: no rejection without a failure', async () => {
+    h.deny = false
+    await expect(GuestHomePage({ params })).resolves.toBeDefined()
+    await expect(GuestLayout({ children: <p>child</p>, params })).resolves.toBeDefined()
+  })
+
+  it('HomePage keeps main\'s empty rail when its read fails: the other rail arrives, nothing rejects', async () => {
+    h.deny = false
+    h.signedIn = true
+    const sessionDb = createFakeDb(seed())
+    failingLimit(sessionDb, 6)
+    h.session = sessionDb.client
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const home = (await HomePage()) as El
+    expect(home.type).toBe(HomeContent)
+    expect(home.props.featured).toEqual([])
+    expect((home.props.latest as { id: string }[]).map((l) => l.id)).toEqual(['l4', 'l1', 'l2'])
+    expect(anonDb.log).toEqual([])
+  })
+
+  it('SiteLayout keeps main\'s frame when the settings read fails: it renders with the default site name', async () => {
+    h.deny = false
+    h.settingsFail = true
+    const tree = (await SiteLayout({ children: <p>child</p> })) as El
+    expect(tree.props.initialUser).toBeNull()
+    expect(JSON.stringify(shape(tree))).toContain('Lero.al')
   })
 })

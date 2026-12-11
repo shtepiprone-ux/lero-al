@@ -67,6 +67,30 @@ describe('<PopularLocations guest /> (Task 1200 AC8)', () => {
   })
 })
 
+/** the query whose `.limit(8)` is asked (the cities) answers with a database error */
+function failingCities(db: ReturnType<typeof createFakeDb>) {
+  const real = db.client.from
+  db.client.from = ((t: string) => {
+    const c = real(t) as Record<string, unknown>
+    const limit = c.limit as (k: number) => unknown
+    c.limit = (k: number) => (k === 8 ? { then: (r: (v: unknown) => void) => r({ data: null, error: { message: 'boom', name: 'PostgrestError' } }) } : limit(k))
+    return c
+  }) as never
+}
+
+describe('a failed read in the guest section is not cached (Task 1200 Revision 2 R2-2)', () => {
+  it('[SEC-1200-GUEST-FAILED-READ-THROWS] <PopularLocations guest /> rejects when the anon query answers an error: it is not an empty section', async () => {
+    failingCities(anonDb)
+    await expect(PopularLocations({ guest: true })).rejects.toMatchObject({ message: 'boom' })
+    expect(h.sessionClients).toBe(0)
+  })
+
+  it('without `guest` the component of main hides the section for the same failure (a request is lost, not a cache)', async () => {
+    failingCities(sessionDb)
+    expect(await PopularLocations({})).toBeNull()
+  })
+})
+
 describe('<PopularLocations /> without `guest` is the component of main', () => {
   it('asks isGuestRequest, and for a request that is not a guest reads with the session client', async () => {
     const view = (await PopularLocations({})) as View

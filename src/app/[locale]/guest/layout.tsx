@@ -15,20 +15,12 @@ import { isBrandImageUrl } from '@/lib/uploads/imageUrl'
 // request (no cookie, no header, no session client), because the page is built once for everyone and kept by ISR; the settings come from the shared `unstable_cache`.
 export { generateMetadata } from '../(site)/layout'
 
-/** the settings, or none when the read fails: every value then falls back to what `main` showed (as `(site)/layout.tsx`) */
-async function readSettings(keys: string[]): Promise<Record<string, string>> {
-  try {
-    return await getSettings(keys)
-  } catch {
-    return {}
-  }
-}
-
 export default async function GuestLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {
   const { locale } = await params
   // the language comes from the address: next-intl would otherwise read it from the request's headers, which would make the page dynamic
   setRequestLocale(locale)
-  const settings = await readSettings(['logo_url', 'site_name'])
+  // Revision 2 (R2-2): a failed settings read throws (`(site)/layout.tsx` falls back to the defaults): ISR then keeps the last good page, not a page without the logo for five minutes
+  const settings = await getSettings(['logo_url', 'site_name'])
 
   return (
     <AuthProvider initialUser={null}>

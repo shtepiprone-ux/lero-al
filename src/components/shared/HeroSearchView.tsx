@@ -73,7 +73,7 @@ export function HeroSearchView({
 
         {/* Search bar — §6c gray track (Task 652, radius corrected Task 652 R8): `bg`/`bd` are
             Mantine style props, not Tailwind classes, because `@mantine/core/styles.css` is
-            imported unlayered in `src/app/layout.tsx` (no `@layer mantine` wrapper) — component
+            imported unlayered in `src/app/RootDocument.tsx` (no `@layer mantine` wrapper) — component
             CSS always wins over `@layer utilities` regardless of source order (Task 650/651).
             Kept as `Box`, NOT `Paper` — Paper's own component CSS (defaultProps.radius='2xl',
             shadow, border-color) would win over any Tailwind class unconditionally (Task 650

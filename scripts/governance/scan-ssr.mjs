@@ -86,19 +86,19 @@ for (const file of walkTsx(SRC)) {
   const isLibUtility = /src[/\\]lib[/\\]/.test(relPath);
 
   // Known exceptions for suppressHydrationWarning
-  // Mantine's ColorSchemeScript sets data-mantine-color-scheme on <html> before hydration (Task 1200); the root layout is src/app/[locale]/layout.tsx
-  const isRootLayout = /app[/\\]\[locale\][/\\]layout\.tsx$/.test(relPath);
+  // Mantine's ColorSchemeScript sets data-mantine-color-scheme on <html> before hydration (Task 1200); the one file that renders <html> is src/app/RootDocument.tsx
+  const isRootLayout = /app[/\\]RootDocument\.tsx$/.test(relPath);
 
   lines.forEach((line, i) => {
     const lineNum = i + 1;
 
     // ── Rule S1: suppressHydrationWarning ────────────────────────────────────
-    // Exception: app/[locale]/layout.tsx (Mantine ColorSchemeScript sets data-mantine-color-scheme on <html> before hydration)
+    // Exception: app/RootDocument.tsx (Mantine ColorSchemeScript sets data-mantine-color-scheme on <html> before hydration)
     if (/suppressHydrationWarning/.test(line) && !isRootLayout) {
       finding(
         'CRITICAL',
         file, lineNum,
-        'suppressHydrationWarning detected. Fix the hydration mismatch at root cause. Exception: app/[locale]/layout.tsx (Mantine ColorSchemeScript sets data-mantine-color-scheme on <html> before hydration).',
+        'suppressHydrationWarning detected. Fix the hydration mismatch at root cause. Exception: app/RootDocument.tsx (Mantine ColorSchemeScript sets data-mantine-color-scheme on <html> before hydration).',
         'suppressHydrationWarning'
       );
     }

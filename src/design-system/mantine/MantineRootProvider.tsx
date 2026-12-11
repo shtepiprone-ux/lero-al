@@ -14,7 +14,7 @@ interface MantineRootProviderProps {
 /**
  * Root Mantine provider — single client boundary for the entire app.
  *
- * Placed in the root App Router layout (src/app/layout.tsx) so it wraps
+ * Placed in the document of every root layout (src/app/RootDocument.tsx) so it wraps
  * both public ([locale]) and admin routes without duplication.
  *
  * Light-only theme: owner requires one theme (Light). defaultColorScheme="light"
@@ -23,7 +23,7 @@ interface MantineRootProviderProps {
  * on initial load.
  *
  * CSS imports (@mantine/core/styles.css, @mantine/notifications/styles.css)
- * are in src/app/layout.tsx (server component) per the Next.js App Router
+ * are in src/app/RootDocument.tsx (server component) per the Next.js App Router
  * convention — CSS in server components is hoisted to <head> automatically.
  */
 export function MantineRootProvider({ children }: MantineRootProviderProps) {

@@ -125,11 +125,18 @@ export async function proxy(request: NextRequest) {
   //     directly it is a 404 (a second address would be a second cache entry outside this rule). A GET or HEAD of exactly `/<locale>` or `/<locale>/` that carries no
   //     Supabase session cookie (the rule of the Redis cache, `isSupabaseSessionCookie`; only names are read) is rewritten to it, the query kept; the rewrite target is
   //     the matched code of the fixed list plus `/guest`, never input. A request with a session, a POST and every other path pass on to the site's own tree.
+  //     Revision 2 (R2-4): the rewrite carries what next-intl's own response (step 4) gives that request on `main`: the `Link` header of the language alternates and its cookies
+  //     (`NEXT_LOCALE`, when `Accept-Language` names another language); the rest of that response (its rewrite, its request headers) is not used.
   if (pathLocale && (pathname === `/${pathLocale}/guest` || pathname.startsWith(`/${pathLocale}/guest/`))) return withPolicy(new NextResponse(null, { status: 404 }))
   if (isPage && pathLocale && (pathname === `/${pathLocale}` || pathname === `/${pathLocale}/`) && !request.cookies.getAll().some((c) => isSupabaseSessionCookie(c.name))) {
     // built, not cloned: a clone of `/sq/` keeps its trailing slash, and the cached page has one address, `/<locale>/guest`
     const target = new URL(`/${pathLocale}/guest${request.nextUrl.search}`, request.nextUrl.origin)
-    return withPolicy(withSessionLocale(withSession(NextResponse.rewrite(target, { request }))))
+    const intl = (await getI18nMiddleware())(request) as NextResponse
+    const rewrite = NextResponse.rewrite(target, { request })
+    const link = intl.headers.get('Link')
+    if (link) rewrite.headers.set('Link', link)
+    for (const cookie of intl.cookies.getAll()) rewrite.cookies.set(cookie)
+    return withPolicy(withSessionLocale(withSession(rewrite)))
   }
 
   // 4. next-intl locale routing with the staff-chosen default locale

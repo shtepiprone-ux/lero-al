@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "b84b361310d60ca96317c606451ab306010cb647",
- "fetchedOn": "2026-12-11T13:08:19.566Z",
+ "commit": "28fde8e75c54b28c5e324219a982bdb58fe388ff",
+ "fetchedOn": "2026-12-11T13:40:39.470Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -449,7 +449,7 @@
    "name": "JSON_Web_Token",
    "file": "JSON_Web_Token_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html",
-   "sha": "d7dd835adc3cccfb52e83f4c4b01808597c6e376",
+   "sha": "a07758912add86231cd0d132cb5179eb0d8b9bd8",
    "title": "JSON Web Token Cheat Sheet"
   },
   {

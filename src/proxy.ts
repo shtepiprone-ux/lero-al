@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { refreshSession } from '@/lib/auth/middleware'
 import { safeNextPath } from '@/lib/auth/safeRedirect'
 import { servedAppOrigins } from '@/lib/auth/trustedOrigin'
+import { isSupabaseSessionCookie } from '@/lib/auth/sessionCookie'
 import { carriesScriptReportOnly, newScriptNonce, scriptReportOnlyPolicy } from '@/lib/security/headers'
 import { UI_LOCALE_COOKIE, uiLocaleCookieOptions } from '@/i18n/uiLocale'
 
@@ -118,6 +119,17 @@ export async function proxy(request: NextRequest) {
     const redirect = NextResponse.redirect(target, 307)
     redirect.headers.set('Cache-Control', 'private, no-store')
     return withPolicy(withSessionLocale(withSession(redirect)))
+  }
+
+  // 3a. Task 1200: the cached guest page. `/<locale>/guest` is the internal path of the ISR tree a guest's home is served from (`src/app/[locale]/guest`): asked for
+  //     directly it is a 404 (a second address would be a second cache entry outside this rule). A GET or HEAD of exactly `/<locale>` or `/<locale>/` that carries no
+  //     Supabase session cookie (the rule of the Redis cache, `isSupabaseSessionCookie`; only names are read) is rewritten to it, the query kept; the rewrite target is
+  //     the matched code of the fixed list plus `/guest`, never input. A request with a session, a POST and every other path pass on to the site's own tree.
+  if (pathLocale && (pathname === `/${pathLocale}/guest` || pathname.startsWith(`/${pathLocale}/guest/`))) return withPolicy(new NextResponse(null, { status: 404 }))
+  if (isPage && pathLocale && (pathname === `/${pathLocale}` || pathname === `/${pathLocale}/`) && !request.cookies.getAll().some((c) => isSupabaseSessionCookie(c.name))) {
+    // built, not cloned: a clone of `/sq/` keeps its trailing slash, and the cached page has one address, `/<locale>/guest`
+    const target = new URL(`/${pathLocale}/guest${request.nextUrl.search}`, request.nextUrl.origin)
+    return withPolicy(withSessionLocale(withSession(NextResponse.rewrite(target, { request }))))
   }
 
   // 4. next-intl locale routing with the staff-chosen default locale

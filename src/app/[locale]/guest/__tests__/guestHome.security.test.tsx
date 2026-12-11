@@ -1,0 +1,187 @@
+// @vitest-environment node
+/**
+ * Task 1200 AC3 (T1) [SEC-1200-GUEST-NO-REQUEST]: the guest tree is cached for everyone (ISR, `revalidate = 300`), so it must read nothing of the request. `next/headers`
+ * (`cookies`, `headers`), the session client of `@/lib/supabase/server` and `@/lib/auth/server` are doubles that THROW; `GuestLayout`, `GuestHomePage` and every async
+ * component of their element trees (walked recursively: `Footer`, `PopularLocations`) resolve. The walk fails when it visited no async component (the empty input).
+ * The segment config is `revalidate === 300` and `generateStaticParams()` → `[]` (the empty list that lets a path be built at runtime and revalidated).
+ * Task 1200 AC4: the guest frame and the guest home equal the signed-in ones for a visitor without a session: the element tree of `GuestLayout` equals that of
+ * `SiteLayout` with `resolveSession` → `{ user: null }`, and `HomeContent` gets the same lists and an empty favourite set.
+ *
+ * The client components (`Header`, `AuthProvider`, the three performance components) are named doubles; the database is the in-memory double (`createFakeDb`) behind
+ * the anon client and the settings are none. The element trees are read; nothing is rendered. Every value is a synthetic placeholder.
+ */
+import React from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createFakeDb, type Row } from '@/tests/fakeSupabase'
+
+const h = vi.hoisted(() => ({ deny: true, t: (key: string) => key }))
+const denied = (what: string) => new Error(`REQUEST_API_READ ${what}`)
+const blocked = (what: string) => { if (h.deny) throw denied(what) }
+
+vi.mock('next/headers', () => ({
+  cookies: async () => { blocked('cookies()'); return { getAll: () => [], get: () => undefined } },
+  headers: async () => { blocked('headers()'); return { get: () => null } },
+}))
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => { blocked('createClient()'); return { name: 'session client' } } }))
+vi.mock('@/lib/auth/server', () => ({
+  resolveSession: async () => { blocked('resolveSession()'); return { user: null } },
+  getUser: async () => { blocked('getUser()'); return null },
+}))
+vi.mock('next-intl/server', () => ({
+  setRequestLocale: () => {},
+  getTranslations: async () => h.t,
+  getLocale: async () => 'sq',
+}))
+vi.mock('@/modules/admin/lib/settings', () => ({
+  getSettings: async () => ({}),
+  getSetting: async (_key: string, fallback: string) => fallback,
+  getFooterContent: async () => null,
+}))
+vi.mock('@/modules/auth/context/AuthContext', () => ({ AuthProvider: function AuthProvider({ children }: { children?: React.ReactNode }) { return children ?? null } }))
+vi.mock('@/components/layout/Header', () => ({ Header: function Header() { return null } }))
+vi.mock('@/components/shared/WebVitalsReporter', () => ({ WebVitalsReporter: function WebVitalsReporter() { return null } }))
+vi.mock('@/components/shared/PerformanceStoreInit', () => ({ PerformanceStoreInit: function PerformanceStoreInit() { return null } }))
+vi.mock('@/components/shared/PerfDevOverlay', () => ({ PerfDevOverlay: function PerfDevOverlay() { return null } }))
+vi.mock('@/lib/cache/publicData', () => ({
+  readPublic: async (_namespace: string, _id: string, loader: () => Promise<unknown>) => loader(),
+  isGuestRequest: async () => { throw denied('isGuestRequest()') },
+}))
+let anonDb = createFakeDb()
+vi.mock('@/lib/supabase/anon', () => ({ createAnonClient: () => anonDb.client }))
+vi.mock('@/modules/listings/lib/loadUserFavoriteListingIds', () => ({ loadUserFavoriteListingIds: async () => new Set<string>() }))
+// the signed-in home reads the lists of a visitor without a session: those of the guest loader (AC4)
+vi.mock('@/modules/listings/lib/homeListings', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/modules/listings/lib/homeListings')>()
+  return { ...actual, loadHomeListings: async () => actual.loadGuestHomeListings() }
+})
+
+import GuestLayout from '../layout'
+import GuestHomePage, { generateStaticParams, revalidate } from '../page'
+import SiteLayout from '../../(site)/layout'
+import HomePage from '../../(site)/page'
+import { HomeContent } from '../../homeContent'
+
+const DAY = 86_400_000
+const listing = (id: string, extra: Row = {}): Row => ({ id, title: `Placeholder ${id}`, status: 'active', expires_at: new Date(Date.now() + 30 * DAY).toISOString(), is_premium: false, created_at: `2026-01-0${id.slice(-1)}`, ...extra })
+const seed = (): Record<string, Row[]> => ({
+  listings: [listing('l1', { is_premium: true }), listing('l2'), listing('l3', { status: 'sold' }), listing('l4', { is_premium: true })],
+  locations: [{ id: 1, name_al: 'Qyteti 1', name_en: 'City 1', slug: 'city-1', type: 'city', is_featured: true, display_order: 1, image_url: null }],
+})
+const params = Promise.resolve({ locale: 'sq' })
+
+beforeEach(() => {
+  h.deny = true
+  anonDb = createFakeDb(seed())
+})
+
+// ── the walk ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+type El = React.ReactElement<Record<string, unknown>>
+const isEl = (v: unknown): v is El => typeof v === 'object' && v !== null && '$$typeof' in v && 'props' in v
+const isAsync = (fn: unknown) => typeof fn === 'function' && fn.constructor.name === 'AsyncFunction'
+
+/**
+ * Calls every function component of the tree and walks what it returns. An async component must resolve (a request read throws `REQUEST_API_READ` and fails the test);
+ * a sync one that cannot run outside a render (a client component's hooks) is read through its props only. Returns the names of the async components it visited.
+ */
+async function walk(node: unknown, visited: string[] = []): Promise<string[]> {
+  if (Array.isArray(node)) {
+    for (const child of node) await walk(child, visited)
+    return visited
+  }
+  if (!isEl(node)) return visited
+  const { type, props } = node
+  let produced: unknown
+  let ran = false
+  if (typeof type === 'function') {
+    const call = type as (p: unknown) => unknown
+    if (isAsync(type)) {
+      produced = await call(props)
+      visited.push(type.name)
+      ran = true
+    } else {
+      try { produced = call(props); ran = true } catch (err) {
+        if (err instanceof Error && err.message.startsWith('REQUEST_API_READ')) throw err
+      }
+    }
+  }
+  if (ran) await walk(produced, visited)
+  else for (const value of Object.values(props)) await walk(value, visited)
+  return visited
+}
+
+/** the walk that fails when it visited no async component: a walk over nothing proves nothing */
+async function walkAsync(root: unknown): Promise<string[]> {
+  const visited = await walk(root)
+  if (visited.length === 0) throw new Error('the walk visited no async component')
+  return visited
+}
+
+describe('[SEC-1200-GUEST-NO-REQUEST] the guest tree reads nothing of the request (Task 1200 AC3)', () => {
+  it('GuestLayout resolves with the request APIs throwing, and its tree holds the async Footer', async () => {
+    const tree = await GuestLayout({ children: <p>child</p>, params })
+    expect(await walkAsync(tree)).toContain('Footer')
+  })
+
+  it('GuestHomePage resolves with the request APIs throwing, and its tree holds the async PopularLocations', async () => {
+    const tree = await GuestHomePage({ params })
+    expect(await walkAsync(tree)).toContain('PopularLocations')
+  })
+
+  it('the metadata of the guest layout reads no request API', async () => {
+    const { generateMetadata } = await import('../layout')
+    await expect(generateMetadata({ params })).resolves.toMatchObject({ title: expect.any(String) })
+  })
+
+  it('the walk itself fails on an empty input and on a tree with no async component, and a request read in an async component fails the walk', async () => {
+    await expect(walkAsync(null)).rejects.toThrow('visited no async component')
+    await expect(walkAsync(<p>nothing async</p>)).rejects.toThrow('visited no async component')
+    const Reads = async function Reads() { await (await import('next/headers')).cookies(); return null }
+    await expect(walkAsync(<Reads />)).rejects.toThrow('REQUEST_API_READ cookies()')
+    await expect(walkAsync(<div><Reads /></div>)).rejects.toThrow('REQUEST_API_READ cookies()')
+  })
+
+  it('the page is cached for five minutes and built at runtime: revalidate is 300, generateStaticParams is empty', async () => {
+    expect(revalidate).toBe(300)
+    expect(await generateStaticParams()).toEqual([])
+  })
+})
+
+// ── the guest tree equals the signed-in one for a visitor without a session ─────────────────────────────────────────────────────────────────────────────────
+
+/** an element tree as data: component names, props (functions as `[function]`), children; two trees that look alike are equal */
+function shape(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(shape)
+  if (isEl(node)) {
+    const { children, ...rest } = node.props
+    const type = node.type as unknown
+    const name = typeof type === 'string' ? type : typeof type === 'function' ? type.name : typeof type === 'symbol' ? String(type) : ((type as { displayName?: string }).displayName ?? 'object')
+    return { type: name, props: Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, shape(v)])), children: shape(children) }
+  }
+  return typeof node === 'function' ? '[function]' : node
+}
+
+describe('the guest frame and home equal the signed-in ones for a visitor without a session (Task 1200 AC4)', () => {
+  it('the element tree of GuestLayout equals that of SiteLayout with resolveSession → { user: null }', async () => {
+    h.deny = false
+    const child = <p>child</p>
+    const guest = await GuestLayout({ children: child, params })
+    const signedIn = await SiteLayout({ children: child })
+    expect(shape(guest)).toEqual(shape(signedIn))
+    expect((guest as El).props.initialUser).toBeNull()
+  })
+
+  it('HomeContent gets the same lists and an empty favourite set, and only `guest` differs', async () => {
+    h.deny = false
+    const guest = (await GuestHomePage({ params })) as El
+    const signedIn = (await HomePage()) as El
+    expect(guest.type).toBe(HomeContent)
+    expect(signedIn.type).toBe(HomeContent)
+    expect((guest.props.featured as { id: string }[]).map((l) => l.id)).toEqual(['l4', 'l1'])
+    expect((guest.props.latest as { id: string }[]).map((l) => l.id)).toEqual(['l4', 'l1', 'l2'])
+    expect((guest.props.favoriteIds as Set<string>).size).toBe(0)
+    expect(guest.props.guest).toBe(true)
+    expect(signedIn.props.guest).toBe(false)
+    expect(guest.props).toEqual({ ...signedIn.props, guest: true })
+  })
+})

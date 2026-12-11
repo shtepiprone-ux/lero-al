@@ -115,8 +115,9 @@ describe('setListingPremium', () => {
   it('switches the flag on with an end date and refreshes the admin lists and the public pages in every language', async () => {
     expect(await setListingPremium('l1', true, NEXT_YEAR)).toEqual({ ok: true })
     expect(db.tables.listings[0]).toMatchObject({ is_premium: true, premium_until: NEXT_YEAR })
-    expect(paths).toEqual(expect.arrayContaining(['/[locale]/admin/listings', '/[locale]/admin/badges', '/sq/listings', '/en/listings/flat-1', '/uk/listings', '/it/listings/flat-1']))
-    expect(paths).toHaveLength(2 + 8)
+    // Task 1200: `expirePublic('listings')` also revalidates the cached guest pages, once
+    expect(paths).toEqual(expect.arrayContaining(['/[locale]/guest', '/[locale]/admin/listings', '/[locale]/admin/badges', '/sq/listings', '/en/listings/flat-1', '/uk/listings', '/it/listings/flat-1']))
+    expect(paths).toHaveLength(1 + 2 + 8)
   })
 
   it('without an end date the old one is left alone; with null it is cleared', async () => {
@@ -162,7 +163,8 @@ describe('deleteListing', () => {
     // Task 964 R1-2: the sitemap files expire; Task 1164: 'site-stats', a tag no cache carries, is not expired
     expect(tags).not.toContain('site-stats')
     expect(tags).toEqual([PUBLIC_LISTINGS_CACHE_TAG])
-    expect(paths).toEqual(['/[locale]/admin/listings', '/sq/listings', '/en/listings', '/uk/listings', '/it/listings'])
+    // Task 1200: `expirePublic('listings')` first revalidates the cached guest pages
+    expect(paths).toEqual(['/[locale]/guest', '/[locale]/admin/listings', '/sq/listings', '/en/listings', '/uk/listings', '/it/listings'])
   })
 
   it('a database failure deletes nothing and refreshes nothing', async () => {
@@ -187,7 +189,10 @@ describe('locations', () => {
     expect(db.tables.locations.find((l) => l.id === 1)).toMatchObject({ name_al: 'Tiranë', is_featured: true })
     expect(await deleteLocation(1)).toEqual({})
     expect(db.tables.locations.map((l) => l.name_al)).toEqual(['Durrës'])
-    expect(paths).toEqual(Array(4).fill('/[locale]/admin/locations'))
+    // Task 1200: each `expirePublic` call (create 1, update 2, feature 1, delete 2) first revalidates the cached guest pages, then the admin page is revalidated
+    const guest = '/[locale]/guest'
+    const admin = '/[locale]/admin/locations'
+    expect(paths).toEqual([guest, admin, guest, guest, admin, guest, admin, guest, guest, admin])
   })
 
   // Task 923 R71 (f), X14: this was a characterisation of the leak ("a database failure returns its message") and is now its regression: a failure is a stable code, never the database text
@@ -241,7 +246,8 @@ describe('CMS pages', () => {
   it('create stores the Albanian title of the content, and refreshes the list', async () => {
     expect(await createPage({ title: 'Fallback', slug: 'about-us', content: body as never, is_published: true })).toEqual({})
     expect(db.tables.pages.at(-1)).toMatchObject({ slug: 'about-us', title: 'Kushtet', is_published: true })
-    expect(paths).toEqual(['/[locale]/admin/pages'])
+    // Task 1200: `expirePublic('pages')` also revalidates the cached guest pages
+    expect(paths).toEqual(['/[locale]/guest', '/[locale]/admin/pages'])
   })
 
   it('create falls back to the given title when the Albanian one is empty', async () => {

@@ -1,6 +1,8 @@
 import 'server-only'
 import { cache } from 'react'
+import { revalidatePath } from 'next/cache'
 import { Redis } from '@upstash/redis'
+import { isSupabaseSessionCookie } from '@/lib/auth/sessionCookie'
 
 /**
  * Task 1157: the rows every guest page reads for every visitor (a listing by its address, its similar listings, a CMS page, the location lists, and since Task 1183
@@ -107,8 +109,17 @@ export async function readPublic<T>(namespace: PublicNamespace, id: string, load
   return value
 }
 
-/** Moves `namespace` to a new generation, so every entry of the old one is missed from now on. Called by the writers after their write succeeded; an error is logged and swallowed. */
+/**
+ * Moves `namespace` to a new generation, so every entry of the old one is missed from now on. Called by the writers after their write succeeded; an error is logged and swallowed.
+ * Task 1200: first the cached HTML of the guest pages (`src/app/[locale]/guest`) is revalidated, with or without Redis, because it holds the rows of every namespace; the
+ * destination path is given, not the address the proxy rewrites from (`revalidatePath.md`, "Using revalidatePath with rewrites"). A failure is logged by its name only.
+ */
 export async function expirePublic(namespace: PublicNamespace): Promise<void> {
+  try {
+    revalidatePath('/[locale]/guest', 'layout')
+  } catch (err) {
+    console.error('[publicData] guest pages not revalidated', { namespace, error: err instanceof Error ? err.name : typeof err })
+  }
   const redis = getRedis()
   if (!redis) return
   try {
@@ -117,9 +128,6 @@ export async function expirePublic(namespace: PublicNamespace): Promise<void> {
     logFailure(namespace, err)
   }
 }
-
-/** the rule of `src/lib/auth/controller.ts`: the Supabase session cookie `sb-<project>-auth-token`, or one of its `.0`, `.1`, … parts */
-const SESSION_COOKIE = /^sb-.+-auth-token(\.\d+)?$/
 
 /**
  * May this request use the cache? Only when Redis is configured and the request carries no Supabase session cookie (T7): a signed-in account keeps its own
@@ -130,5 +138,5 @@ export async function isGuestRequest(): Promise<boolean> {
   // loaded when asked, not with the module: Storybook bundles the writers that import this module, and its `next/headers` stub has no `cookies` (as `next/server` in
   // applyListingTransition.ts)
   const { cookies } = await import('next/headers')
-  return !(await cookies()).getAll().some((c) => SESSION_COOKIE.test(c.name))
+  return !(await cookies()).getAll().some((c) => isSupabaseSessionCookie(c.name))
 }

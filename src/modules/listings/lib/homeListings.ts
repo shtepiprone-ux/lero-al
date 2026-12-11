@@ -50,9 +50,9 @@ export async function latestQuery(client: ListingsClient): Promise<CardListingDa
 
 const QUERIES: Record<HomeList, (client: ListingsClient) => Promise<CardListingData[]>> = { featured: featuredQuery, latest: latestQuery }
 
-async function loadList(list: HomeList, guest: boolean, session: ListingsClient): Promise<CardListingData[]> {
+async function loadList(list: HomeList, guest: boolean, session?: ListingsClient): Promise<CardListingData[]> {
   try {
-    if (!guest) return await QUERIES[list](session)
+    if (!guest) return await QUERIES[list](session as ListingsClient)
     const rows = await readPublic('listings', `home:${list}`, () => QUERIES[list](createAnonClient()))
     return (rows ?? []).filter((l) => isListingPubliclyVisible({ status: l.status, expires_at: l.expires_at ?? null }).visible)
   } catch (err) {
@@ -66,5 +66,14 @@ async function loadList(list: HomeList, guest: boolean, session: ListingsClient)
 export async function loadHomeListings(session: ListingsClient): Promise<{ featured: CardListingData[]; latest: CardListingData[] }> {
   const guest = await isGuestRequest()
   const [featured, latest] = await Promise.all([loadList('featured', guest, session), loadList('latest', guest, session)])
+  return { featured, latest }
+}
+
+/**
+ * Task 1200: both rails' lists for the cached guest page (`src/app/[locale]/guest`), which is built for everyone and reads nothing of the request: always the guest's
+ * path of `loadList` (`readPublic`, filled by the anon client, every row checked again by `isListingPubliclyVisible`), never `isGuestRequest()` and no session client.
+ */
+export async function loadGuestHomeListings(): Promise<{ featured: CardListingData[]; latest: CardListingData[] }> {
+  const [featured, latest] = await Promise.all([loadList('featured', true), loadList('latest', true)])
   return { featured, latest }
 }

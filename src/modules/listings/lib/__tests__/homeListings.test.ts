@@ -15,12 +15,13 @@ const h = vi.hoisted(() => ({
   reads: [] as [string, string][],
   cached: new Map<string, unknown>(),
   anonCalls: 0,
+  guestChecks: 0,
 }))
 let anonDb = createFakeDb()
 let sessionDb = createFakeDb()
 
 vi.mock('@/lib/cache/publicData', () => ({
-  isGuestRequest: async () => h.guest,
+  isGuestRequest: async () => { h.guestChecks++; return h.guest },
   readPublic: async (namespace: string, id: string, loader: () => Promise<unknown>) => {
     h.reads.push([namespace, id])
     return h.cached.has(id) ? h.cached.get(id) : loader()
@@ -28,7 +29,7 @@ vi.mock('@/lib/cache/publicData', () => ({
 }))
 vi.mock('@/lib/supabase/anon', () => ({ createAnonClient: () => { h.anonCalls++; return anonDb.client } }))
 
-import { loadHomeListings } from '../homeListings'
+import { loadGuestHomeListings, loadHomeListings } from '../homeListings'
 
 const DAY = 86_400_000
 const future = () => new Date(Date.now() + 30 * DAY).toISOString()
@@ -53,6 +54,7 @@ beforeEach(() => {
   h.reads = []
   h.cached = new Map()
   h.anonCalls = 0
+  h.guestChecks = 0
   anonDb = createFakeDb(seed())
   sessionDb = createFakeDb(seed())
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -140,5 +142,40 @@ describe('a failed read empties only its rail (Task 1180 AC4)', () => {
     const line = logged()[0]
     expect(line).toHaveLength(3)
     expect(JSON.stringify(line)).not.toContain('boom')
+  })
+})
+
+describe('the guest page\'s lists (Task 1200 AC8)', () => {
+  it('[SEC-1200-GUEST-LISTS-ANON] both lists come from readPublic, filled by the anon client, with no request read: isGuestRequest is never asked, whatever it would answer', async () => {
+    h.guest = false
+    const result = await loadGuestHomeListings()
+    expect(h.guestChecks).toBe(0)
+    expect(h.reads).toEqual(expect.arrayContaining([['listings', 'home:featured'], ['listings', 'home:latest']]))
+    expect(h.reads).toHaveLength(2)
+    expect(h.anonCalls).toBe(2)
+    expect(anonDb.log.filter((e) => e.table === 'listings' && e.op === 'select')).toHaveLength(2)
+    expect(sessionDb.log).toEqual([])
+    expect(ids(result.featured as { id: string }[])).toEqual(['l4', 'l1'])
+    expect(ids(result.latest as { id: string }[])).toEqual(['l4', 'l1', 'l2'])
+  })
+
+  it('[SEC-1200-GUEST-LISTS-EXPIRED-DROP] a kept row past its expires_at, and a sold one, is dropped from both lists', async () => {
+    const rows = [L('l1', { is_premium: true }), L('l5', { is_premium: true, expires_at: past() }), L('l6', { is_premium: true, status: 'sold' })]
+    h.cached.set('home:featured', rows)
+    h.cached.set('home:latest', rows)
+    const result = await loadGuestHomeListings()
+    expect(ids(result.featured as { id: string }[])).toEqual(['l1'])
+    expect(ids(result.latest as { id: string }[])).toEqual(['l1'])
+    expect(anonDb.log).toEqual([])
+  })
+
+  it('an empty database gives two empty lists, and a failed read empties only its list', async () => {
+    anonDb = createFakeDb({ listings: [] })
+    expect(await loadGuestHomeListings()).toEqual({ featured: [], latest: [] })
+    anonDb = createFakeDb(seed())
+    failingLimit(anonDb, 6)
+    const result = await loadGuestHomeListings()
+    expect(result.featured).toEqual([])
+    expect(ids(result.latest as { id: string }[])).toEqual(['l4', 'l1', 'l2'])
   })
 })

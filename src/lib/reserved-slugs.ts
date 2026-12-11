@@ -10,6 +10,7 @@ export const RESERVED_SLUGS: readonly string[] = [
   'ci', // CI fixtures (/ci/click-shield-modal): a page with this slug would never be reachable (Task 923 Revision 7)
   'contact',
   'favorites',
+  'guest', // the cached guest tree (src/app/[locale]/guest, Task 1200): the proxy answers it 404 and rewrites a guest's `/<locale>` to it, so a CMS page with this slug would never be reachable
   'listings',
   'notifications', // the notifications page (Task 993): a CMS page with this slug would never be reachable
   ...LOCALE_CODES,

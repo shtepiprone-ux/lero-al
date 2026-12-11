@@ -4,6 +4,7 @@
 // it was resolved for. Planted: a run log with such a line, and one with only the canary's.
 // Revision 5 R8 (Review 7 F6, F7): a non-canary DNS refusal is a finding; `--agent-log <path>` judges one job's raw agent
 // log: a drop → 1, only the canary → 0, an empty, missing or agent-less file → 2.
+// Revision 6 R3 (Review 8 F8): the agent line `Reverted changes` (agent v0.18.2 `agent.go:479`) → 1 in both modes.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -78,6 +79,20 @@ test('a job with the canary refusal and no other drop gives verdict 0', () => {
   assert.equal(verdict(log).code, 0);
 });
 
+// Revision 6 R3 (Review 8 F8): after a revert the agent drops and refuses nothing, so only its own line tells.
+test('a job whose agent log holds the canary refusal and Reverted changes is named and the verdict is 1', () => {
+  const log = [
+    line('Locale leak (5/6)', MATRIX, 'domain not allowed: example.org.'),
+    line('Locale leak (5/6)', MATRIX, `ip address dropped: ${SINKHOLE}`),
+    line('Locale leak (5/6)', MATRIX, 'Error in Initialization dns proxy stopped'),
+    line('Locale leak (5/6)', MATRIX, 'Reverted changes'),
+    line('Quality', POST, 'domain not allowed: example.org.'),
+  ].join('\n');
+  const { code, lines } = verdict(log);
+  assert.equal(code, 1);
+  assert.deepEqual(lines, ['Locale leak (5/6): the agent reverted its changes: egress was not blocked']);
+});
+
 test('an empty log, or one with no job line, gives the usage and gh error code 2', () => {
   for (const log of ['', '\n\n', 'no tab here\n']) assert.equal(verdict(log).code, 2, JSON.stringify(log));
 });
@@ -124,6 +139,12 @@ test('--agent-log: a drop no canary lookup explains, or a non-canary DNS refusal
   assert.match(dns.stdout, /domain not allowed: storybook\.js\.org/);
   const noCanary = run(agentLog(raw('domain resolved: github.com., ip address: 140.82.113.3, TTL: 30')));
   assert.equal(noCanary.status, 1, noCanary.stdout + noCanary.stderr);
+});
+
+test('--agent-log: the canary refusal and Reverted changes exit 1 (Revision 6 R3)', () => {
+  const reverted = run(agentLog([raw('domain not allowed: example.org.'), raw('Reverted changes'), ''].join('\n')));
+  assert.equal(reverted.status, 1, reverted.stdout + reverted.stderr);
+  assert.match(reverted.stdout, /: the agent reverted its changes: egress was not blocked$/m);
 });
 
 test('--agent-log: only the canary refusal exits 0', () => {

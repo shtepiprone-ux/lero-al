@@ -7,8 +7,9 @@
 // example.org lookup returned (the canary of the step "Egress block in force"), naming the job, the address and the host
 // it was resolved for; also exits 1 when a job's agent log lacks the canary refusal `domain not allowed: example.org`,
 // so a log the agent never wrote to is not a pass (Revision 4, Review 5 F5), and (Revision 5 R5 (a), Review 7 F6) when
-// it holds `domain not allowed: <host>` for any host but example.org; 0 when there is none; 2 on a usage or `gh` error
-// and on a log with no job line.
+// it holds `domain not allowed: <host>` for any host but example.org, and (Revision 6 R1, Review 8 F8) when it holds
+// `Reverted changes` (agent v0.18.2 `agent.go:479`: the agent took its block away, so nothing after is dropped or
+// refused); 0 when there is none; 2 on a usage or `gh` error and on a log with no job line.
 // `--agent-log <path>` (Revision 5 R5 (b), Review 7 F7: the last step "No refused connection" of every job) gives the
 // same verdict for one job's raw agent log (`/home/agent/agent.log`, lines "<day>, <date> GMT:<text>" with no job
 // prefix); 2 on a missing, unreadable or empty file and on one without an agent line.
@@ -30,6 +31,7 @@ const RAW_AGENT_LINE = new RegExp(`^${TIME}`);
 const RESOLVED = /^domain resolved: ([^,\s]+), ip address: (\d{1,3}(?:\.\d{1,3}){3}), TTL: \d+$/;
 const NOT_ALLOWED = /^domain not allowed: (\S+)$/;
 const DROPPED = /^ip address dropped: (\d{1,3}(?:\.\d{1,3}){3})$/;
+const REVERTED = 'Reverted changes';
 
 /** True for a GitHub Actions run id: digits only, so it can only be an argument of `gh run view`. */
 export function validRunId(id) {
@@ -38,14 +40,15 @@ export function validRunId(id) {
 
 const bare = (host) => host.replace(/\.$/, '');
 
-const newJob = () => ({ hosts: new Map(), dropped: [], refused: [], canary: false, agentLines: 0 });
+const newJob = () => ({ hosts: new Map(), dropped: [], refused: [], canary: false, reverted: false, agentLines: 0 });
 
-/** One agent message into its job's lookups, drops, refusals and canary refusal. */
+/** One agent message into its job's lookups, drops, refusals, canary refusal and revert. */
 function read(j, message) {
   j.agentLines += 1;
   const add = (ip, host) => j.hosts.set(ip, [...new Set([...(j.hosts.get(ip) ?? []), host])]);
   let m;
-  if ((m = RESOLVED.exec(message))) add(m[2], m[1]);
+  if (message === REVERTED) j.reverted = true;
+  else if ((m = RESOLVED.exec(message))) add(m[2], m[1]);
   else if ((m = NOT_ALLOWED.exec(message))) {
     add(SINKHOLE, m[1]);
     if (bare(m[1]) === CANARY) j.canary = true;
@@ -83,9 +86,10 @@ export function drops(log) {
   return unexplained(parse(log));
 }
 
-/** The findings of the parsed jobs: no canary refusal, a DNS refusal of another host, an unexplained drop. */
+/** The findings of the parsed jobs: a revert, no canary refusal, a DNS refusal of another host, an unexplained drop. */
 function findings(jobs) {
   const lines = [];
+  for (const [job, j] of jobs) if (j.reverted) lines.push(`${job}: the agent reverted its changes: egress was not blocked`);
   for (const [job, j] of jobs) if (!j.canary) lines.push(`${job}: no agent log with the canary refusal`);
   for (const [job, j] of jobs) for (const host of j.refused) lines.push(`${job}: domain not allowed: ${host}`);
   for (const d of unexplained(jobs)) {
@@ -98,7 +102,7 @@ function findings(jobs) {
 /**
  * The command's result for a run log: 2 when it holds no job line; 1 when a job's agent log lacks the canary refusal
  * (Revision 4, Review 5 F5: a log the agent never wrote to is not a pass), refused a lookup other than the canary
- * (Revision 5 R5 (a)) or a drop is unexplained; else 0.
+ * (Revision 5 R5 (a)), a drop is unexplained or the agent reverted its changes (Revision 6 R1); else 0.
  */
 export function verdict(log) {
   const jobs = parse(log);

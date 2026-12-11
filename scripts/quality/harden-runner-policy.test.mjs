@@ -43,12 +43,14 @@ export const BLOCK_CHECKS = [
 // and storybook.js.org): read by node_modules/next/dist/telemetry/storage.js and storybook's common-preset.js.
 export const TELEMETRY_OFF = ['NEXT_TELEMETRY_DISABLED', 'STORYBOOK_DISABLE_TELEMETRY'];
 // Revision 5 R6 (Review 7 F7): the last step of every job reads the job's own agent log and fails on a refused
-// connection; `required` has no checkout, so it runs the same verdict in the shell.
+// connection; `required` has no checkout, so it runs the same verdict in the shell. Revision 6 R2 (Review 8 F8): and on
+// the agent line `Reverted changes` (agent v0.18.2 `agent.go:479`), written when the agent takes its block away.
 export const DROPS_STEP = 'No refused connection';
 export const DROPS_RUN = 'node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log';
 export const DROPS_SHELL = [
   'log=/home/agent/agent.log',
   'if [ ! -s "$log" ]; then echo "::error::no agent log: the refused connections cannot be read"; exit 1; fi',
+  'if grep -qE "GMT:Reverted changes$" "$log"; then echo "::error::the agent reverted its changes: egress was not blocked"; exit 1; fi',
   'if ! grep -qE "GMT:domain not allowed: example\\.org\\.?$" "$log"; then echo "::error::the agent log lacks the canary refusal of example.org"; exit 1; fi',
   'if grep -E "GMT:ip address dropped: " "$log" | grep -vE "GMT:ip address dropped: 54\\.185\\.253\\.63$"; then echo "::error::the agent dropped a connection"; exit 1; fi',
   'if grep -E "GMT:domain not allowed: " "$log" | grep -vE "GMT:domain not allowed: example\\.org\\.?$"; then echo "::error::the agent refused a lookup other than example.org"; exit 1; fi',

@@ -23,6 +23,10 @@ const h = vi.hoisted(() => ({
   t: (key: string) => key,
   /** the settings read answers an error */
   settingsFail: false,
+  /** Revision 3 (R3-1): one read of the footer answers an error: its content, its shared settings block, its site name (`getSettings(['site_name'])`) */
+  footerContentFail: false,
+  footerSettingsFail: false,
+  siteNameFail: false,
   /** the signed-in home (R2-2): its lists come from the real `loadHomeListings` with a visitor's session client and `isGuestRequest()` → false */
   signedIn: false,
   session: null as unknown,
@@ -45,9 +49,15 @@ vi.mock('next-intl/server', () => ({
   getLocale: async () => 'sq',
 }))
 vi.mock('@/modules/admin/lib/settings', () => ({
-  getSettings: async () => { if (h.settingsFail) throw new Error('settings read failed'); return {} },
+  getSettings: async (keys: readonly string[]) => {
+    if (h.settingsFail) throw new Error('settings read failed')
+    if (h.footerSettingsFail && keys.includes('contact_phone')) throw new Error('footer settings read failed')
+    if (h.siteNameFail && keys.length === 1 && keys[0] === 'site_name') throw new Error('site name read failed')
+    return {}
+  },
+  // like the real `getSetting`: a failed read gives the fallback
   getSetting: async (_key: string, fallback: string) => fallback,
-  getFooterContent: async () => null,
+  getFooterContent: async () => { if (h.footerContentFail) throw new Error('footer content read failed'); return null },
 }))
 vi.mock('@/modules/auth/context/AuthContext', () => ({ AuthProvider: function AuthProvider({ children }: { children?: React.ReactNode }) { return children ?? null } }))
 vi.mock('@/components/layout/Header', () => ({ Header: function Header() { return null } }))
@@ -68,6 +78,7 @@ vi.mock('@/modules/listings/lib/homeListings', async (importOriginal) => {
 })
 
 import GuestLayout from '../layout'
+import { Footer } from '@/components/layout/Footer'
 import GuestHomePage, { generateStaticParams, revalidate } from '../page'
 import SiteLayout from '../../(site)/layout'
 import HomePage from '../../(site)/page'
@@ -84,6 +95,9 @@ const params = Promise.resolve({ locale: 'sq' })
 beforeEach(() => {
   h.deny = true
   h.settingsFail = false
+  h.footerContentFail = false
+  h.footerSettingsFail = false
+  h.siteNameFail = false
   h.signedIn = false
   h.session = null
   anonDb = createFakeDb(seed())
@@ -187,13 +201,26 @@ function shape(node: unknown): unknown {
   return typeof node === 'function' ? '[function]' : node
 }
 
+type Shaped = { type: string; props: Record<string, unknown>; children: unknown }
+/** the shape of the signed-in frame with the one difference of the guest frame named: `strict` on every `Footer` (Revision 3 R3-1); returns the count of `Footer`s marked */
+function markFooterStrict(node: unknown, found: { count: number }): unknown {
+  if (Array.isArray(node)) return node.map((child) => markFooterStrict(child, found))
+  if (typeof node !== 'object' || node === null || !('type' in node)) return node
+  const { type, props, children } = node as Shaped
+  if (type === 'Footer') found.count += 1
+  const marked = Object.fromEntries(Object.entries(props).map(([k, v]) => [k, markFooterStrict(v, found)]))
+  return { type, props: type === 'Footer' ? { ...marked, strict: true } : marked, children: markFooterStrict(children, found) }
+}
+
 describe('the guest frame and home equal the signed-in ones for a visitor without a session (Task 1200 AC4)', () => {
-  it('the element tree of GuestLayout equals that of SiteLayout with resolveSession → { user: null }', async () => {
+  it('the element tree of GuestLayout equals that of SiteLayout with resolveSession → { user: null }, but for `strict` on the Footer', async () => {
     h.deny = false
     const child = <p>child</p>
     const guest = await GuestLayout({ children: child, params })
     const signedIn = await SiteLayout({ children: child })
-    expect(shape(guest)).toEqual(shape(signedIn))
+    const found = { count: 0 }
+    expect(shape(guest)).toEqual(markFooterStrict(shape(signedIn), found))
+    expect(found.count).toBe(1)
     expect((guest as El).props.initialUser).toBeNull()
   })
 
@@ -255,5 +282,63 @@ describe('a failed read is not cached for every guest (Task 1200 Revision 2 R2-2
     const tree = (await SiteLayout({ children: <p>child</p> })) as El
     expect(tree.props.initialUser).toBeNull()
     expect(JSON.stringify(shape(tree))).toContain('Lero.al')
+  })
+})
+
+// ── Revision 3 R3-1 (Review 2 F5): the footer and the metadata of the cached guest page throw on a failed read; the signed-in tree keeps main's defaults ─────────
+describe('the footer and the metadata of the guest page are not cached with defaults (Task 1200 Revision 3 R3-1)', () => {
+  const footerFailures = [
+    ['the footer content read', 'footerContentFail', 'footer content read failed'],
+    ['the footer settings read', 'footerSettingsFail', 'footer settings read failed'],
+    ['the footer site name read', 'siteNameFail', 'site name read failed'],
+  ] as const
+  const DEFAULT_TITLE = 'Lero.al — Real estate marketplace in Albania'
+
+  it.each(footerFailures)('[SEC-1200-GUEST-FAILED-READ-THROWS] GuestLayout rejects when %s fails: its Footer is strict', async (_name, flag, message) => {
+    h.deny = false
+    h[flag] = true
+    await expect(walkAsync(await GuestLayout({ children: <p>child</p>, params }))).rejects.toThrow(message)
+  })
+
+  it.each(footerFailures)('SiteLayout renders the footer defaults of main when %s fails', async (_name, flag) => {
+    h.deny = false
+    h[flag] = true
+    await expect(walkAsync(await SiteLayout({ children: <p>child</p> }))).resolves.toContain('Footer')
+  })
+
+  it.each(footerFailures)('Footer without `strict` renders the built-in footer when %s fails; with `strict` it rejects', async (_name, flag, message) => {
+    h.deny = false
+    h[flag] = true
+    const footer = (await Footer({})) as El
+    expect(footer.props.brand).toBeDefined()
+    await expect(Footer({ strict: true })).rejects.toThrow(message)
+  })
+
+  it('Footer renders the same element with `strict` as without it when every read answers', async () => {
+    h.deny = false
+    expect(shape(await Footer({ strict: true }))).toEqual(shape(await Footer({})))
+  })
+
+  it('[SEC-1200-GUEST-FAILED-READ-THROWS] the metadata of the guest layout rejects when the settings read fails', async () => {
+    h.deny = false
+    h.settingsFail = true
+    const { generateMetadata } = await import('../layout')
+    await expect(generateMetadata({ params })).rejects.toThrow('settings read failed')
+  })
+
+  it('the metadata of the guest layout equals siteMetadata of the settings read, and an unknown language is Albanian', async () => {
+    h.deny = false
+    const { generateMetadata } = await import('../layout')
+    const { siteMetadata } = await import('../../siteMetadata')
+    expect(await generateMetadata({ params })).toEqual(siteMetadata('sq', {}))
+    expect(await generateMetadata({ params: Promise.resolve({ locale: 'xx' }) })).toEqual(siteMetadata('sq', {}))
+    expect(siteMetadata('en', { meta_title_en: ' Title ', meta_desc_en: ' Text ', favicon_url: '' })).toMatchObject({ title: 'Title', description: 'Text', icons: { icon: '/favicon.ico' } })
+  })
+
+  it('the (site) metadata keeps main\'s defaults when the settings read fails', async () => {
+    h.deny = false
+    h.settingsFail = true
+    const { generateMetadata } = await import('../../(site)/layout')
+    await expect(generateMetadata({ params })).resolves.toMatchObject({ title: DEFAULT_TITLE, icons: { icon: '/favicon.ico' } })
   })
 })

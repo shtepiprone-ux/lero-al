@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "6edd19ff5e9f967de4516463fcb4452b5a40d6fc",
- "fetchedOn": "2026-12-11T12:47:11.106Z",
+ "commit": "b84b361310d60ca96317c606451ab306010cb647",
+ "fetchedOn": "2026-12-11T13:08:19.566Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -652,7 +652,7 @@
    "name": "Pinning",
    "file": "Pinning_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Pinning_Cheat_Sheet.html",
-   "sha": "7631f40dce2983de2c277d27f018cfae267141ef",
+   "sha": "97a56a953ba85b622a529e3e5a7e492684c7652f",
    "title": "Pinning Cheat Sheet"
   },
   {

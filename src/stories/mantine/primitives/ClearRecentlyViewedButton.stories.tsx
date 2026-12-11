@@ -8,9 +8,9 @@ import { storyT } from '@/stories/_storyI18n'
  * Task 795 (clause 16d tier-1) — canonical Mantine story for the real production `ClearRecentlyViewedButton` (rendered by `RecentlyViewedSection` on the cabinet profile only). Statically imports the real
  * component. Enrolled in `scripts/mantine-migration-scope.json`; the overlay rows are in `scripts/rendered-interaction-states.json`.
  *
- * Three states, as `SaveToCollectionButton.stories.tsx` (the real component, the action unmocked, the open states by `play`): `Closed` (the quiet trigger, unopened), `ConfirmOpen` (the trigger clicked:
- * the consequence, Cancel and the red Clear) and `Clearing` (Clear pressed: both buttons are disabled and Clear shows its loader, captured at the click without awaiting the action's own answer; the toasts
- * and the refresh are `main`'s).
+ * Two states, as `SaveToCollectionButton.stories.tsx` (the real component, the action unmocked, the open states by `play`): `Closed` (the quiet trigger, unopened) and `ConfirmOpen` (the trigger clicked:
+ * the consequence, Cancel and the red Clear). The clearing state is not a Story (the real action answers within a second): `ClearRecentlyViewedButton.test.tsx` proves that both buttons are disabled
+ * while the action is pending; the toasts and the refresh are `main`'s.
  */
 const meta: Meta<typeof ClearRecentlyViewedButton> = {
   title: 'Mantine/Primitives/ClearRecentlyViewedButton',
@@ -44,14 +44,5 @@ export const ConfirmOpen: Story = {
   render,
   play: async (play: PlayContext) => {
     await openConfirm(play)
-  },
-}
-
-export const Clearing: Story = {
-  render,
-  play: async (play: PlayContext) => {
-    const { locale, canvas } = await openConfirm(play)
-    // Deliberately not awaited past the click: `clearing` flips synchronously when the confirm starts, before the action answers.
-    await userEvent.click(await canvas.findByRole('button', { name: storyT(locale, 'listing.recently_viewed_clear_confirm') }))
   },
 }

@@ -8,9 +8,9 @@ import { storyT } from '@/stories/_storyI18n'
  * Task 795 (clause 16d tier-1) — canonical Mantine story for the real production `ListingReportDialog` (rendered by `ListingContact` in the contact card's `reportTrigger` slot, the listing page's
  * only report button). Statically imports the real component. Enrolled in `scripts/mantine-migration-scope.json`; the overlay rows are in `scripts/rendered-interaction-states.json`.
  *
- * Four states, as `SaveToCollectionButton.stories.tsx` (the real component, the action unmocked, the open states by `play`): `Closed` (the quiet trigger, unopened; the closed state after a successful
- * report is this one), `DialogOpen` (the trigger clicked: six reason cards, none chosen, the comment, Cancel and a disabled Submit), `ReasonChosen` (a card chosen, Submit enabled) and `Sending`
- * (Submit pressed: the reason group, Cancel and Submit are disabled and Submit shows its loader, captured at the click without awaiting the action's own answer; the result toasts are `main`'s).
+ * Three states, as `SaveToCollectionButton.stories.tsx` (the real component, the action unmocked, the open states by `play`): `Closed` (the quiet trigger, unopened; the closed state after a successful
+ * report is this one), `DialogOpen` (the trigger clicked: six reason cards, none chosen, the comment, Cancel and a disabled Submit) and `ReasonChosen` (a card chosen, Submit enabled). The sending state
+ * is not a Story (the real action answers within a second): `ReportListingDialog.smoke.test.tsx` proves that Submit and Cancel are disabled while the report is sending; the result toasts are `main`'s.
  */
 const meta: Meta<typeof ListingReportDialog> = {
   title: 'Mantine/Primitives/ListingReportDialog',
@@ -52,15 +52,5 @@ export const ReasonChosen: Story = {
   play: async (play: PlayContext) => {
     const { locale, canvas } = await openDialog(play)
     await userEvent.click(await canvas.findByRole('radio', { name: storyT(locale, 'listing.report_reason_fraud') }))
-  },
-}
-
-export const Sending: Story = {
-  render,
-  play: async (play: PlayContext) => {
-    const { locale, canvas } = await openDialog(play)
-    await userEvent.click(await canvas.findByRole('radio', { name: storyT(locale, 'listing.report_reason_fraud') }))
-    // Deliberately not awaited past the click: `isPending` of the transition flips synchronously when the submit starts, before the action answers.
-    await userEvent.click(await canvas.findByRole('button', { name: storyT(locale, 'listing.report_submit') }))
   },
 }

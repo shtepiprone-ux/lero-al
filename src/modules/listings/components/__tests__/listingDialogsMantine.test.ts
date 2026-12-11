@@ -3,7 +3,8 @@
  * Task 795 (AC3, owner rule 2026-11-19): the report dialog and the clear-history dialog are on canonical Mantine. Neither component imports `@/components/ui/*` or `@/lib/utils`
  * or holds a `className`, and both are enrolled in `scripts/mantine-migration-scope.json`. A missing or empty file is a failure, never a pass (empty input).
  */
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -13,9 +14,9 @@ const FILES = [
   'src/modules/listings/components/ClearRecentlyViewedButton.tsx',
 ]
 
-/** The text of a source file; a missing file throws (readFileSync) and an empty one throws here, so a scan never passes on nothing. */
+/** The text of the source file at `file` (a repository path, or an absolute one); a missing file throws (readFileSync) and an empty one throws here, so a scan never passes on nothing. */
 function source(file: string): string {
-  const text = readFileSync(path.join(ROOT, file), 'utf8')
+  const text = readFileSync(path.resolve(ROOT, file), 'utf8')
   if (text.trim() === '') throw new Error(`${file} is empty`)
   return text
 }
@@ -25,11 +26,15 @@ describe('the scan refuses an empty or missing input (the checks below are not v
     expect(() => source('src/modules/listings/components/NoSuchComponent.tsx')).toThrow()
   })
 
-  it('[AC3] a file the scan reads as empty throws', () => {
-    expect(() => {
-      const text = ''
-      if (text.trim() === '') throw new Error('empty')
-    }).toThrow()
+  it('[AC3] an empty file read by source() throws', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'listing-dialogs-'))
+    const emptyFile = path.join(dir, 'Empty.tsx')
+    try {
+      writeFileSync(emptyFile, '')
+      expect(() => source(emptyFile)).toThrow(/is empty/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
     expect(FILES.every(file => source(file).length > 200)).toBe(true)
   })
 })

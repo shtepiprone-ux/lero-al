@@ -4,7 +4,7 @@ import { ClientLink } from '@/lib/navigation/ClientLink'
 import dynamic from 'next/dynamic'
 import { getTranslations } from 'next-intl/server'
 import { Info } from 'lucide-react'
-import { Alert, Anchor, Box, Group, Paper, Skeleton, Stack, Text, Title } from '@mantine/core'
+import { Alert, Anchor, Box, Paper, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { theme } from '@/design-system/mantine/theme'
 import {
   MantineListingDetailPattern,
@@ -30,7 +30,6 @@ import { isListingClosed, isListingArchived, isListingNonActiveStatus } from '@/
 import { buildSimilarityEntries, buildSimilarityHref } from '@/modules/listings/domain/similarity'
 import { ListingFeatureIcon } from '@/modules/listings/components/ListingFeatureIcon'
 import { buildGalleryMainPreloadAttrs } from '@/lib/imageDelivery'
-import { ListingReportDialog } from '@/modules/listings/components/ListingReportDialog'
 import { FavoriteButton } from '@/modules/listings/components/FavoriteButton'
 import { ListingShareButton } from '@/modules/listings/components/ListingShareButton'
 import type { Listing, ListingImage, ListingStatus, Location, PublicUserProfile } from '@/types/database'
@@ -384,13 +383,6 @@ export function ListingDetailViewBody({
             <MapWrapper lat={listing.lat} lng={listing.lng} title={listing.title} />
           </Stack>
         </Paper>
-      )}
-
-      {/* Report — authenticated non-owner only (always inert in staff preview) */}
-      {effectiveCanReport && (
-        <Group justify="flex-end">
-          <ListingReportDialog listingId={listing.id} />
-        </Group>
       )}
 
       {/* Recently viewed — suppressed in staff preview */}

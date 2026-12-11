@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Info } from 'lucide-react'
 import { UserIcon } from '@solar-icons/react/broken'
 import { Text, Button, TextInput, Textarea, useMantineTheme } from '@mantine/core'
@@ -147,6 +147,7 @@ export const Structured: Story = {
 function ModalDetailSection({ locale }: { locale: string }) {
   const [opened, setOpened] = useState(false)
   const [status, setStatus] = useState('pending')
+  const statusId = useId()
   const theme = useMantineTheme()
   const t = (key: string) => storyT(locale, `storybook.mantine.${key}`)
   const statuses = ['active', 'pending', 'archived']
@@ -180,8 +181,8 @@ function ModalDetailSection({ locale }: { locale: string }) {
               ]}
             />
           </MantineDialogSection>
-          <MantineDialogSection title={t('admin_table_col_status')}>
-            <MantineRadioCardGroup value={status} onChange={setStatus}>
+          <MantineDialogSection title={t('admin_table_col_status')} titleId={statusId}>
+            <MantineRadioCardGroup value={status} onChange={setStatus} labelledBy={statusId}>
               {statuses.map(key => (
                 <MantineRadioCardOption key={key} value={key} label={t(`admin_status_${key}`)} />
               ))}

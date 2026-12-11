@@ -107,12 +107,13 @@ export function MantineStoryStack({ children }: { children: ReactNode }) {
 
 /**
  * One captioned section: the caption (12px, dimmed, medium, the caption every primitive Story used) above a wrapping
- * row of the examples it describes. `label` is a locale-backed string supplied by the Story.
+ * row of the examples it describes. `label` is a locale-backed string supplied by the Story. `labelId` is the optional `id` of the caption, so a choice group in the section
+ * (`MantineRadioCardGroup` `labelledBy`) is named by it (Task 795).
  */
-export function MantineStorySection({ label, children }: { label: string; children: ReactNode }) {
+export function MantineStorySection({ label, labelId, children }: { label: string; labelId?: string; children: ReactNode }) {
   return (
     <Stack gap="xs">
-      <Text size="xs" c="dimmed" fw={500}>
+      <Text id={labelId} size="xs" c="dimmed" fw={500}>
         {label}
       </Text>
       <Group gap="xs">{children}</Group>

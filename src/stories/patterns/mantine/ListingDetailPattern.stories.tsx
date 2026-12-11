@@ -23,6 +23,7 @@ import type { MantineListingContactPatternProps } from '@/design-system/mantine/
 import { FavoriteButton } from '@/modules/listings/components/FavoriteButton';
 import { ListingShareButton } from '@/modules/listings/components/ListingShareButton';
 import { SaveToCollectionButton } from '@/modules/listings/components/SaveToCollectionButton';
+import { ListingReportDialog } from '@/modules/listings/components/ListingReportDialog';
 import { AuthContext } from '@/modules/auth/context/AuthContext';
 import type { User } from '@/types/database';
 
@@ -89,30 +90,18 @@ const MOCK_SIGNED_IN_AUTH = {
   refreshUser: () => {},
 };
 
-// Task 837 R3 — two of the four remaining positioned nodes are still demo stand-ins (no real,
-// importable production component exists to render in their place):
-//   - `DemoInquiryTrigger` mirrors `ListingContact.tsx:201-206`'s inline `<Button>` exactly
-//     (`variant="filled" color="chat"`, the theme's `chat` colour token, distinct from Call/WhatsApp; Task 886 R37). There is no
-//     standalone `ListingInquiryTrigger` component to import; this is "proven-equal" (R3), not "real".
-//   - `DemoReportTrigger` stands in for `ListingReportDialog.tsx:89-98`'s trigger, which is a LEGACY
-//     shadcn `Button` (`@/components/ui/button`, `variant="ghost"`, Tailwind classes) — a different
-//     design system with no Mantine-equivalent chrome. `ListingReportDialog` itself is one of the
-//     three legacy `@/components/ui/dialog` dialogs owned by Task 795 (§3.4/§8 of this task's
-//     kickoff); until that migration lands there is no real or proven-equal disposition available,
-//     so this stand-in is filed as a numbered follow-up against Task 795 (session log R3 table).
+// Task 837 R3 — one of the positioned nodes is still a demo stand-in (no real, importable
+// production component exists to render in its place): `DemoInquiryTrigger` mirrors
+// `ListingContact.tsx:201-206`'s inline `<Button>` exactly (`variant="filled" color="chat"`, the
+// theme's `chat` colour token, distinct from Call/WhatsApp; Task 886 R37). There is no standalone
+// `ListingInquiryTrigger` component to import; this is "proven-equal" (R3), not "real". The report
+// trigger is the real `ListingReportDialog` (Task 795), as the save trigger is the real
+// `SaveToCollectionButton`.
 function DemoInquiryTrigger({ l }: { l: string }) {
   const theme = useMantineTheme();
   return (
     <Button fullWidth variant="filled" color="chat" leftSection={<MessageCircle size={theme.other.iconSize.standard} />}>
       {storyT(l, 'storybook.mantine.listing_detail_inquiry')}
-    </Button>
-  );
-}
-
-function DemoReportTrigger({ l }: { l: string }) {
-  return (
-    <Button variant="subtle" size="xs" color="gray" fullWidth>
-      {storyT(l, 'storybook.mantine.listing_detail_report')}
     </Button>
   );
 }
@@ -196,7 +185,7 @@ function demoContact(l: string): MantineListingContactPatternProps {
     // Task 837 R3 — real production component (`ListingContact.tsx:228`'s exact call shape:
     // `variant="default"`, `size="lg"`, no className/overlay override).
     saveTrigger: <SaveToCollectionButton listingId="story-detail-1" />,
-    reportTrigger: <DemoReportTrigger l={l} />,
+    reportTrigger: <ListingReportDialog listingId="story-detail-1" />,
   };
 }
 

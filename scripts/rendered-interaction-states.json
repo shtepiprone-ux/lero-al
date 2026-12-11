@@ -2,6 +2,38 @@
   "version": 1,
   "states": [
     {
+      "id": "mantine-primitives-clearrecentlyviewedbutton--closed~clear-history",
+      "story": "mantine-primitives-clearrecentlyviewedbutton--closed",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "trap",
+      "dismiss": [
+        "escape",
+        "close-control",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > button:nth-child(1)",
+      "closeSelector": ".mantine-Modal-header button"
+    },
+    {
+      "id": "mantine-primitives-clearrecentlyviewedbutton--confirm-open",
+      "story": "mantine-primitives-clearrecentlyviewedbutton--confirm-open",
+      "open": {
+        "kind": "mount"
+      },
+      "portals": 1,
+      "focus": "trap",
+      "dismiss": [
+        "escape",
+        "close-control",
+        "outside"
+      ],
+      "closeSelector": ".mantine-Modal-header button"
+    },
+    {
       "id": "mantine-primitives-collectionssection--create-dialog-open",
       "story": "mantine-primitives-collectionssection--create-dialog-open",
       "open": {
@@ -635,6 +667,68 @@
       ],
       "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > a:nth-child(1) > div:nth-child(1) > div:nth-child(1) > button:nth-child(5)",
       "closeSelector": ".mantine-Notification-closeButton, .mantine-CloseButton-root"
+    },
+    {
+      "id": "mantine-primitives-listingreportdialog--closed~report-listing",
+      "story": "mantine-primitives-listingreportdialog--closed",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "trap",
+      "dismiss": [
+        "escape",
+        "close-control",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > button:nth-child(1)",
+      "closeSelector": ".mantine-Modal-header button"
+    },
+    {
+      "id": "mantine-primitives-listingreportdialog--dialog-open",
+      "story": "mantine-primitives-listingreportdialog--dialog-open",
+      "open": {
+        "kind": "mount"
+      },
+      "portals": 1,
+      "focus": "trap",
+      "dismiss": [
+        "escape",
+        "close-control",
+        "outside"
+      ],
+      "closeSelector": ".mantine-Modal-header button"
+    },
+    {
+      "id": "mantine-primitives-listingreportdialog--reason-chosen",
+      "story": "mantine-primitives-listingreportdialog--reason-chosen",
+      "open": {
+        "kind": "mount"
+      },
+      "portals": 1,
+      "focus": "trap",
+      "dismiss": [
+        "escape",
+        "close-control",
+        "outside"
+      ],
+      "closeSelector": ".mantine-Modal-header button"
+    },
+    {
+      "id": "mantine-primitives-listingreportdialog--sending",
+      "story": "mantine-primitives-listingreportdialog--sending",
+      "open": {
+        "kind": "mount"
+      },
+      "portals": 1,
+      "focus": "trap",
+      "dismiss": [
+        "escape",
+        "close-control",
+        "outside"
+      ],
+      "closeSelector": ".mantine-Modal-header button"
     },
     {
       "id": "mantine-primitives-localeswitcher--default~en",

@@ -19,6 +19,11 @@ export interface MantineRadioCardGroupProps {
   /** The initially checked option's value (uncontrolled). */
   defaultValue?: string
   onChange?: (value: string) => void
+  /**
+   * The `id` of the group's visible heading (a `MantineDialogSection` `titleId`, a `MantineStorySection` `labelId`, any element that holds the id). It names the group: a `radiogroup` needs an accessible
+   * name (WAI-ARIA 1.2), and Mantine's `Radio.Group` takes it from `labelProps.id` (`InputsGroupFieldset`: `aria-labelledby`). Nothing new renders.
+   */
+  labelledBy: string
   /** `MantineRadioCardOption` elements. */
   children: ReactNode
 }
@@ -32,10 +37,12 @@ export interface MantineRadioCardGroupProps {
  * Width contract (Task 859 Revision 11, R67, GR-12): the group fills the width of its container, like a form field.
  * A flex row, a wrapping `Group` or a column `Stack` therefore all give the same width, and no Story or consumer
  * passes one.
+ *
+ * Name contract (Task 795, O795-3): the group is named by its visible heading, whose id the consumer passes as `labelledBy` (a `useId()` value set on the heading).
  */
-export function MantineRadioCardGroup({ value, defaultValue, onChange, children }: MantineRadioCardGroupProps) {
+export function MantineRadioCardGroup({ value, defaultValue, onChange, labelledBy, children }: MantineRadioCardGroupProps) {
   return (
-    <Radio.Group value={value} defaultValue={defaultValue} onChange={onChange} w="100%">
+    <Radio.Group value={value} defaultValue={defaultValue} onChange={onChange} labelProps={{ id: labelledBy }} w="100%">
       <Stack gap="xs">{children}</Stack>
     </Radio.Group>
   )

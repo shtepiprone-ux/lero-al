@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import { useId } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 import { storyT } from '../../_storyI18n'
 import { MantineRadioCardGroup, MantineRadioCardOption } from '@/design-system/mantine/patterns/MantineRadioCardOption'
@@ -17,32 +18,36 @@ const meta: Meta<typeof MantineRadioCardOption> = {
 export default meta
 type Story = StoryObj<typeof MantineRadioCardOption>
 
+// Task 795 (O795-3): each group is named by its caption (`labelledBy` the caption's id, from `useId()`), so a component holds the two ids.
+function RadioCardOptionSections({ locale }: { locale: string }) {
+  const optionsId = useId()
+  const disabledId = useId()
+  const t = (key: string) => storyT(locale, `storybook.mantine.${key}`)
+
+  return (
+    <MantineStoryShell>
+      <MantineStoryStack>
+        <MantineStorySection label={t('radio_card_caption_options')} labelId={optionsId}>
+          <MantineRadioCardGroup defaultValue="a" labelledBy={optionsId}>
+            <MantineRadioCardOption value="a" label={t('rb_label')} />
+            <MantineRadioCardOption value="b" label={t('rb_label')} description={t('modal_body')} />
+            <MantineRadioCardOption value="c" label={t('rb_long_label')} />
+          </MantineRadioCardGroup>
+        </MantineStorySection>
+
+        <MantineStorySection label={t('radio_card_caption_disabled')} labelId={disabledId}>
+          <MantineRadioCardGroup defaultValue="d1" labelledBy={disabledId}>
+            <MantineRadioCardOption value="d1" label={t('rb_label')} disabled />
+            <MantineRadioCardOption value="d2" label={t('rb_label')} disabled />
+          </MantineRadioCardGroup>
+        </MantineStorySection>
+      </MantineStoryStack>
+    </MantineStoryShell>
+  )
+}
+
 export const Default: Story = {
-  render: (_args, context) => {
-    const locale = (context?.globals?.locale as string) ?? 'en'
-    const t = (key: string) => storyT(locale, `storybook.mantine.${key}`)
-
-    return (
-      <MantineStoryShell>
-        <MantineStoryStack>
-          <MantineStorySection label={t('radio_card_caption_options')}>
-            <MantineRadioCardGroup defaultValue="a">
-              <MantineRadioCardOption value="a" label={t('rb_label')} />
-              <MantineRadioCardOption value="b" label={t('rb_label')} description={t('modal_body')} />
-              <MantineRadioCardOption value="c" label={t('rb_long_label')} />
-            </MantineRadioCardGroup>
-          </MantineStorySection>
-
-          <MantineStorySection label={t('radio_card_caption_disabled')}>
-            <MantineRadioCardGroup defaultValue="d1">
-              <MantineRadioCardOption value="d1" label={t('rb_label')} disabled />
-              <MantineRadioCardOption value="d2" label={t('rb_label')} disabled />
-            </MantineRadioCardGroup>
-          </MantineStorySection>
-        </MantineStoryStack>
-      </MantineStoryShell>
-    )
-  },
+  render: (_args, context) => <RadioCardOptionSections locale={(context?.globals?.locale as string) ?? 'en'} />,
   parameters: { throwPlayFunctionExceptions: true },
   // Operates the choice: the first option starts checked; choosing the second checks it and unchecks the first; a
   // disabled option does not change the selection.

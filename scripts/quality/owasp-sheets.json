@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "28fde8e75c54b28c5e324219a982bdb58fe388ff",
- "fetchedOn": "2026-12-11T13:40:39.470Z",
+ "commit": "fd05f032bd1a200e0346c189caa67477e47f42b0",
+ "fetchedOn": "2026-12-11T14:42:48.715Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -463,7 +463,7 @@
    "name": "Kubernetes_Security",
    "file": "Kubernetes_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Kubernetes_Security_Cheat_Sheet.html",
-   "sha": "6bfd1667e273092c9a74301326219690ca797936",
+   "sha": "f7e00e1b4e18c409b62620a234a3a3cd8218f2c8",
    "title": "Kubernetes Security Cheat Sheet"
   },
   {

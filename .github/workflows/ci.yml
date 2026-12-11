@@ -10,8 +10,8 @@ on:
   push:
     branches: [main]
   schedule:
-    # Daily: new advisories, CodeQL rules and secret patterns reach code that has not changed (OWASP CI/CD Security).
-    - cron: "17 4 * * *"
+    # Weekly: new advisories, CodeQL rules and secret patterns reach code that has not changed (OWASP CI/CD Security).
+    - cron: "17 4 * * 1"
   workflow_dispatch:
 
 permissions: {}
@@ -196,7 +196,7 @@ jobs:
 
   authz:
     name: Authorization regression (real Supabase development project)
-    # Task 1150 (O1150-2): a pull request and a manual run only; a push to main and the daily run spare the Supabase quota.
+    # Task 1150 (O1150-2): a pull request and a manual run only; a push to main and the weekly run spare the Supabase quota.
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -506,7 +506,7 @@ jobs:
           persist-credentials: false
       # Task 970: gitleaks-action took a pull request's range from one page of the commits API (30 commits), so the later
       # commits of a long pull request were never scanned. This step scans the event's own range with a pinned binary:
-      # base..head of a pull request or a push, the whole history on the daily run (reviewed fingerprints: .gitleaksignore).
+      # base..head of a pull request or a push, the whole history on the weekly run (reviewed fingerprints: .gitleaksignore).
       - name: Every commit of the change is scanned for secrets (gitleaks, version and sha256 pinned)
         env:
           GITLEAKS_VERSION: "8.24.3"
@@ -1061,7 +1061,7 @@ jobs:
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
           for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
-      # Task 1150 (O1150-1, O1150-2): on a push to main and the daily run, authz and click-shield may each be skipped;
+      # Task 1150 (O1150-1, O1150-2): on a push to main and the weekly run, authz and click-shield may each be skipped;
       # no other job, and no other event, may skip a gate.
       - name: Every gate passed
         env:

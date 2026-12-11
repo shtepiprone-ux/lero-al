@@ -22,7 +22,7 @@ export async function Footer({ strict = false }: { strict?: boolean } = {}) {
     ? await Promise.all([
       getTranslations('nav'),
       getSettings(['site_name']).then((settings) => settings.site_name ?? 'Lero.al'),
-      getFooterContent(locale),
+      getFooterContent(locale, { strict: true }),
       getSettings(FOOTER_SETTING_KEYS),
     ])
     : await Promise.all([

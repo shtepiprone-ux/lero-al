@@ -57,7 +57,11 @@ vi.mock('@/modules/admin/lib/settings', () => ({
   },
   // like the real `getSetting`: a failed read gives the fallback
   getSetting: async (_key: string, fallback: string) => fallback,
-  getFooterContent: async () => { if (h.footerContentFail) throw new Error('footer content read failed'); return null },
+  // like the real `getFooterContent` (Revision 4 R4-1): a failed read gives `null`, and only `{ strict: true }` lets it through
+  getFooterContent: async (_locale: string, options: { strict?: boolean } = {}) => {
+    if (h.footerContentFail && options.strict === true) throw new Error('footer content read failed')
+    return null
+  },
 }))
 vi.mock('@/modules/auth/context/AuthContext', () => ({ AuthProvider: function AuthProvider({ children }: { children?: React.ReactNode }) { return children ?? null } }))
 vi.mock('@/components/layout/Header', () => ({ Header: function Header() { return null } }))

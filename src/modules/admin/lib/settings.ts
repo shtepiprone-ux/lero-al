@@ -95,30 +95,38 @@ const readFooterRows = unstable_cache(
  * It lives here and not in `actions/footer.ts` on purpose (Task 923 R66 (n)): every export of a `'use server'` module is a Server Action that any visitor can call by id,
  * and this one read through the service role with `select('*')`, so a stranger got the whole row, editor ids included. A `server-only` module cannot be called from the
  * browser at all.
+ *
+ * Task 1200 Revision 4 (R4-1, Review 3 F6): with `strict` a failed read of the rows passes through to the caller (the footer of the cached guest page, which must throw so ISR
+ * keeps the last good page). Without `strict` the function is the one of `main`: a failed read is `null`. No rows is `null` in both.
  */
-export async function getFooterContent(locale: string): Promise<PublicFooter | null> {
+export async function getFooterContent(locale: string, { strict = false }: { strict?: boolean } = {}): Promise<PublicFooter | null> {
   // called with a value the visitor can influence: anything but a supported language is Albanian (Task 923 Revision 7)
   if (!(SUPPORTED_LOCALES as readonly string[]).includes(locale)) locale = LOCALE_FALLBACK
-  try {
-    const rows = await readFooterRows(locale)
-    if (!rows.length) return null
-    const row = rows.find(r => r.locale === locale) ?? rows.find(r => r.locale === LOCALE_FALLBACK) ?? null
-    if (!row) return null
-    // the fields are copied one by one: whatever else a row carries (now or after a column is added) is not passed on
-    return {
-      locale:               row.locale,
-      brand_title:          row.brand_title as string,
-      tagline:              row.tagline as string,
-      nav_section_title:    row.nav_section_title as string,
-      nav_links:            (row.nav_links    as FooterLink[] | null) ?? [],
-      info_section_title:   row.info_section_title as string,
-      info_links:           (row.info_links   as FooterLink[] | null) ?? [],
-      social_section_title: row.social_section_title as string,
-      social_links:         (row.social_links as FooterLink[] | null) ?? [],
-      copyright_template:   row.copyright_template as string,
+  let rows: Awaited<ReturnType<typeof readFooterRows>>
+  if (strict) {
+    rows = await readFooterRows(locale)
+  } else {
+    try {
+      rows = await readFooterRows(locale)
+    } catch {
+      return null  // table not yet created — fallback to i18n in public footer
     }
-  } catch {
-    return null  // table not yet created — fallback to i18n in public footer
+  }
+  if (!rows.length) return null
+  const row = rows.find(r => r.locale === locale) ?? rows.find(r => r.locale === LOCALE_FALLBACK) ?? null
+  if (!row) return null
+  // the fields are copied one by one: whatever else a row carries (now or after a column is added) is not passed on
+  return {
+    locale:               row.locale,
+    brand_title:          row.brand_title as string,
+    tagline:              row.tagline as string,
+    nav_section_title:    row.nav_section_title as string,
+    nav_links:            (row.nav_links    as FooterLink[] | null) ?? [],
+    info_section_title:   row.info_section_title as string,
+    info_links:           (row.info_links   as FooterLink[] | null) ?? [],
+    social_section_title: row.social_section_title as string,
+    social_links:         (row.social_links as FooterLink[] | null) ?? [],
+    copyright_template:   row.copyright_template as string,
   }
 }
 

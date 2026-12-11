@@ -97,6 +97,23 @@ describe('Task 1110 AC1: the settings and footer readers read through the cache'
     expect(reads('site_footer')).toBe(2)
   })
 
+  it('Task 1200 R4-1: with `strict` a failed footer read rejects, the rejection is not cached, and the next call reads again', async () => {
+    failing.add('site_footer')
+    await expect(getFooterContent('sq', { strict: true })).rejects.toThrow('site_footer read failed')
+    failing.clear()
+    expect((await getFooterContent('sq', { strict: true }))?.brand_title).toBe('T-sq')
+    expect(reads('site_footer')).toBe(2)
+  })
+
+  it('Task 1200 R4-1: `strict` keeps the language rule, and a footer with no rows is null with and without it', async () => {
+    expect((await getFooterContent('xx', { strict: true }))?.brand_title).toBe('T-sq')
+    expect(state.calls.filter((c) => c.key === 'site-footer').map((c) => c.args)).toEqual([['sq']])
+    db = createFakeDb({ site_settings: [], site_footer: [] })
+    state.store.clear()
+    expect(await getFooterContent('sq', { strict: true })).toBeNull()
+    expect(await getFooterContent('sq')).toBeNull()
+  })
+
   it('the footer key is the normalised language: an unknown language shares the Albanian entry', async () => {
     expect((await getFooterContent('xx'))?.brand_title).toBe('T-sq')
     expect((await getFooterContent('sq'))?.brand_title).toBe('T-sq')

@@ -160,6 +160,8 @@ export interface ListingDetailViewProps {
   isStaffPreview?: boolean
   /** Staff-only banner shown above the content grid in preview mode. */
   previewBanner?: PreviewBanner
+  /** Task 1201: the cached guest listing page (`src/app/[locale]/guest/listings/[slug]`): its below-the-fold sections read nothing of the request. */
+  guest?: boolean
 }
 
 export interface ListingDetailViewBodyProps extends ListingDetailViewProps {
@@ -513,7 +515,7 @@ export async function ListingDetailView(props: ListingDetailViewProps) {
   const tNav = await getTranslations('nav')
   const tc = await getTranslations('common')
 
-  const { listing, isStaffPreview = false } = props
+  const { listing, isStaffPreview = false, guest = false } = props
 
   return (
     <ListingDetailViewBody
@@ -538,13 +540,14 @@ export async function ListingDetailView(props: ListingDetailViewProps) {
             areaGross={listing.area_gross}
             floor={listing.floor}
             yearBuilt={listing.year_built}
+            guest={guest}
           />
         </Suspense>
       }
       recentlyViewedSlot={
         !isStaffPreview ? (
           <Suspense fallback={<SimilarListingsSkeleton />}>
-            <RecentlyViewedSection currentListingId={listing.id} />
+            <RecentlyViewedSection currentListingId={listing.id} guest={guest} />
           </Suspense>
         ) : null
       }

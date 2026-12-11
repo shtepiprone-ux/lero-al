@@ -38,11 +38,16 @@ const readSiteSettings = unstable_cache(
   { revalidate: 3600, tags: [SITE_SETTINGS_CACHE_TAG] },
 )
 
-export async function getSetting(key: string, fallback: string): Promise<string> {
+/**
+ * Task 1201: with `strict` a failed read passes through to the caller (the metadata of the cached guest listing page, which must throw so ISR keeps the last good page,
+ * `incremental-static-regeneration.md:467`). Without `strict` it is the function of `main`: a failed read gives the fallback.
+ */
+export async function getSetting(key: string, fallback: string, strict = false): Promise<string> {
   try {
     const all = await readSiteSettings()
     return (Object.hasOwn(all, key) ? all[key] : undefined) ?? fallback
-  } catch {
+  } catch (err) {
+    if (strict) throw err
     return fallback
   }
 }
@@ -57,8 +62,8 @@ export async function getSettings(keys: readonly string[]): Promise<Record<strin
   return Object.fromEntries(keys.filter((key) => Object.hasOwn(all, key)).map((key) => [key, all[key]]))
 }
 
-export async function getArchivedNoindexDays(): Promise<number> {
-  const raw = await getSetting('archived_noindex_days', String(ARCHIVED_NOINDEX_DAYS))
+export async function getArchivedNoindexDays(strict = false): Promise<number> {
+  const raw = await getSetting('archived_noindex_days', String(ARCHIVED_NOINDEX_DAYS), strict)
   const n = parseInt(raw)
   return Number.isFinite(n) && n > 0 ? n : ARCHIVED_NOINDEX_DAYS
 }

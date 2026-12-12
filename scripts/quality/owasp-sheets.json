@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "1ca2a035f5dcac1faa48328b4cc7894793eb6c9a",
- "fetchedOn": "2026-12-10T14:19:51.720Z",
+ "commit": "0b9504fefdb5ab65a84943e88fb1436b5a534792",
+ "fetchedOn": "2026-12-12T08:45:08.748Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -246,7 +246,7 @@
    "name": "Deserialization",
    "file": "Deserialization_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html",
-   "sha": "875118ef4c2597ebda82cb834a48b0f3a1ebdbb5",
+   "sha": "dd4429ed4a72203d94da223a27c41185d62389bd",
    "title": "Deserialization Cheat Sheet"
   },
   {
@@ -449,21 +449,21 @@
    "name": "JSON_Web_Token",
    "file": "JSON_Web_Token_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html",
-   "sha": "d7dd835adc3cccfb52e83f4c4b01808597c6e376",
+   "sha": "a07758912add86231cd0d132cb5179eb0d8b9bd8",
    "title": "JSON Web Token Cheat Sheet"
   },
   {
    "name": "Key_Management",
    "file": "Key_Management_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Key_Management_Cheat_Sheet.html",
-   "sha": "388893e077755a1f76c6da0ec9d779475fc6a46f",
+   "sha": "c563b4a09c12356c6e43bcb3998944ee63926800",
    "title": "Key Management Cheat Sheet"
   },
   {
    "name": "Kubernetes_Security",
    "file": "Kubernetes_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Kubernetes_Security_Cheat_Sheet.html",
-   "sha": "6bfd1667e273092c9a74301326219690ca797936",
+   "sha": "f7e00e1b4e18c409b62620a234a3a3cd8218f2c8",
    "title": "Kubernetes Security Cheat Sheet"
   },
   {
@@ -589,7 +589,7 @@
    "name": "Nodejs_Security",
    "file": "Nodejs_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html",
-   "sha": "f645686acb87cdc72b47b316510c5801ca3cd919",
+   "sha": "75c6f02f08ebeb09712bc6d024e1dc7489f43985",
    "title": "NodeJS Security Cheat Sheet"
   },
   {
@@ -652,7 +652,7 @@
    "name": "Pinning",
    "file": "Pinning_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Pinning_Cheat_Sheet.html",
-   "sha": "7631f40dce2983de2c277d27f018cfae267141ef",
+   "sha": "97a56a953ba85b622a529e3e5a7e492684c7652f",
    "title": "Pinning Cheat Sheet"
   },
   {
@@ -925,7 +925,7 @@
    "name": "Vulnerable_Dependency_Management",
    "file": "Vulnerable_Dependency_Management_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html",
-   "sha": "6a35c8ffc8e149b19662810df06ab76dd7d7091d",
+   "sha": "b43558d1b7dfe13d71aeb7d17ff03d09ca6e1f5e",
    "title": "Vulnerable Dependency Management Cheat Sheet"
   },
   {

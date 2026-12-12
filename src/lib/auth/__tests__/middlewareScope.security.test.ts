@@ -124,10 +124,11 @@ describe('middlewareScope', () => {
     expect(url).toBe('https://x.supabase.co/rest/v1/rpc/site_default_locale')
     expect(init.headers).toEqual({ apikey: 'anon' })
     // cached: a second request inside five minutes does not ask again; after five minutes it does
-    await proxy(req('/sq'))
+    // Task 1200: `/sq` is a guest's home, rewritten at step 3a before the language lookup; `/sq/listings` still reaches step 4
+    await proxy(req('/sq/listings'))
     expect(fetchSpy).toHaveBeenCalledTimes(1)
     vi.setSystemTime(new Date('2026-10-20T10:05:01Z'))
-    await proxy(req('/sq'))
+    await proxy(req('/sq/listings'))
     expect(fetchSpy).toHaveBeenCalledTimes(2)
   })
 

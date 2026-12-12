@@ -26,6 +26,9 @@ const h = vi.hoisted(() => ({
   user: null as { id: string; email: string } | null,
   deleteAccountResult: { ok: true } as { ok: boolean },
   failing: null as { table: string; op: 'insert' | 'update' | 'delete' } | null,
+  /** Task 1200 AC7: the calls of `revalidatePath` and of the Redis double, in order, and the error the next `revalidatePath` throws */
+  guest: [] as string[],
+  revalidateThrows: null as Error | null,
 }))
 let db = createFakeDb()
 const writes = () => db.log.filter((l) => l.op !== 'select').length
@@ -36,8 +39,17 @@ vi.mock('@/lib/cache/publicData', () => ({
 vi.mock('next/cache', () => ({
   updateTag: (tag: string) => { h.events.push(`tag:${tag}`) },
   revalidateTag: () => {},
-  revalidatePath: () => {},
+  revalidatePath: (path: string, type?: string) => {
+    h.guest.push(`revalidatePath:${path}:${type}`)
+    if (h.revalidateThrows) throw h.revalidateThrows
+  },
   unstable_cache: (fn: unknown) => fn,
+}))
+// Task 1200 AC7: the REAL `expirePublic` runs against a Redis double that records its `incr`
+vi.mock('@upstash/redis', () => ({
+  Redis: class {
+    async incr(key: string) { h.guest.push(`incr:${key}`); return 1 }
+  },
 }))
 
 /** a builder whose every call answers a database error */
@@ -140,6 +152,8 @@ beforeEach(() => {
     users: [],
   })
   h.events.length = 0
+  h.guest.length = 0
+  h.revalidateThrows = null
   h.allowed = true
   h.user = { id: 'owner-1', email: 'owner@example.test' }
   h.deleteAccountResult = { ok: true }
@@ -365,5 +379,50 @@ describe('Task 1157 AC4 [SEC-T1157-SRV-TOKEN]: the token stays on the server and
     const offenders = product.filter(({ text }) => hasDirective(text, 'use server') && /export\s*(\{[^}]*\b(readPublic|expirePublic)\b[^}]*\}|(async\s+)?function\s+(readPublic|expirePublic)\b|const\s+(readPublic|expirePublic)\b|\*\s*from\s*'@\/lib\/cache\/publicData')/.test(text))
     expect(offenders.map((f) => f.file)).toEqual([])
     expect(hasDirective(readFileSync(join(ROOT, 'src/lib/cache/publicData.ts'), 'utf8'), 'use server')).toBe(false)
+  })
+})
+
+// ── Task 1200 AC7 (T5): the real `expirePublic` also revalidates the cached guest tree ──────────────────────────────────────────────────────────────────────────────
+
+describe('Task 1200 AC7 (T5): expirePublic revalidates the guest tree, with and without Redis', () => {
+  const NAMESPACES = ['listings', 'pages', 'locations', 'currencies'] as const
+  const revalidations = () => h.guest.filter((e) => e.startsWith('revalidatePath:'))
+
+  async function realExpirePublic() {
+    return (await vi.importActual<typeof import('@/lib/cache/publicData')>('@/lib/cache/publicData')).expirePublic
+  }
+
+  it.each(NAMESPACES)('with Redis: expirePublic(%s) revalidates /[locale]/guest as a layout once, before it moves the generation', async (ns) => {
+    vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://placeholder-redis.example.test')
+    vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', 'placeholder-token')
+    await (await realExpirePublic())(ns)
+    expect(h.guest).toEqual(['revalidatePath:/[locale]/guest:layout', expect.stringMatching(new RegExp(`^incr:lero:.*:gen:${ns}$`))])
+  })
+
+  it.each(NAMESPACES)('without Redis: expirePublic(%s) still revalidates /[locale]/guest as a layout once', async (ns) => {
+    vi.stubEnv('UPSTASH_REDIS_REST_URL', '')
+    vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '')
+    vi.stubEnv('KV_REST_API_URL', '')
+    vi.stubEnv('KV_REST_API_TOKEN', '')
+    await (await realExpirePublic())(ns)
+    expect(h.guest).toEqual(['revalidatePath:/[locale]/guest:layout'])
+  })
+
+  it.each([['with', 'https://placeholder-redis.example.test'], ['without', '']])('%s Redis: a throwing revalidatePath is logged by its name only and does not throw; the namespace is still expired', async (_label, url) => {
+    vi.stubEnv('UPSTASH_REDIS_REST_URL', url)
+    vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', url ? 'placeholder-token' : '')
+    vi.stubEnv('KV_REST_API_URL', '')
+    vi.stubEnv('KV_REST_API_TOKEN', '')
+    const failure = new Error('placeholder-secret-message')
+    failure.name = 'RevalidateFailure'
+    h.revalidateThrows = failure
+    vi.mocked(console.error).mockClear()
+    await expect((await realExpirePublic())('listings')).resolves.toBeUndefined()
+    expect(revalidations()).toHaveLength(1)
+    expect(h.guest.some((e) => e.startsWith('incr:')), 'Redis is still moved to a new generation').toBe(Boolean(url))
+    const lines = vi.mocked(console.error).mock.calls
+    expect(lines.length, 'the failure is logged').toBeGreaterThanOrEqual(1)
+    expect(JSON.stringify(lines)).toContain('RevalidateFailure')
+    expect(JSON.stringify(lines)).not.toContain('placeholder-secret-message')
   })
 })

@@ -1284,7 +1284,7 @@ async function runGateSelfTest() {
     server.on('error', rej);
   });
 
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, args: ['--disable-quic'] });
   const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
 
   const cases = [
@@ -1415,7 +1415,7 @@ async function runChecks() {
   console.log(`   Viewports: ${VIEWPORTS.map((v) => v.name).join(', ')}`);
   console.log('');
 
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, args: ['--disable-quic'] });
 
   // Task 758 item 4 — dev-server preflight. This gate is designed for a local PRODUCTION build
   // (ci.yml click-shield job: npm run build -> npm start -> check:click-shield). Run against

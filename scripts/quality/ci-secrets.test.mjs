@@ -9,7 +9,7 @@
 //   (Task 970); `.gitleaksignore` holds exactly the fingerprints reviewed in Tasks 970 and 1189.
 // - Task 963 AC13 (owner, 2026-11-14: "add a case"): every job runs on the pinned `ubuntu-24.04` image.
 // - Task 1150 (O1150-1, O1150-2, owner 2026-12-07): the two jobs that reach Supabase run on a pull request and by hand
-//   only; `CI Required` takes their skipped result on a push to `main` and the daily run, and no other skipped result.
+//   only; `CI Required` takes their skipped result on a push to `main` and the weekly run, and no other skipped result.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -206,7 +206,7 @@ const DATABASE_JOBS = ['authz', 'click-shield'];
 const DATABASE_IF = "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'";
 const EVENTS = ['pull_request', 'push', 'schedule', 'workflow_dispatch'];
 
-/** Why a database job would run on a push or the daily run, or another job would lose an event; empty when it holds. */
+/** Why a database job would run on a push or the weekly run, or another job would lose an event; empty when it holds. */
 export function databaseJobProblems(workflow) {
   const jobs = workflow?.jobs ?? {};
   const out = [];
@@ -235,10 +235,35 @@ test('the two jobs that reach Supabase run on a pull request and by hand only (O
   assert.equal(databaseJobProblems(wf).length, 1, 'planted: another job loses push and schedule');
   wf = copy();
   delete wf.on.schedule;
-  assert.equal(databaseJobProblems(wf).length, 1, 'planted: the daily run removed');
+  assert.equal(databaseJobProblems(wf).length, 1, 'planted: the weekly run removed');
   wf = copy();
   wf.jobs.unit.environment = 'security-ci';
   assert.equal(databaseJobProblems(wf).length, 1, 'planted: a third job reaches the security-ci secrets');
+});
+
+// Task 1199 (O1199-4, owner 2026-12-11): the scheduled run on `main` is weekly; every pull request and push still runs it all.
+const SCHEDULE = '17 4 * * 1';
+
+/** Why `ci.yml` would not run on exactly the one weekly schedule (Monday 04:17 UTC); empty when it does. */
+export function scheduleProblems(workflow) {
+  const crons = [workflow?.on?.schedule ?? []].flat().map((entry) => entry?.cron);
+  if (crons.length === 1 && crons[0] === SCHEDULE) return [];
+  return [`the workflow runs on the one schedule ${SCHEDULE} (it runs on ${crons.length ? crons.join(', ') : 'no schedule'})`];
+}
+
+test('ci.yml runs on exactly one schedule, weekly on Monday at 04:17 UTC (Task 1199, O1199-4)', () => {
+  assert.deepEqual(scheduleProblems(ci), []);
+  const copy = () => structuredClone(ci);
+  let wf = copy();
+  wf.on.schedule = [{ cron: '17 4 * * *' }];
+  assert.equal(scheduleProblems(wf).length, 1, 'planted: the daily run');
+  wf = copy();
+  wf.on.schedule = [...wf.on.schedule, { cron: '17 4 * * 4' }];
+  assert.equal(scheduleProblems(wf).length, 1, 'planted: a second cron');
+  wf = copy();
+  delete wf.on.schedule;
+  assert.equal(scheduleProblems(wf).length, 1, 'planted: the schedule removed');
+  assert.equal(scheduleProblems({}).length, 1, 'empty workflow: reported, never passed');
 });
 
 /** The value of one `${{ … }}` env expression of the CI Required step; only the forms the step uses, else it throws. */
@@ -345,7 +370,7 @@ test('planted: gitleaks-action, a binary without its sha256, a scan without the 
   scan(job).env.BASE_SHA = '${{ github.event.before }}';
   assert.ok(secretScanProblems(job).some((p) => /base/.test(p)), 'a pull request scanned from the previous push only');
   job = copy();
-  job.steps[1].with['fetch-depth'] = 1;
+  job.steps.find((s) => String(s.uses ?? '').startsWith('actions/checkout@')).with['fetch-depth'] = 1;
   assert.ok(secretScanProblems(job).some((p) => /history/.test(p)), 'a shallow checkout has no base commit');
   job = copy();
   scan(job).run = scan(job).run.replace(/if \[ -e \.gitleaks\.toml \]/, 'if false');

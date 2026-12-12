@@ -1234,7 +1234,12 @@
       "customer_message": "Повідомлення від клієнта",
       "attachments_not_kept": "Вкладення (не зберігаються)",
       "attachments_title": "Вкладення",
-      "attachment_unnamed": "Файл без назви"
+      "attachment_unnamed": "Файл без назви",
+      "attachment_refused_type_not_allowed": "Не збережено: цей тип файлу не приймається. Приймаються: фото (не GIF), PDF, DOCX, XLSX, ODT, ODS, TXT і CSV.",
+      "attachment_refused_office_legacy_or_protected": "Не збережено: старий або захищений паролем файл Word чи Excel. Попросіть відправника надіслати незахищений DOCX, XLSX або PDF.",
+      "attachment_refused_active_content": "Не збережено: документ містить макроси, вбудовані об'єкти або посилання, що виконують код.",
+      "attachment_refused_pdf_protected": "Не збережено: PDF захищений паролем, тому його не вдалося перевірити й очистити.",
+      "attachment_refused_unreadable": "Не збережено: файл пошкоджений або занадто складний для перевірки."
     },
     "support": {
       "new_complaint_btn": "Нова скарга",

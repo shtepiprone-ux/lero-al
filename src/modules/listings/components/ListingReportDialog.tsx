@@ -1,19 +1,14 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useId, useState, useTransition } from 'react'
 import { useTranslations } from 'next-intl'
-import { Flag, Loader2 } from 'lucide-react'
+import { Flag } from 'lucide-react'
+import { Button, Textarea, useMantineTheme } from '@mantine/core'
 import { toast } from '@/lib/toast'
-import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { cn } from '@/lib/utils'
+import { MantineModal } from '@/design-system/mantine/patterns/MantineModal'
+import { MantineDialogSections, MantineDialogSection } from '@/design-system/mantine/patterns/MantineDialogSections'
+import { MantineDialogFooter } from '@/design-system/mantine/patterns/MantineDialogFooter'
+import { MantineRadioCardGroup, MantineRadioCardOption } from '@/design-system/mantine/patterns/MantineRadioCardOption'
 import { reportListingAction } from '@/modules/listings/actions/reportListing'
 import type { ReportReason } from '@/types/database'
 
@@ -34,9 +29,16 @@ interface Props {
   listingId: string
 }
 
+/**
+ * The report dialog of a listing (Task 795), on the canonical dialog anatomy (§23.7): a quiet gray text trigger, a structured `MantineModal` (the bottom sheet below 640px) whose sections
+ * are the reason (six `MantineRadioCardOption`s, the group named by its heading) and the optional comment, and a `MantineDialogFooter` pair, Cancel and Submit. The listing page renders
+ * it once, in the contact card's `reportTrigger` slot.
+ */
 export function ListingReportDialog({ listingId }: Props) {
   const t = useTranslations('listing')
   const tc = useTranslations('common')
+  const theme = useMantineTheme()
+  const reasonLabelId = useId()
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState<ReportReason | null>(null)
   const [comment, setComment] = useState('')
@@ -88,84 +90,61 @@ export function ListingReportDialog({ listingId }: Props) {
     <>
       <Button
         type="button"
-        variant="ghost"
-        size="default"
+        variant="subtle"
+        color="gray"
+        size="xs"
+        mih={theme.other.touchTarget}
+        leftSection={<Flag size={theme.other.iconSize.compact} />}
         onClick={handleOpen}
-        className="gap-1.5 text-muted-foreground hover:text-foreground text-xs"
       >
-        <Flag className="h-3.5 w-3.5 shrink-0" />
         {t('report_listing')}
       </Button>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('report_dialog_title')}</DialogTitle>
-          </DialogHeader>
-
-          <div className="flex flex-col gap-4">
-            {/* Reason selector */}
-            <div className="flex flex-col gap-2">
-              <Label className="text-sm font-medium">{t('report_reason_label')}</Label>
-              <div className="flex flex-col gap-1.5">
-                {REASONS.map(r => (
-                  <Button
-                    key={r}
-                    type="button"
-                    variant="outline"
-                    size="lg"
-                    onClick={() => setReason(r)}
-                    className={cn(
-                      'px-3 rounded-xl text-sm justify-start',
-                      reason === r
-                        ? 'bg-primary/10 text-primary border-primary/40 font-medium hover:bg-primary/10 hover:text-primary'
-                        : 'border-border hover:border-primary/40',
-                    )}
-                  >
-                    {t(REASON_KEY[r] as Parameters<typeof t>[0])}
-                  </Button>
-                ))}
-              </div>
-            </div>
-
-            {/* Optional comment */}
-            <div className="flex flex-col gap-1.5">
-              <Label className="text-sm">{t('report_comment_label')}</Label>
-              <Textarea
-                value={comment}
-                onChange={e => setComment(e.target.value)}
-                placeholder={t('report_comment_placeholder')}
-                rows={3}
-                maxLength={500}
-                className="rounded-xl resize-none text-sm"
-              />
-              <p className="text-xs text-muted-foreground text-right">{comment.length}/500</p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:justify-end gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setOpen(false)}
-                disabled={isPending}
-              >
+      <MantineModal
+        structured
+        opened={open}
+        onClose={() => setOpen(false)}
+        title={t('report_dialog_title')}
+        footer={
+          <MantineDialogFooter
+            secondary={
+              <Button type="button" variant="default" onClick={() => setOpen(false)} disabled={isPending}>
                 {tc('cancel')}
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleSubmit}
-                disabled={!reason || isPending}
-                className="gap-1.5"
-              >
-                {isPending && <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />}
+            }
+            primary={
+              <Button type="button" onClick={handleSubmit} disabled={!reason || isPending} loading={isPending}>
                 {t('report_submit')}
               </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+            }
+          />
+        }
+      >
+        <MantineDialogSections>
+          {/* Reason selector */}
+          <MantineDialogSection title={t('report_reason_label')} titleId={reasonLabelId}>
+            <MantineRadioCardGroup value={reason ?? ''} onChange={value => setReason(value as ReportReason)} labelledBy={reasonLabelId}>
+              {REASONS.map(r => (
+                <MantineRadioCardOption key={r} value={r} label={t(REASON_KEY[r] as Parameters<typeof t>[0])} />
+              ))}
+            </MantineRadioCardGroup>
+          </MantineDialogSection>
+
+          {/* Optional comment, its count after the input */}
+          <MantineDialogSection>
+            <Textarea
+              label={t('report_comment_label')}
+              placeholder={t('report_comment_placeholder')}
+              description={`${comment.length}/500`}
+              inputWrapperOrder={['label', 'input', 'description']}
+              value={comment}
+              onChange={e => setComment(e.currentTarget.value)}
+              rows={3}
+              maxLength={500}
+            />
+          </MantineDialogSection>
+        </MantineDialogSections>
+      </MantineModal>
     </>
   )
 }

@@ -1234,7 +1234,12 @@
       "customer_message": "Mesazh nga klienti",
       "attachments_not_kept": "Bashkëngjitje (nuk ruhen)",
       "attachments_title": "Bashkëngjitje",
-      "attachment_unnamed": "Skedar pa emër"
+      "attachment_unnamed": "Skedar pa emër",
+      "attachment_refused_type_not_allowed": "Nuk u ruajt: ky lloj skedari nuk pranohet. Pranohen: fotografi (jo GIF), PDF, DOCX, XLSX, ODT, ODS, TXT dhe CSV.",
+      "attachment_refused_office_legacy_or_protected": "Nuk u ruajt: skedar Word ose Excel i vjetër ose i mbrojtur me fjalëkalim. Kërkoni nga dërguesi një DOCX, XLSX ose PDF pa mbrojtje.",
+      "attachment_refused_active_content": "Nuk u ruajt: dokumenti përmban makro, objekte të ngulitura ose lidhje që ekzekutojnë kod.",
+      "attachment_refused_pdf_protected": "Nuk u ruajt: PDF-ja është e mbrojtur me fjalëkalim, prandaj nuk u kontrollua dhe nuk u pastrua.",
+      "attachment_refused_unreadable": "Nuk u ruajt: skedari është i dëmtuar ose shumë i ndërlikuar për t'u kontrolluar."
     },
     "support": {
       "new_complaint_btn": "Ankesë e re",

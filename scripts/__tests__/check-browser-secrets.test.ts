@@ -358,9 +358,14 @@ describe('[SEC-1129-CI] ci.yml wiring of the click-shield job', () => {
     expect(env.SERVER_LOG).toBe('server.log')
     expect(env.BASE_URL).toBe('http://127.0.0.1:3000')
     expect(JSON.stringify(env)).toContain('secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY')
-    const last = steps.at(-1)
+    // Task 1190 Revision 5 R6 (owner, 2026-12-11, option 1): the job ends on "No refused connection" under if: always(),
+    // and the sweep is the step right before it.
+    const drops = steps.at(-1)
+    expect(drops?.name).toBe('No refused connection')
+    expect(String(drops?.if).replace(/\s/g, '')).toMatch(/^(always\(\)|\$\{\{always\(\)\}\})$/)
+    const last = steps.at(-2)
     expect(last?.name).toBe('Synthetic test data of this job is removed')
     expect(String(last?.if).replace(/\s/g, '')).toMatch(/^(always\(\)|\$\{\{always\(\)\}\})$/)
-    expect(check).toBeLessThan(steps.length - 1)
+    expect(check).toBeLessThan(steps.length - 2)
   })
 })

@@ -129,6 +129,8 @@ test('kickoffs from Sprint 93 on follow the template', () => {
   // The "## OWASP" checklist (one line per required sheet) does not count towards the limit; every other section does.
   assert.deepEqual(k(good.replace('## OWASP\ntext', `## OWASP\n${'- S: not applicable — reason.\n'.repeat(200)}`)), []);
   assert.ok(k(good.replace('## UI\ntext', `## UI\n${'x\n'.repeat(200)}`)).some((f) => f.message.includes('lines >')));
+  // The "## Checklist D" record of A16, the last section, does not count either (owner, 2026-12-10, "Record + Stop hook").
+  assert.deepEqual(k(`${good}\n## Checklist D\n${'- D1 done — `node x.mjs` exit 0\n'.repeat(200)}`), []);
   // The review's per-sheet verdicts live in their own record: a checklist pasted into the review counts like any other text.
   assert.ok(k(`${good}\n### OWASP check\n${'- S: not applicable — reason.\n'.repeat(200)}`).some((x) => x.message.includes('lines >')));
   assert.ok(k(good.replace('## OWASP\n', '')).some((f) => f.message.includes('## OWASP')));

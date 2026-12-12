@@ -180,5 +180,7 @@
   "src/components/admin/AdminFooterManager.tsx",
   "src/components/admin/AdminSettings.tsx",
   "src/components/admin/AdminLocationsView.tsx",
-  "src/components/admin/LocationFormDialogView.tsx"
+  "src/components/admin/LocationFormDialogView.tsx",
+  "src/modules/listings/components/ListingReportDialog.tsx",
+  "src/modules/listings/components/ClearRecentlyViewedButton.tsx"
 ]

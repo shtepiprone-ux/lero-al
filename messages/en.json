@@ -1234,7 +1234,12 @@
       "customer_message": "Message from the customer",
       "attachments_not_kept": "Attachments (not kept)",
       "attachments_title": "Attachments",
-      "attachment_unnamed": "Unnamed file"
+      "attachment_unnamed": "Unnamed file",
+      "attachment_refused_type_not_allowed": "Not kept: this file type is not accepted. Accepted: photos (not GIF), PDF, DOCX, XLSX, ODT, ODS, TXT and CSV.",
+      "attachment_refused_office_legacy_or_protected": "Not kept: an old or password-protected Word or Excel file. Ask the sender for an unprotected DOCX, XLSX or PDF.",
+      "attachment_refused_active_content": "Not kept: the document holds macros, embedded objects or links that run code.",
+      "attachment_refused_pdf_protected": "Not kept: the PDF is password-protected, so it could not be checked and cleaned.",
+      "attachment_refused_unreadable": "Not kept: the file is damaged or too complex to check."
     },
     "support": {
       "new_complaint_btn": "New complaint",

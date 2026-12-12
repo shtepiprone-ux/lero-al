@@ -44,7 +44,7 @@ vi.mock('@/lib/supabase/admin', () => ({
 }))
 vi.mock('@/modules/listings/constants', () => ({ ARCHIVED_NOINDEX_DAYS: 90 }))
 
-import { getAllSettings, getFooterContent, getSetting, getSettings, SITE_FOOTER_CACHE_TAG, SITE_SETTINGS_CACHE_TAG } from '../settings'
+import { getAllSettings, getArchivedNoindexDays, getFooterContent, getSetting, getSettings, SITE_FOOTER_CACHE_TAG, SITE_SETTINGS_CACHE_TAG } from '../settings'
 
 const reads = (table: string) => db.log.filter((l) => l.table === table && l.op === 'select').length
 
@@ -97,6 +97,23 @@ describe('Task 1110 AC1: the settings and footer readers read through the cache'
     expect(reads('site_footer')).toBe(2)
   })
 
+  it('Task 1200 R4-1: with `strict` a failed footer read rejects, the rejection is not cached, and the next call reads again', async () => {
+    failing.add('site_footer')
+    await expect(getFooterContent('sq', { strict: true })).rejects.toThrow('site_footer read failed')
+    failing.clear()
+    expect((await getFooterContent('sq', { strict: true }))?.brand_title).toBe('T-sq')
+    expect(reads('site_footer')).toBe(2)
+  })
+
+  it('Task 1200 R4-1: `strict` keeps the language rule, and a footer with no rows is null with and without it', async () => {
+    expect((await getFooterContent('xx', { strict: true }))?.brand_title).toBe('T-sq')
+    expect(state.calls.filter((c) => c.key === 'site-footer').map((c) => c.args)).toEqual([['sq']])
+    db = createFakeDb({ site_settings: [], site_footer: [] })
+    state.store.clear()
+    expect(await getFooterContent('sq', { strict: true })).toBeNull()
+    expect(await getFooterContent('sq')).toBeNull()
+  })
+
   it('the footer key is the normalised language: an unknown language shares the Albanian entry', async () => {
     expect((await getFooterContent('xx'))?.brand_title).toBe('T-sq')
     expect((await getFooterContent('sq'))?.brand_title).toBe('T-sq')
@@ -110,5 +127,34 @@ describe('Task 1110 AC1: the settings and footer readers read through the cache'
     await getAllSettings()
     await getAllSettings()
     expect(reads('site_settings')).toBe(2)
+  })
+})
+
+// Task 1201 AC6 [SEC-1201-FAILED-READ-DENY]: the metadata of the cached guest listing page reads `og_image` and `archived_noindex_days`; a failed read must reject (ISR then keeps the last good
+// page, `incremental-static-regeneration.md:467`) and not give the fallback for five minutes. Without `strict` both keep `main`'s fallback.
+describe('Task 1201 AC6: `strict` lets a failed settings read through', () => {
+  it('[SEC-1201-FAILED-READ-DENY] getSetting(…, true) and getArchivedNoindexDays(true) reject on a failed read, and the rejection is not cached', async () => {
+    failing.add('site_settings')
+    await expect(getSetting('og_image', 'fb', true)).rejects.toThrow('site_settings read failed')
+    await expect(getArchivedNoindexDays(true)).rejects.toThrow('site_settings read failed')
+    failing.clear()
+    expect(await getSetting('site_name', 'fb', true)).toBe('Lero.al')
+    expect(reads('site_settings')).toBe(3)
+  })
+
+  it('without `strict` (the default and `false`) a failed read keeps the fallback, as on main', async () => {
+    failing.add('site_settings')
+    expect(await getSetting('og_image', 'fb')).toBe('fb')
+    expect(await getSetting('og_image', 'fb', false)).toBe('fb')
+    expect(await getArchivedNoindexDays()).toBe(90)
+    expect(await getArchivedNoindexDays(false)).toBe(90)
+  })
+
+  it('an answered read is the same with `strict`: the value, the fallback of an absent key, an empty value and the day count', async () => {
+    expect(await getSetting('site_name', 'fb', true)).toBe('Lero.al')
+    expect(await getSetting('logo_url', 'fb', true)).toBe('')
+    expect(await getSetting('missing', 'fb', true)).toBe('fb')
+    expect(await getArchivedNoindexDays(true)).toBe(90)
+    expect(reads('site_settings')).toBe(1)
   })
 })

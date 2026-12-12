@@ -337,7 +337,7 @@ async function visitPage(context, guard, base, requested, width, wanted) {
 
 /** The real browser: one context per role, the session cookie in it, the read-only guard on it. */
 export async function playwrightBrowser({ base, chromium }) {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--disable-quic'] });
   return {
     async openSession(_role, cookies) {
       const context = await browser.newContext();

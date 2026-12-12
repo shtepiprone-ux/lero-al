@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('next/navigation', () => ({ redirect: (to: string) => { throw new Error(`NEXT_REDIRECT ${to}`) } }))
 vi.mock('@/modules/admin/lib/settings', () => ({ getDefaultSiteLocale: async () => 'it' }))
 
-import RootPage from '../page'
+import RootPage from '../(root)/page'
 
 describe('RootPage — the default language (Task 988)', () => {
   it('redirects to /<getDefaultSiteLocale()>', async () => {

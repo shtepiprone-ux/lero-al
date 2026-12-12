@@ -12,7 +12,7 @@ import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
 import { StatusChangeSelect, type StatusSelectOption } from '@/components/admin/StatusChangeSelect'
 import { formatDate } from '@/lib/formatters'
 import type { InquiryRow, ReplyRow } from '@/components/admin/AdminInquiriesManager'
-import type { ContactStatus, InquiryAttachment } from '@/types/database'
+import type { AttachmentRefusal, ContactStatus, InquiryAttachment } from '@/types/database'
 
 export interface InquiryDetailDialogViewProps {
   inquiry: InquiryRow
@@ -44,17 +44,38 @@ function renderLines(text: string): ReactNode {
  * Task 1044: the attachment names of a received mail, as lines "<name> (<size> KB)". Nothing is rendered without attachments.
  * Task 1047: a stored file (with `key`) is a link to the staff route by inquiry, index and reply; a photo or PDF (`preview`) opens in a new tab, any other file is downloaded. A file of
  * a row written before that task stays a plain line, and its list keeps the "not kept" title; "Attachments" when every file is stored.
+ * Task 1193: a file that was not kept (`refused`) is its plain line with the reason under it, a fixed text per code; a code this list does not know shows no text and counts as
+ * not handled, so the "not kept" title stays.
  */
+const REFUSAL_TEXT = {
+  type_not_allowed: 'attachment_refused_type_not_allowed',
+  office_legacy_or_protected: 'attachment_refused_office_legacy_or_protected',
+  active_content: 'attachment_refused_active_content',
+  pdf_protected: 'attachment_refused_pdf_protected',
+  unreadable: 'attachment_refused_unreadable',
+} as const satisfies Record<AttachmentRefusal, string>
+
+const refusalText = (file: InquiryAttachment) => (file.refused !== undefined && Object.hasOwn(REFUSAL_TEXT, file.refused) ? REFUSAL_TEXT[file.refused] : null)
+
 function AttachmentNames({ attachments, inquiryId, replyId }: { attachments: InquiryAttachment[] | undefined; inquiryId: string; replyId?: string }) {
   const t = useTranslations('admin.inquiries')
   if (!attachments || attachments.length === 0) return null
-  const allStored = attachments.every((file) => typeof file.key === 'string' && file.key.length > 0)
+  const allHandled = attachments.every((file) => (typeof file.key === 'string' && file.key.length > 0) || refusalText(file) !== null)
   return (
     <Stack gap="xs">
-      <Text size="xs" fw={500}>{allStored ? t('attachments_title') : t('attachments_not_kept')}</Text>
+      <Text size="xs" fw={500}>{allHandled ? t('attachments_title') : t('attachments_not_kept')}</Text>
       {attachments.map((file, index) => {
         const size = ` (${Math.ceil(file.size / 1024)} KB)`
-        if (!file.key) return <Text key={index} size="sm">{`${file.filename}${size}`}</Text>
+        if (!file.key) {
+          const reason = refusalText(file)
+          if (reason === null) return <Text key={index} size="sm">{`${file.filename}${size}`}</Text>
+          return (
+            <Stack key={index} gap={0}>
+              <Text size="sm">{`${file.filename}${size}`}</Text>
+              <Text size="xs" c="dimmed">{t(reason)}</Text>
+            </Stack>
+          )
+        }
         const query = new URLSearchParams({ inquiry: inquiryId, n: String(index), ...(replyId ? { reply: replyId } : {}) })
         return (
           <Text key={index} size="sm">

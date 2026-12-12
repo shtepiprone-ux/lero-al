@@ -920,6 +920,47 @@
           ]
         }
       ]
+    },
+    {
+      "id": "listing-report-dialog",
+      "component": "src/modules/listings/components/ListingReportDialog.tsx",
+      "stories": [
+        "src/stories/mantine/primitives/ListingReportDialog.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts",
+        "src/design-system/mantine/patterns/MantineModal.tsx"
+      ],
+      "parity": [
+        {
+          "element": "listing report trigger and dialog (the quiet Flag trigger, six reason cards, the comment with its count, the footer pair)",
+          "storyExports": [
+            "Closed",
+            "DialogOpen",
+            "ReasonChosen"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "clear-recently-viewed-button",
+      "component": "src/modules/listings/components/ClearRecentlyViewedButton.tsx",
+      "stories": [
+        "src/stories/mantine/primitives/ClearRecentlyViewedButton.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts",
+        "src/design-system/mantine/patterns/MantineDeleteConfirmModal.tsx"
+      ],
+      "parity": [
+        {
+          "element": "clear recently viewed trigger and confirmation (the quiet Trash2 trigger, the consequence message, the footer pair with the red confirm)",
+          "storyExports": [
+            "Closed",
+            "ConfirmOpen"
+          ]
+        }
+      ]
     }
   ]
 }

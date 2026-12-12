@@ -32,7 +32,8 @@ describe('setLocationFeatured', () => {
     expect(await setLocationFeatured(1, 3)).toEqual({})
     expect(db.tables.locations[0]).toMatchObject({ is_featured: true, display_order: 3 })
     expect(db.tables.locations[1]).toMatchObject({ is_featured: false, display_order: 0 })
-    expect(paths.sort()).toEqual(['/[locale]/admin/popular-locations', '/en', '/it', '/sq', '/uk'])
+    // Task 1200: `expirePublic('locations')` also revalidates the cached guest pages, once
+    expect(paths.sort()).toEqual(['/[locale]/admin/popular-locations', '/[locale]/guest', '/en', '/it', '/sq', '/uk'])
   })
 
   // a session whose profile row is missing is a guest for `requireViewer()` (a "zombie" session), so it gets the guest's answer

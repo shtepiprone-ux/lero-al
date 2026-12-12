@@ -8,6 +8,7 @@ import { convertPrice, type ExchangeRates } from '@/lib/getExchangeRate';
 // to concrete file paths (Task 820 — same rationale as `Patterns/Mantine/FilterSection`'s header comment).
 import { MantineListingContactPattern, type MantineListingContactLabels } from '@/design-system/mantine/patterns/MantineListingContactPattern';
 import { ListingContact } from '@/modules/listings/components/ListingContact';
+import { ListingReportDialog } from '@/modules/listings/components/ListingReportDialog';
 import { StoryPageGutter } from '@/stories/_StoryPageGutter';
 
 const meta: Meta<typeof MantineListingContactPattern> = {
@@ -40,22 +41,14 @@ function makeLabels(l: string): MantineListingContactLabels {
 }
 
 // Demo positioned nodes — plain Mantine primitives standing in for the real stateful
-// ListingInquiryDialog trigger / ListingReportDialog trigger / SaveToCollectionButton. Favorite
-// and share are no longer rendered by this card (Task 784 D69-25 + Task 793) — both moved to
-// `MantineListingDetailPattern`'s badges row.
+// ListingInquiryDialog trigger / SaveToCollectionButton. The report trigger is the real
+// `ListingReportDialog` (Task 795). Favorite and share are no longer rendered by this card
+// (Task 784 D69-25 + Task 793) — both moved to `MantineListingDetailPattern`'s badges row.
 function DemoInquiryTrigger({ l }: { l: string }) {
   const theme = useMantineTheme();
   return (
     <Button variant="filled" color="chat" fullWidth leftSection={<MessageCircle size={theme.other.iconSize.standard} />}>
       {storyT(l, 'storybook.mantine.listing_detail_inquiry')}
-    </Button>
-  );
-}
-
-function DemoReportTrigger({ l }: { l: string }) {
-  return (
-    <Button variant="subtle" size="xs" color="gray" fullWidth>
-      {storyT(l, 'storybook.mantine.listing_detail_report')}
     </Button>
   );
 }
@@ -135,7 +128,7 @@ export const Default: Story = {
                 hasWhatsapp
                 inquiryTrigger={<DemoInquiryTrigger l={l} />}
                 saveTrigger={<DemoSaveTrigger l={l} />}
-                reportTrigger={<DemoReportTrigger l={l} />}
+                reportTrigger={<ListingReportDialog listingId="story-contact-1" />}
               />
             </Stack>
           ))}
@@ -160,7 +153,7 @@ export const Default: Story = {
             loading="call"
             inquiryTrigger={<DemoInquiryTrigger l={l} />}
             saveTrigger={<DemoSaveTrigger l={l} />}
-            reportTrigger={<DemoReportTrigger l={l} />}
+            reportTrigger={<ListingReportDialog listingId="story-contact-1" />}
           />
         </Stack>
 
@@ -184,7 +177,7 @@ export const Default: Story = {
             revealedPhone={{ label: revealedNumber, href: `tel:${revealedDigits}` }}
             inquiryTrigger={<DemoInquiryTrigger l={l} />}
             saveTrigger={<DemoSaveTrigger l={l} />}
-            reportTrigger={<DemoReportTrigger l={l} />}
+            reportTrigger={<ListingReportDialog listingId="story-contact-1" />}
           />
         </Stack>
 
@@ -211,7 +204,7 @@ export const Default: Story = {
             }}
             inquiryTrigger={<DemoInquiryTrigger l={l} />}
             saveTrigger={<DemoSaveTrigger l={l} />}
-            reportTrigger={<DemoReportTrigger l={l} />}
+            reportTrigger={<ListingReportDialog listingId="story-contact-1" />}
           />
         </Stack>
 

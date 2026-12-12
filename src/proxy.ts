@@ -4,8 +4,11 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { refreshSession } from '@/lib/auth/middleware'
 import { safeNextPath } from '@/lib/auth/safeRedirect'
 import { servedAppOrigins } from '@/lib/auth/trustedOrigin'
+import { isSupabaseSessionCookie } from '@/lib/auth/sessionCookie'
 import { carriesScriptReportOnly, newScriptNonce, scriptReportOnlyPolicy } from '@/lib/security/headers'
 import { UI_LOCALE_COOKIE, uiLocaleCookieOptions } from '@/i18n/uiLocale'
+import { isCacheableListingSlug } from '@/modules/listings/lib/generateSlug'
+import { RECENTLY_VIEWED_COOKIE } from '@/modules/listings/lib/recentlyViewedConstants'
 
 const SUPPORTED = ['sq', 'en', 'uk', 'it'] as const
 type Locale = typeof SUPPORTED[number]
@@ -56,6 +59,28 @@ async function getI18nMiddleware(): Promise<ReturnType<typeof createIntlMiddlewa
 /** the API has no [locale] segment: it gets the session refresh and nothing else (Task 923 R68 (b)); since Task 988 the admin lives under the slug like every page */
 function carriesNoLocale(pathname: string): boolean {
   return pathname === '/api' || pathname.startsWith('/api/')
+}
+
+/**
+ * Task 1201: the address in the cached guest tree (`src/app/[locale]/guest`) a request is rewritten to, or `null` when it stays on the site's own tree. Only a GET or HEAD (the caller checks)
+ * of the home (`/<locale>`, `/<locale>/`) or of one listing (`/<locale>/listings/<slug>`, one segment) that carries no Supabase session cookie. A listing is rewritten only when its slug is
+ * the form `generateSlug` writes with a creation time between 2025-01-01 and now (a made-up address would cost one render and one ISR write, T4; the check is first and cheap, never a read
+ * of the database) and the request carries none of the three things the cached page cannot hold: the `rv_listings` cookie (the recently viewed list), `Save-Data: on` (the page then drops
+ * the Speculation Rules script); the session is the third. Only names and one header value are read; the target is the matched locale, `/guest/listings/` and the checked slug.
+ */
+function guestTreePath(locale: Locale, pathname: string, request: NextRequest): string | null {
+  let target: string
+  if (pathname === `/${locale}` || pathname === `/${locale}/`) {
+    target = `/${locale}/guest`
+  } else {
+    const prefix = `/${locale}/listings/`
+    if (!pathname.startsWith(prefix)) return null
+    const slug = pathname.slice(prefix.length)
+    if (slug.includes('/') || !isCacheableListingSlug(slug, Date.now())) return null
+    if (request.cookies.has(RECENTLY_VIEWED_COOKIE) || request.headers.get('Save-Data') === 'on') return null
+    target = `/${locale}/guest/listings/${slug}`
+  }
+  return request.cookies.getAll().some((c) => isSupabaseSessionCookie(c.name)) ? null : target
 }
 
 const REPORT_ONLY_HEADER = 'Content-Security-Policy-Report-Only'
@@ -118,6 +143,28 @@ export async function proxy(request: NextRequest) {
     const redirect = NextResponse.redirect(target, 307)
     redirect.headers.set('Cache-Control', 'private, no-store')
     return withPolicy(withSessionLocale(withSession(redirect)))
+  }
+
+  // 3a. Task 1200: the cached guest page. `/<locale>/guest` is the internal path of the ISR tree a guest's home is served from (`src/app/[locale]/guest`): asked for
+  //     directly it is a 404 (a second address would be a second cache entry outside this rule). A GET or HEAD of exactly `/<locale>` or `/<locale>/` that carries no
+  //     Supabase session cookie (the rule of the Redis cache, `isSupabaseSessionCookie`; only names are read) is rewritten to it, the query kept; the rewrite target is
+  //     the matched code of the fixed list plus `/guest`, never input. A request with a session, a POST and every other path pass on to the site's own tree.
+  //     Task 1201: a guest's listing page, `/<locale>/listings/<slug>`, is rewritten to `/<locale>/guest/listings/<slug>` the same way, but only for a slug of the form `generateSlug`
+  //     writes with a creation time between 2025-01-01 and now (`isCacheableListingSlug`), and not for a request with four exclusions that the cached page cannot hold: a session cookie,
+  //     the `rv_listings` cookie (the recently viewed list), `Save-Data: on` (no Speculation Rules script), or a slug of another form; those get the site's own page, as on `main`.
+  //     Revision 2 (R2-4): the rewrite carries what next-intl's own response (step 4) gives that request on `main`: the `Link` header of the language alternates and its cookies
+  //     (`NEXT_LOCALE`, when `Accept-Language` names another language); the rest of that response (its rewrite, its request headers) is not used.
+  if (pathLocale && (pathname === `/${pathLocale}/guest` || pathname.startsWith(`/${pathLocale}/guest/`))) return withPolicy(new NextResponse(null, { status: 404 }))
+  const guestPath = isPage && pathLocale ? guestTreePath(pathLocale, pathname, request) : null
+  if (guestPath) {
+    // built, not cloned: a clone of `/sq/` keeps its trailing slash, and the cached page has one address, `/<locale>/guest` or `/<locale>/guest/listings/<slug>`
+    const target = new URL(`${guestPath}${request.nextUrl.search}`, request.nextUrl.origin)
+    const intl = (await getI18nMiddleware())(request) as NextResponse
+    const rewrite = NextResponse.rewrite(target, { request })
+    const link = intl.headers.get('Link')
+    if (link) rewrite.headers.set('Link', link)
+    for (const cookie of intl.cookies.getAll()) rewrite.cookies.set(cookie)
+    return withPolicy(withSessionLocale(withSession(rewrite)))
   }
 
   // 4. next-intl locale routing with the staff-chosen default locale

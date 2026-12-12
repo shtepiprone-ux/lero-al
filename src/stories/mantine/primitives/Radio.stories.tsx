@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import { useId } from 'react'
 import { Radio } from '@mantine/core'
 import { storyT } from '../../_storyI18n'
 import { MantineRadioCardGroup, MantineRadioCardOption } from '@/design-system/mantine/patterns/MantineRadioCardOption'
@@ -62,32 +63,36 @@ export const Default: Story = {
 // padding come from the theme `RadioCard` entry; the checked tint (brand-7 border, brand-0 background), the keyboard
 // focus ring and the disabled fade come from `input-chrome.css`. The indicator is the canonical radio circle: 20px with a
 // 10px dot (GR-3f) from the theme `RadioIndicator` entry — no size, colour or border override here.
+// Task 795 (O795-3): each group is named by its caption (`labelledBy` the caption's id, from `useId()`), so a component holds the two ids.
+function RadioCardSections({ locale }: { locale: string }) {
+  const optionsId = useId()
+  const disabledId = useId()
+  const t = (key: string) => storyT(locale, `storybook.mantine.${key}`)
+
+  return (
+    <MantineStoryShell>
+      <MantineStoryStack>
+        {/* Tab to a card to see the focus ring; the option content is the one owner `MantineRadioCardOption` (Task 859 R63). */}
+        <MantineStorySection label={t('radio_card_caption_options')} labelId={optionsId}>
+          <MantineRadioCardGroup defaultValue="a" labelledBy={optionsId}>
+            <MantineRadioCardOption value="a" label={t('rb_label')} />
+            <MantineRadioCardOption value="b" label={t('rb_label')} description={t('modal_body')} />
+            <MantineRadioCardOption value="c" label={t('rb_long_label')} />
+          </MantineRadioCardGroup>
+        </MantineStorySection>
+
+        {/* A disabled card is faded as a whole; a checked one keeps its brand fill and white dot under the fade (§6g). */}
+        <MantineStorySection label={t('radio_card_caption_disabled')} labelId={disabledId}>
+          <MantineRadioCardGroup defaultValue="d1" labelledBy={disabledId}>
+            <MantineRadioCardOption value="d1" label={t('rb_label')} disabled />
+            <MantineRadioCardOption value="d2" label={t('rb_label')} disabled />
+          </MantineRadioCardGroup>
+        </MantineStorySection>
+      </MantineStoryStack>
+    </MantineStoryShell>
+  )
+}
+
 export const Card: Story = {
-  render: (_args, context) => {
-    const locale = (context?.globals?.locale as string) ?? 'en'
-    const t = (key: string) => storyT(locale, `storybook.mantine.${key}`)
-
-    return (
-      <MantineStoryShell>
-        <MantineStoryStack>
-          {/* Tab to a card to see the focus ring; the option content is the one owner `MantineRadioCardOption` (Task 859 R63). */}
-          <MantineStorySection label={t('radio_card_caption_options')}>
-            <MantineRadioCardGroup defaultValue="a">
-              <MantineRadioCardOption value="a" label={t('rb_label')} />
-              <MantineRadioCardOption value="b" label={t('rb_label')} description={t('modal_body')} />
-              <MantineRadioCardOption value="c" label={t('rb_long_label')} />
-            </MantineRadioCardGroup>
-          </MantineStorySection>
-
-          {/* A disabled card is faded as a whole; a checked one keeps its brand fill and white dot under the fade (§6g). */}
-          <MantineStorySection label={t('radio_card_caption_disabled')}>
-            <MantineRadioCardGroup defaultValue="d1">
-              <MantineRadioCardOption value="d1" label={t('rb_label')} disabled />
-              <MantineRadioCardOption value="d2" label={t('rb_label')} disabled />
-            </MantineRadioCardGroup>
-          </MantineStorySection>
-        </MantineStoryStack>
-      </MantineStoryShell>
-    )
-  },
+  render: (_args, context) => <RadioCardSections locale={(context?.globals?.locale as string) ?? 'en'} />,
 }

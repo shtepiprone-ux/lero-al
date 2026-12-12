@@ -36,6 +36,12 @@ interface Props {
   areaGross: number | null
   floor: number | null
   yearBuilt: number | null
+  /**
+   * Task 1201: the rail of the cached guest listing page, built once for every guest (ISR, five minutes). It reads nothing of the request (no session client, no `getUser()`, no
+   * `Save-Data` header): the ladder runs on the anon client through the public cache, the prices are shown in ALL, the Speculation Rules script is written as for a request without
+   * `Save-Data: on` (the proxy keeps a request with it on the site's tree), and a rung's database error throws, so ISR keeps the last good page and not an empty rail.
+   */
+  guest?: boolean
 }
 
 const SELECT = `
@@ -149,18 +155,18 @@ export function resolveSimilarListingsPresentation(
 export async function SimilarListings({
   currentId, propertyType, listingType, locationId,
   condition, heating, wallType, marketType, offerType, purchaseConditions,
-  rooms, areaGross, floor, yearBuilt,
+  rooms, areaGross, floor, yearBuilt, guest: cachedForGuests = false,
 }: Props) {
   const [t, locale, supabase, exchangeRates, authUser] = await Promise.all([
     getTranslations('listing'),
     getLocale(),
-    createClient(),
+    cachedForGuests ? null : createClient(),
     getExchangeRates(),
-    getUser(),
+    cachedForGuests ? null : getUser(),
   ])
 
   let displayCurrency = 'ALL'
-  if (authUser) {
+  if (supabase && authUser) {
     const { data: profile } = await supabase
       .from('users')
       .select('preferred_currency')
@@ -186,26 +192,29 @@ export async function SimilarListings({
 
   // Relaxation ladder (R5/D72-4) — at most 4 Supabase round trips, stopping at the first
   // non-empty rung. Attempt 4 (core only) reproduces pre-Task-803 behaviour exactly.
-  const ladder = (client: Pick<typeof supabase, 'from'>) => {
+  const ladder = (client: Pick<ReturnType<typeof createAnonClient>, 'from'>, strict = false) => {
     const baseQuery = () => client.from('listings').select(SELECT)
     return runSimilarityLadder(async attempt => {
       const q = buildSimilarityRungQuery(baseQuery, core, entries, attempt)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- .limit() exists on every rung's real Postgrest query; buildSimilarityRungQuery's unconstrained `Q` doesn't carry it through.
-      const { data } = await (q as any).limit(QUERY_LIMIT)
+      const { data, error } = await (q as any).limit(QUERY_LIMIT)
+      // Task 1201: the cached guest page keeps what it renders for five minutes, so a failed rung is not an empty rung (the error code only; ISR keeps the last good page on a throw)
+      if (strict && error) throw new Error(`similar listings read failed: ${error.code ?? 'unknown'}`)
       return data
     }, entries)
   }
   // Task 1157: a guest's ladder runs once per hour on the anon client and is kept in Redis; a kept row that is no longer publicly visible (an expiry passed within the hour)
   // is dropped. A signed-in request, no Redis or no similar listing runs the ladder as before.
-  const guest = (await isGuestRequest())
+  // Task 1201: the guest page always takes this path (strict), and when it finds nothing it has no rail: the session ladder below is a request's own and is never run for it.
+  const guest = (cachedForGuests || (await isGuestRequest()))
     ? await readPublic('listings', `similar:${currentId}`, async () => {
-      const result = await ladder(createAnonClient())
+      const result = await ladder(createAnonClient(), cachedForGuests)
       return result.listings ? { listings: result.listings, settledEntries: result.settledEntries } : null
     })
     : null
   const { listings, settledEntries } = guest
     ? { listings: guest.listings.filter(l => isListingPubliclyVisible(l as { status: ListingStatus; expires_at: string | null }).visible), settledEntries: guest.settledEntries }
-    : await ladder(supabase)
+    : cachedForGuests || !supabase ? { listings: null, settledEntries: [] } : await ladder(supabase)
 
   if (!listings?.length) return null
 
@@ -215,8 +224,7 @@ export async function SimilarListings({
 
   // Speculation Rules — prerender the first 2 of the RENDERED similar listing URLs on hover/focus
   // intent. Skipped when the client sends Save-Data: on (bandwidth-constrained users).
-  const headersList = await headers()
-  const saveData = headersList.get('Save-Data') === 'on'
+  const saveData = !cachedForGuests && (await headers()).get('Save-Data') === 'on'
   const speculationUrls = !saveData
     ? rendered.slice(0, 2).map(l => `/${locale}/listings/${(l as { slug: string }).slug}`)
     : []

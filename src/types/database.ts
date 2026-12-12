@@ -78,15 +78,20 @@ export interface ContactInquiry {
 export type ContactInquirySource = 'form' | 'email'
 export type ContactReplyDirection = 'outbound' | 'inbound'
 
+/** Task 1193: why a received file was not kept (the dialog shows a fixed text for each code) */
+export type AttachmentRefusal = 'type_not_allowed' | 'office_legacy_or_protected' | 'active_content' | 'pdf_protected' | 'unreadable'
+
 export interface InquiryAttachment {
   filename: string
   size: number
   /** the type the sender declared, kept as text only */
   content_type: string
-  /** Task 1047: the object of the private mail bucket, `mail/<inquiry id>/<uuid v4>`; absent on rows written before that task */
+  /** Task 1047: the object of the private mail bucket, `mail/<inquiry id>/<uuid v4>`; absent on rows written before that task, and on a file that was not kept (Task 1193) */
   key?: string
   /** Task 1047: true when the bytes are a JPEG, PNG, WebP or PDF, stored inline (opened in a new tab); absent on rows written before that task */
   preview?: boolean
+  /** Task 1193: the reason the file was not kept; such a row has no `key`; absent on a stored file and on rows written before that task */
+  refused?: AttachmentRefusal
 }
 
 export interface ContactInquiryReply {

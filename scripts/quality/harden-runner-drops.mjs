@@ -9,7 +9,11 @@
 // so a log the agent never wrote to is not a pass (Revision 4, Review 5 F5), and (Revision 5 R5 (a), Review 7 F6) when
 // it holds `domain not allowed: <host>` for any host but example.org, and (Revision 6 R1, Review 8 F8) when it holds
 // `Reverted changes` (agent v0.18.2 `agent.go:479`: the agent took its block away, so nothing after is dropped or
-// refused); 0 when there is none; 2 on a usage or `gh` error and on a log with no job line.
+// refused); 0 when there is none; 2 on a usage or `gh` error and on a log with no job line. A drop of exactly
+// 169.254.169.123 is a note, not a finding (Revision 7 R2, Review 10 F10): the Amazon Time Sync Service, "available over
+// the following IP addresses: IPv4: 169.254.169.123", link-local, "restricts this traffic to within your VPC"
+// (https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configure-ec2-ntp.html); the runner's time client can query it
+// before any step of the job runs. Every other address, 169.254.169.254 (instance metadata) included, stays a finding.
 // `--agent-log <path>` (Revision 5 R5 (b), Review 7 F7: the last step "No refused connection" of every job) gives the
 // same verdict for one job's raw agent log (`/home/agent/agent.log`, lines "<day>, <date> GMT:<text>" with no job
 // prefix); 2 on a missing, unreadable or empty file and on one without an agent line.
@@ -32,6 +36,7 @@ const RESOLVED = /^domain resolved: ([^,\s]+), ip address: (\d{1,3}(?:\.\d{1,3})
 const NOT_ALLOWED = /^domain not allowed: (\S+)$/;
 const DROPPED = /^ip address dropped: (\d{1,3}(?:\.\d{1,3}){3})$/;
 const REVERTED = 'Reverted changes';
+export const TIME_SERVICE = '169.254.169.123';
 
 /** True for a GitHub Actions run id: digits only, so it can only be an argument of `gh run view`. */
 export function validRunId(id) {
@@ -86,29 +91,38 @@ export function drops(log) {
   return unexplained(parse(log));
 }
 
-/** The findings of the parsed jobs: a revert, no canary refusal, a DNS refusal of another host, an unexplained drop. */
+/**
+ * The findings of the parsed jobs: a revert, no canary refusal, a DNS refusal of another host, an unexplained drop; and
+ * the notes: a drop of exactly the time service (Revision 7 R2).
+ */
 function findings(jobs) {
   const lines = [];
+  const notes = [];
   for (const [job, j] of jobs) if (j.reverted) lines.push(`${job}: the agent reverted its changes: egress was not blocked`);
   for (const [job, j] of jobs) if (!j.canary) lines.push(`${job}: no agent log with the canary refusal`);
   for (const [job, j] of jobs) for (const host of j.refused) lines.push(`${job}: domain not allowed: ${host}`);
   for (const d of unexplained(jobs)) {
+    if (d.ip === TIME_SERVICE) {
+      notes.push(`${d.job}: the time service ${TIME_SERVICE} was dropped (link-local, Amazon Time Sync Service)`);
+      continue;
+    }
     const host = d.hosts.length ? d.hosts.map(bare).join(', ') : 'no lookup of it in the job\'s agent log';
     lines.push(`${d.job}: ip address dropped: ${d.ip} (resolved for: ${host})`);
   }
-  return lines;
+  return { lines, notes };
 }
 
 /**
  * The command's result for a run log: 2 when it holds no job line; 1 when a job's agent log lacks the canary refusal
  * (Revision 4, Review 5 F5: a log the agent never wrote to is not a pass), refused a lookup other than the canary
- * (Revision 5 R5 (a)), a drop is unexplained or the agent reverted its changes (Revision 6 R1); else 0.
+ * (Revision 5 R5 (a)), a drop is unexplained or the agent reverted its changes (Revision 6 R1); else 0. A time-service
+ * drop is in `notes` and leaves the code as it is (Revision 7 R2).
  */
 export function verdict(log) {
   const jobs = parse(log);
-  if (jobs.size === 0) return { code: 2, lines: ['harden-runner-drops: the run log holds no job line'] };
-  const lines = findings(jobs);
-  return { code: lines.length ? 1 : 0, lines };
+  if (jobs.size === 0) return { code: 2, lines: ['harden-runner-drops: the run log holds no job line'], notes: [] };
+  const { lines, notes } = findings(jobs);
+  return { code: lines.length ? 1 : 0, lines, notes };
 }
 
 /** The same result for one job's raw agent log (Revision 5 R5 (b)): 2 when it holds no agent line. */
@@ -118,16 +132,17 @@ export function agentLogVerdict(text, label) {
     const agent = RAW_AGENT_LINE.exec(line);
     if (agent) read(j, agent[1]);
   }
-  if (j.agentLines === 0) return { code: 2, lines: [`harden-runner-drops: ${label} holds no agent line`] };
-  const lines = findings(new Map([[label, j]]));
-  return { code: lines.length ? 1 : 0, lines };
+  if (j.agentLines === 0) return { code: 2, lines: [`harden-runner-drops: ${label} holds no agent line`], notes: [] };
+  const { lines, notes } = findings(new Map([[label, j]]));
+  return { code: lines.length ? 1 : 0, lines, notes };
 }
 
-function report(code, lines, subject, pass) {
+function report(code, lines, notes, subject, pass) {
   if (code === 2) {
     console.error(lines.join('\n'));
     return 2;
   }
+  for (const n of notes) console.log(n);
   for (const l of lines) console.log(l);
   console.log(code ? `harden-runner-drops: ${subject}: ${lines.length} finding(s)` : `harden-runner-drops: ${subject}: ${pass}`);
   return code;
@@ -147,8 +162,8 @@ function main(argv) {
       console.error(`harden-runner-drops: ${file} cannot be read: ${error.message}`);
       return 2;
     }
-    const { code, lines } = agentLogVerdict(text, file);
-    return report(code, lines, file, 'the agent log holds the canary refusal and no other refused connection');
+    const { code, lines, notes } = agentLogVerdict(text, file);
+    return report(code, lines, notes, file, 'the agent log holds the canary refusal and no other refused connection');
   }
   const [id] = argv;
   if (argv.length !== 1 || !validRunId(id)) {
@@ -162,8 +177,8 @@ function main(argv) {
     console.error(`gh run view ${id} --log failed: ${error.message}`);
     return 2;
   }
-  const { code, lines } = verdict(log);
-  return report(code, lines, `run ${id}`, 'every job\'s agent log holds the canary refusal and no other refused connection');
+  const { code, lines, notes } = verdict(log);
+  return report(code, lines, notes, `run ${id}`, 'every job\'s agent log holds the canary refusal and no other refused connection');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) process.exitCode = main(process.argv.slice(2));

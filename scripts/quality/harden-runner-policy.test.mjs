@@ -14,9 +14,13 @@
 // - Revision 5 R7 (Review 7 F6, F7): that step stops the time service; the workflow turns Next.js and Storybook telemetry
 //   off; every job ends on "No refused connection" (AC6); every chromium.launch CI runs passes --disable-quic; the
 //   Sentry configurations send nothing from GitHub Actions.
+// - Revision 7 R4 (Review 10 F10): the `required` job's shell form, run with bash on planted agent logs: a drop of
+//   exactly the time service 169.254.169.123 passes, a drop of 169.254.169.254 fails.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
@@ -35,8 +39,9 @@ export const BLOCK_CHECKS = [
   'if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi',
   'curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }',
   // Revision 5 R2 (Review 7 F6): the runner's time service sent NTP (UDP 123) the agent drops; which one runs is
-  // UNKNOWN, so each candidate is stopped only when it is active.
-  'for s in chrony chronyd systemd-timesyncd; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done',
+  // UNKNOWN, so each candidate is stopped only when it is active. Revision 7 R3 (Review 10 F11): and snapd, which asked
+  // api.snapcraft.io mid-job; its socket first, so a request to it does not start the service again.
+  'for s in chrony chronyd systemd-timesyncd snapd.socket snapd.service; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done',
   'if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi',
 ];
 // Revision 5 R3 (Review 7 F6): Next.js and Storybook telemetry off in every job (the agent refused telemetry.nextjs.org
@@ -45,6 +50,7 @@ export const TELEMETRY_OFF = ['NEXT_TELEMETRY_DISABLED', 'STORYBOOK_DISABLE_TELE
 // Revision 5 R6 (Review 7 F7): the last step of every job reads the job's own agent log and fails on a refused
 // connection; `required` has no checkout, so it runs the same verdict in the shell. Revision 6 R2 (Review 8 F8): and on
 // the agent line `Reverted changes` (agent v0.18.2 `agent.go:479`), written when the agent takes its block away.
+// Revision 7 R2 (Review 10 F10): a drop of exactly 169.254.169.123, the Amazon Time Sync Service, is left out.
 export const DROPS_STEP = 'No refused connection';
 export const DROPS_RUN = 'node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log';
 export const DROPS_SHELL = [
@@ -52,7 +58,7 @@ export const DROPS_SHELL = [
   'if [ ! -s "$log" ]; then echo "::error::no agent log: the refused connections cannot be read"; exit 1; fi',
   'if grep -qE "GMT:Reverted changes$" "$log"; then echo "::error::the agent reverted its changes: egress was not blocked"; exit 1; fi',
   'if ! grep -qE "GMT:domain not allowed: example\\.org\\.?$" "$log"; then echo "::error::the agent log lacks the canary refusal of example.org"; exit 1; fi',
-  'if grep -E "GMT:ip address dropped: " "$log" | grep -vE "GMT:ip address dropped: 54\\.185\\.253\\.63$"; then echo "::error::the agent dropped a connection"; exit 1; fi',
+  'if grep -E "GMT:ip address dropped: " "$log" | grep -vE "GMT:ip address dropped: (54\\.185\\.253\\.63|169\\.254\\.169\\.123)$"; then echo "::error::the agent dropped a connection"; exit 1; fi',
   'if grep -E "GMT:domain not allowed: " "$log" | grep -vE "GMT:domain not allowed: example\\.org\\.?$"; then echo "::error::the agent refused a lookup other than example.org"; exit 1; fi',
 ];
 // Revision 5 R1 (Review 7 F6): Chromium's QUIC (UDP 443) is dropped by the agent; every launch CI runs turns it off.
@@ -251,6 +257,33 @@ test('planted: no telemetry variable, another last step, a launch without the sw
   assert.equal(dsnProblems(`Sentry.init({\n  dsn: ${dsn},\n});`, 'f').length, 1, 'the production DSN in CI');
   assert.equal(dsnProblems(`Sentry.init({\n  dsn: process.env.CI ? undefined : ${dsn},\n});`, 'f').length, 1, 'another condition');
   assert.equal(dsnProblems('', 'f').length, 1, 'an empty file is not a pass');
+});
+
+// GitHub runs a `run:` with no `shell:` as `bash -e {0}` on Linux (docs: workflow syntax, `jobs.<job_id>.defaults.run.shell`).
+// The planted log sits in a directory of its own and the step reads it by a relative name, so any bash on the PATH finds it.
+test('the required job\'s shell form passes a time-service drop and fails a metadata-service drop (Revision 7 R2, R4)', (t) => {
+  const step = (ci.jobs?.required?.steps ?? []).at(-1);
+  assert.equal(step?.name, DROPS_STEP);
+  const script = String(step.run).replace(/^log=\/home\/agent\/agent\.log$/m, 'log=agent.log');
+  assert.notEqual(script, String(step.run), 'the step reads /home/agent/agent.log');
+  const dir = mkdtempSync(path.join(tmpdir(), 'hr-shell-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const shell = (lines) => {
+    writeFileSync(path.join(dir, 'agent.log'), lines.map((l) => `Sat, 12 Dec 2026 14:12:50 GMT:${l}\n`).join(''));
+    return spawnSync('bash', ['-e', '-c', script], { cwd: dir, encoding: 'utf8' });
+  };
+  const canary = ['domain not allowed: example.org.', 'ip address dropped: 54.185.253.63'];
+  const time = shell(['ip address dropped: 169.254.169.123', ...canary]);
+  assert.equal(time.status, 0, time.stdout + time.stderr);
+  const metadata = shell([...canary, 'ip address dropped: 169.254.169.254']);
+  assert.equal(metadata.status, 1, metadata.stdout + metadata.stderr);
+  assert.match(metadata.stdout, /::error::the agent dropped a connection/);
+  assert.equal(shell(canary).status, 0, 'only the canary');
+  const empty = shell([]);
+  assert.equal(empty.status, 1, 'an empty agent log is not a pass');
+  assert.match(empty.stdout, /::error::no agent log/);
+  const noCanary = shell(['ip address dropped: 169.254.169.123']);
+  assert.equal(noCanary.status, 1, 'a time-service drop without the canary refusal is not a pass');
 });
 
 test('planted: a job without the step, in audit, with an empty or missing list, unpinned or not first is refused (AC3)', () => {

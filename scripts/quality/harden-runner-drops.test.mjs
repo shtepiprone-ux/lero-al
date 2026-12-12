@@ -5,6 +5,7 @@
 // Revision 5 R8 (Review 7 F6, F7): a non-canary DNS refusal is a finding; `--agent-log <path>` judges one job's raw agent
 // log: a drop → 1, only the canary → 0, an empty, missing or agent-less file → 2.
 // Revision 6 R3 (Review 8 F8): the agent line `Reverted changes` (agent v0.18.2 `agent.go:479`) → 1 in both modes.
+// Revision 7 R4 (Review 10 F10): a drop of exactly 169.254.169.123 is a note (0); 169.254.169.254 and every other address → 1.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -93,6 +94,29 @@ test('a job whose agent log holds the canary refusal and Reverted changes is nam
   assert.deepEqual(lines, ['Locale leak (5/6): the agent reverted its changes: egress was not blocked']);
 });
 
+// Revision 7 R2 (Review 10 F10): the runner's time query to the Amazon Time Sync Service can come before any step; that
+// one address is a note, every other address, link-local or not, a finding.
+test('a drop of exactly the time service is a note and the verdict is 0; any other link-local drop is a finding', () => {
+  const time = [
+    line('Click-shield (production build, real interactions)', POST, 'ip address dropped: 169.254.169.123'),
+    line('Click-shield (production build, real interactions)', POST, 'domain not allowed: example.org.'),
+    line('Click-shield (production build, real interactions)', POST, `ip address dropped: ${SINKHOLE}`),
+  ].join('\n');
+  assert.deepEqual(verdict(time), {
+    code: 0,
+    lines: [],
+    notes: ['Click-shield (production build, real interactions): the time service 169.254.169.123 was dropped (link-local, Amazon Time Sync Service)'],
+  });
+  for (const ip of ['169.254.169.254', '169.254.169.12', '169.254.169.124', '169.254.170.2']) {
+    const other = [line('Unit', POST, 'domain not allowed: example.org.'), line('Unit', POST, `ip address dropped: ${ip}`)].join('\n');
+    assert.deepEqual(verdict(other), {
+      code: 1,
+      lines: [`Unit: ip address dropped: ${ip} (resolved for: no lookup of it in the job's agent log)`],
+      notes: [],
+    }, ip);
+  }
+});
+
 test('an empty log, or one with no job line, gives the usage and gh error code 2', () => {
   for (const log of ['', '\n\n', 'no tab here\n']) assert.equal(verdict(log).code, 2, JSON.stringify(log));
 });
@@ -155,6 +179,21 @@ test('--agent-log: only the canary refusal exits 0', () => {
     '',
   ].join('\n')));
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+});
+
+test('--agent-log: the canary refusal and a time-service drop exit 0 with the note; a metadata-service drop exits 1 (Revision 7 R4)', () => {
+  const time = run(agentLog([
+    raw('ip address dropped: 169.254.169.123'),
+    raw('domain not allowed: example.org.'),
+    raw(`ip address dropped: ${SINKHOLE}`),
+    '',
+  ].join('\n')));
+  assert.equal(time.status, 0, time.stdout + time.stderr);
+  assert.match(time.stdout, /: the time service 169\.254\.169\.123 was dropped \(link-local, Amazon Time Sync Service\)$/m);
+  const metadata = run(agentLog([raw('domain not allowed: example.org.'), raw('ip address dropped: 169.254.169.254'), ''].join('\n')));
+  assert.equal(metadata.status, 1, metadata.stdout + metadata.stderr);
+  assert.match(metadata.stdout, /: ip address dropped: 169\.254\.169\.254 \(resolved for: no lookup of it in the job's agent log\)$/m);
+  assert.doesNotMatch(metadata.stdout, /time service/);
 });
 
 test('--agent-log: an empty file, a missing file and one with no agent line exit 2', () => {

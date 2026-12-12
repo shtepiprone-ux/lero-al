@@ -4,12 +4,13 @@
  * a refused file leaves a reason code. Every file here is synthetic and built in the test.
  *  - AC1 [SEC-1193-PDF-DISARM]: JavaScript, launch actions, embedded files, annotations with actions and form fields do not survive the rebuild.
  *  - AC2 [SEC-1193-PDF-HEADER]: `%PDF-` within the first 1024 bytes routes any file, under any name, to the rebuild.
- *  - AC3 [SEC-1193-BOMB]: a decompression bomb in a PDF or a DOCX is refused before `PDFDocument.load` runs, or outside the library.
+ *  - AC3 [SEC-1193-BOMB]: a Flate bomb in a PDF is refused before `PDFDocument.load` runs; a bomb in a DOCX is refused outside any library.
+ *  - Task 1204 [SEC-1204-NAMES], [SEC-1204-BUDGET]: the library decodes every filter under one budget; a filter's name alone refuses nothing, a bomb passes the budget.
  *  - AC4 [SEC-1193-TYPES]: the allowlist by bytes, and its kept type and disposition.
  *  - AC5 [SEC-1193-OFFICE]: a DOCX, XLSX, ODT or ODS with macros, embedded objects, links that run code or DDE is `active_content`.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFStream, PDFString, decodePDFRawStream } from '@cantoo/pdf-lib'
+import { PDFArray, PDFContext, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, PDFStream, PDFString, decodePDFRawStream } from '@cantoo/pdf-lib'
 import { strToU8, zipSync } from 'fflate'
 import { crc32, deflateRawSync, deflateSync } from 'node:zlib'
 import { admitAttachment } from '../attachmentPolicy'
@@ -157,7 +158,7 @@ describe('AC2 the PDF header decides, not the name or the declared type', () => 
   })
 })
 
-describe('AC3 decompression bombs are stopped before the parser', () => {
+describe('AC3 decompression bombs are stopped', () => {
   /** a one-object PDF whose only stream holds `data`, filtered by `filter` */
   const rawPdf = (data: Uint8Array, filter = '/FlateDecode') =>
     concat(text(`%PDF-1.4\n1 0 obj\n<< /Length ${data.length} /Filter ${filter} >>\nstream\n`), data, text('\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n'))
@@ -183,6 +184,22 @@ describe('AC3 decompression bombs are stopped before the parser', () => {
     expect(load).not.toHaveBeenCalled()
   })
 
+  /** a one-page PDF whose page content is a stream filtered by `filter`, which the library does not decode on the way through */
+  const filteredPdf = (filter: string) =>
+    concat(
+      text('%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n'),
+      text('3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R >>\nendobj\n'),
+      text(`4 0 obj\n<< /Length 3 /Filter ${filter} >>\nstream\n`), new Uint8Array([1, 2, 3]),
+      text('\nendstream\nendobj\ntrailer\n<< /Root 1 0 R /Size 5 >>\n%%EOF\n'),
+    )
+
+  /** the file reaches the library once and is kept */
+  async function readAndKept(bytes: Uint8Array) {
+    const load = vi.spyOn(PDFDocument, 'load')
+    await kept(bytes)
+    expect(load).toHaveBeenCalledTimes(1)
+  }
+
   it.each([
     ['/LZW#44ecode (a #xx escape of the name)', '/LZW#44ecode'],
     ['/LZWDecode', '/LZWDecode'],
@@ -193,10 +210,8 @@ describe('AC3 decompression bombs are stopped before the parser', () => {
     ['/AHx', '/AHx'],
     ['/ASCIIHexDecode', '/ASCIIHexDecode'],
     ['/#41#48x (every letter escaped)', '/#41#48#78'],
-  ])('[SEC-1193-BOMB] a PDF naming %s is unreadable and PDFDocument.load never runs', async (_label, filter) => {
-    const load = vi.spyOn(PDFDocument, 'load')
-    expect(await admitAttachment(rawPdf(new Uint8Array([1, 2, 3]), filter), 'filters.pdf')).toEqual(refused('unreadable'))
-    expect(load).not.toHaveBeenCalled()
+  ])('[SEC-1204-NAMES] a PDF naming %s is read by the library and kept', async (_label, filter) => {
+    await readAndKept(filteredPdf(filter))
   })
 
   it('[SEC-1193-BOMB] the guard is not blind: a PDF with ordinary Flate streams reaches PDFDocument.load', async () => {
@@ -235,7 +250,6 @@ describe('AC3 decompression bombs are stopped before the parser', () => {
     ['a Flate bomb after `stream \\r\\n`', () => objStmPdf('/Filter /FlateDecode', 'stream \r\n', flateBomb())],
     // CINFO 8 (a 64 KiB window) with a valid FCHECK: the library accepts the header, `node:zlib` does not
     ['a Flate bomb behind the zlib header 88 1c', () => objStmPdf('/Filter /FlateDecode', 'stream\n', concat(new Uint8Array([0x88, 0x1c]), deflateRawSync(zeros(100)), new Uint8Array(4)))],
-    ['a RunLength bomb whose /Filter 5 0 R names a filter inside a Flate object stream', () => objStmPdf('/Filter 5 0 R', 'stream\n', runLength(), hiddenName())],
     ['a Flate bomb behind a block that zlib rejects and the library skips', () => objStmPdf('/Filter /FlateDecode', 'stream\n', badStoredBlock())],
   ])('[SEC-1193-BOMB] %s is unreadable and PDFDocument.load never runs', async (_label, build) => {
     const load = vi.spyOn(PDFDocument, 'load')
@@ -267,7 +281,7 @@ describe('AC3 decompression bombs are stopped before the parser', () => {
     expect(load).not.toHaveBeenCalled()
   })
 
-  // ── the name scan leaves out stream data only where the parser reads no name (Review 2, F5) ──
+  // ── every filter the library decodes, wherever its name stands, is decoded under the budget (Task 1204) ──
 
   /** object 6, an object stream with no `/Filter`, whose `/Length` covers all of `data`, whatever it holds; object 5 starts at `first` of it */
   const plainObjStm = (data: string, first: number, type = '/ObjStm') =>
@@ -296,7 +310,7 @@ describe('AC3 decompression bombs are stopped before the parser', () => {
       text('\nendstream\nendobj\n'),
     ))
 
-  it.each<[string, (data: Uint8Array) => Uint8Array]>([
+  const HIDDEN: Array<[string, (data: Uint8Array) => Uint8Array]> = [
     ['as a name inside a Flate object stream', (data) => objStmPdf('/Filter 5 0 R', 'stream\n', data, hiddenName())],
     ['as a name inside an object stream that opens with a comment', (data) => objStmPdf('/Filter 5 0 R', 'stream\n', data, hiddenName('% c\n5 0 /RunLengthDecode', 8))],
     ['behind a string that holds `>> stream`', named('8 0 obj\n(>> stream\n)\nendobj\n5 0 obj\n/RunLengthDecode\nendobj\n')],
@@ -316,18 +330,98 @@ describe('AC3 decompression bombs are stopped before the parser', () => {
     // its data ends where `/Length` says, not at the first `endstream` it holds
     ['behind an `endstream` that the data of an object stream holds', (data) => objStmPdf('/Filter 5 0 R', 'stream\n', data, plainObjStm(`${fakeEnd}/RunLengthDecode`, fakeEnd.length))],
     ['behind an `endstream` in the comment that opens the data of an object stream', (data) => objStmPdf('/Filter 5 0 R', 'stream\n', data, plainHiddenName('% endstream >> stream x\n'))],
-    // the guard's lexer meets the `stream` of the object stream inside a string it opened in the tail of the stream before it
+    // the `stream` word of the object stream stands inside a string left open in the tail of the stream before it
     ['in an object stream whose `stream` word stands in a string left open by the stream before it', (data) => objStmPdf('/Filter 5 0 R', 'stream\n', data, behindOpenTail())],
-  ])('[SEC-1193-BOMB] a RunLength filter hidden %s is unreadable before the parser, which does read it', async (_label, build) => {
-    // the control, with a few bytes in place of the bomb: the parser reads the name exactly there
+  ]
+
+  it.each(HIDDEN)('[SEC-1204-NAMES] a RunLength filter hidden %s, with a few bytes of data, is read by the library and kept', async (_label, build) => {
+    // the control: the parser reads the name exactly there
     const safe = build(literalRun('9 0 (ok)'))
     const parsed = await PDFDocument.load(safe)
     const written = parsed.context.enumerateIndirectObjects().map(([, object]) => (object instanceof PDFStream ? object.dict : object).toString())
     expect(written.join('\n')).toContain('/RunLengthDecode')
+    await readAndKept(safe)
+  })
+
+  it.each(HIDDEN)('[SEC-1204-BUDGET] a RunLength bomb whose filter is hidden %s is unreadable: the library decodes it under the budget', async (_label, build) => {
+    const bytes = build(runLength())
     const load = vi.spyOn(PDFDocument, 'load')
-    expect(await admitAttachment(safe, 'hidden.pdf')).toEqual(refused('unreadable'))
-    expect(await admitAttachment(build(runLength()), 'bomb.pdf')).toEqual(refused('unreadable'))
-    expect(load).not.toHaveBeenCalled()
+    expect(await admitAttachment(bytes, 'bomb.pdf')).toEqual(refused('unreadable'))
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  /** LZW codes of the given widths, most significant bit first, as the library's `LZWStream` reads them */
+  function lzwBytes(codes: Array<[code: number, width: number]>): Uint8Array {
+    const out: number[] = []
+    let held = 0
+    let bits = 0
+    for (const [code, width] of codes) {
+      held = (held << width) | code
+      bits += width
+      while (bits >= 8) { bits -= 8; out.push((held >> bits) & 0xff) }
+      held &= (1 << bits) - 1
+    }
+    if (bits) out.push((held << (8 - bits)) & 0xff)
+    return new Uint8Array(out)
+  }
+  /** a few literal bytes between the clear code (256) and the end code (257) */
+  const lzwLiteral = (value: string) => lzwBytes([256, ...text(value), 257].map((code): [number, number] => [code, 9]))
+  /** spaces, 7 MiB a round: every code after the first literal is the one about to be defined, so each run is one byte longer than the last */
+  function lzwSpaces(rounds: number) {
+    const codes: Array<[number, number]> = []
+    let width = 9
+    for (let round = 0; round < rounds; round++) {
+      codes.push([256, width], [0x20, 9])
+      width = 9
+      for (let next = 258; next < 4096;) {
+        codes.push([next, width])
+        next++
+        if ((next & (next + 1)) === 0) width = Math.min(Math.log2(next + 1) + 1, 12)
+      }
+    }
+    codes.push([257, width])
+    return lzwBytes(codes)
+  }
+
+  it.each<[string, string, Uint8Array]>([
+    ['RunLength', '/RunLengthDecode', literalRun('5 0 (ordinary)')],
+    ['LZW', '/LZWDecode', lzwLiteral('5 0 (ordinary)')],
+  ])('[SEC-1204-NAMES] a PDF whose object stream is %s-encoded is read by the library and kept', async (_label, filter, data) => {
+    const bytes = objStmPdf(`/Filter ${filter}`, 'stream\n', data)
+    // the control: the library reads the object the stream holds
+    expect((await PDFDocument.load(bytes)).context.lookup(PDFRef.of(5))?.toString()).toBe('(ordinary)')
+    await readAndKept(bytes)
+  })
+
+  it('[SEC-1204-BUDGET] an LZW bomb in an object stream is unreadable: the library decodes it under the budget', async () => {
+    // the builder is not blind: one round decodes to what its codes spell
+    expect(decodePDFRawStream(PDFRawStream.of(PDFContext.create().obj({ Filter: 'LZWDecode' }), lzwSpaces(1))).decode()).toHaveLength(7_370_880)
+    const load = vi.spyOn(PDFDocument, 'load')
+    expect(await admitAttachment(objStmPdf('/Filter /LZWDecode', 'stream\n', lzwSpaces(10)), 'bomb.pdf')).toEqual(refused('unreadable'))
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  /** RunLength of `head` and then `mib` MiB of spaces: an object stream as large as asked once it is decoded */
+  const runLengthSpaces = (head: string, mib: number) => {
+    const runs = new Uint8Array((mib * MIB / 128) * 2)
+    for (let i = 0; i < runs.length; i += 2) { runs[i] = 0x81; runs[i + 1] = 0x20 }
+    return concat(literalRun(head).slice(0, -1), runs, new Uint8Array([128]))
+  }
+  /** object 6, a second RunLength object stream, of 40 MiB */
+  const secondStm = () => {
+    const data = runLengthSpaces('7 0 (x)', 40)
+    return concat(text(`6 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length ${data.length} /Filter /RunLengthDecode >>\nstream\n`), data, text('\nendstream\nendobj\n'))
+  }
+
+  it('[SEC-1204-BUDGET] one RunLength object stream of 40 MiB is within the budget and kept', async () => {
+    await readAndKept(objStmPdf('/Filter /RunLengthDecode', 'stream\n', runLengthSpaces('5 0 (x)', 40)))
+  })
+
+  it('[SEC-1204-BUDGET] two RunLength object streams of 40 MiB each pass the one budget of the document and are unreadable', async () => {
+    const bytes = objStmPdf('/Filter /RunLengthDecode', 'stream\n', runLengthSpaces('5 0 (x)', 40), secondStm())
+    const load = vi.spyOn(PDFDocument, 'load')
+    expect(await admitAttachment(bytes, 'bomb.pdf')).toEqual(refused('unreadable'))
+    expect(load).toHaveBeenCalledTimes(1)
   })
 
   /** a one-page PDF with `before` ahead of a stream whose data, which no parser reads, names a filter */
@@ -352,10 +446,8 @@ describe('AC3 decompression bombs are stopped before the parser', () => {
     ['`trailer` in a hex string', '7 0 obj\n<trailer>\nendobj\n'],
     // `parseIndirectObjectHeader` takes a comment between the numbers and nothing before `obj`
     ['a header with a comment and no space before `obj` in a string', '7 0 obj\n(5 % c\n0obj)\nendobj\n'],
-  ])('[SEC-1193-BOMB] with %s nothing is left out of the name scan', async (_label, before) => {
-    const load = vi.spyOn(PDFDocument, 'load')
-    expect(await admitAttachment(namedData(before), 'words.pdf')).toEqual(refused('unreadable'))
-    expect(load).not.toHaveBeenCalled()
+  ])('[SEC-1204-NAMES] with %s, a filter name in stream data is read by the library and kept', async (_label, before) => {
+    await readAndKept(namedData(before))
   })
 
   /** a PDF of one image whose data is `data`, as it is or through Flate */

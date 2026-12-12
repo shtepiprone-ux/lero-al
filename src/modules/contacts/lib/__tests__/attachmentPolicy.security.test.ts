@@ -11,7 +11,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFStream, PDFString, decodePDFRawStream } from '@cantoo/pdf-lib'
 import { strToU8, zipSync } from 'fflate'
-import { deflateSync } from 'node:zlib'
+import { crc32, deflateRawSync, deflateSync } from 'node:zlib'
 import { admitAttachment } from '../attachmentPolicy'
 
 const MIB = 1024 * 1024
@@ -205,9 +205,61 @@ describe('AC3 decompression bombs are stopped before the parser', () => {
     expect(load).toHaveBeenCalledTimes(1)
   })
 
+  /** a one-page PDF whose object 4 is an object stream, which the library decodes while it loads; `keyword` is `stream` with its line end, `before` comes ahead of object 4 */
+  const objStmPdf = (streamDict: string, keyword: string, data: Uint8Array, before: Uint8Array = new Uint8Array(0)) =>
+    concat(
+      text('%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n'),
+      text('3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>\nendobj\n'),
+      before,
+      text(`4 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length ${data.length} ${streamDict} >>\n${keyword}`),
+      data,
+      text('\nendstream\nendobj\ntrailer\n<< /Root 1 0 R /Size 7 >>\n%%EOF\n'),
+    )
+  const flateBomb = () => deflateSync(zeros(100))
+  /** RunLength: 0x81 repeats the next byte 128 times, 73 MiB in all */
+  const runLength = () => {
+    const data = new Uint8Array(1_200_000)
+    for (let i = 0; i < data.length; i += 2) data[i] = 0x81
+    return data
+  }
+  /** object 5 is the name `/RunLengthDecode`, inside an earlier Flate object stream */
+  const hiddenName = () => {
+    const data = deflateSync(text('5 0 /RunLengthDecode'))
+    return concat(text(`6 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length ${data.length} /Filter /FlateDecode >>\nstream\n`), data, text('\nendstream\nendobj\n'))
+  }
+  /** an empty stored block whose NLEN is wrong: `node:zlib` rejects it, the library's FlateStream skips it (FlateStream.js, "issue 1277") and inflates the bomb */
+  const badStoredBlock = () => concat(new Uint8Array([0x78, 0x9c, 0, 0, 0, 0, 0]), deflateRawSync(zeros(100)), new Uint8Array(4))
+
+  it.each<[string, () => Uint8Array]>([
+    ['a Flate bomb after `stream` with no end of line', () => objStmPdf('/Filter /FlateDecode', 'stream', flateBomb())],
+    ['a Flate bomb after `stream \\r\\n`', () => objStmPdf('/Filter /FlateDecode', 'stream \r\n', flateBomb())],
+    // CINFO 8 (a 64 KiB window) with a valid FCHECK: the library accepts the header, `node:zlib` does not
+    ['a Flate bomb behind the zlib header 88 1c', () => objStmPdf('/Filter /FlateDecode', 'stream\n', concat(new Uint8Array([0x88, 0x1c]), deflateRawSync(zeros(100)), new Uint8Array(4)))],
+    ['a RunLength bomb whose /Filter 5 0 R names a filter inside a Flate object stream', () => objStmPdf('/Filter 5 0 R', 'stream\n', runLength(), hiddenName())],
+    ['a Flate bomb behind a block that zlib rejects and the library skips', () => objStmPdf('/Filter /FlateDecode', 'stream\n', badStoredBlock())],
+  ])('[SEC-1193-BOMB] %s is unreadable and PDFDocument.load never runs', async (_label, build) => {
+    const load = vi.spyOn(PDFDocument, 'load')
+    expect(await admitAttachment(build(), 'bomb.pdf')).toEqual(refused('unreadable'))
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it('[SEC-1193-BOMB] the control: the same PDF with an ordinary Flate object stream reaches PDFDocument.load and is kept', async () => {
+    const load = vi.spyOn(PDFDocument, 'load')
+    await kept(objStmPdf('/Filter /FlateDecode', 'stream\n', deflateSync(text('5 0 (ordinary)'))))
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  it('[SEC-1193-BOMB] an encrypted PDF with a segment zlib rejects is refused pdf_protected, still before the parser', async () => {
+    const load = vi.spyOn(PDFDocument, 'load')
+    const encrypted = concat(rawPdf(badStoredBlock()), text('trailer\n<< /Encrypt 9 0 R >>\n%%EOF\n'))
+    expect(await admitAttachment(encrypted, 'locked.pdf')).toEqual(refused('pdf_protected'))
+    expect(load).not.toHaveBeenCalled()
+  })
+
   it('[SEC-1193-BOMB] a PDF with more than 100 000 `stream` keywords is unreadable before the parser', async () => {
     const load = vi.spyOn(PDFDocument, 'load')
-    const marker = concat(text('stream\n'), new Uint8Array([0x78, 0x9c]))
+    // each keyword is followed by a whole, empty zlib stream, so it is the count alone that refuses the file
+    const marker = concat(text('stream\n'), new Uint8Array([0x78, 0x9c, 0x03, 0x00]))
     const many = new Uint8Array(9 + 100_001 * marker.length)
     many.set(text('%PDF-1.4\n'))
     for (let i = 0; i < 100_001; i++) many.set(marker, 9 + i * marker.length)
@@ -365,5 +417,152 @@ describe('AC5 an Office file with active content is refused', () => {
     ['a plain ODS', () => odf(ODS)],
   ])('[SEC-1193-OFFICE] %s is kept', async (_label, build) => {
     expect(await admitAttachment(build(), 'file.bin')).toMatchObject({ kept: true, contentType: 'application/octet-stream', inline: false })
+  })
+
+  // ── the parts are read as Office reads them: through the central directory ──
+
+  interface Entry { name: string; data: Uint8Array; method?: 0 | 8; body?: Uint8Array; descriptor?: boolean }
+
+  /** a ZIP written by hand: every entry of `local` gets a local header; the central directory lists those at the indices of `central` */
+  function rawZip(local: Entry[], central: number[] = local.map((_, i) => i)): Uint8Array {
+    const record = (length: number, fields: Array<[at: number, width: 2 | 4, value: number]>) => {
+      const bytes = new Uint8Array(length)
+      const view = new DataView(bytes.buffer)
+      for (const [at, width, value] of fields) {
+        if (width === 2) view.setUint16(at, value, true)
+        else view.setUint32(at, value, true)
+      }
+      return bytes
+    }
+    const parts: Uint8Array[] = []
+    const records: Array<{ offset: number; name: Uint8Array; method: number; flags: number; crc: number; packed: number; size: number }> = []
+    let at = 0
+    for (const entry of local) {
+      const name = text(entry.name)
+      const method = entry.method ?? 0
+      const body = entry.body ?? (method === 8 ? deflateRawSync(entry.data) : entry.data)
+      const flags = entry.descriptor ? 0x08 : 0
+      const crc = crc32(entry.data)
+      const sizes = entry.descriptor ? [0, 0, 0] : [crc, body.length, entry.data.length]
+      const header = record(30, [[0, 4, 0x04034b50], [4, 2, 20], [6, 2, flags], [8, 2, method], [14, 4, sizes[0]], [18, 4, sizes[1]], [22, 4, sizes[2]], [26, 2, name.length]])
+      const descriptor = entry.descriptor ? record(16, [[0, 4, 0x08074b50], [4, 4, crc], [8, 4, body.length], [12, 4, entry.data.length]]) : new Uint8Array(0)
+      const written = concat(header, name, body, descriptor)
+      records.push({ offset: at, name, method, flags, crc, packed: body.length, size: entry.data.length })
+      parts.push(written)
+      at += written.length
+    }
+    const directory = concat(...central.map((i) => {
+      const r = records[i]
+      return concat(record(46, [[0, 4, 0x02014b50], [4, 2, 20], [6, 2, 20], [8, 2, r.flags], [10, 2, r.method], [16, 4, r.crc], [20, 4, r.packed], [24, 4, r.size], [28, 2, r.name.length], [42, 4, r.offset]]), r.name)
+    }))
+    const end = record(22, [[0, 4, 0x06054b50], [8, 2, central.length], [10, 2, central.length], [12, 4, directory.length], [16, 4, at]])
+    return concat(...parts, directory, end)
+  }
+
+  const contentTypes: Entry = { name: '[Content_Types].xml', data: U('<Types/>') }
+  const documentEntry = (xml: string, more: Partial<Entry> = {}): Entry => ({ name: 'word/document.xml', data: U(xml), ...more })
+  const BENIGN = '<w:document><w:body><w:p><w:r><w:t>Hello</w:t></w:r></w:p></w:body></w:document>'
+  const DDE = '<w:document><w:body><w:p><w:fldSimple w:instr=" DDEAUTO cmd "/></w:p></w:body></w:document>'
+
+  /** one fixed-Huffman deflate block that writes every byte as a literal */
+  function literalBlock(data: Uint8Array): Uint8Array {
+    const out: number[] = []
+    let byte = 0
+    let used = 0
+    const bit = (b: number) => {
+      byte |= b << used++
+      if (used === 8) { out.push(byte); byte = 0; used = 0 }
+    }
+    const code = (value: number, length: number) => { for (let i = length - 1; i >= 0; i--) bit((value >> i) & 1) }
+    bit(1); bit(1); bit(0)   // the last block, fixed codes
+    for (const b of data) {
+      if (b < 144) code(0x30 + b, 8)
+      else code(0x190 + b - 144, 9)
+    }
+    code(0, 7)               // end of block
+    if (used) out.push(byte)
+    return new Uint8Array(out)
+  }
+
+  it('[SEC-1193-OFFICE] the document.xml the central directory names is the one read, not an earlier local entry of the same name', async () => {
+    const two = rawZip([contentTypes, documentEntry(BENIGN), documentEntry(DDE)], [0, 2])
+    expect(await admitAttachment(two, 'file.docx')).toEqual(refused('active_content'))
+  })
+
+  it('[SEC-1193-OFFICE] a DDEAUTO field after 140 000 literal bytes of one deflate block is read', async () => {
+    const xml = `<w:document><w:body><w:p>${' '.repeat(140_000)}<w:fldSimple w:instr=" DDEAUTO cmd "/></w:p></w:body></w:document>`
+    const docx = rawZip([contentTypes, documentEntry(xml, { method: 8, body: literalBlock(text(xml)) })])
+    expect(await admitAttachment(docx, 'file.docx')).toEqual(refused('active_content'))
+  })
+
+  it.each<[string, 0 | 8]>([['stored', 0], ['deflated', 8]])('[SEC-1193-OFFICE] a DOCX with data-descriptor entries, %s, is kept', async (_label, method) => {
+    const docx = rawZip([{ ...contentTypes, method, descriptor: true }, documentEntry(BENIGN, { method, descriptor: true })])
+    expect(await admitAttachment(docx, 'file.docx')).toMatchObject({ kept: true, inline: false })
+  })
+
+  /** a benign DOCX of three entries, then `change` on its bytes: `local` and `central` are where the header and the record of word/document.xml start, `end` where the end record does */
+  function changed(change: (view: DataView, at: { local: number; central: number; end: number }) => void): Uint8Array {
+    const zip = rawZip([contentTypes, documentEntry(BENIGN), { name: 'docProps/app.xml', data: U('<Properties/>') }])
+    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength)
+    const end = zip.length - 22
+    const local = 30 + view.getUint16(26, true) + view.getUint32(18, true)
+    let central = view.getUint32(end + 16, true)
+    central += 46 + view.getUint16(central + 28, true)
+    change(view, { local, central, end })
+    return zip
+  }
+
+  it('[SEC-1193-OFFICE] the control: the unchanged hand-written DOCX is kept', async () => {
+    expect(await admitAttachment(changed(() => {}), 'file.docx')).toMatchObject({ kept: true, inline: false })
+  })
+
+  it.each<[string, () => Uint8Array]>([
+    ['a local header that names another file than the central directory', () => changed((v, at) => v.setUint8(at.local + 30, 'x'.charCodeAt(0)))],
+    ['an offset that holds no local header', () => changed((v, at) => v.setUint8(at.local, 0))],
+    ['a directory record without its signature', () => changed((v, at) => v.setUint8(at.central, 0))],
+    ['a local header with another method than the central directory', () => changed((v, at) => v.setUint16(at.local + 8, 8, true))],
+    ['a Zip64 size in the central directory', () => changed((v, at) => v.setUint32(at.central + 24, 0xffffffff, true))],
+    ['the encryption bit', () => changed((v, at) => v.setUint16(at.central + 8, 1, true))],
+    // on a part that is never read, so it is the method alone that refuses the file
+    ['a method other than stored and deflate', () => changed((v, at) => v.setUint16(at.end - 46 - 'docProps/app.xml'.length + 10, 12, true))],
+    ['an end record that counts fewer entries than the directory holds', () => changed((v, at) => { v.setUint16(at.end + 8, 2, true); v.setUint16(at.end + 10, 2, true) })],
+    ['an end record whose two entry counts differ', () => changed((v, at) => v.setUint16(at.end + 8, 2, true))],
+    ['a directory size that does not reach the end record', () => changed((v, at) => v.setUint32(at.end + 12, v.getUint32(at.end + 12, true) - 1, true))],
+    ['a Zip64 locator ahead of the end record (in the comment of the last entry), which another reader would follow', () => {
+      const zip = rawZip([contentTypes, documentEntry(BENIGN)])
+      const end = zip.length - 22
+      const locator = new Uint8Array(20)
+      new DataView(locator.buffer).setUint32(0, 0x07064b50, true)
+      const out = concat(zip.subarray(0, end), locator, zip.subarray(end))
+      const view = new DataView(out.buffer)
+      const moved = end + locator.length
+      // the last record of the central directory gets a comment of 20 bytes
+      const lastRecord = end - 46 - 'word/document.xml'.length
+      view.setUint16(lastRecord + 32, locator.length, true)
+      view.setUint32(moved + 12, view.getUint32(moved + 12, true) + locator.length, true)
+      return out
+    }],
+    ['a document.xml whose deflate data is broken', () => rawZip([contentTypes, documentEntry(BENIGN, { method: 8, body: new Uint8Array([0x07, 0, 0, 0]) })])],
+    ['two parts that pass 32 MiB together', () => zipSync({ '[Content_Types].xml': U('<Types/>'), 'word/document.xml': new Uint8Array(20 * MIB), 'word/_rels/settings.xml.rels': new Uint8Array(20 * MIB) })],
+    ['a UTF-16 (le) part without its byte order mark', () => zipSync({ '[Content_Types].xml': U('<Types/>'), 'word/document.xml': new Uint8Array(Buffer.from(DDE, 'utf16le')) })],
+    ['a UTF-16 (be) part without its byte order mark', () => zipSync({ '[Content_Types].xml': U('<Types/>'), 'word/document.xml': new Uint8Array(Buffer.from(DDE, 'utf16le').swap16()) })],
+  ])('[SEC-1193-OFFICE] %s is unreadable', async (_label, build) => {
+    expect(await admitAttachment(build(), 'file.docx')).toEqual(refused('unreadable'))
+  })
+
+  /** XML 1.0: every XML processor reads UTF-16, told by its byte order mark */
+  const utf16 = (xml: string, order: 'le' | 'be') => {
+    // FF FE is the little-endian mark; swapped with the text it reads FE FF
+    const bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(xml, 'utf16le')])
+    return new Uint8Array(order === 'be' ? bytes.swap16() : bytes)
+  }
+  const utf16Docx = (xml: string, order: 'le' | 'be') => zipSync({ '[Content_Types].xml': U('<Types/>'), 'word/document.xml': utf16(xml, order) })
+
+  it.each(['le', 'be'] as const)('[SEC-1193-OFFICE] a DDEAUTO field in a UTF-16 (%s) document.xml is read', async (order) => {
+    expect(await admitAttachment(utf16Docx(DDE, order), 'file.docx')).toEqual(refused('active_content'))
+  })
+
+  it.each(['le', 'be'] as const)('[SEC-1193-OFFICE] the control: a benign UTF-16 (%s) document.xml is kept', async (order) => {
+    expect(await admitAttachment(utf16Docx(BENIGN, order), 'file.docx')).toMatchObject({ kept: true, inline: false })
   })
 })

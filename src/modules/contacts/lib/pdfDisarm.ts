@@ -1,4 +1,4 @@
-import { constants, inflateSync } from 'node:zlib'
+import { constants, inflateRawSync } from 'node:zlib'
 import { EncryptedPDFError, PDFArray, PDFDict, PDFDocument, PDFName, PDFStream, type PDFObject, type PDFPage } from '@cantoo/pdf-lib'
 import type { AttachmentRefusal } from '@/types/database'
 
@@ -6,9 +6,11 @@ import type { AttachmentRefusal } from '@/types/database'
  * Content disarm and reconstruction of a PDF received by mail (Task 1193, O1193-1): the document is rebuilt page by page in a new file, without JavaScript, actions,
  * embedded files, forms or annotations that act. A PDF that cannot be rebuilt is refused, never kept as received.
  *
- *  1. A guard runs before any parse. `@cantoo/pdf-lib` decodes without a limit (issue #179, open: `DecodeStream.ensureBuffer()` grows 1 MB to 2.1 GB), so a PDF that names
- *     LZW, RunLength, ASCIIHex or ASCII85 is refused, and every stream that is Flate data is inflated here with `node:zlib` under a shared 64 MiB limit on the output
- *     (again on its own output while it inflates, which catches a bomb inside a second Flate layer).
+ *  1. A guard runs before any parse. `@cantoo/pdf-lib` decodes without a limit (issue #179, open: `DecodeStream.ensureBuffer()` grows 1 MB to 2.1 GB), so it takes for
+ *     stream data what the parser takes (after `stream` with any of its five line ends) and for Flate data what the library's `FlateStream` accepts, and inflates each with
+ *     `node:zlib` under a shared 64 MiB limit on the output (again on its own output while that is Flate data, which catches a bomb inside a second Flate layer). A PDF that
+ *     names LZW, RunLength, ASCIIHex or ASCII85, in its bytes or in what they inflate to, is refused. So is one with a segment `node:zlib` rejects: the library decodes
+ *     some of those (a bad empty stored block), so their size cannot be counted.
  *  2. The source is loaded (an encrypted one is `pdf_protected`), its form is flattened, and every source page is cleaned BEFORE it is copied: `/AA` and `/AF` of the page, `/A`,
  *     `/AA` and `/AF` of each annotation, and the annotations that carry code or files. Cleaning the copy would leave the removed annotation's objects (a file attachment's
  *     `/EmbeddedFile`) in the new document, because copying registers them there; cleaned first, they are never copied.
@@ -25,6 +27,9 @@ const MAX_STREAMS = 100_000
 /** a name longer than this cannot decode to one of FILTER_NAMES (`#xx` escapes make a name at most three times longer) */
 const MAX_NAME_SCAN = 64
 const FILTER_NAMES = new Set(['LZWDecode', 'LZW', 'RunLengthDecode', 'RL', 'ASCIIHexDecode', 'AHx', 'ASCII85Decode', 'A85'])
+const ENCRYPTION_NAMES = new Set(['Encrypt'])
+/** what may stand between `stream` and its data, in the order the parser tries them (`Keywords.streamEOF1` to `streamEOF4`); with none of them the data follows at once */
+const STREAM_LINE_ENDS = [' \r\n', '\r\n', '\r', '\n']
 const REMOVED_ANNOTATIONS = new Set(['Widget', 'FileAttachment', 'Screen', 'Movie', 'Sound', 'RichMedia', '3D'])
 /** names the rebuilt document must not hold anywhere, as key or as value */
 const DANGEROUS_NAMES = new Set([
@@ -39,8 +44,8 @@ const isWhitespace = (b: number) => b === 0x00 || b === 0x09 || b === 0x0a || b 
 const isDelimiter = (b: number) => b === 0x28 || b === 0x29 || b === 0x3c || b === 0x3e || b === 0x5b || b === 0x5d || b === 0x7b || b === 0x7d || b === 0x2f || b === 0x25
 const hex = (b: number) => (b >= 0x30 && b <= 0x39 ? b - 0x30 : b >= 0x41 && b <= 0x46 ? b - 0x37 : b >= 0x61 && b <= 0x66 ? b - 0x57 : -1)
 
-/** true when some PDF name of the file, with its `#xx` escapes decoded, is one of the filters the library decodes without a limit */
-function namesUnboundedFilter(bytes: Uint8Array): boolean {
+/** true when some PDF name of the bytes, with its `#xx` escapes decoded, is one of `wanted` */
+function holdsName(bytes: Uint8Array, wanted: ReadonlySet<string>): boolean {
   const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   for (let slash = view.indexOf(0x2f); slash !== -1; slash = view.indexOf(0x2f, slash + 1)) {
     let end = slash + 1
@@ -60,42 +65,42 @@ function namesUnboundedFilter(bytes: Uint8Array): boolean {
       }
       name += String.fromCharCode(view[i])
     }
-    if (FILTER_NAMES.has(name)) return true
+    if (wanted.has(name)) return true
   }
   return false
 }
 
-/** a zlib header: deflate, a window of at most 32 KiB, no preset dictionary, and the check value of RFC 1950 */
-const looksFlate = (data: Uint8Array, at: number) =>
-  at + 1 < data.length && (data[at] & 0x0f) === 8 && data[at] >> 4 <= 7 && (data[at + 1] & 0x20) === 0 && ((data[at] << 8) | data[at + 1]) % 31 === 0
+/** the header check of the library's `FlateStream`: the deflate method, the check value of RFC 1950, no preset dictionary, any window size */
+const isFlate = (data: Uint8Array) => data.length >= 2 && (data[0] & 0x0f) === 8 && ((data[0] << 8) | data[1]) % 31 === 0 && (data[1] & 0x20) === 0
 
-/** false when the streams of the file inflate to more than the limit in all, or when there are more streams than the guard accepts */
-function inflatesWithinLimit(bytes: Uint8Array): boolean {
+/**
+ * Inflates, before the parser does, every segment the parser can take for Flate data. `unbounded`: they pass the limit in all, what they inflate to names a filter the
+ * library decodes without a limit, or there are more streams than the guard accepts. `undecodable`: `node:zlib` rejects a segment, so its size is not known.
+ */
+function inspectStreams(bytes: Uint8Array): 'bounded' | 'unbounded' | 'undecodable' {
   const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   let total = 0
   let streams = 0
   for (let hit = view.indexOf('stream', 0, 'latin1'); hit !== -1; hit = view.indexOf('stream', hit + 6, 'latin1')) {
     if (hit >= 3 && view.toString('latin1', hit - 3, hit) === 'end') continue
+    if (++streams > MAX_STREAMS) return 'unbounded'
     const after = hit + 6
-    const start = view[after] === 0x0d && view[after + 1] === 0x0a ? after + 2 : view[after] === 0x0a || view[after] === 0x0d ? after + 1 : -1
-    if (start === -1) continue
-    if (++streams > MAX_STREAMS) return false
-    let data: Uint8Array = view.subarray(start)
-    while (looksFlate(data, 0)) {
+    const lineEnd = STREAM_LINE_ENDS.find((end) => view.toString('latin1', after, after + end.length) === end) ?? ''
+    let data: Uint8Array = view.subarray(after + lineEnd.length)
+    while (isFlate(data)) {
       let inflated: Buffer
       try {
-        inflated = inflateSync(data, { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: MAX_INFLATED - total + 1 })
+        // raw, after the two header bytes: `node:zlib` refuses a header with a window over 32 KiB, which the library accepts
+        inflated = inflateRawSync(data.subarray(2), { finishFlush: constants.Z_SYNC_FLUSH, maxOutputLength: MAX_INFLATED - total + 1 })
       } catch (error) {
-        // past the budget: a bomb; any other error: not Flate data, which counts nothing
-        if ((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') return false
-        break
+        return (error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE' ? 'unbounded' : 'undecodable'
       }
       total += inflated.length
-      if (total > MAX_INFLATED) return false
+      if (total > MAX_INFLATED || holdsName(inflated, FILTER_NAMES)) return 'unbounded'
       data = inflated
     }
   }
-  return true
+  return 'bounded'
 }
 
 /** a page cleaned of its actions, in the source, before it is copied */
@@ -129,7 +134,11 @@ function holdsDangerousName(object: PDFObject | undefined): boolean {
 
 export async function disarmPdf(bytes: Uint8Array): Promise<DisarmResult> {
   const refuse = (refused: 'pdf_protected' | 'unreadable'): DisarmResult => ({ ok: false, refused })
-  if (namesUnboundedFilter(bytes) || !inflatesWithinLimit(bytes)) return refuse('unreadable')
+  if (holdsName(bytes, FILTER_NAMES)) return refuse('unreadable')
+  const streams = inspectStreams(bytes)
+  if (streams === 'unbounded') return refuse('unreadable')
+  // the stream data of an encrypted file is random: a part of it that passes for a Flate header must not replace the reason staff are shown
+  if (streams === 'undecodable') return refuse(holdsName(bytes, ENCRYPTION_NAMES) ? 'pdf_protected' : 'unreadable')
   let source: PDFDocument
   try {
     source = await PDFDocument.load(bytes)

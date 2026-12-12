@@ -1,4 +1,5 @@
-import { Unzip, UnzipInflate, unzipSync } from 'fflate'
+import { inflateRawSync } from 'node:zlib'
+import { Unzip, unzipSync } from 'fflate'
 import { sniffImageType } from '@/lib/uploads/imageSniff'
 import type { AttachmentRefusal } from '@/types/database'
 import { disarmPdf } from './pdfDisarm'
@@ -155,33 +156,98 @@ function hasDdeField(xml: string): boolean {
 
 // ── ZIP: DOCX, XLSX, ODT, ODS ───────────────────────────────────────────────
 
+// The parts the checks decide on are read as Office reads them: found in the central directory, not by walking the local headers, and inflated by `node:zlib`
+// (fflate only lists names: its issue #302, open, loses output of a long block of literals without an error).
+
+const END_SIGNATURE = 0x06054b50
+const END_LENGTH = 22
+const ZIP64_LOCATOR = 0x07064b50
+const CENTRAL_SIGNATURE = 0x02014b50
+const LOCAL_SIGNATURE = 0x04034b50
+const ZIP64_VALUE = 0xffffffff
+
+class ZipError extends Error {}
+
+interface CentralEntry { name: Buffer; method: number; compressedSize: number; offset: number }
+
 /**
- * Reads the named entries of a ZIP, inflating with a count on the OUTPUT (the declared size is never used). Returns their texts and every name the local headers showed.
- * Entries not wanted are never inflated.
+ * The central directory, from the end-of-central-directory record. Throws for what is not read: a Zip64 record or value, an encrypted entry, a method other than
+ * stored (0) and deflate (8), two entry counts that differ, a directory that does not end where the end record starts, and any read past the file.
  */
-function readEntries(bytes: Uint8Array, wanted: ReadonlySet<string>): { contents: Map<string, string>; localNames: string[] } {
+function centralDirectory(zip: Buffer): Map<string, CentralEntry> {
+  // fflate has listed the names from this record, found from the end as here, and has refused any entry whose data runs past the file
+  let end = zip.length - END_LENGTH
+  while (zip.readUInt32LE(end) !== END_SIGNATURE) end--
+  // fflate, which lists the names, follows a Zip64 locator even when no 32-bit field asks for it: both must read one directory
+  if (end >= 20 && zip.readUInt32LE(end - 20) === ZIP64_LOCATOR) throw new ZipError()
+  const count = zip.readUInt16LE(end + 10)
+  const directorySize = zip.readUInt32LE(end + 12)
+  let at = zip.readUInt32LE(end + 16)
+  // fflate reads the count of this disk (at 8), the total is at 10
+  if (count === 0xffff || zip.readUInt16LE(end + 8) !== count || at + directorySize !== end) throw new ZipError()
+  const entries = new Map<string, CentralEntry>()
+  for (let i = 0; i < count; i++) {
+    if (zip.readUInt32LE(at) !== CENTRAL_SIGNATURE) throw new ZipError()
+    const encrypted = (zip.readUInt16LE(at + 8) & 1) !== 0
+    const method = zip.readUInt16LE(at + 10)
+    const compressedSize = zip.readUInt32LE(at + 20)
+    const size = zip.readUInt32LE(at + 24)
+    const nameLength = zip.readUInt16LE(at + 28)
+    const offset = zip.readUInt32LE(at + 42)
+    if (encrypted || (method !== 0 && method !== 8) || [compressedSize, size, offset].includes(ZIP64_VALUE)) throw new ZipError()
+    const name = zip.subarray(at + 46, at + 46 + nameLength)
+    entries.set(name.toString('latin1'), { name, method, compressedSize, offset })
+    at += 46 + nameLength + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32)
+  }
+  if (at !== end) throw new ZipError()
+  return entries
+}
+
+/** the bytes of one part, from the local header the central directory points at; `limit` is what the parts of the file may still inflate to */
+function readPart(zip: Buffer, { name, method, compressedSize, offset }: CentralEntry, limit: number): Uint8Array {
+  if (zip.readUInt32LE(offset) !== LOCAL_SIGNATURE || zip.readUInt16LE(offset + 8) !== method) throw new ZipError()
+  const nameLength = zip.readUInt16LE(offset + 26)
+  if (!zip.subarray(offset + 30, offset + 30 + nameLength).equals(name)) throw new ZipError()
+  const start = offset + 30 + nameLength + zip.readUInt16LE(offset + 28)
+  const data = zip.subarray(start, start + compressedSize)
+  // the count is on the OUTPUT: a size the ZIP declares is never trusted
+  const part = method === 0 ? data : inflateRawSync(data, { maxOutputLength: limit + 1 })
+  if (part.length > limit) throw new LimitError()
+  return part
+}
+
+/**
+ * The text of a part: XML is UTF-8 or UTF-16 told by its byte order mark (XML 1.0, 4.3.3). A NUL beside a `<` in what was decoded is markup in an encoding that is
+ * not read here (UTF-16 without the mark, UTF-32), where no tag would be found.
+ */
+function partText(part: Uint8Array): string {
+  const encoding = part[0] === 0xff && part[1] === 0xfe ? 'utf-16le' : part[0] === 0xfe && part[1] === 0xff ? 'utf-16be' : 'utf-8'
+  const text = new TextDecoder(encoding).decode(part)
+  if (text.includes('<\u0000') || text.includes('\u0000<')) throw new ZipError()
+  return text
+}
+
+/** the texts of the wanted parts the central directory names */
+function readParts(bytes: Uint8Array, wanted: ReadonlySet<string>): Map<string, string> {
+  const zip = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const directory = centralDirectory(zip)
   const contents = new Map<string, string>()
-  const localNames: string[] = []
   let total = 0
-  const unzip = new Unzip((file) => {
-    localNames.push(file.name)
-    if (!wanted.has(file.name) || contents.has(file.name)) return
-    const chunks: Uint8Array[] = []
-    file.ondata = (error, chunk, final) => {
-      if (error) throw error
-      total += chunk.length
-      if (total > MAX_ZIP_INFLATED) {
-        file.terminate()
-        throw new LimitError()
-      }
-      chunks.push(chunk)
-      if (final) contents.set(file.name, new TextDecoder().decode(Buffer.concat(chunks)))
-    }
-    file.start()
-  })
-  unzip.register(UnzipInflate)
-  unzip.push(bytes, true)
-  return { contents, localNames }
+  for (const name of wanted) {
+    const entry = directory.get(name)
+    if (!entry) continue
+    const part = readPart(zip, entry, MAX_ZIP_INFLATED - total)
+    total += part.length
+    contents.set(name, partText(part))
+  }
+  return contents
+}
+
+/** every name the local headers show; no file is started, so nothing is inflated */
+function localNames(bytes: Uint8Array): string[] {
+  const names: string[] = []
+  new Unzip((file) => { names.push(file.name) }).push(bytes, true)
+  return names
 }
 
 function admitZip(bytes: Uint8Array): Admission {
@@ -200,12 +266,12 @@ function admitZip(bytes: Uint8Array): Admission {
 
   try {
     const wanted = new Set<string>(kind === 'docx' ? ['word/document.xml', 'word/_rels/settings.xml.rels'] : kind === 'odf' ? ['mimetype', 'content.xml'] : [])
-    const { contents, localNames } = readEntries(bytes, wanted)
-    // an entry the central directory names, and the local headers do not reach, is a broken ZIP
+    const contents = readParts(bytes, wanted)
+    // a part that is listed and could not be read is a broken ZIP
     for (const name of wanted) if (names.includes(name) && !contents.has(name)) return refused('unreadable')
     if (kind === 'odf' && !ODF_TYPES.has((contents.get('mimetype') ?? '').trim())) return refused('type_not_allowed')
     // a part named in the central directory or in a local header alike is a part
-    const active = [...names, ...localNames].some((name) => {
+    const active = [...names, ...localNames(bytes)].some((name) => {
       const part = name.toLowerCase()
       return part.startsWith(ACTIVE_PREFIX) || ACTIVE_PARTS.some((marker) => part.includes(marker))
     })

@@ -10,8 +10,8 @@ import type { AttachmentRefusal } from '@/types/database'
  *     stream data what the parser takes (after `stream` with any of its five line ends) and for Flate data what the library's `FlateStream` accepts, and inflates each with
  *     `node:zlib` under a shared 64 MiB limit on the output (again on its own output while that is Flate data, which catches a bomb inside a second Flate layer). A PDF that
  *     names LZW, RunLength, ASCIIHex or ASCII85 where the parser reads a name is refused: in its bytes outside stream data (all of its bytes when a word the parser resumes
- *     at after an error stands in a comment, a string or stream data), or in what inflates to an object stream. So is one with a segment `node:zlib` rejects: the library
- *     decodes some of those (a bad empty stored block), so their size cannot be counted.
+ *     at after an error stands in a comment, a string or stream data), in its bytes from stream data that can be an object stream as they stand on, or in what inflates to
+ *     an object stream. So is one with a segment `node:zlib` rejects: the library decodes some of those (a bad empty stored block), so their size cannot be counted.
  *  2. The source is loaded (an encrypted one is `pdf_protected`), its form is flattened, and every source page is cleaned BEFORE it is copied: `/AA` and `/AF` of the page, `/A`,
  *     `/AA` and `/AF` of each annotation, and the annotations that carry code or files. Cleaning the copy would leave the removed annotation's objects (a file attachment's
  *     `/EmbeddedFile`) in the new document, because copying registers them there; cleaned first, they are never copied.
@@ -74,13 +74,18 @@ function holdsName(bytes: Uint8Array, wanted: ReadonlySet<string>): boolean {
 /** the header check of the library's `FlateStream`: the deflate method, the check value of RFC 1950, no preset dictionary, any window size */
 const isFlate = (data: Uint8Array) => data.length >= 2 && (data[0] & 0x0f) === 8 && ((data[0] << 8) | data[1]) % 31 === 0 && (data[1] & 0x20) === 0
 
-/** true when the data starts, after the whitespace and comments the parser skips, with a digit: an object stream starts with an object number, and nothing else is parsed */
+/**
+ * true when the data can be an object stream, which starts, after the whitespace and comments the parser skips, with an object number; nothing else is parsed. Data that
+ * ends inside such a comment can be one too: a part cut at an `endstream` the comment holds goes on past it.
+ */
 function opensObjectStream(data: Uint8Array): boolean {
   let at = 0
   while (at < data.length) {
     if (isWhitespace(data[at])) at++
-    else if (data[at] === 0x25) while (at < data.length && data[at] !== 0x0a && data[at] !== 0x0d) at++
-    else break
+    else if (data[at] === 0x25) {
+      while (at < data.length && data[at] !== 0x0a && data[at] !== 0x0d) at++
+      if (at === data.length) return true
+    } else break
   }
   return data[at] >= 0x30 && data[at] <= 0x39
 }
@@ -129,7 +134,7 @@ function literalStringEnd(view: Buffer, from: number): number {
 /**
  * The stream data the name scan leaves out: the parser reads no name there. One pass reads comments, literal and hex strings as the parser does; data opens at `stream`
  * after `>>` and ends before the next `endstream`. The pass agrees with the parser only while every word it resumes at after an error stands in neither a comment, a
- * string nor such data; when one does, nothing is left out.
+ * string nor such data; when one does, nothing is left out. Data that can be an object stream is never left out, nor is anything after it.
  */
 function unreadData(view: Buffer): Array<[start: number, end: number]> {
   const points = resumePoints(view)
@@ -167,6 +172,9 @@ function unreadData(view: Buffer): Array<[start: number, end: number]> {
       const next = view.indexOf('endstream', start, 'latin1')
       end = next === -1 ? view.length : next
       if (holdsPoint(start, end)) return []
+      // the parser reads an object stream's data as objects, with a filter or without one, and takes its end from `/Length`, which this pass does not read: the data may
+      // hold an `endstream` of its own, so from an object stream on nothing is left out
+      if (opensObjectStream(view.subarray(start, end))) return data
       data.push([start, end])
     }
     afterDictionary = b === 0x3e && doubled

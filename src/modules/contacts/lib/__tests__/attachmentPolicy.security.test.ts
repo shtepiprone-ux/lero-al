@@ -269,6 +269,20 @@ describe('AC3 decompression bombs are stopped before the parser', () => {
 
   // ── the name scan leaves out stream data only where the parser reads no name (Review 2, F5) ──
 
+  /** object 6, an object stream with no `/Filter`, whose `/Length` covers all of `data`, whatever it holds; object 5 starts at `first` of it */
+  const plainObjStm = (data: string, first: number, type = '/ObjStm') =>
+    text(`6 0 obj\n<< /Type ${type} /N 1 /First ${first} /Length ${data.length} >>\nstream\n${data}\nendstream\nendobj\n`)
+  /** object 5 is the name `/RunLengthDecode`, inside that stream, with `opening` ahead of its object number */
+  const plainHiddenName = (opening = '', type?: string) => plainObjStm(`${opening}5 0 /RunLengthDecode`, opening.length + 4, type)
+  /** the numbers of the object stream, then a comment that fakes the end of its data and the start of other data */
+  const fakeEnd = '5 0 % endstream >> stream x\n'
+  /** object 7, a stream that `/Length` takes past its first `endstream`; what follows that word opens a string nothing in the stream closes */
+  const tail = 'x endstream ('
+  const openTail = `7 0 obj\n<< /Length ${tail.length} >>\nstream\n${tail}\nendstream\nendobj\n`
+  /** the numbers of the object stream, then the `)` that closes that string and a fake start of stream data ahead of object 5 */
+  const closeAndFake = '5 0 ) >> stream x\n'
+  const behindOpenTail = () => concat(text(openTail), plainObjStm(`${closeAndFake}/RunLengthDecode`, closeAndFake.length))
+
   /** `value` as one literal run of the RunLength filter, with its end mark: a few bytes, no bomb */
   const literalRun = (value: string) => concat(new Uint8Array([value.length - 1]), text(value), new Uint8Array([128]))
   const plain = () => deflateSync(text('9 0 (ok)'))
@@ -294,6 +308,16 @@ describe('AC3 decompression bombs are stopped before the parser', () => {
     ['after a string value that holds `>> stream`', ownFilter('6 0 obj\n<< /K (>> stream\n)')],
     ['after a comment that holds `>> stream`, inside a dictionary', ownFilter('6 0 obj\n<< % >> stream\n')],
     ['after the name `/stream`', ownFilter('6 0 obj\n<< /S /stream\n')],
+    ['after a string value whose escaped `)` stands ahead of `>> stream`', ownFilter('6 0 obj\n<< /K (\\) >> stream\n)')],
+    // the parser reads the data of an object stream as objects, with a filter or without one (Review 3, F6)
+    ['as a name inside an object stream with no filter', (data) => objStmPdf('/Filter 5 0 R', 'stream\n', data, plainHiddenName())],
+    ['as a name inside an object stream with no filter that opens with a comment', (data) => objStmPdf('/Filter 5 0 R', 'stream\n', data, plainHiddenName('% c\n'))],
+    ['as a name inside an object stream with no filter whose type is written /Obj#53tm', (data) => objStmPdf('/Filter 5 0 R', 'stream\n', data, plainHiddenName('', '/Obj#53tm'))],
+    // its data ends where `/Length` says, not at the first `endstream` it holds
+    ['behind an `endstream` that the data of an object stream holds', (data) => objStmPdf('/Filter 5 0 R', 'stream\n', data, plainObjStm(`${fakeEnd}/RunLengthDecode`, fakeEnd.length))],
+    ['behind an `endstream` in the comment that opens the data of an object stream', (data) => objStmPdf('/Filter 5 0 R', 'stream\n', data, plainHiddenName('% endstream >> stream x\n'))],
+    // the guard's lexer meets the `stream` of the object stream inside a string it opened in the tail of the stream before it
+    ['in an object stream whose `stream` word stands in a string left open by the stream before it', (data) => objStmPdf('/Filter 5 0 R', 'stream\n', data, behindOpenTail())],
   ])('[SEC-1193-BOMB] a RunLength filter hidden %s is unreadable before the parser, which does read it', async (_label, build) => {
     // the control, with a few bytes in place of the bomb: the parser reads the name exactly there
     const safe = build(literalRun('9 0 (ok)'))
@@ -662,6 +686,7 @@ describe('AC5 an Office file with active content is refused', () => {
   it.each<[string, () => Uint8Array]>([
     ['a main part named word/main.xml that holds DDEAUTO, beside a benign word/document.xml', () => mainAt('word/main.xml')],
     ['the same main part named from the root', () => mainAt('/word/main.xml')],
+    ['the same main part named in another case than it is stored under', () => mainAt('Word/Main.xml')],
     ['a remote template on the settings part the main part names', () => docx({
       '_rels/.rels': relationships('officeDocument', 'word/document.xml'),
       'word/_rels/document.xml.rels': relationships('settings', 's.xml'),
@@ -676,6 +701,19 @@ describe('AC5 an Office file with active content is refused', () => {
     ['two names equal but for their case (word/document.xml and WORD/DOCUMENT.XML)', () => docx({ 'WORD/DOCUMENT.XML': U(DDE) }, BENIGN)],
     ['an officeDocument target that is not in the file', () => docx({ '_rels/.rels': relationships('officeDocument', 'word/missing.xml') }, BENIGN)],
   ])('[SEC-1193-OFFICE] %s is unreadable', async (_label, build) => {
+    expect(await admitAttachment(build(), 'file.docx')).toEqual(refused('unreadable'))
+  })
+
+  /** a part is stored under the very name of the target, so the form of the target alone refuses the file */
+  const mainNamed = (target: string, mode = '') => docx({ '_rels/.rels': relationships('officeDocument', target, mode), [target]: U(BENIGN) }, BENIGN)
+
+  it.each<[string, () => Uint8Array]>([
+    ['marked External', () => mainNamed('word/document.xml', ' TargetMode="External"')],
+    ['with a `.` segment', () => mainNamed('word/./document.xml')],
+    ['with a `..` segment', () => mainNamed('../word/document.xml')],
+    ['with a `%` escape', () => mainNamed('word/%64ocument.xml')],
+    ['with a backslash', () => mainNamed('word\\document.xml')],
+  ])('[SEC-1193-OFFICE] an officeDocument target %s is unreadable', async (_label, build) => {
     expect(await admitAttachment(build(), 'file.docx')).toEqual(refused('unreadable'))
   })
 

@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "656b2ba00aefcced74be5e0f2bb7d656ede11568",
- "fetchedOn": "2026-12-12T06:28:26.281Z",
+ "commit": "0b9504fefdb5ab65a84943e88fb1436b5a534792",
+ "fetchedOn": "2026-12-12T08:45:08.748Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -246,7 +246,7 @@
    "name": "Deserialization",
    "file": "Deserialization_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html",
-   "sha": "875118ef4c2597ebda82cb834a48b0f3a1ebdbb5",
+   "sha": "dd4429ed4a72203d94da223a27c41185d62389bd",
    "title": "Deserialization Cheat Sheet"
   },
   {

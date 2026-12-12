@@ -4,9 +4,33 @@
  *  - AC2 [SEC-1204-BUDGET]: a long `/Filter` array is charged before its decoders are built; no decoder is let grow past the limit.
  *  - AC3 [SEC-1204-BUDGET]: one budget per call; outside a budget each stream has its own 64 MiB.
  *  - AC4 [SEC-1204-BUDGET]: when a method the budget counts in is not the one the library runs, every PDF is refused.
+ *  - Revision 1 [SEC-1204-WORKER]: the library runs in a throwaway Worker per file, under heap limits and a timeout, with no environment; its files are traced into the route.
+ * The budget's own cases run `rebuild`, what the Worker runs, in this thread: a spy or a recorder here sees nothing of a Worker.
  */
+import { once } from 'node:events'
+import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
+import { Worker, type WorkerOptions } from 'node:worker_threads'
+import { deflateSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PDFArray, PDFContext, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib'
+
+/** the options of every Worker built in this thread */
+const built = vi.hoisted((): unknown[] => [])
+vi.mock('node:worker_threads', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:worker_threads')>()
+  class RecordedWorker extends actual.Worker {
+    constructor(file: string | URL, options?: WorkerOptions) {
+      built.push(options)
+      super(file, options)
+    }
+  }
+  return { ...actual, Worker: RecordedWorker, default: { ...actual, Worker: RecordedWorker } }
+})
 
 const MIB = 1024 * 1024
 const context = PDFContext.create()
@@ -27,8 +51,9 @@ PDFDict.prototype.lookup = function (this: PDFDict, key: PDFName, ...types: unkn
   if (key === PDFName.of('Filter') && value instanceof PDFArray) filterEntries = Math.max(filterEntries, value.size())
   return value
 } as typeof originalLookup
-const { DecodeBudgetError, decodeBudgetInstalled, withDecodeBudget } = await import('../pdfDecodeBudget')
-const { disarmPdf } = await import('../pdfDisarm')
+const { DecodeBudgetError, decodeBudgetInstalled, withDecodeBudget } = await import('../pdfDecodeBudget.mjs')
+const { rebuild } = await import('../pdfDisarm.worker.mjs')
+const { disarmPdf, disarmRuntime } = await import('../pdfDisarm')
 
 const text = (value: string) => new TextEncoder().encode(value)
 const concat = (...parts: Uint8Array[]) => new Uint8Array(Buffer.concat(parts))
@@ -62,7 +87,7 @@ describe('AC2 the budget is charged before the memory is taken', () => {
     const bytes = onePage(objStm(4, `[${'/LZWDecode'.repeat(20_000)}]`, new Uint8Array(0)))
     const load = vi.spyOn(PDFDocument, 'load')
     const peak = process.resourceUsage().maxRSS // KiB
-    expect(await disarmPdf(bytes)).toEqual(refused)
+    expect(await rebuild(bytes)).toEqual({ ...refused, stage: 'budget' })
     expect(process.resourceUsage().maxRSS - peak).toBeLessThan(100 * 1024)
     // the library read the array itself: the refusal is the budget's
     expect(load).toHaveBeenCalledTimes(1)
@@ -88,7 +113,7 @@ describe('AC2 the budget is charged before the memory is taken', () => {
     ['two RunLength object streams of 40 MiB each', () => onePage(objStm(4, '/RunLengthDecode', runLength(40, '5 0 (x)')), objStm(6, '/RunLengthDecode', runLength(40, '7 0 (x)')))],
   ])('[SEC-1204-BUDGET] %s is unreadable, and no call of the original ensureBuffer asks for more than 64 MiB', async (_label, build) => {
     largest = 0
-    expect(await disarmPdf(build())).toEqual(refused)
+    expect(await rebuild(build())).toEqual({ ...refused, stage: 'budget' })
     // the recorder saw the decoding
     expect(largest).toBeGreaterThan(32 * MIB)
     expect(largest).toBeLessThanOrEqual(64 * MIB)
@@ -135,13 +160,13 @@ describe('AC4 a budget that is not installed refuses every PDF', () => {
     const restore = replace()
     try {
       expect(decodeBudgetInstalled()).toBe(false)
-      expect(await disarmPdf(onePage())).toEqual(refused)
+      expect(await rebuild(onePage())).toEqual({ ...refused, stage: 'not-installed' })
       expect(load).not.toHaveBeenCalled()
     } finally {
       restore()
     }
     expect(decodeBudgetInstalled()).toBe(true)
-    expect(await disarmPdf(onePage())).toMatchObject({ ok: true })
+    expect(await rebuild(onePage())).toMatchObject({ ok: true })
     expect(load).toHaveBeenCalledTimes(1)
   }
 
@@ -159,5 +184,71 @@ describe('AC4 a budget that is not installed refuses every PDF', () => {
       PDFDict.prototype.lookup = originalLookup
       return () => { PDFDict.prototype.lookup = wrapped }
     })
+  })
+})
+
+describe('Revision 1 the library runs in a throwaway Worker per file', () => {
+  // a collection on demand, to read what stays in this thread
+  setFlagsFromString('--expose-gc')
+  const collect = runInNewContext('gc') as () => void
+
+  /** a one-page PDF whose object stream holds `objects` as object 5, through Flate */
+  const flateStm = (objects: string) => {
+    const data = deflateSync(text(`5 0 ${objects}`))
+    return onePage(concat(text(`4 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length ${data.length} /Filter /FlateDecode >>\nstream\n`), data, text('\nendstream\nendobj\n')))
+  }
+
+  it('[SEC-1204-WORKER] an object stream of 16 000 000 [] is unreadable: the Worker passes its heap limit', async () => {
+    const bytes = flateStm(`[${'[]'.repeat(16_000_000)}]`)
+    const run = vi.spyOn(disarmRuntime, 'runWorker')
+    expect(await disarmPdf(bytes)).toEqual(refused)
+    await expect(run.mock.results[0].value).resolves.toMatchObject({ stage: 'memory' })
+  })
+
+  it('[SEC-1204-WORKER] three PDFs of 1 000 000 unique names each leave less than 16 MiB of heap in this thread', async () => {
+    const files = ['a', 'b', 'c'].map((prefix) => flateStm(`[${Array.from({ length: 1_000_000 }, (_, i) => `/${prefix}${i}`).join('')}]`))
+    collect()
+    const before = process.memoryUsage().heapUsed
+    // each is read and kept, so the names were parsed
+    for (const bytes of files) expect((await disarmPdf(bytes)).ok).toBe(true)
+    collect()
+    expect(process.memoryUsage().heapUsed - before).toBeLessThan(16 * MIB)
+  })
+
+  it('[SEC-1204-WORKER] a Worker that does not answer in time is stopped and the file is unreadable', async () => {
+    expect(await disarmRuntime.runWorker(onePage(), { timeoutMs: 1 })).toEqual({ result: refused, stage: 'timeout' })
+  })
+
+  it('[SEC-1204-WORKER] empty bytes are unreadable, never kept', async () => {
+    expect(await disarmRuntime.runWorker(new Uint8Array(0))).toEqual({ result: refused, stage: 'unreadable' })
+    expect(await disarmPdf(new Uint8Array(0))).toEqual(refused)
+  })
+
+  it('[SEC-1204-WORKER] the Worker gets none of the environment and runs under heap limits', async () => {
+    built.length = 0
+    expect(await disarmPdf(onePage())).toMatchObject({ ok: true })
+    expect(built).toEqual([expect.objectContaining({ env: {}, resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 32 } })])
+  })
+
+  it('[SEC-1204-WORKER] the files traced into the inbound route are enough for the Worker to run', async () => {
+    // a function holds what Next traced: `outputFileTracingIncludes` adds only the files its globs match, never what they import, and no import of the route's names the Worker
+    const glob = createRequire(import.meta.url)('next/dist/compiled/glob') as (pattern: string, options: object, done: (error: Error | null, files: string[]) => void) => void
+    const root = process.cwd()
+    const expand = (pattern: string) => new Promise<string[]>((resolve, reject) => {
+      glob(pattern, { cwd: root, nodir: true, dot: true }, (error, files) => { if (error) reject(error); else resolve(files) })
+    })
+    const config = (await import('../../../../../next.config')).default as { outputFileTracingIncludes?: Record<string, string[]> }
+    const included = (await Promise.all((config.outputFileTracingIncludes?.['/api/email/inbound'] ?? []).map(expand))).flat()
+    const alone = mkdtempSync(path.join(tmpdir(), 'lero-pdf-worker-'))
+    try {
+      for (const file of included) cpSync(path.join(root, file), path.join(alone, file))
+      const worker = new Worker(path.join(alone, 'src/modules/contacts/lib/pdfDisarm.worker.mjs'), { workerData: { bytes: onePage() }, env: {} })
+      // `once` rejects on the Worker's `error`, which a module it cannot find raises
+      const [answer] = await once(worker, 'message')
+      expect(answer).toMatchObject({ ok: true })
+      await worker.terminate()
+    } finally {
+      rmSync(alone, { recursive: true, force: true })
+    }
   })
 })

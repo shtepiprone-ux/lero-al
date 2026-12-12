@@ -14,6 +14,7 @@ import { PDFArray, PDFContext, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFR
 import { strToU8, zipSync } from 'fflate'
 import { crc32, deflateRawSync, deflateSync } from 'node:zlib'
 import { admitAttachment } from '../attachmentPolicy'
+import { disarmRuntime } from '../pdfDisarm'
 
 const MIB = 1024 * 1024
 const text = (value: string) => new TextEncoder().encode(value)
@@ -165,23 +166,23 @@ describe('AC3 decompression bombs are stopped', () => {
   const zeros = (mib: number) => Buffer.alloc(mib * MIB)
 
   it('[SEC-1193-BOMB] a Flate stream that inflates past 64 MiB is unreadable and PDFDocument.load never runs', async () => {
-    const load = vi.spyOn(PDFDocument, 'load')
+    const run = vi.spyOn(disarmRuntime, 'runWorker')
     expect(await admitAttachment(rawPdf(deflateSync(zeros(70))), 'bomb.pdf')).toEqual(refused('unreadable'))
-    expect(load).not.toHaveBeenCalled()
+    expect(run).not.toHaveBeenCalled()
   })
 
   it('[SEC-1193-BOMB] the same bomb wrapped in a second Flate layer is unreadable too', async () => {
-    const load = vi.spyOn(PDFDocument, 'load')
+    const run = vi.spyOn(disarmRuntime, 'runWorker')
     expect(await admitAttachment(rawPdf(deflateSync(deflateSync(zeros(70)))), 'bomb2.pdf')).toEqual(refused('unreadable'))
-    expect(load).not.toHaveBeenCalled()
+    expect(run).not.toHaveBeenCalled()
   })
 
   it('[SEC-1193-BOMB] the budget is shared: several streams of 30 MiB pass 64 MiB together', async () => {
-    const load = vi.spyOn(PDFDocument, 'load')
+    const run = vi.spyOn(disarmRuntime, 'runWorker')
     const one = deflateSync(zeros(30))
     const many = concat(...[0, 1, 2].map(() => rawPdf(one)))
     expect(await admitAttachment(many, 'shared.pdf')).toEqual(refused('unreadable'))
-    expect(load).not.toHaveBeenCalled()
+    expect(run).not.toHaveBeenCalled()
   })
 
   /** a one-page PDF whose page content is a stream filtered by `filter`, which the library does not decode on the way through */
@@ -195,9 +196,9 @@ describe('AC3 decompression bombs are stopped', () => {
 
   /** the file reaches the library once and is kept */
   async function readAndKept(bytes: Uint8Array) {
-    const load = vi.spyOn(PDFDocument, 'load')
+    const run = vi.spyOn(disarmRuntime, 'runWorker')
     await kept(bytes)
-    expect(load).toHaveBeenCalledTimes(1)
+    expect(run).toHaveBeenCalledTimes(1)
   }
 
   it.each([
@@ -215,9 +216,9 @@ describe('AC3 decompression bombs are stopped', () => {
   })
 
   it('[SEC-1193-BOMB] the guard is not blind: a PDF with ordinary Flate streams reaches PDFDocument.load', async () => {
-    const load = vi.spyOn(PDFDocument, 'load')
+    const run = vi.spyOn(disarmRuntime, 'runWorker')
     await kept(await pdf())
-    expect(load).toHaveBeenCalledTimes(1)
+    expect(run).toHaveBeenCalledTimes(1)
   })
 
   /** a one-page PDF whose object 4 is an object stream, which the library decodes while it loads; `keyword` is `stream` with its line end, `before` comes ahead of object 4 */
@@ -252,33 +253,33 @@ describe('AC3 decompression bombs are stopped', () => {
     ['a Flate bomb behind the zlib header 88 1c', () => objStmPdf('/Filter /FlateDecode', 'stream\n', concat(new Uint8Array([0x88, 0x1c]), deflateRawSync(zeros(100)), new Uint8Array(4)))],
     ['a Flate bomb behind a block that zlib rejects and the library skips', () => objStmPdf('/Filter /FlateDecode', 'stream\n', badStoredBlock())],
   ])('[SEC-1193-BOMB] %s is unreadable and PDFDocument.load never runs', async (_label, build) => {
-    const load = vi.spyOn(PDFDocument, 'load')
+    const run = vi.spyOn(disarmRuntime, 'runWorker')
     expect(await admitAttachment(build(), 'bomb.pdf')).toEqual(refused('unreadable'))
-    expect(load).not.toHaveBeenCalled()
+    expect(run).not.toHaveBeenCalled()
   })
 
   it('[SEC-1193-BOMB] the control: the same PDF with an ordinary Flate object stream reaches PDFDocument.load and is kept', async () => {
-    const load = vi.spyOn(PDFDocument, 'load')
+    const run = vi.spyOn(disarmRuntime, 'runWorker')
     await kept(objStmPdf('/Filter /FlateDecode', 'stream\n', deflateSync(text('5 0 (ordinary)'))))
-    expect(load).toHaveBeenCalledTimes(1)
+    expect(run).toHaveBeenCalledTimes(1)
   })
 
   it('[SEC-1193-BOMB] an encrypted PDF with a segment zlib rejects is refused pdf_protected, still before the parser', async () => {
-    const load = vi.spyOn(PDFDocument, 'load')
+    const run = vi.spyOn(disarmRuntime, 'runWorker')
     const encrypted = concat(rawPdf(badStoredBlock()), text('trailer\n<< /Encrypt 9 0 R >>\n%%EOF\n'))
     expect(await admitAttachment(encrypted, 'locked.pdf')).toEqual(refused('pdf_protected'))
-    expect(load).not.toHaveBeenCalled()
+    expect(run).not.toHaveBeenCalled()
   })
 
   it('[SEC-1193-BOMB] a PDF with more than 100 000 `stream` keywords is unreadable before the parser', async () => {
-    const load = vi.spyOn(PDFDocument, 'load')
+    const run = vi.spyOn(disarmRuntime, 'runWorker')
     // each keyword is followed by a whole, empty zlib stream, so it is the count alone that refuses the file
     const marker = concat(text('stream\n'), new Uint8Array([0x78, 0x9c, 0x03, 0x00]))
     const many = new Uint8Array(9 + 100_001 * marker.length)
     many.set(text('%PDF-1.4\n'))
     for (let i = 0; i < 100_001; i++) many.set(marker, 9 + i * marker.length)
     expect(await admitAttachment(many, 'streams.pdf')).toEqual(refused('unreadable'))
-    expect(load).not.toHaveBeenCalled()
+    expect(run).not.toHaveBeenCalled()
   })
 
   // ── every filter the library decodes, wherever its name stands, is decoded under the budget (Task 1204) ──
@@ -345,9 +346,10 @@ describe('AC3 decompression bombs are stopped', () => {
 
   it.each(HIDDEN)('[SEC-1204-BUDGET] a RunLength bomb whose filter is hidden %s is unreadable: the library decodes it under the budget', async (_label, build) => {
     const bytes = build(runLength())
-    const load = vi.spyOn(PDFDocument, 'load')
+    const run = vi.spyOn(disarmRuntime, 'runWorker')
     expect(await admitAttachment(bytes, 'bomb.pdf')).toEqual(refused('unreadable'))
-    expect(load).toHaveBeenCalledTimes(1)
+    expect(run).toHaveBeenCalledTimes(1)
+    await expect(run.mock.results[0].value).resolves.toMatchObject({ stage: 'budget' })
   })
 
   /** LZW codes of the given widths, most significant bit first, as the library's `LZWStream` reads them */
@@ -396,9 +398,10 @@ describe('AC3 decompression bombs are stopped', () => {
   it('[SEC-1204-BUDGET] an LZW bomb in an object stream is unreadable: the library decodes it under the budget', async () => {
     // the builder is not blind: one round decodes to what its codes spell
     expect(decodePDFRawStream(PDFRawStream.of(PDFContext.create().obj({ Filter: 'LZWDecode' }), lzwSpaces(1))).decode()).toHaveLength(7_370_880)
-    const load = vi.spyOn(PDFDocument, 'load')
+    const run = vi.spyOn(disarmRuntime, 'runWorker')
     expect(await admitAttachment(objStmPdf('/Filter /LZWDecode', 'stream\n', lzwSpaces(10)), 'bomb.pdf')).toEqual(refused('unreadable'))
-    expect(load).toHaveBeenCalledTimes(1)
+    expect(run).toHaveBeenCalledTimes(1)
+    await expect(run.mock.results[0].value).resolves.toMatchObject({ stage: 'budget' })
   })
 
   /** RunLength of `head` and then `mib` MiB of spaces: an object stream as large as asked once it is decoded */
@@ -419,9 +422,10 @@ describe('AC3 decompression bombs are stopped', () => {
 
   it('[SEC-1204-BUDGET] two RunLength object streams of 40 MiB each pass the one budget of the document and are unreadable', async () => {
     const bytes = objStmPdf('/Filter /RunLengthDecode', 'stream\n', runLengthSpaces('5 0 (x)', 40), secondStm())
-    const load = vi.spyOn(PDFDocument, 'load')
+    const run = vi.spyOn(disarmRuntime, 'runWorker')
     expect(await admitAttachment(bytes, 'bomb.pdf')).toEqual(refused('unreadable'))
-    expect(load).toHaveBeenCalledTimes(1)
+    expect(run).toHaveBeenCalledTimes(1)
+    await expect(run.mock.results[0].value).resolves.toMatchObject({ stage: 'budget' })
   })
 
   /** a one-page PDF with `before` ahead of a stream whose data, which no parser reads, names a filter */
@@ -432,9 +436,9 @@ describe('AC3 decompression bombs are stopped', () => {
   )
 
   it('[SEC-1193-BOMB] the control: the name in stream data alone is not read, and the PDF is kept', async () => {
-    const load = vi.spyOn(PDFDocument, 'load')
+    const run = vi.spyOn(disarmRuntime, 'runWorker')
     await kept(namedData(''))
-    expect(load).toHaveBeenCalledTimes(1)
+    expect(run).toHaveBeenCalledTimes(1)
   })
 
   /** the words the parser resumes at after an error, each in a place where the guard reads no token */
@@ -462,9 +466,9 @@ describe('AC3 decompression bombs are stopped', () => {
     ['whose image inflates to bytes that hold `/RL ` and start with no digit', true],
   ])('[SEC-1193-BOMB] a PDF %s is kept', async (_label, flate) => {
     const built = await imagePdf(concat(new Uint8Array([0xff]), text('/RL ')), flate)
-    const load = vi.spyOn(PDFDocument, 'load')
+    const run = vi.spyOn(disarmRuntime, 'runWorker')
     await kept(built)
-    expect(load).toHaveBeenCalledTimes(1)
+    expect(run).toHaveBeenCalledTimes(1)
   })
 
   it('[SEC-1193-BOMB] a DOCX whose word/document.xml declares 1 KB and inflates past 32 MiB is unreadable', async () => {

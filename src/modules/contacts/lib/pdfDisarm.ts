@@ -1,17 +1,21 @@
+import path from 'node:path'
+import { Worker } from 'node:worker_threads'
 import { constants, inflateRawSync } from 'node:zlib'
-import { EncryptedPDFError, PDFArray, PDFDict, PDFDocument, PDFName, PDFStream, type PDFObject, type PDFPage } from '@cantoo/pdf-lib'
 import type { AttachmentRefusal } from '@/types/database'
-import { decodeBudgetInstalled, withDecodeBudget } from './pdfDecodeBudget'
+import type { Rebuilt, RebuildStage } from './pdfDisarm.worker.mjs'
 
 /**
  * Content disarm and reconstruction of a PDF received by mail (Task 1193, O1193-1): the document is rebuilt page by page in a new file, without JavaScript, actions,
  * embedded files, forms or annotations that act. A PDF that cannot be rebuilt is refused, never kept as received.
  *
  *  1. `@cantoo/pdf-lib` decodes without a limit (issue #179, open), so it runs under one budget of 64 MiB on what it takes to decode a document (`pdfDecodeBudget`, which
- *     names when it goes): past it the file is refused, whatever the library returned, and every PDF is refused when the budget is not installed. A guard runs before any
- *     parse as well: it takes for stream data what the parser takes (after `stream` with any of its five line ends) and for Flate data what the library's `FlateStream`
- *     accepts, and inflates each with `node:zlib` under a shared 64 MiB limit on the output (again on its own output while that is Flate data, which catches a bomb inside a
- *     second Flate layer). A file with a segment `node:zlib` rejects is refused too: the library decodes some of those (a bad empty stored block), so their size cannot be counted.
+ *     names when it goes): past it the file is refused, whatever the library returned, and every PDF is refused when the budget is not installed. It runs in a throwaway
+ *     Worker per file (`pdfDisarm.worker.mjs`, steps 2 to 4), whose heap limit and timeout bound what the budget does not count, the objects parsed from the decoded
+ *     bytes, and whose end frees the names and references the library keeps for good; a Worker that gives no answer refuses the file.
+ *     A guard runs before any parse as well: it takes for stream data what the parser takes (after `stream` with any of its five line ends) and for Flate data what the
+ *     library's `FlateStream` accepts, and inflates each with `node:zlib` under a shared 64 MiB limit on the output (again on its own output while that is Flate data,
+ *     which catches a bomb inside a second Flate layer). A file with a segment `node:zlib` rejects is refused too: the library decodes some of those (a bad empty stored
+ *     block), so their size cannot be counted.
  *  2. The source is loaded (an encrypted one is `pdf_protected`), its form is flattened, and every source page is cleaned BEFORE it is copied: `/AA` and `/AF` of the page, `/A`,
  *     `/AA` and `/AF` of each annotation, and the annotations that carry code or files. Cleaning the copy would leave the removed annotation's objects (a file attachment's
  *     `/EmbeddedFile`) in the new document, because copying registers them there; cleaned first, they are never copied.
@@ -30,14 +34,10 @@ const MAX_NAME_SCAN = 64
 const ENCRYPTION_NAMES = new Set(['Encrypt'])
 /** what may stand between `stream` and its data, in the order the parser tries them (`Keywords.streamEOF1` to `streamEOF4`); with none of them the data follows at once */
 const STREAM_LINE_ENDS = [' \r\n', '\r\n', '\r', '\n']
-const REMOVED_ANNOTATIONS = new Set(['Widget', 'FileAttachment', 'Screen', 'Movie', 'Sound', 'RichMedia', '3D'])
-/** names the rebuilt document must not hold anywhere, as key or as value */
-const DANGEROUS_NAMES = new Set([
-  'JS', 'JavaScript', 'Launch', 'OpenAction', 'AA', 'AF', 'EmbeddedFile', 'EmbeddedFiles', 'AcroForm', 'XFA',
-  ...REMOVED_ANNOTATIONS,
-])
-
-const NAME = (value: string) => PDFName.of(value)
+/** the heap of one Worker: what the parse of one document may take */
+const WORKER_LIMITS = { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 32 }
+/** wall-clock limit of one Worker */
+const WORKER_TIMEOUT_MS = 15_000
 
 const isWhitespace = (b: number) => b === 0x00 || b === 0x09 || b === 0x0a || b === 0x0c || b === 0x0d || b === 0x20
 // ( ) < > [ ] { } / %
@@ -103,61 +103,40 @@ function inspectStreams(bytes: Uint8Array): 'bounded' | 'unbounded' | 'undecodab
   return 'bounded'
 }
 
-/** a page cleaned of its actions, in the source, before it is copied */
-function cleanPage(page: PDFPage): void {
-  const context = page.doc.context
-  page.node.delete(NAME('AA'))
-  page.node.delete(NAME('AF'))
-  const annotations = page.node.Annots()
-  if (!annotations) return
-  for (let i = annotations.size() - 1; i >= 0; i--) {
-    const annotation = context.lookup(annotations.get(i))
-    const subtype = annotation instanceof PDFDict ? context.lookup(annotation.get(NAME('Subtype'))) : undefined
-    if (!(annotation instanceof PDFDict) || (subtype instanceof PDFName && REMOVED_ANNOTATIONS.has(subtype.decodeText()))) {
-      annotations.remove(i)
-      continue
-    }
-    annotation.delete(NAME('A'))
-    annotation.delete(NAME('AA'))
-    annotation.delete(NAME('AF'))
-  }
-}
+/** what a Worker came to; `stage` says where a file was refused: what the Worker answered, or why it gave no answer */
+export type WorkerRun = { result: DisarmResult; stage?: RebuildStage | 'timeout' | 'memory' | 'error' | 'exit' }
 
-/** true when the name, as a key or a value, is one the rebuilt document must not hold; a PDF string is text and is never read as a name */
-function holdsDangerousName(object: PDFObject | undefined): boolean {
-  if (object instanceof PDFName) return DANGEROUS_NAMES.has(object.decodeText())
-  if (object instanceof PDFStream) return holdsDangerousName(object.dict)
-  if (object instanceof PDFDict) return object.entries().some(([key, value]) => holdsDangerousName(key) || holdsDangerousName(value))
-  if (object instanceof PDFArray) return object.asArray().some(holdsDangerousName)
-  return false
+/** an object, so that a test can spy on the call */
+export const disarmRuntime = {
+  /** One Worker per file, never reused, with none of this process's environment, and terminated in every case. `timeoutMs` is for tests. */
+  runWorker(bytes: Uint8Array, { timeoutMs = WORKER_TIMEOUT_MS }: { timeoutMs?: number } = {}): Promise<WorkerRun> {
+    return new Promise((resolve) => {
+      // not bundled: Node loads the file as it is, among the files `next.config.ts` traces into the inbound route
+      const worker = new Worker(/* webpackIgnore: true */ /* turbopackIgnore: true */ path.join(process.cwd(), 'src/modules/contacts/lib/pdfDisarm.worker.mjs'), {
+        workerData: { bytes },
+        env: {},
+        resourceLimits: WORKER_LIMITS,
+      })
+      // the first end decides: the promise takes one value
+      const end = (run: WorkerRun) => {
+        clearTimeout(timer)
+        void worker.terminate()
+        resolve(run)
+      }
+      const fail = (stage: WorkerRun['stage']) => end({ result: { ok: false, refused: 'unreadable' }, stage })
+      const timer = setTimeout(() => fail('timeout'), timeoutMs)
+      worker.on('message', (answer: Rebuilt) => end(answer.ok ? { result: answer } : { result: { ok: false, refused: answer.refused }, stage: answer.stage }))
+      worker.on('error', (error: NodeJS.ErrnoException) => fail(error.code === 'ERR_WORKER_OUT_OF_MEMORY' ? 'memory' : 'error'))
+      worker.on('exit', () => fail('exit'))
+    })
+  },
 }
 
 export async function disarmPdf(bytes: Uint8Array): Promise<DisarmResult> {
   const refuse = (refused: 'pdf_protected' | 'unreadable'): DisarmResult => ({ ok: false, refused })
-  if (!decodeBudgetInstalled()) return refuse('unreadable')
   const streams = inspectStreams(bytes)
   if (streams === 'unbounded') return refuse('unreadable')
   // the stream data of an encrypted file is random: a part of it that passes for a Flate header must not replace the reason staff are shown
   if (streams === 'undecodable') return refuse(holdsName(bytes, ENCRYPTION_NAMES) ? 'pdf_protected' : 'unreadable')
-  const { result, exceeded } = await withDecodeBudget(MAX_INFLATED, async (): Promise<DisarmResult> => {
-    let source: PDFDocument
-    try {
-      source = await PDFDocument.load(bytes)
-    } catch (error) {
-      return refuse(error instanceof EncryptedPDFError ? 'pdf_protected' : 'unreadable')
-    }
-    try {
-      if (source.getPageCount() === 0) return refuse('unreadable')
-      source.getForm().flatten()
-      for (const page of source.getPages()) cleanPage(page)
-      const output = await PDFDocument.create()
-      for (const page of await output.copyPages(source, source.getPageIndices())) output.addPage(page)
-      if (output.context.enumerateIndirectObjects().some(([, object]) => holdsDangerousName(object))) return refuse('unreadable')
-      const saved = await output.save({ addDefaultPage: false, updateFieldAppearances: false })
-      return { ok: true, bytes: new Uint8Array(saved) }
-    } catch {
-      return refuse('unreadable')
-    }
-  })
-  return exceeded ? refuse('unreadable') : result
+  return (await disarmRuntime.runWorker(bytes)).result
 }

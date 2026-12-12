@@ -222,10 +222,10 @@ describe('AC3 decompression bombs are stopped before the parser', () => {
     for (let i = 0; i < data.length; i += 2) data[i] = 0x81
     return data
   }
-  /** object 5 is the name `/RunLengthDecode`, inside an earlier Flate object stream */
-  const hiddenName = () => {
-    const data = deflateSync(text('5 0 /RunLengthDecode'))
-    return concat(text(`6 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length ${data.length} /Filter /FlateDecode >>\nstream\n`), data, text('\nendstream\nendobj\n'))
+  /** object 5 is the name `/RunLengthDecode`, inside an earlier Flate object stream; `first` is where the object starts in what it inflates to */
+  const hiddenName = (objects = '5 0 /RunLengthDecode', first = 4) => {
+    const data = deflateSync(text(objects))
+    return concat(text(`6 0 obj\n<< /Type /ObjStm /N 1 /First ${first} /Length ${data.length} /Filter /FlateDecode >>\nstream\n`), data, text('\nendstream\nendobj\n'))
   }
   /** an empty stored block whose NLEN is wrong: `node:zlib` rejects it, the library's FlateStream skips it (FlateStream.js, "issue 1277") and inflates the bomb */
   const badStoredBlock = () => concat(new Uint8Array([0x78, 0x9c, 0, 0, 0, 0, 0]), deflateRawSync(zeros(100)), new Uint8Array(4))
@@ -265,6 +265,90 @@ describe('AC3 decompression bombs are stopped before the parser', () => {
     for (let i = 0; i < 100_001; i++) many.set(marker, 9 + i * marker.length)
     expect(await admitAttachment(many, 'streams.pdf')).toEqual(refused('unreadable'))
     expect(load).not.toHaveBeenCalled()
+  })
+
+  // ── the name scan leaves out stream data only where the parser reads no name (Review 2, F5) ──
+
+  /** `value` as one literal run of the RunLength filter, with its end mark: a few bytes, no bomb */
+  const literalRun = (value: string) => concat(new Uint8Array([value.length - 1]), text(value), new Uint8Array([128]))
+  const plain = () => deflateSync(text('9 0 (ok)'))
+  /** `/Filter 5 0 R` on object 4, whose data is `data`; `before` defines object 5 */
+  const named = (before: string) => (data: Uint8Array) => objStmPdf('/Filter 5 0 R', 'stream\n', data, text(before))
+  /** an object stream whose own dictionary names RunLength, written after `opening` */
+  const ownFilter = (opening: string) => (data: Uint8Array) =>
+    objStmPdf('/Filter /FlateDecode', 'stream\n', plain(), concat(
+      text(`${opening} /Type /ObjStm /N 1 /First 4 /Length ${data.length} /Filter /RunLengthDecode >>\nstream\n`),
+      data,
+      text('\nendstream\nendobj\n'),
+    ))
+
+  it.each<[string, (data: Uint8Array) => Uint8Array]>([
+    ['as a name inside a Flate object stream', (data) => objStmPdf('/Filter 5 0 R', 'stream\n', data, hiddenName())],
+    ['as a name inside an object stream that opens with a comment', (data) => objStmPdf('/Filter 5 0 R', 'stream\n', data, hiddenName('% c\n5 0 /RunLengthDecode', 8))],
+    ['behind a string that holds `>> stream`', named('8 0 obj\n(>> stream\n)\nendobj\n5 0 obj\n/RunLengthDecode\nendobj\n')],
+    ['behind a comment that holds `>> stream`', named('% >> stream\n5 0 obj\n/RunLengthDecode\nendobj\n')],
+    // the dictionary of object 7 is broken, so the parser resumes at the next `endobj`, inside what looks like its stream data
+    ['in what looks like stream data, after a broken dictionary', named('7 0 obj\n<< /Bad >> stream\nendobj\n5 0 obj\n/RunLengthDecode\nendobj\nendstream\n')],
+    // `x` is junk between objects: the parser reads on byte by byte and finds the header inside the comment
+    ['in a dictionary that starts inside a comment', ownFilter('x % 6 0 obj << /K (\n>> stream\n)')],
+    ['after a string value that holds `>> stream`', ownFilter('6 0 obj\n<< /K (>> stream\n)')],
+    ['after a comment that holds `>> stream`, inside a dictionary', ownFilter('6 0 obj\n<< % >> stream\n')],
+    ['after the name `/stream`', ownFilter('6 0 obj\n<< /S /stream\n')],
+  ])('[SEC-1193-BOMB] a RunLength filter hidden %s is unreadable before the parser, which does read it', async (_label, build) => {
+    // the control, with a few bytes in place of the bomb: the parser reads the name exactly there
+    const safe = build(literalRun('9 0 (ok)'))
+    const parsed = await PDFDocument.load(safe)
+    const written = parsed.context.enumerateIndirectObjects().map(([, object]) => (object instanceof PDFStream ? object.dict : object).toString())
+    expect(written.join('\n')).toContain('/RunLengthDecode')
+    const load = vi.spyOn(PDFDocument, 'load')
+    expect(await admitAttachment(safe, 'hidden.pdf')).toEqual(refused('unreadable'))
+    expect(await admitAttachment(build(runLength()), 'bomb.pdf')).toEqual(refused('unreadable'))
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  /** a one-page PDF with `before` ahead of a stream whose data, which no parser reads, names a filter */
+  const namedData = (before: string) => text(
+    '%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n'
+    + `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>\nendobj\n${before}`
+    + '8 0 obj\n<< /Length 4 >>\nstream\n/RL \nendstream\nendobj\ntrailer\n<< /Root 1 0 R /Size 9 >>\n%%EOF\n',
+  )
+
+  it('[SEC-1193-BOMB] the control: the name in stream data alone is not read, and the PDF is kept', async () => {
+    const load = vi.spyOn(PDFDocument, 'load')
+    await kept(namedData(''))
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  /** the words the parser resumes at after an error, each in a place where the guard reads no token */
+  const RESUME_WORDS = ['5 0 obj', 'xref', 'trailer', 'startxref']
+  it.each<[string, string]>([
+    ...RESUME_WORDS.map((word): [string, string] => [`\`${word}\` in a comment`, `% ${word}\n`]),
+    ...RESUME_WORDS.map((word): [string, string] => [`\`${word}\` in a string`, `7 0 obj\n(${word})\nendobj\n`]),
+    ...RESUME_WORDS.map((word): [string, string] => [`\`${word}\` in stream data`, `7 0 obj\n<< /Length ${word.length} >>\nstream\n${word}\nendstream\nendobj\n`]),
+    ['`trailer` in a hex string', '7 0 obj\n<trailer>\nendobj\n'],
+    // `parseIndirectObjectHeader` takes a comment between the numbers and nothing before `obj`
+    ['a header with a comment and no space before `obj` in a string', '7 0 obj\n(5 % c\n0obj)\nendobj\n'],
+  ])('[SEC-1193-BOMB] with %s nothing is left out of the name scan', async (_label, before) => {
+    const load = vi.spyOn(PDFDocument, 'load')
+    expect(await admitAttachment(namedData(before), 'words.pdf')).toEqual(refused('unreadable'))
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  /** a PDF of one image whose data is `data`, as it is or through Flate */
+  const imagePdf = (data: Uint8Array, flate: boolean) => pdf(({ doc, page }) => {
+    const dict = { Type: 'XObject', Subtype: 'Image', Width: data.length, Height: 1, ColorSpace: 'DeviceGray', BitsPerComponent: 8 }
+    const image = flate ? doc.context.flateStream(data, dict) : doc.context.stream(data, dict)
+    page.node.setXObject(PDFName.of('Im1'), doc.context.register(image))
+  })
+
+  it.each<[string, boolean]>([
+    ['whose unfiltered image data holds `/RL `', false],
+    ['whose image inflates to bytes that hold `/RL ` and start with no digit', true],
+  ])('[SEC-1193-BOMB] a PDF %s is kept', async (_label, flate) => {
+    const built = await imagePdf(concat(new Uint8Array([0xff]), text('/RL ')), flate)
+    const load = vi.spyOn(PDFDocument, 'load')
+    await kept(built)
+    expect(load).toHaveBeenCalledTimes(1)
   })
 
   it('[SEC-1193-BOMB] a DOCX whose word/document.xml declares 1 KB and inflates past 32 MiB is unreadable', async () => {
@@ -421,7 +505,7 @@ describe('AC5 an Office file with active content is refused', () => {
 
   // ── the parts are read as Office reads them: through the central directory ──
 
-  interface Entry { name: string; data: Uint8Array; method?: 0 | 8; body?: Uint8Array; descriptor?: boolean }
+  interface Entry { name: string; data: Uint8Array; method?: 0 | 8; body?: Uint8Array; descriptor?: boolean; utf8?: boolean }
 
   /** a ZIP written by hand: every entry of `local` gets a local header; the central directory lists those at the indices of `central` */
   function rawZip(local: Entry[], central: number[] = local.map((_, i) => i)): Uint8Array {
@@ -441,7 +525,7 @@ describe('AC5 an Office file with active content is refused', () => {
       const name = text(entry.name)
       const method = entry.method ?? 0
       const body = entry.body ?? (method === 8 ? deflateRawSync(entry.data) : entry.data)
-      const flags = entry.descriptor ? 0x08 : 0
+      const flags = (entry.descriptor ? 0x08 : 0) | (entry.utf8 ? 0x800 : 0)
       const crc = crc32(entry.data)
       const sizes = entry.descriptor ? [0, 0, 0] : [crc, body.length, entry.data.length]
       const header = record(30, [[0, 4, 0x04034b50], [4, 2, 20], [6, 2, flags], [8, 2, method], [14, 4, sizes[0]], [18, 4, sizes[1]], [22, 4, sizes[2]], [26, 2, name.length]])
@@ -542,7 +626,9 @@ describe('AC5 an Office file with active content is refused', () => {
       view.setUint32(moved + 12, view.getUint32(moved + 12, true) + locator.length, true)
       return out
     }],
-    ['a document.xml whose deflate data is broken', () => rawZip([contentTypes, documentEntry(BENIGN, { method: 8, body: new Uint8Array([0x07, 0, 0, 0]) })])],
+    // fflate decodes the same name bytes by the flag of each record, so its list shows two names
+    ['two records of the same name bytes, one of them marked UTF-8', () => rawZip([contentTypes, documentEntry(BENIGN), { name: 'word/é.xml', data: U(DDE) }, { name: 'word/é.xml', data: U(BENIGN), utf8: true }])],
+    ['a document.xml whose deflate data is broken',() => rawZip([contentTypes, documentEntry(BENIGN, { method: 8, body: new Uint8Array([0x07, 0, 0, 0]) })])],
     ['two parts that pass 32 MiB together', () => zipSync({ '[Content_Types].xml': U('<Types/>'), 'word/document.xml': new Uint8Array(20 * MIB), 'word/_rels/settings.xml.rels': new Uint8Array(20 * MIB) })],
     ['a UTF-16 (le) part without its byte order mark', () => zipSync({ '[Content_Types].xml': U('<Types/>'), 'word/document.xml': new Uint8Array(Buffer.from(DDE, 'utf16le')) })],
     ['a UTF-16 (be) part without its byte order mark', () => zipSync({ '[Content_Types].xml': U('<Types/>'), 'word/document.xml': new Uint8Array(Buffer.from(DDE, 'utf16le').swap16()) })],
@@ -564,5 +650,65 @@ describe('AC5 an Office file with active content is refused', () => {
 
   it.each(['le', 'be'] as const)('[SEC-1193-OFFICE] the control: a benign UTF-16 (%s) document.xml is kept', async (order) => {
     expect(await admitAttachment(utf16Docx(BENIGN, order), 'file.docx')).toMatchObject({ kept: true, inline: false })
+  })
+
+  // ── the parts are found as the format finds them: by relationship, names without case (Review 2, F4) ──
+
+  const PACKAGE_RELS = 'http://schemas.openxmlformats.org/package/2006/relationships'
+  const relationships = (type: string, target: string, mode = '') =>
+    U(`<Relationships xmlns="${PACKAGE_RELS}"><Relationship Id="rId1" Type="${RELS}/${type}" Target="${target}"${mode}/></Relationships>`)
+  const mainAt = (target: string) => docx({ '_rels/.rels': relationships('officeDocument', target), 'word/main.xml': U(DDE) }, BENIGN)
+
+  it.each<[string, () => Uint8Array]>([
+    ['a main part named word/main.xml that holds DDEAUTO, beside a benign word/document.xml', () => mainAt('word/main.xml')],
+    ['the same main part named from the root', () => mainAt('/word/main.xml')],
+    ['a remote template on the settings part the main part names', () => docx({
+      '_rels/.rels': relationships('officeDocument', 'word/document.xml'),
+      'word/_rels/document.xml.rels': relationships('settings', 's.xml'),
+      'word/s.xml': U('<w:settings/>'),
+      'word/_rels/s.xml.rels': relationships('attachedTemplate', 'https://example.invalid/t.dotm', ' TargetMode="External"'),
+    })],
+  ])('[SEC-1193-OFFICE] %s is refused active_content', async (_label, build) => {
+    expect(await admitAttachment(build(), 'file.docx')).toEqual(refused('active_content'))
+  })
+
+  it.each<[string, () => Uint8Array]>([
+    ['two names equal but for their case (word/document.xml and WORD/DOCUMENT.XML)', () => docx({ 'WORD/DOCUMENT.XML': U(DDE) }, BENIGN)],
+    ['an officeDocument target that is not in the file', () => docx({ '_rels/.rels': relationships('officeDocument', 'word/missing.xml') }, BENIGN)],
+  ])('[SEC-1193-OFFICE] %s is unreadable', async (_label, build) => {
+    expect(await admitAttachment(build(), 'file.docx')).toEqual(refused('unreadable'))
+  })
+
+  it('[SEC-1193-OFFICE] the control: a DOCX that names its usual main part and a benign settings part is kept', async () => {
+    const usual = docx({
+      '_rels/.rels': relationships('officeDocument', 'word/document.xml'),
+      'word/_rels/document.xml.rels': relationships('settings', 'settings.xml'),
+      'word/settings.xml': U('<w:settings/>'),
+    }, BENIGN)
+    expect(await admitAttachment(usual, 'file.docx')).toMatchObject({ kept: true, inline: false })
+  })
+
+  // ── two attributes that differ only by prefix or case are two readings of one value (owner, 2026-12-12) ──
+
+  const REMOTE = 'https://example.invalid/t.dotm'
+  const LOCAL = 'file:///C:/templates/normal.dotm'
+  const templated = (attributes: string) => docx({ 'word/_rels/settings.xml.rels': U(`<Relationships xmlns="${PACKAGE_RELS}" xmlns:x="urn:x"><Relationship Id="rId1" Type="${RELS}/attachedTemplate" TargetMode="External" ${attributes}/></Relationships>`) })
+  const simple = (attributes: string) => docx({}, `<w:p><w:fldSimple ${attributes}><w:r><w:t>x</w:t></w:r></w:fldSimple></w:p>`)
+
+  it.each<[string, () => Uint8Array]>([
+    ['Target (remote), then x:Target (local)', () => templated(`Target="${REMOTE}" x:Target="${LOCAL}"`)],
+    ['x:Target (local), then Target (remote)', () => templated(`x:Target="${LOCAL}" Target="${REMOTE}"`)],
+    ['Target (remote), then target (local)', () => templated(`Target="${REMOTE}" target="${LOCAL}"`)],
+    ['target (local), then Target (remote)', () => templated(`target="${LOCAL}" Target="${REMOTE}"`)],
+    ['w:instr (DDEAUTO), then x:instr', () => simple('w:instr=" DDEAUTO cmd " x:instr="PAGE"')],
+    ['x:instr, then w:instr (DDEAUTO)', () => simple('x:instr="PAGE" w:instr=" DDEAUTO cmd "')],
+  ])('[SEC-1193-OFFICE] two values of one attribute, %s, are unreadable', async (_label, build) => {
+    expect(await admitAttachment(build(), 'file.docx')).toEqual(refused('unreadable'))
+  })
+
+  it('[SEC-1193-OFFICE] the control: the same value twice reads as the value alone', async () => {
+    expect(await admitAttachment(templated(`Target="${REMOTE}" x:Target="${REMOTE}"`), 'file.docx')).toEqual(refused('active_content'))
+    expect(await admitAttachment(templated(`Target="${LOCAL}" target="${LOCAL}"`), 'file.docx')).toMatchObject({ kept: true, inline: false })
+    expect(await admitAttachment(simple('w:instr="PAGE" x:instr="PAGE"'), 'file.docx')).toMatchObject({ kept: true, inline: false })
   })
 })

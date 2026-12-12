@@ -10,7 +10,8 @@ import { disarmPdf } from './pdfDisarm'
  * their type and whether a browser may show them inline, or `refused` with a code the inquiry dialog turns into words. In this order:
  *  1. `%PDF-` within the first 1024 bytes, under any name: the PDF is rebuilt without active content (`pdfDisarm`), else refused.
  *  2. JPEG, PNG, WebP: as received, inline. HEIC, HEIF, AVIF, TIFF, BMP: as received, attachment. GIF, SVG and every other image are not on the list.
- *  3. ZIP: DOCX, XLSX, ODT, ODS only, and only without macros, embedded objects, ActiveX, external links, Basic or Scripts parts, a remote template or DDE.
+ *  3. ZIP: DOCX, XLSX, ODT, ODS only, and only without macros, embedded objects, ActiveX, external links, Basic or Scripts parts, a remote template or DDE. The parts of a
+ *     DOCX are read under their usual names and under those its relationships give them; names are compared without ASCII case, as OPC compares part names.
  *  4. OLE2 (DOC, XLS, a password-protected Office file) and RTF: refused as old or protected.
  *  5. A name ending `.txt` or `.csv` over bytes without NUL: attachment.
  *  6. Anything else, an empty file included: refused.
@@ -64,7 +65,7 @@ function decodeXml(value: string): string {
 interface StartTag {
   /** the element name without its namespace prefix */
   name: string
-  /** the attributes by lower-case name, without their prefix; a value is read between the quotes it has, entities decoded */
+  /** the attributes by lower-case name, without their prefix; a value is read between the quotes it has, entities decoded. Two that differ in value under one such name are a hostile file */
   attributes: Map<string, string>
   /** the text up to the next tag, entities decoded */
   text: string
@@ -111,8 +112,12 @@ function* startTags(xml: string, wanted: ReadonlySet<string>): Generator<StartTa
       const attributes = new Map<string, string>()
       // the look-behind keeps a long run of name characters from being re-tried from each of its letters
       for (const match of xml.slice(nameEnd, end).matchAll(/(?<![\w:.-])([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
-        const key = match[1].toLowerCase()
-        attributes.set(key.slice(key.indexOf(':') + 1), decodeXml(match[2] ?? match[3] ?? ''))
+        const qualifiedKey = match[1].toLowerCase()
+        const key = qualifiedKey.slice(qualifiedKey.indexOf(':') + 1)
+        const value = decodeXml(match[2] ?? match[3] ?? '')
+        // which of `Target` and `x:Target` Office reads is not decided here: a tag that says two things is refused
+        if (attributes.has(key) && attributes.get(key) !== value) throw new LimitError()
+        attributes.set(key, value)
       }
       yield { name, attributes, text: decodeXml(xml.slice(end + 1, next === -1 ? length : next)) }
     }
@@ -120,9 +125,11 @@ function* startTags(xml: string, wanted: ReadonlySet<string>): Generator<StartTa
   }
 }
 
+const RELATIONSHIP: ReadonlySet<string> = new Set(['Relationship'])
+
 /** a template that Word loads from the network or from a share when the document opens */
 function hasRemoteTemplate(relationships: string): boolean {
-  for (const { attributes } of startTags(relationships, new Set(['Relationship']))) {
+  for (const { attributes } of startTags(relationships, RELATIONSHIP)) {
     if (!(attributes.get('type') ?? '').toLowerCase().endsWith('/attachedtemplate')) continue
     if ((attributes.get('targetmode') ?? '').toLowerCase() !== 'external') continue
     const target = (attributes.get('target') ?? '').trim().toLowerCase()
@@ -172,7 +179,7 @@ interface CentralEntry { name: Buffer; method: number; compressedSize: number; o
 
 /**
  * The central directory, from the end-of-central-directory record. Throws for what is not read: a Zip64 record or value, an encrypted entry, a method other than
- * stored (0) and deflate (8), two entry counts that differ, a directory that does not end where the end record starts, and any read past the file.
+ * stored (0) and deflate (8), two entry counts that differ, two records of one name, a directory that does not end where the end record starts, and any read past the file.
  */
 function centralDirectory(zip: Buffer): Map<string, CentralEntry> {
   // fflate has listed the names from this record, found from the end as here, and has refused any entry whose data runs past the file
@@ -196,7 +203,10 @@ function centralDirectory(zip: Buffer): Map<string, CentralEntry> {
     const offset = zip.readUInt32LE(at + 42)
     if (encrypted || (method !== 0 && method !== 8) || [compressedSize, size, offset].includes(ZIP64_VALUE)) throw new ZipError()
     const name = zip.subarray(at + 46, at + 46 + nameLength)
-    entries.set(name.toString('latin1'), { name, method, compressedSize, offset })
+    // two records of one name would leave one unread; a decoded list of names (the UTF-8 flag set on one of them) can show them as two
+    const key = name.toString('latin1')
+    if (entries.has(key)) throw new ZipError()
+    entries.set(key, { name, method, compressedSize, offset })
     at += 46 + nameLength + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32)
   }
   if (at !== end) throw new ZipError()
@@ -227,20 +237,63 @@ function partText(part: Uint8Array): string {
   return text
 }
 
-/** the texts of the wanted parts the central directory names */
-function readParts(bytes: Uint8Array, wanted: ReadonlySet<string>): Map<string, string> {
+/** part names are equal when they differ only in the case of `A`-`Z` (ECMA-376 Part 2, 6.2.2.3) */
+const foldCase = (name: string) => name.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
+
+interface Parts {
+  has: (name: string) => boolean
+  /** the text of a part, or `undefined` when the central directory names none */
+  text: (name: string) => string | undefined
+}
+
+/** the parts of one file, found in its central directory without regard to case; one limit covers what all of them inflate to, and a part is inflated once */
+function zipParts(bytes: Uint8Array): Parts {
   const zip = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  const directory = centralDirectory(zip)
-  const contents = new Map<string, string>()
+  const directory = new Map([...centralDirectory(zip)].map(([name, entry]) => [foldCase(name), entry]))
+  const texts = new Map<string, string>()
   let total = 0
-  for (const name of wanted) {
-    const entry = directory.get(name)
-    if (!entry) continue
-    const part = readPart(zip, entry, MAX_ZIP_INFLATED - total)
-    total += part.length
-    contents.set(name, partText(part))
+  return {
+    has: (name) => directory.has(foldCase(name)),
+    text: (name) => {
+      const key = foldCase(name)
+      const entry = directory.get(key)
+      if (!entry || texts.has(key)) return texts.get(key)
+      const part = readPart(zip, entry, MAX_ZIP_INFLATED - total)
+      total += part.length
+      const text = partText(part)
+      texts.set(key, text)
+      return text
+    },
   }
-  return contents
+}
+
+/** the folder of a part, with its last `/`; empty at the root of the package */
+const folderOf = (part: string) => part.slice(0, part.lastIndexOf('/') + 1)
+const relationshipsPartOf = (part: string) => `${folderOf(part)}_rels/${part.slice(folderOf(part).length)}.rels`
+
+/**
+ * The parts a relationships part names by relationships whose type ends with `type`, resolved from `folder`, the folder of their source part (a leading `/` is the root).
+ * A target outside the package, with a `.` or `..` segment, an escape or a backslash, or one that names no part of the file, is not read: the file is refused.
+ */
+function relatedParts(parts: Parts, relationships: string, folder: string, type: string): string[] {
+  const related: string[] = []
+  for (const { attributes } of startTags(parts.text(relationships) ?? '', RELATIONSHIP)) {
+    if (!(attributes.get('type') ?? '').toLowerCase().endsWith(type)) continue
+    const target = (attributes.get('target') ?? '').trim()
+    const part = target.startsWith('/') ? target.slice(1) : folder + target
+    const external = (attributes.get('targetmode') ?? '').toLowerCase() === 'external'
+    if (external || /[%\\]|(?:^|\/)\.{1,2}(?:\/|$)/.test(target) || !parts.has(part)) throw new ZipError()
+    related.push(part)
+  }
+  return related
+}
+
+/** Word finds its main part, and from it the settings part, by relationship (ECMA-376 Part 1, 11.3.3 and 11.3.10): both those and the usual names are checked */
+function holdsActiveWordContent(parts: Parts): boolean {
+  const mains = relatedParts(parts, '_rels/.rels', '', '/officedocument')
+  const settings = mains.flatMap((main) => relatedParts(parts, relationshipsPartOf(main), folderOf(main), '/settings'))
+  return ['word/_rels/settings.xml.rels', ...settings.map(relationshipsPartOf)].some((name) => hasRemoteTemplate(parts.text(name) ?? ''))
+    || ['word/document.xml', ...mains].some((name) => hasDdeField(parts.text(name) ?? ''))
 }
 
 /** every name the local headers show; no file is started, so nothing is inflated */
@@ -258,26 +311,26 @@ function admitZip(bytes: Uint8Array): Admission {
   } catch {
     return refused('unreadable')
   }
-  if (new Set(names).size !== names.length) return refused('unreadable')
+  if (new Set(names.map(foldCase)).size !== names.length) return refused('unreadable')
   const has = (name: string) => names.includes(name)
   const ooxml = has('[Content_Types].xml')
   const kind = ooxml && has('word/document.xml') ? 'docx' : ooxml && has('xl/workbook.xml') ? 'xlsx' : has('mimetype') && has('content.xml') ? 'odf' : null
   if (kind === null) return refused('type_not_allowed')
 
   try {
-    const wanted = new Set<string>(kind === 'docx' ? ['word/document.xml', 'word/_rels/settings.xml.rels'] : kind === 'odf' ? ['mimetype', 'content.xml'] : [])
-    const contents = readParts(bytes, wanted)
+    const parts = zipParts(bytes)
+    const usual = kind === 'docx' ? ['word/document.xml', 'word/_rels/settings.xml.rels'] : kind === 'odf' ? ['mimetype', 'content.xml'] : []
     // a part that is listed and could not be read is a broken ZIP
-    for (const name of wanted) if (names.includes(name) && !contents.has(name)) return refused('unreadable')
-    if (kind === 'odf' && !ODF_TYPES.has((contents.get('mimetype') ?? '').trim())) return refused('type_not_allowed')
+    for (const name of usual) if (parts.text(name) === undefined && names.includes(name)) return refused('unreadable')
+    if (kind === 'odf' && !ODF_TYPES.has((parts.text('mimetype') ?? '').trim())) return refused('type_not_allowed')
     // a part named in the central directory or in a local header alike is a part
     const active = [...names, ...localNames(bytes)].some((name) => {
       const part = name.toLowerCase()
       return part.startsWith(ACTIVE_PREFIX) || ACTIVE_PARTS.some((marker) => part.includes(marker))
     })
     if (active) return refused('active_content')
-    if (kind === 'docx' && (hasRemoteTemplate(contents.get('word/_rels/settings.xml.rels') ?? '') || hasDdeField(contents.get('word/document.xml') ?? ''))) return refused('active_content')
-    if (kind === 'odf' && /dde-connection|dde-source/i.test(contents.get('content.xml') ?? '')) return refused('active_content')
+    if (kind === 'docx' && holdsActiveWordContent(parts)) return refused('active_content')
+    if (kind === 'odf' && /dde-connection|dde-source/i.test(parts.text('content.xml') ?? '')) return refused('active_content')
   } catch {
     return refused('unreadable')
   }

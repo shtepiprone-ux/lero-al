@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "fd05f032bd1a200e0346c189caa67477e47f42b0",
- "fetchedOn": "2026-12-11T14:42:48.715Z",
+ "commit": "656b2ba00aefcced74be5e0f2bb7d656ede11568",
+ "fetchedOn": "2026-12-12T06:28:26.281Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -456,7 +456,7 @@
    "name": "Key_Management",
    "file": "Key_Management_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Key_Management_Cheat_Sheet.html",
-   "sha": "388893e077755a1f76c6da0ec9d779475fc6a46f",
+   "sha": "c563b4a09c12356c6e43bcb3998944ee63926800",
    "title": "Key Management Cheat Sheet"
   },
   {

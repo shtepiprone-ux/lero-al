@@ -5,6 +5,7 @@
  *  - AC3 [SEC-1204-BUDGET]: one budget per call; outside a budget each stream has its own 64 MiB.
  *  - AC4 [SEC-1204-BUDGET]: when a method the budget counts in is not the one the library runs, every PDF is refused.
  *  - Revision 1 [SEC-1204-WORKER]: the library runs in a throwaway Worker per file, under heap limits and a timeout, with no environment; its files are traced into the route.
+ *  - Revision 2 [SEC-1204-WORKER]: a Worker is terminated or given up at once; a rebuild that failed by a fault of the system, not of the file, is logged.
  * The budget's own cases run `rebuild`, what the Worker runs, in this thread: a spy or a recorder here sees nothing of a Worker.
  */
 import { once } from 'node:events'
@@ -21,12 +22,20 @@ import { PDFArray, PDFContext, PDFDict, PDFDocument, PDFName, PDFRawStream, deco
 
 /** the options of every Worker built in this thread */
 const built = vi.hoisted((): unknown[] => [])
+/** every Worker built in this thread; `next` makes the next one terminate itself at once, or fail to be created */
+const recorded = vi.hoisted(() => ({ workers: [] as Worker[], next: undefined as 'terminate' | 'throw' | undefined }))
 vi.mock('node:worker_threads', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:worker_threads')>()
   class RecordedWorker extends actual.Worker {
     constructor(file: string | URL, options?: WorkerOptions) {
+      const next = recorded.next
+      recorded.next = undefined
+      // as Node does when the thread cannot be created: the constructor throws, and no event follows
+      if (next === 'throw') throw new Error('The Worker initialization failed.')
       built.push(options)
       super(file, options)
+      recorded.workers.push(this)
+      if (next === 'terminate') void this.terminate()
     }
   }
   return { ...actual, Worker: RecordedWorker, default: { ...actual, Worker: RecordedWorker } }
@@ -250,5 +259,52 @@ describe('Revision 1 the library runs in a throwaway Worker per file', () => {
     } finally {
       rmSync(alone, { recursive: true, force: true })
     }
+  })
+})
+
+describe('Revision 2 the end of a Worker, and a fault of the system in the log', () => {
+  const failed = (stage: string) => ['[inbound-email]', { outcome: 'pdf_rebuild_failed', stage }]
+
+  it('[SEC-1204-WORKER] a Worker past its time is terminated: it ends without ever answering', async () => {
+    recorded.workers.length = 0
+    const run = disarmRuntime.runWorker(onePage(), { timeoutMs: 1 })
+    const answers: unknown[] = []
+    recorded.workers[0].on('message', (answer) => answers.push(answer))
+    const exit = once(recorded.workers[0], 'exit')
+    expect(await run).toEqual({ result: refused, stage: 'timeout' })
+    await exit
+    // left to itself it posts its answer ahead of `exit`. The exit code tells nothing: a thread stopped before Node built its environment exits with 0
+    expect(answers).toEqual([])
+  })
+
+  it('[SEC-1204-WORKER] a Worker that ends with no answer is unreadable at once', async () => {
+    recorded.next = 'terminate'
+    const started = Date.now()
+    expect(await disarmRuntime.runWorker(onePage())).toEqual({ result: refused, stage: 'exit' })
+    expect(Date.now() - started).toBeLessThan(5_000)
+  })
+
+  it.each(['error', 'exit', 'not-installed'] as const)('[SEC-1204-WORKER] a rebuild that ends with stage %s is logged as a fault of the system', async (stage) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(disarmRuntime, 'runWorker').mockResolvedValue({ result: { ok: false, refused: 'unreadable' }, stage })
+    expect(await disarmPdf(onePage())).toEqual(refused)
+    expect(log.mock.calls).toEqual([failed(stage)])
+  })
+
+  it('[SEC-1204-WORKER] a file past the decode budget, and a kept file, write no such line', async () => {
+    const log = vi.spyOn(console, 'error')
+    const run = vi.spyOn(disarmRuntime, 'runWorker').mockResolvedValueOnce({ result: { ok: false, refused: 'unreadable' }, stage: 'budget' })
+    expect(await disarmPdf(onePage())).toEqual(refused)
+    // the second call is the real Worker
+    expect(await disarmPdf(onePage())).toMatchObject({ ok: true })
+    expect(run).toHaveBeenCalledTimes(2)
+    expect(log).not.toHaveBeenCalled()
+  })
+
+  it('[SEC-1204-WORKER] a thread Node cannot create is unreadable and logged', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    recorded.next = 'throw'
+    expect(await disarmPdf(onePage())).toEqual(refused)
+    expect(log.mock.calls).toEqual([failed('error')])
   })
 })

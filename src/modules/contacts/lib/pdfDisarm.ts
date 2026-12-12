@@ -110,7 +110,7 @@ export type WorkerRun = { result: DisarmResult; stage?: RebuildStage | 'timeout'
 export const disarmRuntime = {
   /** One Worker per file, never reused, with none of this process's environment, and terminated in every case. `timeoutMs` is for tests. */
   runWorker(bytes: Uint8Array, { timeoutMs = WORKER_TIMEOUT_MS }: { timeoutMs?: number } = {}): Promise<WorkerRun> {
-    return new Promise((resolve) => {
+    return new Promise<WorkerRun>((resolve) => {
       // not bundled: Node loads the file as it is, among the files `next.config.ts` traces into the inbound route
       const worker = new Worker(/* webpackIgnore: true */ /* turbopackIgnore: true */ path.join(process.cwd(), 'src/modules/contacts/lib/pdfDisarm.worker.mjs'), {
         workerData: { bytes },
@@ -128,7 +128,8 @@ export const disarmRuntime = {
       worker.on('message', (answer: Rebuilt) => end(answer.ok ? { result: answer } : { result: { ok: false, refused: answer.refused }, stage: answer.stage }))
       worker.on('error', (error: NodeJS.ErrnoException) => fail(error.code === 'ERR_WORKER_OUT_OF_MEMORY' ? 'memory' : 'error'))
       worker.on('exit', () => fail('exit'))
-    })
+      // Node throws from the constructor, with no event, when it cannot create the thread
+    }).catch((): WorkerRun => ({ result: { ok: false, refused: 'unreadable' }, stage: 'error' }))
   },
 }
 
@@ -138,5 +139,8 @@ export async function disarmPdf(bytes: Uint8Array): Promise<DisarmResult> {
   if (streams === 'unbounded') return refuse('unreadable')
   // the stream data of an encrypted file is random: a part of it that passes for a Flate header must not replace the reason staff are shown
   if (streams === 'undecodable') return refuse(holdsName(bytes, ENCRYPTION_NAMES) ? 'pdf_protected' : 'unreadable')
-  return (await disarmRuntime.runWorker(bytes)).result
+  const { result, stage } = await disarmRuntime.runWorker(bytes)
+  // a fault of the system, not of the file: without this line it reads in the logs like a refused attachment
+  if (stage === 'error' || stage === 'exit' || stage === 'not-installed') console.error('[inbound-email]', { outcome: 'pdf_rebuild_failed', stage })
+  return result
 }

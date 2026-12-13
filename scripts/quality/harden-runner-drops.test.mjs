@@ -6,6 +6,9 @@
 // log: a drop → 1, only the canary → 0, an empty, missing or agent-less file → 2.
 // Revision 6 R3 (Review 8 F8): the agent line `Reverted changes` (agent v0.18.2 `agent.go:479`) → 1 in both modes.
 // Revision 7 R4 (Review 10 F10): a drop of exactly 169.254.169.123 is a note (0); 169.254.169.254 and every other address → 1.
+// Revision 8 R4 (Review 12 F12, F13): a no-lookup drop before the canary refusal is a note (0), after it or of a looked-up
+// address a finding (1); in a run log, a no-lookup drop another job resolved for (*.)stepsecurity.io is a note (0), any
+// other host, look-alikes included, a finding (1).
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -207,6 +210,98 @@ test('--agent-log: an empty file, a missing file and one with no agent line exit
     assert.match(result.stderr, why, label);
   }
   assert.equal(spawnSync(process.execPath, [SCRIPT, '--agent-log'], { encoding: 'utf8' }).status, 2, 'no path');
+});
+
+// Revision 8 R1 (Review 12 F12): before the canary refusal only Harden-Runner's pre step and the step "Egress block in
+// force" have run (run 49079953097, authz: chrony queried the pool server 216.230.233.39 it had resolved before the agent).
+const POOL = '216.230.233.39';
+const BEFORE_NOTE = `${POOL} was dropped before the job's first step ended (no lookup of it in the agent log)`;
+
+test('a no-lookup drop before the canary refusal is a note; after it, or of a looked-up address, a finding (Revision 8 R1)', () => {
+  const authz = 'Authorization regression (real Supabase development project)';
+  const before = [
+    line(authz, POST, `ip address dropped: ${POOL}`),
+    line(authz, POST, 'domain not allowed: example.org.'),
+    line(authz, POST, `ip address dropped: ${SINKHOLE}`),
+  ].join('\n');
+  assert.deepEqual(verdict(before), { code: 0, lines: [], notes: [`${authz}: ${BEFORE_NOTE}`] });
+  const afterCanary = [line('Unit', POST, 'domain not allowed: example.org.'), line('Unit', POST, `ip address dropped: ${POOL}`)].join('\n');
+  assert.deepEqual(verdict(afterCanary), {
+    code: 1,
+    lines: [`Unit: ip address dropped: ${POOL} (resolved for: no lookup of it in the job's agent log)`],
+    notes: [],
+  });
+  const twice = [
+    line('Unit', POST, `ip address dropped: ${POOL}`),
+    line('Unit', POST, 'domain not allowed: example.org.'),
+    line('Unit', POST, `ip address dropped: ${POOL}`),
+  ].join('\n');
+  assert.equal(verdict(twice).code, 1, 'the same address dropped again after the canary refusal');
+  for (const at of ['before', 'after']) {
+    const resolved = line('Unit', POST, `domain resolved: api.github.com., ip address: ${POOL}, TTL: 30`);
+    const lookedUp = [
+      ...(at === 'before' ? [resolved] : []),
+      line('Unit', POST, `ip address dropped: ${POOL}`),
+      line('Unit', POST, 'domain not allowed: example.org.'),
+      ...(at === 'after' ? [resolved] : []),
+    ].join('\n');
+    assert.deepEqual(verdict(lookedUp), {
+      code: 1,
+      lines: [`Unit: ip address dropped: ${POOL} (resolved for: api.github.com)`],
+      notes: [],
+    }, `lookup ${at} the drop`);
+  }
+  const noCanary = verdict(line('Unit', POST, `ip address dropped: ${POOL}`));
+  assert.equal(noCanary.code, 1);
+  assert.ok(noCanary.lines.includes(`Unit: ip address dropped: ${POOL} (resolved for: no lookup of it in the job's agent log)`), noCanary.lines.join('\n'));
+});
+
+test('--agent-log: a no-lookup drop before the canary refusal exits 0 with the note, after it 1 (Revision 8 R1)', () => {
+  const before = run(agentLog([raw(`ip address dropped: ${POOL}`), raw('domain not allowed: example.org.'), ''].join('\n')));
+  assert.equal(before.status, 0, before.stdout + before.stderr);
+  assert.match(before.stdout, new RegExp(`: ${BEFORE_NOTE.replace(/[.()]/g, '\\$&')}$`, 'm'));
+  const afterCanary = run(agentLog([raw('domain not allowed: example.org.'), raw(`ip address dropped: ${POOL}`), ''].join('\n')));
+  assert.equal(afterCanary.status, 1, afterCanary.stdout + afterCanary.stderr);
+  const lookedUp = run(agentLog([
+    raw(`domain resolved: api.github.com., ip address: ${POOL}, TTL: 30`),
+    raw(`ip address dropped: ${POOL}`),
+    raw('domain not allowed: example.org.'),
+    '',
+  ].join('\n')));
+  assert.equal(lookedUp.status, 1, lookedUp.stdout + lookedUp.stderr);
+  assert.match(lookedUp.stdout, /ip address dropped: 216\.230\.233\.39 \(resolved for: api\.github\.com\)/);
+});
+
+// Revision 8 R3 (Review 12 F13): run 49079953097, the gitleaks job's agent dropped 44.236.88.7 after its last step, and
+// the other jobs' agents resolved it for prod.app-api.stepsecurity.io.
+test('a no-lookup drop another job resolved for a stepsecurity.io name is a note; any other host a finding (Revision 8 R3)', () => {
+  const API = '44.236.88.7';
+  const gitleaks = 'Secret scan (gitleaks)';
+  const runLog = (host) => [
+    line(gitleaks, POST, 'domain resolved: prod.app-api.stepsecurity.io., ip address: 50.112.8.20, TTL: 30'),
+    line(gitleaks, POST, 'domain not allowed: example.org.'),
+    line(gitleaks, POST, `ip address dropped: ${API}`),
+    line('Quality', POST, `domain resolved: ${host}., ip address: ${API}, TTL: 30`),
+    line('Quality', POST, 'domain not allowed: example.org.'),
+  ].join('\n');
+  for (const host of ['prod.app-api.stepsecurity.io', 'stepsecurity.io']) {
+    assert.deepEqual(verdict(runLog(host)), {
+      code: 0,
+      lines: [],
+      notes: [`${gitleaks}: ${API} was dropped (resolved for ${host} in Quality: Harden-Runner's own API)`],
+    }, host);
+  }
+  for (const host of ['api.github.com', 'stepsecurity.io.evil.com', 'evilstepsecurity.io']) {
+    assert.deepEqual(verdict(runLog(host)), {
+      code: 1,
+      lines: [`${gitleaks}: ip address dropped: ${API} (resolved for: no lookup of it in the job's agent log)`],
+      notes: [],
+    }, host);
+  }
+  const mixed = `${runLog('prod.app-api.stepsecurity.io')}\n${line('Unit', POST, `domain resolved: api.github.com., ip address: ${API}, TTL: 30`)}\n${line('Unit', POST, 'domain not allowed: example.org.')}`;
+  assert.equal(verdict(mixed).code, 1, 'another job resolved the address for a host other than stepsecurity.io too');
+  const alone = run(agentLog([raw('domain not allowed: example.org.'), raw(`ip address dropped: ${API}`), ''].join('\n')));
+  assert.equal(alone.status, 1, 'the agent-log mode reads one job and does not change');
 });
 
 test('only a numeric run id is accepted', () => {

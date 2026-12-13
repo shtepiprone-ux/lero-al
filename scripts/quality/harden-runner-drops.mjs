@@ -14,6 +14,13 @@
 // the following IP addresses: IPv4: 169.254.169.123", link-local, "restricts this traffic to within your VPC"
 // (https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configure-ec2-ntp.html); the runner's time client can query it
 // before any step of the job runs. Every other address, 169.254.169.254 (instance metadata) included, stays a finding.
+// Revision 8 R1 (Review 12 F12): a drop the agent log holds before the job's first canary refusal, of an address no
+// lookup of that job's agent log returned, is a note: Harden-Runner's `pre:` script runs before every step, so until the
+// step "Egress block in force" stops the time services (run 49079953097: chrony asked a pool.ntp.org server it had
+// resolved before the agent) no step of the job has run. A drop after the canary refusal, or of a looked-up address,
+// stays a finding. R3 (Review 12 F13), run mode: a drop with no lookup in its own job, whose address the other jobs of
+// the run resolved only for stepsecurity.io or a name under it, is a note (Harden-Runner's own API, allowed by the
+// agent); any other host stays a finding. One job's agent log has no other job, so `--agent-log` does not change.
 // `--agent-log <path>` (Revision 5 R5 (b), Review 7 F7: the last step "No refused connection" of every job) gives the
 // same verdict for one job's raw agent log (`/home/agent/agent.log`, lines "<day>, <date> GMT:<text>" with no job
 // prefix); 2 on a missing, unreadable or empty file and on one without an agent line.
@@ -45,9 +52,10 @@ export function validRunId(id) {
 
 const bare = (host) => host.replace(/\.$/, '');
 
-const newJob = () => ({ hosts: new Map(), dropped: [], refused: [], canary: false, reverted: false, agentLines: 0 });
+// `early`: the addresses dropped only before the canary refusal (Revision 8 R1).
+const newJob = () => ({ hosts: new Map(), dropped: [], early: new Set(), refused: [], canary: false, reverted: false, agentLines: 0 });
 
-/** One agent message into its job's lookups, drops, refusals, canary refusal and revert. */
+/** One agent message into its job's lookups, drops (and whether the canary was already seen), refusals and revert. */
 function read(j, message) {
   j.agentLines += 1;
   const add = (ip, host) => j.hosts.set(ip, [...new Set([...(j.hosts.get(ip) ?? []), host])]);
@@ -58,7 +66,21 @@ function read(j, message) {
     add(SINKHOLE, m[1]);
     if (bare(m[1]) === CANARY) j.canary = true;
     else if (!j.refused.includes(bare(m[1]))) j.refused.push(bare(m[1]));
-  } else if ((m = DROPPED.exec(message)) && !j.dropped.includes(m[1])) j.dropped.push(m[1]);
+  } else if ((m = DROPPED.exec(message))) {
+    if (j.canary) j.early.delete(m[1]);
+    else if (!j.dropped.includes(m[1])) j.early.add(m[1]);
+    if (!j.dropped.includes(m[1])) j.dropped.push(m[1]);
+  }
+}
+
+const OWN_API = (host) => host === 'stepsecurity.io' || host.endsWith('.stepsecurity.io');
+
+/** The first other job's lookup of `ip` when every lookup of it by the other jobs is a stepsecurity.io name (R3). */
+function ownApi(jobs, job, ip) {
+  if (ip === SINKHOLE) return undefined;
+  const seen = [];
+  for (const [other, j] of jobs) if (other !== job) for (const h of j.hosts.get(ip) ?? []) seen.push({ job: other, host: bare(h).toLowerCase() });
+  return seen.length && seen.every((s) => OWN_API(s.host)) ? seen[0] : undefined;
 }
 
 /** Every job of a run log (`job<TAB>step<TAB>text` lines), each with its agent's lookups, drops and canary refusal. */
@@ -93,7 +115,8 @@ export function drops(log) {
 
 /**
  * The findings of the parsed jobs: a revert, no canary refusal, a DNS refusal of another host, an unexplained drop; and
- * the notes: a drop of exactly the time service (Revision 7 R2).
+ * the notes: a drop of exactly the time service (Revision 7 R2), a no-lookup drop before the canary refusal (Revision 8
+ * R1), a no-lookup drop of Harden-Runner's own API as the other jobs resolved it (Revision 8 R3).
  */
 function findings(jobs) {
   const lines = [];
@@ -104,6 +127,16 @@ function findings(jobs) {
   for (const d of unexplained(jobs)) {
     if (d.ip === TIME_SERVICE) {
       notes.push(`${d.job}: the time service ${TIME_SERVICE} was dropped (link-local, Amazon Time Sync Service)`);
+      continue;
+    }
+    const j = jobs.get(d.job);
+    if (!d.hosts.length && j.canary && j.early.has(d.ip)) {
+      notes.push(`${d.job}: ${d.ip} was dropped before the job's first step ended (no lookup of it in the agent log)`);
+      continue;
+    }
+    const own = d.hosts.length ? undefined : ownApi(jobs, d.job, d.ip);
+    if (own) {
+      notes.push(`${d.job}: ${d.ip} was dropped (resolved for ${own.host} in ${own.job}: Harden-Runner's own API)`);
       continue;
     }
     const host = d.hosts.length ? d.hosts.map(bare).join(', ') : 'no lookup of it in the job\'s agent log';

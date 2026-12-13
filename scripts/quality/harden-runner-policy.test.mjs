@@ -16,6 +16,8 @@
 //   Sentry configurations send nothing from GitHub Actions.
 // - Revision 7 R4 (Review 10 F10): the `required` job's shell form, run with bash on planted agent logs: a drop of
 //   exactly the time service 169.254.169.123 passes, a drop of 169.254.169.254 fails.
+// - Revision 8 R4 (Review 12 F12): that shell form passes a no-lookup drop before the canary refusal and fails a drop
+//   after it, a looked-up address, a log without the canary and an empty log.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -58,7 +60,10 @@ export const DROPS_SHELL = [
   'if [ ! -s "$log" ]; then echo "::error::no agent log: the refused connections cannot be read"; exit 1; fi',
   'if grep -qE "GMT:Reverted changes$" "$log"; then echo "::error::the agent reverted its changes: egress was not blocked"; exit 1; fi',
   'if ! grep -qE "GMT:domain not allowed: example\\.org\\.?$" "$log"; then echo "::error::the agent log lacks the canary refusal of example.org"; exit 1; fi',
-  'if grep -E "GMT:ip address dropped: " "$log" | grep -vE "GMT:ip address dropped: (54\\.185\\.253\\.63|169\\.254\\.169\\.123)$"; then echo "::error::the agent dropped a connection"; exit 1; fi',
+  // Revision 8 R2 (Review 12 F12): a drop before the first canary line of an address no `domain resolved` line returned
+  // is left out (POSIX awk: the log read twice, `NR == FNR` the first pass finds the first canary line and the looked-up
+  // addresses; `split` takes an ERE separator).
+  `if awk 'NR == FNR { if (!first && $0 ~ /GMT:domain not allowed: example\\.org\\.?$/) first = FNR; if ($0 ~ /GMT:domain resolved: /) { split($0, a, ", ip address: "); split(a[2], b, ","); seen[b[1]] = 1 } next } /GMT:ip address dropped: / { ip = $0; sub(/.*GMT:ip address dropped: /, "", ip); if (ip == "54.185.253.63" || ip == "169.254.169.123") next; if (FNR < first + 0 && ip ~ /^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$/ && !(ip in seen)) next; print; bad = 1 } END { exit bad ? 0 : 1 }' "$log" "$log"; then echo "::error::the agent dropped a connection"; exit 1; fi`,
   'if grep -E "GMT:domain not allowed: " "$log" | grep -vE "GMT:domain not allowed: example\\.org\\.?$"; then echo "::error::the agent refused a lookup other than example.org"; exit 1; fi',
 ];
 // Revision 5 R1 (Review 7 F6): Chromium's QUIC (UDP 443) is dropped by the agent; every launch CI runs turns it off.
@@ -284,6 +289,33 @@ test('the required job\'s shell form passes a time-service drop and fails a meta
   assert.match(empty.stdout, /::error::no agent log/);
   const noCanary = shell(['ip address dropped: 169.254.169.123']);
   assert.equal(noCanary.status, 1, 'a time-service drop without the canary refusal is not a pass');
+});
+
+// Revision 8 R2 (Review 12 F12): a drop before the first canary line of an address no `domain resolved` line returned is
+// left out (run 49079953097, authz: a pool.ntp.org server chrony queried before the step stopped it).
+test('the required job\'s shell form leaves out a no-lookup drop before the canary refusal and no other (Revision 8 R2)', (t) => {
+  const step = (ci.jobs?.required?.steps ?? []).at(-1);
+  const script = String(step?.run).replace(/^log=\/home\/agent\/agent\.log$/m, 'log=agent.log');
+  const dir = mkdtempSync(path.join(tmpdir(), 'hr-shell8-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const shell = (lines) => {
+    writeFileSync(path.join(dir, 'agent.log'), lines.map((l) => `Sun, 13 Dec 2026 07:06:07 GMT:${l}\n`).join(''));
+    return spawnSync('bash', ['-e', '-c', script], { cwd: dir, encoding: 'utf8' });
+  };
+  const drop = 'ip address dropped: 216.230.233.39';
+  const canary = ['domain not allowed: example.org.', 'ip address dropped: 54.185.253.63'];
+  const before = shell([drop, ...canary]);
+  assert.equal(before.status, 0, before.stdout + before.stderr);
+  const after = shell([...canary, drop]);
+  assert.equal(after.status, 1, after.stdout + after.stderr);
+  assert.match(after.stdout, /::error::the agent dropped a connection/);
+  assert.equal(shell([drop, ...canary, drop]).status, 1, 'the same address again after the canary refusal');
+  assert.equal(shell([...canary, drop, ...canary]).status, 1, 'a drop between two canary refusals is after the first');
+  const resolved = 'domain resolved: api.github.com., ip address: 216.230.233.39, TTL: 30';
+  assert.equal(shell([resolved, drop, ...canary]).status, 1, 'a looked-up address before the canary refusal');
+  assert.equal(shell([drop, ...canary, resolved]).status, 1, 'an address looked up later');
+  assert.equal(shell([drop]).status, 1, 'no canary refusal');
+  assert.equal(shell([]).status, 1, 'an empty agent log');
 });
 
 test('planted: a job without the step, in audit, with an empty or missing list, unpinned or not first is refused (AC3)', () => {

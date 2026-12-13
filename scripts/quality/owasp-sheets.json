@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "0b9504fefdb5ab65a84943e88fb1436b5a534792",
- "fetchedOn": "2026-12-12T08:45:08.748Z",
+ "commit": "4d7a5dbd3868a5b3155194461b2a421e5ce69d1f",
+ "fetchedOn": "2026-12-13T06:57:41.156Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -631,7 +631,7 @@
    "name": "Password_Storage",
    "file": "Password_Storage_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html",
-   "sha": "598510f4ca1e5b918a44a4bc001ca7a074f237d7",
+   "sha": "797e89a92d99fb67497cd705a2643d7ea1e59143",
    "title": "Password Storage Cheat Sheet"
   },
   {

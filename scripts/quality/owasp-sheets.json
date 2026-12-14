@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "4d7a5dbd3868a5b3155194461b2a421e5ce69d1f",
- "fetchedOn": "2026-12-13T06:57:41.156Z",
+ "commit": "28f30c5c8134247c19ae4a0e7c7826365ceb92d7",
+ "fetchedOn": "2026-12-14T12:57:16.733Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -344,7 +344,7 @@
    "name": "GraphQL",
    "file": "GraphQL_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html",
-   "sha": "3b8e9e2887626415ad1950f6b84b49fb94d3a25a",
+   "sha": "e42a2e2acdc7ad9584cca4156b9e949042ed9098",
    "title": "GraphQL Cheat Sheet"
   },
   {
@@ -435,7 +435,7 @@
    "name": "Java_Security",
    "file": "Java_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Java_Security_Cheat_Sheet.html",
-   "sha": "727509cb70e5c716275871e8be9e4efefe4a11bb",
+   "sha": "a6b43c2a53131e097b8484af8254bb516aa42b54",
    "title": "Java Security Cheat Sheet"
   },
   {
@@ -449,7 +449,7 @@
    "name": "JSON_Web_Token",
    "file": "JSON_Web_Token_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html",
-   "sha": "a07758912add86231cd0d132cb5179eb0d8b9bd8",
+   "sha": "03efce22b9e1cbd6e1a12af1137a9b056b28f7e2",
    "title": "JSON Web Token Cheat Sheet"
   },
   {
@@ -792,7 +792,7 @@
    "name": "Server_Side_Template_Injection_Prevention",
    "file": "Server_Side_Template_Injection_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Template_Injection_Prevention_Cheat_Sheet.html",
-   "sha": "2754c131d6154848b3bb57bc67df79f26d3743e9",
+   "sha": "af2484f217e30f4501edb8fa4d17df4eb05d2693",
    "title": "Server-Side Template Injection Prevention Cheat Sheet"
   },
   {
@@ -988,7 +988,7 @@
    "name": "XPath_Injection_Prevention",
    "file": "XPath_Injection_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/XPath_Injection_Prevention_Cheat_Sheet.html",
-   "sha": "40a971d0b85484d473e5c0fb8ca37a7ad8f8dce2",
+   "sha": "86ff7ee4c4c26585828c17a29301ffb975089a37",
    "title": "XPath Injection Prevention Cheat Sheet"
   },
   {

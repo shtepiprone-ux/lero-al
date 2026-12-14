@@ -22,10 +22,12 @@ export const SECURITY_HEADERS: { key: string; value: string }[] = [
   { key: 'Content-Security-Policy', value: CSP_BASELINE },
 ]
 
-/** Header rules for the two pages whose address holds a one-time token; listed after the `/:path*` rule in `next.config.ts`, so the later `Referrer-Policy` overrides the earlier one for these paths only (Task 1146). */
+/** Header rules for the pages whose address holds a one-time token; listed after the `/:path*` rule in `next.config.ts`, so the later `Referrer-Policy` overrides the earlier one for these paths only (Task 1146).
+ *  `/auth/verified` holds the token of an e-mail link until its button spends it (owner, 2026-12-13). */
 export const TOKEN_PAGE_HEADER_RULES: { source: string; headers: { key: string; value: string }[] }[] = [
   { source: '/:locale/auth/reset-password', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
   { source: '/:locale/auth/confirm-email', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
+  { source: '/:locale/auth/verified', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
 ]
 
 /**

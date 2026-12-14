@@ -90,11 +90,11 @@ describe('[SEC-1146-NO-REFERRER] the token pages send no Referer', () => {
   // Next's own matcher, with the options it uses for a `headers()` source (node_modules/next/dist/server/lib/router-utils/filesystem.js)
   const rulesOf = (pathname: string) => TOKEN_PAGE_HEADER_RULES.filter((rule) => getPathMatch(rule.source, { strict: true, removeUnnamedParams: true })(pathname) !== false)
 
-  it('every locale of the recovery and e-mail change pages matches a rule that sets no-referrer', async () => {
+  it('every locale of the recovery, e-mail change and e-mail link confirmation pages matches a rule that sets no-referrer', async () => {
     const locales = await realLocales()
     expect(locales.length).toBeGreaterThan(0)
     for (const locale of locales) {
-      for (const page of ['reset-password', 'confirm-email']) {
+      for (const page of ['reset-password', 'confirm-email', 'verified']) {
         const matched = rulesOf(`/${locale}/auth/${page}`)
         expect(matched, `/${locale}/auth/${page}`).toHaveLength(1)
         expect(matched[0].headers, `/${locale}/auth/${page}`).toEqual([{ key: 'Referrer-Policy', value: 'no-referrer' }])
@@ -102,11 +102,11 @@ describe('[SEC-1146-NO-REFERRER] the token pages send no Referer', () => {
     }
   })
 
-  it('no other page matches a rule, and the rules are exactly the two token pages', () => {
-    for (const pathname of ['/sq', '/en/auth/login', '/sq/cabinet', '/sq/auth/confirm', '/sq/auth/reset-password/extra', '/sq/auth/reset-password-x']) {
+  it('no other page matches a rule, and the rules are exactly the three token pages', () => {
+    for (const pathname of ['/sq', '/en/auth/login', '/sq/cabinet', '/sq/auth/confirm', '/sq/auth/reset-password/extra', '/sq/auth/reset-password-x', '/sq/auth/verified-x']) {
       expect(rulesOf(pathname), pathname).toEqual([])
     }
-    expect(TOKEN_PAGE_HEADER_RULES.map((rule) => rule.source)).toEqual(['/:locale/auth/reset-password', '/:locale/auth/confirm-email'])
+    expect(TOKEN_PAGE_HEADER_RULES.map((rule) => rule.source)).toEqual(['/:locale/auth/reset-password', '/:locale/auth/confirm-email', '/:locale/auth/verified'])
   })
 
   it('next.config.ts lists the token page rules after the rule of every path', () => {

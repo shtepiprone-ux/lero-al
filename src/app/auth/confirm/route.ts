@@ -67,7 +67,7 @@ async function verify(request: NextRequest, origin: string, { token_hash, type, 
 
   // Build the success redirect response FIRST, then write session cookies directly onto
   // it inside setAll(). This mirrors the middleware pattern and guarantees the Set-Cookie
-  // headers are present on the 307 redirect that the browser follows.
+  // headers are present on the 303 redirect that the browser follows.
   //
   // Using cookies().set() from next/headers and then returning NextResponse.redirect()
   // does not reliably propagate cookie mutations in Next.js 15: the redirect response is

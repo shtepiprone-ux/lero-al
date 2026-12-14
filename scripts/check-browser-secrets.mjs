@@ -68,6 +68,7 @@ export const KNOWN_LEAKS = [];
 export const ADDRESS_CREDENTIAL_ENTRIES = [
   { file: 'src/app/[locale]/(site)/auth/reset-password/page.tsx', param: 'token_hash', flow: 'B1 recovery' },
   { file: 'src/app/auth/confirm/route.ts', param: 'token_hash', flow: 'B2 magic link' },
+  { file: 'src/app/[locale]/(site)/auth/verified/page.tsx', param: 'token_hash', flow: 'B2 magic link' },
   { file: 'src/app/[locale]/(site)/auth/confirm-email/page.tsx', param: 'token', flow: 'B3 e-mail change' },
   { file: 'src/app/auth/google/callback/GoogleCallbackRelay.tsx', param: 'fragment', flow: 'B4 Google callback' },
   { file: 'src/app/auth/callback/route.ts', param: 'code', flow: 'B5 auth callback' },

@@ -961,6 +961,29 @@
           ]
         }
       ]
+    },
+    {
+      "id": "verified-card",
+      "component": "src/app/[locale]/(site)/auth/verified/VerifiedCard.tsx",
+      "stories": [
+        "src/stories/VerifiedPage.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts",
+        "src/design-system/mantine/patterns/MantineAuthFormPattern.tsx"
+      ],
+      "parity": [
+        {
+          "element": "the status card of the e-mail link pages (icon, title, body, one full-width button or the confirmation form)",
+          "storyExports": [
+            "Confirm",
+            "Success",
+            "ErrorState",
+            "SyncFail",
+            "LocaleStress"
+          ]
+        }
+      ]
     }
   ]
 }

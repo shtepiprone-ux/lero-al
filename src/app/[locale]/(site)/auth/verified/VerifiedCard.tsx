@@ -13,8 +13,8 @@ import { TITLE_FZ } from '@/design-system/mantine/typography'
  * one-time token, so a mail scanner that opens the link first spends nothing (owner, 2026-12-13).
  */
 export interface VerifiedCardForm {
-  /** A route that takes the POST (`/auth/confirm`), or a Server Action. */
-  action: string | ((formData: FormData) => Promise<void>)
+  /** A route that takes the POST (`/auth/confirm`). */
+  action: string
   /** Sent as hidden fields. */
   fields: Record<string, string>
 }
@@ -45,7 +45,7 @@ export function VerifiedCard({ variant, title, body, ctaLabel, ctaHref, ctaVaria
           <Title order={1} size="h3" fz={TITLE_FZ.h3}>{title}</Title>
           <Text size="sm" c="dimmed">{body}</Text>
           {form ? (
-            <Stack component="form" w="100%" {...(typeof form.action === 'string' ? { method: 'post', action: form.action } : { action: form.action })}>
+            <Stack component="form" w="100%" {...{ method: 'post', action: form.action }}>
               {Object.entries(form.fields).map(([name, value]) => (
                 <input key={name} type="hidden" name={name} value={value} />
               ))}

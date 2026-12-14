@@ -158,7 +158,7 @@ const LEAK_ALLOWLIST = [
   /^(Lero|Lero\.al|Facebook|Instagram)$/,
   // ── Task 853 — universal loanword, verified against messages/*.json listing.report_reason_spam:
   //    sq/it keep "Spam" identical to en (genuine international loanword in both locales); uk
-  //    correctly transliterates to "Спам", so this entry cannot mask a real uk mistranslation. ──
+  //    correctly transliterates to the Cyrillic "Spam", so this entry cannot mask a real uk mistranslation. ──
   /^(Spam)$/,
   // ── Status codes — all-caps enum values, never translatable prose ─────────────
   /^(ACTIVE|INACTIVE|PENDING|CLOSED|OPEN|SOLD|RENTED|ARCHIVED)$/i,
@@ -257,12 +257,12 @@ const PER_STORY_TOKENS = {
   'mantine-primitives-unstyledbutton': ['Link'],
   // AvatarCropModal (Task 842 review, owner-authorised 2026-09-18): cabinet.avatar_zoom_label is
   // "Zoom" in it — the standard Italian loanword, verified against messages/it.json:565; sq/uk
-  // translate it ("Zmadho"/"Масштаб"), so it stays story-scoped, never global.
+  // translate it ("Zmadho"/uk "Scale"), so it stays story-scoped, never global.
   'patterns-mantine-avatarcropmodal': ['Zoom'],
   // AdminShell/AdminSidebar (Task 852): admin.sidebar.item_footer = "Footer" in sq/it (the same
   // loanword this codebase already uses identically across admin.footer.tab_footer/save_success/
   // field_site_name_hint, messages/sq.json:698,903,1150 and messages/it.json:698,903,1150 — verified,
-  // not guessed). uk translates the same key ("Футер", matching its own tab_footer), so it is not
+  // not guessed). uk translates the same key ("Footer" in Cyrillic, matching its own tab_footer), so it is not
   // listed here.
   'patterns-mantine-adminshell': ['Footer'],
   'patterns-mantine-adminsidebar': ['Footer'],

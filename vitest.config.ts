@@ -16,7 +16,7 @@ export default defineConfig({
     // With 200+ files on a many-core machine the heavy React files (date picker, admin profile) were starved of CPU and passed alone but timed out in the full
     // run (Task 923 Revision 7). Half the cores keeps the run fast and the result the same every time.
     maxWorkers: '50%',
-    // Owner decision O790-1 (2026-10-07, "Виключити docs/** з vitest"): files under docs/ are frozen
+    // Owner decision O790-1 (2026-10-07, "Exclude docs/** from vitest" (translated)): files under docs/ are frozen
     // evidence records, not regression tests. They stay on disk as evidence but are not collected.
     // Real-boundary security suites (real Supabase Auth and database of the approved development project) are a separate project, vitest.integration.config.ts:
     // this run needs no network and no credential and must never collect them.

@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readRegularFile, checkFile,brokenLinks, stalePaths, brokenScripts, setScripts, inRepository, kickoffFindings, acceptanceCriteria, AUTOMATED_TEST, sqlStructure, checkPowerShell, checkShell, isShellScript, KICKOFF_SECTIONS } from './check-files.mjs';
 import * as cf from './check-files.mjs';
+import { createRequire } from 'node:module';
 
 const ch = (cp) => String.fromCodePoint(cp);
 const rules = (rel, text, opts) => checkFile(rel, Buffer.isBuffer(text) ? text : Buffer.from(text, 'utf8'), opts).map((f) => f.rule);
@@ -20,6 +21,146 @@ test('junk files, environment files and build output are refused', () => {
   for (const rel of ['node_modules/a/i.js', '.next/x.js', 'storybook-static/i.html', 'test-results/r.txt', 'coverage/c.json']) assert.ok(rules(rel, '{}', none).includes('junk-file'), rel);
   for (const rel of ['.env', '.env.local', 'app/.env.production']) assert.ok(rules(rel, 'A=1', none).includes('env-file'), rel);
   for (const rel of ['.env.example', 'docs/env.md', 'src/env.ts']) assert.ok(!rules(rel, 'export const a = 1;', none).includes('env-file'), rel);
+});
+
+test('git-env (A8): code that points Git at another repository is a finding; a test\'s decoy with its reason is not', () => {
+  // The first run of pre-push.mjs, 2026-12-13: `{ ...process.env, GIT_DIR: path.join(ROOT, '.git'), GIT_WORK_TREE: copy }`.
+  for (const code of [
+    "const env = { ...process.env, GIT_DIR: path.join(ROOT, '.git') };",
+    "const env = { 'GIT_WORK_TREE': copy };",
+    'process.env.GIT_DIR = "/x/.git";',
+    "env['GIT_INDEX_FILE'] = 'i';",
+    'const GIT_COMMON_DIR = 1; const e = { GIT_COMMON_DIR };',
+  ]) assert.ok(rules('scripts/x.mjs', code).includes('git-env'), code);
+  assert.deepEqual(rules('scripts/x.mjs', "delete env.GIT_DIR;\nconst re = /^GIT_(DIR|WORK_TREE)$/;\n// GIT_DIR is never set\nconst s = 'GIT_DIR';\n"), [], 'a delete, a pattern, a comment and a string are no assignment');
+  assert.deepEqual(rules('scripts/x.test.mjs', "const e = { GIT_DIR: decoy }; // git-env-decoy: the decoy repository this test created\n"), []);
+  assert.ok(rules('scripts/x.test.mjs', 'const e = { GIT_DIR: decoy }; // git-env-decoy:\n').includes('git-env'), 'a marker needs its reason');
+  assert.ok(rules('scripts/x.mjs', "const e = { GIT_DIR: d }; // git-env-decoy: not a test file\n").includes('git-env'), 'only a test may hold a decoy');
+});
+
+test('russian (A11): a letter Ukrainian does not have is a finding in any file; Ukrainian and escapes pass', () => {
+  for (const ch of ['\u044b', '\u044d', '\u0451', '\u044a', '\u042b', '\u042d', '\u0401', '\u042a']) {
+    assert.ok(rules('docs/x.md', `text ${ch} text\n`).includes('russian'), `U+${ch.codePointAt(0).toString(16)}`);
+    assert.ok(rules('src/x.test.ts', `const s = '${ch}';\n`).includes('russian'));
+  }
+  assert.deepEqual(rules('src/x.ts', 'Ukrainian: \u0457\u0436\u0430\u043a, \u0491\u0430\u043d\u043e\u043a, \u0454\u0432\u0440\u043e, \u0456\u043d\u0448\u0438\u0439\n'), []);
+  assert.deepEqual(rules('src/x.test.ts', "const s = '\\u0451\\u0439';\n"), [], 'an escape in the source is not the letter');
+});
+
+test('not-english (A11): Markdown prose and quotes hold no Cyrillic; a code span or block may quote the site verbatim; code files are not held by it', () => {
+  const uk = 'Прогін';
+  assert.ok(rules('docs/new-rule.md', `# Rule\n\nThe step ${uk} runs.\n`).includes('not-english'));
+  assert.equal(cf.cyrillicIn(`a\nb ${uk}\n`).line, 2);
+  for (const bad of [`The owner chose «${uk}».`, `The owner chose "${uk}".`, `The label “${uk}”.`, `A \`span\` then ${uk}.`,
+    `\`\`\`\ncode\n\`\`\`\n${uk}`, `~~~\ncode\n~~~\n${uk}`, `\`\`\`\`\ncode\n\`\`\`\`\n${uk}`, `\`open\n\n${uk}\``, `\`\`two ${uk}\``]) {
+    assert.ok(rules('docs/new-rule.md', `# Rule\n\n${bad}\n`).includes('not-english'), bad);
+  }
+  // The site's Ukrainian quoted verbatim (owner, 2026-12-13, "Allow the quote"): a code span of any backtick run, a
+  // fenced block of backticks or tildes, an unclosed fence to the end, a span over two lines of one paragraph.
+  for (const ok of [`uk shows \`${uk}\`.`, `\`\`a \` ${uk}\`\``, `\`\`\`\n${uk}\n\`\`\``, `~~~text\n${uk}\n~~~`,
+    `\`\`\`\`\n\`\`\`\n${uk}\n\`\`\`\`` , `\`\`\`\n${uk}`, `\`one\n${uk}\``]) {
+    assert.deepEqual(rules('docs/new-rule.md', `# Rule\n\n${ok}\n`), [], ok);
+  }
+  assert.equal(cf.cyrillicIn(cf.markdownProse(`\`${uk}\`\n\`\`\`\n${uk}\n\`\`\`\nline ${uk}\n`)).line, 5, 'lines are kept');
+  assert.deepEqual(rules('docs/new-rule.md', '# Rule\n\nThe owner chose "Yes, rewrite (Recommended)".\n'), []);
+  assert.deepEqual(rules('src/x.ts', `const s = '${uk}';\n`), [], 'the site\'s Ukrainian in code is product data, held by locale-safety');
+});
+
+test('not-english (A11): a comment in code or CSS holds no Cyrillic; strings, templates, regular expressions and JSX text stay product data', () => {
+  const uk = 'Прогін';
+  const bad = [
+    ['src/x.ts', `// The step ${uk}\nconst a = 1;\n`],
+    ['src/x.ts', `const a = 1; /* ${uk} */\n`],
+    ['src/x.ts', `/**\n * Note\n * ${uk}\n */\nexport const a = 1;\n`],
+    ['scripts/x.mjs', `export const a = 1;\n// ${uk}\n`],
+    ['src/x.tsx', `export const A = () => (\n  <div>\n    {/* ${uk} */}\n    <p>a</p>\n  </div>\n);\n`],
+    ['src/x.css', `/* ${uk} */\na { color: red; }\n`],
+  ];
+  for (const [rel, text] of bad) assert.ok(rules(rel, text).includes('not-english'), `${rel}: ${text}`);
+  assert.equal(cf.checkFile('src/x.ts', Buffer.from(`const a = 1;\n\n// ${uk}\n`)).find((f) => f.rule === 'not-english').line, 3);
+  const good = [
+    ['src/x.ts', `const s = '${uk} // ${uk} /* ${uk} */';\n`],
+    ['src/x.ts', `const t = \`// ${uk}\`;\n`],
+    ['src/x.ts', `const r = /${uk}/u;\n`],
+    ['src/x.tsx', `export const A = () => <p>http://x // ${uk}</p>;\n`],
+    ['src/x.css', `a::before { content: '/* ${uk} */'; }\n`],
+    ['src/x.ts', '// An English comment\nconst a = 1;\n'],
+  ];
+  for (const [rel, text] of good) assert.deepEqual(rules(rel, text), [], `${rel}: ${text}`);
+});
+
+test('not-english (A11): a test name holds no Cyrillic; the locale text a test checks stays in its body', () => {
+  const uk = 'Прогін';
+  for (const text of [`test('${uk} passes', () => {});\n`, `describe.each([1])('${uk} %s', () => {});\n`, `it.skip(\`${uk}\`, () => {});\n`, 'it.concurrent(`a ${x} ' + uk + '`, () => {});\n']) {
+    assert.ok(rules('src/x.test.ts', text).includes('not-english'), text);
+  }
+  assert.deepEqual(rules('src/x.test.ts', `test('renders the uk label', () => { expect(label()).toBe('${uk}'); });\n`), []);
+  assert.deepEqual(rules('src/x.test.ts', `const name = '${uk}';\ntest(name, () => {});\n`), [], 'a name held in a variable is not read');
+});
+
+test('stale-path: a document names no file in any folder, route of the site or message key that does not exist', () => {
+  const exists = (p) => ['src/app/[locale]/admin/users/page.tsx', 'docs/b.md'].includes(p);
+  const routes = { patterns: [['admin'], ['admin', 'users'], ['admin', 'users', '[id]'], ['listings', '[slug]'], ['api', 'listings']], tops: new Set(['admin', 'listings', 'api']) };
+  const keys = { paths: new Set(['admin', 'admin.sidebar', 'admin.sidebar.item_users', 'nav', 'nav.listings', 'auth']), tops: new Set(['admin', 'nav', 'auth']) };
+  const tails = new Set(['app/[locale]/admin/users/page.tsx', '[locale]/admin/users/page.tsx', 'admin/users/page.tsx', 'users/page.tsx', 'page.tsx']);
+  const refs = { routes, keys, tails };
+  const ref = (span, line = '') => cf.missingReference(span, exists, { ...refs, rel: 'docs/rules.md', line })?.target ?? null;
+  // A file in any folder (docs/qa-rules.md named qa-import/qa-test-suite.json, 2026-12-13); a short path is the tail of a file.
+  assert.equal(ref('qa-import/qa-test-suite.json'), 'qa-import/qa-test-suite.json');
+  assert.equal(ref('admin/users/page.tsx'), null);
+  assert.equal(ref('admin/badges/page.tsx'), 'admin/badges/page.tsx');
+  assert.equal(ref('demo_tailadmin_com.zip/css/style.css'), null, 'a file inside an archive');
+  assert.equal(ref('demo.tailadmin.com/tooltips.html'), null, 'a file on a site');
+  assert.equal(ref('node_modules/tailwindcss/dist/lib.js'), null, 'a gitignored output folder');
+  // A route of the site (docs/qa-rules.md named /admin/badges and /admin/pages-admin).
+  assert.equal(ref('/admin/users'), null);
+  assert.equal(ref('/uk/admin/users/[id]'), null);
+  assert.equal(ref('/sq/listings/a-flat'), null, 'a dynamic segment takes any name');
+  assert.equal(ref('/admin/badges'), '/admin/badges');
+  assert.equal(ref('/en/nowhere'), '/en/nowhere', 'a locale prefix makes it a route of the site');
+  assert.equal(ref('/tmp/x'), null, 'a path outside the app is not read as a route');
+  // A message key (docs/qa-rules.md named admin.sidebar.item_* keys).
+  assert.equal(ref('admin.sidebar.item_users'), null);
+  assert.equal(ref('admin.sidebar.item_badges'), 'admin.sidebar.item_badges');
+  assert.equal(ref('nav.gone', 'the key of the menu'), 'nav.gone');
+  assert.equal(ref('auth.users', 'the table auth.users'), null, 'a Postgres schema name, on a line that speaks of no key');
+  // checkFile reports it as stale-path for a Markdown file.
+  const md = cf.stalePaths('docs/rules.md', 'Run it against `qa-import/x.json`, then open `/admin/badges`.\n', exists, refs).map((x) => x.target);
+  assert.deepEqual(md, ['qa-import/x.json', '/admin/badges']);
+});
+
+test('stale-path: a comment in code names no repository file that does not exist; history and output paths pass', () => {
+  const t = createRequire(import.meta.url)('typescript');
+  const run = (body, { exists = () => false, internalHere = true, rel = 'src/x.ts' } = {}) => {
+    const sf = t.createSourceFile(rel, body, t.ScriptTarget.Latest, false, t.ScriptKind.TS);
+    return cf.commentStalePaths(rel, body, sf, t, exists, internalHere, () => false).map((p) => `${p.line}:${p.target}`);
+  };
+  assert.deepEqual(run('// see src/components/ui/AppImage.tsx\nconst a = 1;\n'), ['1:src/components/ui/AppImage.tsx']);
+  assert.deepEqual(run('/**\n * precedent: `src/app/admin/page.tsx`.\n */\nconst a = 1;\n'), ['2:src/app/admin/page.tsx']);
+  assert.deepEqual(run('const a = 1; // scripts/gone.mjs:12\n'), ['1:scripts/gone.mjs']);
+  assert.deepEqual(run("const s = 'src/gone.ts';\n"), [], 'a string is data, not a comment');
+  assert.deepEqual(run('// see src/a.ts\n', { exists: (p) => p === 'src/a.ts' }), []);
+  assert.deepEqual(run('// the deleted\n// `src/app/layout.tsx` read headers()\n'), [], 'the line before says it is gone');
+  assert.deepEqual(run('// The new helper\n// src/gone.ts was the old one\n'), ['2:src/gone.ts'], '"new" and "was" say nothing about a file');
+  assert.deepEqual(run('// see src/components/<Name>.tsx\n'), [], 'a placeholder');
+  assert.deepEqual(run('// see docs/gone.md\n', { internalHere: false }), [], 'an internal path in a public file is not read where no internal file is (CI)');
+  assert.deepEqual(run('// see docs/gone.md\n', { internalHere: true }), ['1:docs/gone.md']);
+  assert.deepEqual(run('// see src/gone.ts\n', { rel: 'docs/sessions/evidence/t1/probe.ts' }), [], 'a record of the past');
+});
+
+test('not-english (A11): a SQL comment and every other text file hold no Cyrillic; strings, messages and captured pages stay product data', () => {
+  const uk = 'Нотатки';
+  assert.ok(rules('supabase/migrations/1_x.sql', `-- ${uk}\nselect 1;\n`, none).includes('not-english'));
+  assert.ok(rules('supabase/migrations/1_x.sql', `/* a\n ${uk} */ select 1;\n`, none).includes('not-english'));
+  assert.deepEqual(rules('supabase/migrations/1_x.sql', `insert into t values ('${uk}'); -- seed\nselect $$${uk}$$;\n`, none), []);
+  assert.equal(cf.sqlCommentCyrillic(`select 1;\n\n-- ${uk}\n`).line, 3);
+  for (const rel of ['docs/reviews/x.review-ledger.json', 'tasks/Sprints/Sprint_0.txt', '.github/workflows/x.yml', 'scripts/x.ps1', 'scripts/data.json']) {
+    const text = rel.endsWith('.json') ? `{"a": "${uk}"}\n` : rel.endsWith('.yml') ? `a: ${uk}\n` : `${uk}\n`;
+    assert.ok(rules(rel, text, none).includes('not-english'), rel);
+  }
+  for (const rel of ['messages/uk.json', 'docs/sessions/evidence/t1/page.json', 'docs/sessions/assets/t1/m.json', 'docs/sessions/2026-07-15-task607-assets/m.json', 'docs/reviews/artifacts/t1/m.json']) {
+    assert.deepEqual(rules(rel, `{"a": "${uk}"}\n`, none).filter((r) => r === 'not-english'), [], rel);
+  }
 });
 
 test('size limit and binary signatures', () => {
@@ -259,11 +400,27 @@ test('active documents may not name a file or npm script that is not in the repo
   assert.deepEqual(doc('The hook `.claude/hooks/gate.ps1` was removed 2026-11-06.'), []);
   assert.deepEqual(doc('Output `scripts/x.latest.json` (gitignored).'), []);
   assert.deepEqual(doc('The task creates `src/new.test.ts`.'), []);
+  // A word that says nothing about a file does not hide it (2026-12-13).
+  assert.deepEqual(doc('The new hook `.claude/tools/nope-gate.mjs` runs on Stop.'), ['.claude/tools/nope-gate.mjs']);
+  assert.deepEqual(doc('It was checked by `scripts/quality/nope.mjs` before a push.'), ['scripts/quality/nope.mjs']);
+  assert.deepEqual(doc('Agents will run `node scripts/nope-run.mjs` first.'), ['scripts/nope-run.mjs']);
+  assert.deepEqual(doc('The legacy `src/gone.ts` adds a row.'), ['src/gone.ts']);
+  assert.deepEqual(doc('`src/later.ts` will be created by Task 9.'), []);
   // Placeholders and globs are not paths.
   assert.deepEqual(doc('`docs/sessions/YYYY-MM-DD-x.md` `src/**/*.ts` `src/<module>/x.ts` `docs/sessions/...`'), []);
   // Commands: npm run must name a package.json script.
   assert.deepEqual(doc('Run `npm run lint` then npm run check:i18n.'), []);
   assert.deepEqual(doc('Run `npm run check:kickoff-ledger`.'), ['npm run check:kickoff-ledger']);
+  // Commands: the file a command runs exists, in whatever folder, in a code span or a code block (docs/qa-rules.md
+  // named qa-import/, 2026-12-13).
+  assert.deepEqual(doc('`node qa-import/validate-ui-navigation.mjs`'), ['qa-import/validate-ui-navigation.mjs']);
+  assert.deepEqual(doc('Run `node --env-file=.env.local scripts/gone.mjs --all`.'), ['scripts/gone.mjs']);
+  assert.deepEqual(doc('Run `bash tools/gone.sh`, `pwsh -NoProfile -File ./hooks/gone.ps1`, `npx tsx lib/gone.ts`.'), ['tools/gone.sh', 'hooks/gone.ps1', 'lib/gone.ts']);
+  assert.deepEqual(doc('Run `npx vitest run src/a.ts src/gone.test.ts` and `python3 x/gone.py`.'), ['src/gone.test.ts', 'x/gone.py']);
+  assert.deepEqual(stalePaths('docs/rules.md', '```powershell\nnode scripts/gone.mjs; node src/a.ts\n```\n', exists).map((x) => x.target), ['scripts/gone.mjs']);
+  assert.deepEqual(doc('Run `node src/a.ts` and `node scripts/<name>.mjs` and `node -e "x"`; node gone/x.mjs outside a code span is prose.'), []);
+  assert.deepEqual(doc('`node qa-import/validate-ui-navigation.mjs` was removed with the QA import folder.'), []);
+  assert.deepEqual(cf.commandFiles('`node_modules/x.js` and `nodemon a/b.js`'), [], 'a runner name inside a longer word is no command');
   // Code fences and records of the past keep the paths they had.
   assert.deepEqual(stalePaths('docs/rules.md', '```\n`src/gone.ts`\n```\n', exists), []);
   assert.deepEqual(stalePaths('docs/sessions/2026-01-01-x.md', '`src/gone.ts`\n', exists), []);

@@ -104,7 +104,7 @@ declare module '@mantine/core' {
                               // owner) — a phone-field trigger width, not a card thumbnail.
       | 'truncateLabel'   // 120px — UserMenu truncated user-name max-width
       | 'dashboardStatCardMinHeight' // 132px — Task 843: dashboard top card min height (spec v3.3
-                                      // §17.2 ADM-01 / §17.3 AGT-01, "Висота 132 px"). Applied as
+                                      // §17.2 ADM-01 / §17.3 AGT-01, "Height 132 px" (translated)). Applied as
                                       // `mih`, never a fixed height, so a translated label may
                                       // still grow the card.
       | 'dashboardPeriodColumn' // 212px — Task 845 Pass 15 (owner-reported): the dashboard chart
@@ -235,7 +235,7 @@ declare module '@mantine/core' {
     // different rendered role per rule 3):
     // Task 852 (spec v3.3 §17.1) — the admin shell's three AppShell dimensions, replacing
     //   `MantineAppShellFoundation.tsx`'s raw `header={{ height: 60 }}` / `navbar={{ width: 240 }}`
-    //   literals and the admin-specific 72px top bar the spec names ("верхня панель висотою 72 px").
+    //   literals and the admin-specific 72px top bar the spec names ("a top bar 72 px high" (translated)).
     //   `appShellNavbarWidth`/`appShellHeaderHeight` are the foundation's own defaults (unchanged
     //   values, now token-sourced); `adminTopBarHeight` is `AdminShell`'s override via
     //   `MantineAppShellFoundation`'s new `headerHeight` prop.
@@ -525,7 +525,7 @@ const sale: MantineColorsTuple = [
 // The owner's value `#478dec`, verbatim, at index **7** — the index Button `variant="filled"`
 // actually renders (this theme sets `primaryShade: 7`, see the `sale` comment above); hover reads
 // index 8. White on this value is 3.34:1, below WCAG AA's 4.5:1; the owner accepted it as is
-// ("залиш #478dec як є"). The other stops are derived with Mantine's own `lighten`/`darken`, so no
+// ("leave #478dec as it is" (translated)). The other stops are derived with Mantine's own `lighten`/`darken`, so no
 // second hex is invented. Consumers use `color="chat"`, never the hex.
 const chat: MantineColorsTuple = [
   lighten('#478dec', 0.84), // 0
@@ -541,7 +541,7 @@ const chat: MantineColorsTuple = [
 ]
 
 // Task 845 Pass 10 (owner-provided reference, 2026-09-19): the owner rejected the chart series'
-// original saturated palette ("дуже агресивна") and named a specific external reference —
+// original saturated palette ("very aggressive" (translated)) and named a specific external reference —
 // pinterest.com/ideas/warm-pastel-color-palette/959971831841/ — for a warm, muted replacement.
 // Each authoritative stop below is a pixel sampled directly from that reference page's own pinned
 // swatch images (Python PIL `getpixel`, not eyeballed/guessed), placed at index 4 — the same slot
@@ -736,8 +736,8 @@ export const theme = createTheme({
   other: {
     touchTarget: '2.75rem',  // 44px minimum
     mobileGate: '40em',      // 640px — P0 full-width gate
-    // Task 912 R21 — owner, 2026-10-03: "ціна по замовчуванню має бути темним кольором, наприклад #111111
-    // (треба зробити токен)"; restates D89-7 (2026-10-02). A reduced price keeps the brand colour.
+    // Task 912 R21 — owner, 2026-10-03: "the default price must be a dark colour, for example #111111
+    // (a token must be made)" (translated); restates D89-7 (2026-10-02). A reduced price keeps the brand colour.
     priceColor: { regular: '#111111' },
     // Task 879 (D81-7, R2, F5) — the site header's stacking level. No `--z-*` custom property is
     // emitted at runtime for this value (Task 718); kept as a plain theme number, consumed via a
@@ -1053,8 +1053,8 @@ export const theme = createTheme({
           height: 'auto',
         },
         // Task 567 round-2 Fix 1 (owner 2026-07-09): wordBreak was 'break-word', which breaks
-        // a word mid-character whenever a flex-squeezed row runs out of room (e.g. "Вторинна" ->
-        // "Вторин|на"). 'normal' + overflowWrap:'break-word' wraps at spaces first; a single
+        // a word mid-character whenever a flex-squeezed row runs out of room (e.g. uk "Secondary" ->
+        // "Second|ary"). 'normal' + overflowWrap:'break-word' wraps at spaces first; a single
         // token is only broken as the LAST resort when it alone can't fit its line (320px h-scroll
         // guard), never as the default behavior for a multi-word label in a tight row.
         // Task 923 (R33, owner D6): Mantine's compact buttons set `line-height: 1`, so a label that wraps stacked its lines on a

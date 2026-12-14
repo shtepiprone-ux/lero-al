@@ -192,7 +192,7 @@ const SCENARIOS = [
     // AuthSheet (src/modules/auth/components/AuthSheet.tsx) is a real controlled MantineDrawer
     // mounted globally via Header.tsx on every route, including the homepage. Task 832 — the
     // Favorites-heart guest opener this scenario used to click was removed by the owner's
-    // 2026-09-04 "скрізь" decision (Task 787, HeaderActions.tsx: guests never see Favorites) and
+    // 2026-09-04 "everywhere" (translated) decision (Task 787, HeaderActions.tsx: guests never see Favorites) and
     // has rendered nothing for guests since. The live guest openers are per-viewport-class:
     // >=768px (this gate's desktop-1024 cell) — the header's own guest login Button
     // (HeaderActions.tsx, `visibleFrom="md"`); <768px (this gate's mobile-320/375/390 cells) — the

@@ -39,7 +39,7 @@ export interface MantineDashboardLineChartProps {
    * context once; see `tooltipDateLabel` for the hover-detail label). */
   dateLabel: (date: string) => string
   /** The tooltip's own date label — a fuller, unambiguous date than the axis needs (e.g. "19
-   * вересня" vs the axis's bare "19"), since a hover target has room a dense per-point tick does
+   * September" in the uk genitive vs the axis's bare "19"), since a hover target has room a dense per-point tick does
    * not. Defaults to `dateLabel` when omitted (Task 845 Pass 10 — additive, backward compatible:
    * every pre-existing caller that never distinguished the two keeps its exact prior behaviour). */
   tooltipDateLabel?: (date: string) => string

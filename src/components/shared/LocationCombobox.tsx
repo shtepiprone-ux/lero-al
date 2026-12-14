@@ -43,7 +43,7 @@ interface Props {
   error?: string
   /** The field is disabled (Task 957 Revision 2, R2-7: the listing form while it is saved); passed to `MantineCombobox`. Default `false`. */
   disabled?: boolean
-  /** When provided together with onAddLocation, shows "+ Додати населений пункт" button */
+  /** When provided together with onAddLocation, shows "+ Add a settlement" button */
   regions?: RegionOption[]
   /** Admin callback to persist a new city; receives name + region_id, returns the new id */
   onAddLocation?: (data: { name_al: string; region_id: number }) => Promise<{ id?: number; error?: string }>

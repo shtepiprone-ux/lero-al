@@ -2,8 +2,8 @@
 //
 // This file is an implementation detail of AppImage.tsx.
 // Do NOT import from this file outside of:
-//   src/components/ui/AppImage.tsx
-//   src/components/ui/useAdaptiveImageConfig.ts
+//   src/design-system/media/AppImage.tsx
+//   src/design-system/media/useAdaptiveImageConfig.ts
 //
 // To add a new image variant: add an entry to VARIANTS below.
 // To add a new grid layout context: see src/lib/imageDelivery.ts.

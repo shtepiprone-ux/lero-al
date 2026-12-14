@@ -64,7 +64,7 @@ export type FilterChoiceGroupProps = FilterChoiceGroupMultipleProps | FilterChoi
  * own label and wraps onto a new row by the CONTAINER's real rendered width (flexbox), never a
  * viewport media query. This replaces three inline `SimpleGrid` compositions in
  * `ListingsFilters.tsx` whose responsive `cols` breakpoints keyed off viewport width, not the
- * drawer's own ~320px rendered width — forcing long labels (e.g. "Новобудова") into a
+ * drawer's own ~320px rendered width — forcing long labels (e.g. uk "New build") into a
  * too-narrow fixed column at any viewport ≥640px regardless of the drawer's real width.
  */
 export function FilterChoiceGroup(props: FilterChoiceGroupProps) {

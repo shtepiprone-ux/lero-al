@@ -12,8 +12,8 @@
  * string literal in a prop WILL fail check:stories — by design.
  *
  * Usage:
- *   node scripts/scaffold-story.mjs src/components/shared/MyComponent.tsx
- *   npm run new:story src/components/shared/MyComponent.tsx
+ *   node scripts/scaffold-story.mjs src/components/shared/<Component>.tsx
+ *   npm run new:story src/components/shared/<Component>.tsx
  *
  * Output: <componentDir>/<ComponentName>.stories.tsx  (colocated)
  *

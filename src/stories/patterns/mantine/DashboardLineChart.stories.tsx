@@ -97,7 +97,7 @@ function fixtureDate(dayIndex: number): string {
 const FROZEN_TODAY_ISO = '2026-07-30T00:00:00.000Z';
 
 // Monday of the ISO week containing `FROZEN_TODAY_ISO` — the owner-requested "always the current
-// week" anchor (2026-09-19: "тиждень завжди має бути поточний згідно актуальної дати").
+// week" anchor (2026-09-19: "the week must always be the current one by the actual date" (translated)).
 function currentWeekMonday(): Date {
   const anchor = new Date(FROZEN_TODAY_ISO);
   const day = anchor.getUTCDay(); // 0=Sun..6=Sat
@@ -113,7 +113,7 @@ function weekDate(dayIndex: number): string {
 }
 
 // A real calendar month (the 1st), January through December of the fixture year — never a fixed
-// day-count stride (Task 845 Pass 12, owner-reported: "рік починається завжди з січня" / a year
+// day-count stride (Task 845 Pass 12, owner-reported: "the year always starts from January" (translated) / a year
 // view must always start at January, and some charts showed a duplicated month name). The prior
 // `fixtureDate(i * 30)` stride both started mid-year (June, the fixture anchor's own month) and
 // produced a duplicate month label for some `i`, since 30 days does not evenly divide every real
@@ -190,12 +190,12 @@ function makeDateLabel(l: string, period: Period) {
   return (date: string) => String(new Date(date).getUTCDate());
 }
 // Owner-requested (2026-09-19, second round): the tooltip needs a fuller, unambiguous date than
-// the axis — "19 вересня" (day + full month), or a bare full month name ("вересень") when the
+// the axis — "19 September" (day + full month), or a bare full month name ("September") when the
 // period is year, since a year view's own point IS a whole month. A hover target has room a dense
 // per-point axis tick does not, so this is deliberately a DIFFERENT label than `dateLabel` above,
 // via `MantineDashboardLineChart`'s own additive `tooltipDateLabel` prop. `week`'s own tooltip
 // (Task 845 Pass 12, owner-requested) pairs the axis's bare weekday with the full date it stands
-// for — "Вт, 26 серпня" — since the axis alone doesn't say which calendar day "Tue" actually is.
+// for — "Tue, 26 August" — since the axis alone doesn't say which calendar day "Tue" actually is.
 function makeTooltipDateLabel(l: string, period: Period) {
   if (period === 'year') return (date: string) => formatMonthFull(date, l);
   if (period === 'week') return (date: string) => `${formatWeekdayShort(date, l)}, ${formatFullDate(date, l)}`;
@@ -210,7 +210,7 @@ function makeValueLabel(l: string) {
 // owner's 2026-09-19 correction) — never invented per-point axis text. `month`/`year` anchor off
 // the fixture's own first plotted point (`fixtureDate(0)`, always June 2026 in this fixture);
 // `week` anchors off the real current ISO week (`currentWeekMonday`, not the fixture month) and
-// shows its actual date range, e.g. "27 черв. - 3 лип." — the owner's explicit correction from an
+// shows its actual date range, e.g. "27 Jun - 3 Jul" — the owner's explicit correction from an
 // earlier "Week N" attempt, which stated a week NUMBER rather than the dates it actually covers.
 function makeScopeLabel(l: string, period: Period): string {
   if (period === 'week') {

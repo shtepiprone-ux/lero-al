@@ -7,7 +7,7 @@ import { FIXTURE_OLD_CREATED_AT, makeStateListing } from '@/stories/fixtures/car
 
 /**
  * Task 781 Phase 4 — `/listings` shell presentation: shell root, empty state, grid/list layout
- * and "Показати ще", migrated off shadcn `Button`/raw Tailwind grid onto Mantine
+ * and "Show more", migrated off shadcn `Button`/raw Tailwind grid onto Mantine
  * (`SimpleGrid`/`Stack`/`ThemeIcon`/`Button`). `:77` (`<Box visibleFrom="md">`) and `:85`
  * (`<MantineDrawer>`) were already Mantine (Task 775/778) and are unchanged.
  *

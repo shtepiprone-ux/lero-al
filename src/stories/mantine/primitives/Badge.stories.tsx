@@ -58,7 +58,7 @@ export const Default: Story = {
             <MantineBadge variant="tone" tone="success" size="lg">{t('admin_status_active')}</MantineBadge>
           </MantineStorySection>
 
-          {/* Negative flow: long uk label ("Заблокований") — no clip at 320px */}
+          {/* Negative flow: long uk label (uk "Blocked") — no clip at 320px */}
           <MantineStorySection label={t('badge_caption_long_label')}>
             <MantineBadge variant="tone" tone="danger">{t('badge_blocked')}</MantineBadge>
             <MantineBadge variant="tone" tone="warning">{t('admin_status_pending')}</MantineBadge>

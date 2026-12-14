@@ -53,6 +53,22 @@ function collectKeys(obj, prefix = '') {
   return keys
 }
 
+// ── the site of a manifest entry ────────────────────────────────────────────
+
+// A call of a translator (`t`, `tl`, `tu`, `tListing`, `safeT(t, ...)`) whose first argument is not a plain string.
+const DYNAMIC_CALL = /\b(?:t[a-z]?|t[A-Z]\w*|safeT)\s*\(\s*(?:t\s*,\s*)?(?!['"][^'"]*['"]\s*[,)])[^)\s]/
+
+function siteHoldsCall(entry) {
+  const site = /^(\S+):(\d+)$/.exec(entry.site)
+  if (!site) return false
+  let lines
+  // one read, no separate existence check before it (Task 951, CodeQL js/file-system-race)
+  try { lines = readFileSync(resolve(ROOT, site[1]), 'utf8').split('\n') } catch { return false }
+  const line = lines[Number(site[2]) - 1]
+  if (Number(site[2]) < 1 || line === undefined) return false
+  return DYNAMIC_CALL.test(line) || entry.keys.some((k) => line.includes(`'${k}'`) || line.includes(`"${k}"`))
+}
+
 // ── load locale files ───────────────────────────────────────────────────────
 
 const keySets = {}
@@ -105,6 +121,13 @@ for (const entry of manifest.entries) {
   seenManifestIds.add(entry.id)
   if (typeof entry.site !== 'string' || !entry.site) {
     console.error(`❌ check:i18n-dynamic — malformed manifest entry "${entry.id}": "site" must be a non-empty string.`)
+    process.exit(1)
+  }
+  // The site is the line of the call (owner, 2026-12-13, translated: "fix these holes at once and cover the gaps with
+  // gates"; 29 of 34 sites named a line past the end of their file or a line with no translation call, after the code
+  // moved): "<file>:<line>", the line holds a translation call whose key is built at run time, or names a key of the entry.
+  if (!siteHoldsCall(entry)) {
+    console.error(`❌ check:i18n-dynamic — manifest entry "${entry.id}": "site" must be "<file>:<line>", a line of an existing file that holds a translation call whose key is built at run time or is one of the entry's keys; "${entry.site}" is not.`)
     process.exit(1)
   }
   if (typeof entry.namespace !== 'string' || !entry.namespace) {

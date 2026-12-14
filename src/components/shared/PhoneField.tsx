@@ -128,7 +128,7 @@ export function PhoneField({
 
   // Country options:
   //  label        → compact trigger text: "🇦🇱 +355"
-  //  dropdownLabel → localized name shown in dropdown items: "🇦🇱 Shqipëri" (sq) / "🇦🇱 Албанія" (uk)
+  //  dropdownLabel → localized name shown in dropdown items: "🇦🇱 Shqipëri" (sq) / "🇦🇱 Albania" (uk, in Cyrillic)
   //  description  → dial code shown as muted secondary text in dropdown
   //  searchText   → all 4 locale names concatenated for cross-language search
   const countryOptions = useMemo(() =>

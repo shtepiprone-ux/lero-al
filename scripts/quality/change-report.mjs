@@ -18,7 +18,9 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { isEntryPoint } from '../lib/entry-point.mjs';
+import { codeComments } from './check-files.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DAY = 24 * 60 * 60 * 1000;
@@ -92,11 +94,12 @@ export function untestedSourceChange(changes) {
   return source.length && !tests.length ? source : [];
 }
 
-/** Signals that a test file asserts less than before. */
+/** Signals that a test file asserts less than before. Assertions are Vitest's `expect` and node:test's `assert`
+ *  (`assert(x)`, `assert.equal(…)`, `assert.ok(…)`, …). */
 export function testWeakening(before, after) {
   const flags = [];
   const cases = /\b(?:it|test)(?:\.(?:each\([^)]*\)|skip|only|todo|concurrent))?\s*\(/g;
-  const expects = /\bexpect(?:\.soft)?\s*\(/g;
+  const expects = /\bexpect(?:\.soft)?\s*\(|\bassert(?:\.\w+)?\s*\(/g;
   const disabled = /\b(?:it|test|describe)\.(?:skip|todo|only)\b|\bx(?:it|describe)\s*\(/g;
   const [c0, c1] = [count(before, cases), count(after, cases)];
   const [e0, e1] = [count(before, expects), count(after, expects)];
@@ -105,6 +108,131 @@ export function testWeakening(before, after) {
   if (e1 < e0) flags.push(`assertions ${e0} → ${e1}`);
   if (d1 > d0) flags.push(`skip/todo/only ${d0} → ${d1}`);
   return flags;
+}
+
+// ---- Checklist A9 and A10 (owner, 2026-12-13, translated: "all the rules for all models must be covered by tests
+// (gates)"): a change that weakens a check or switches off a security control, read from a file before and after it.
+// The Stop hook (.claude/tools/checklist-gate.mjs) refuses a turn that makes one without the owner's decision asked in
+// the turn; the change report lists them on the pull request. ----
+
+const CODE_FILE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+const GATE_FILE = /^(?:scripts\/quality\/|scripts\/check-[^/]+\.mjs$|\.claude\/tools\/|\.githooks\/)/;
+const SUPPRESSION = /\beslint-disable(?:-next-line|-line)?\b|@ts-(?:ignore|expect-error|nocheck)\b|\b(?:istanbul|c8|v8) ignore\b/g;
+const ruleIds = (text) => new Set([...String(text).matchAll(/\bfinding\(\s*['"`]([\w-]+)['"`]/g)].map((m) => m[1]));
+const jsonOf = (text) => { try { return JSON.parse(text); } catch { return null; } };
+
+const requireCjs = createRequire(import.meta.url);
+let ts;
+/** A JS or TS file read by the TypeScript parser: `code`, its text with every comment, string, template, regular
+ *  expression and JSX text blanked (lines kept), so a test, an assertion or a call written as data or commented out does
+ *  not count; and `comments`, its comments alone, where a suppression lives. Any other file, or one that does not parse,
+ *  is its text for both. */
+export function codeParts(rel, text) {
+  const body = String(text ?? '');
+  if (!CODE_FILE.test(rel) || !body) return { code: body, comments: body };
+  ts ??= requireCjs('typescript');
+  const kind = /\.tsx$/i.test(rel) ? ts.ScriptKind.TSX : /\.(ts|mts|cts)$/i.test(rel) ? ts.ScriptKind.TS : /\.jsx$/i.test(rel) ? ts.ScriptKind.JSX : ts.ScriptKind.JS;
+  const sf = ts.createSourceFile(rel, body, ts.ScriptTarget.Latest, true, kind);
+  if (sf.parseDiagnostics?.length) return { code: body, comments: body };
+  const chars = body.split('');
+  const blank = (pos, end) => { for (let i = pos; i < end; i++) if (chars[i] !== '\n' && chars[i] !== '\r') chars[i] = ' '; };
+  const K = ts.SyntaxKind;
+  const data = new Set([K.StringLiteral, K.NoSubstitutionTemplateLiteral, K.TemplateHead, K.TemplateMiddle, K.TemplateTail, K.RegularExpressionLiteral, K.JsxText]);
+  const visit = (n) => { if (data.has(n.kind)) blank(n.getStart(sf), n.end); else for (const c of n.getChildren(sf)) visit(c); };
+  visit(sf);
+  const comments = [];
+  for (const r of codeComments(body, sf, ts)) { comments.push(body.slice(r.pos, r.end)); blank(r.pos, r.end); }
+  return { code: chars.join(''), comments: comments.join('\n') };
+}
+
+/** Checklist A9: what a change of `rel` loosens: fewer test cases or assertions, a new skip/only/todo, a new lint or
+ *  type or coverage suppression, a rule id a gate no longer reports, fewer CI steps or a new continue-on-error, fewer
+ *  denied or ask-first permissions or hooks, a longer allowlist. `before` is '' for a new file. */
+export function checkWeakenings(rel, before, after) {
+  const out = [];
+  const b = String(before ?? '');
+  const a = String(after ?? '');
+  const [pb, pa] = [codeParts(rel, b), codeParts(rel, a)];
+  if (TEST_FILE.test(rel)) out.push(...testWeakening(pb.code, pa.code));
+  if (CODE_FILE.test(rel)) {
+    const [s0, s1] = [count(pb.comments, SUPPRESSION), count(pa.comments, SUPPRESSION)];
+    if (s1 > s0) out.push(`lint, type or coverage suppressions ${s0} → ${s1}`);
+  }
+  if (GATE_FILE.test(rel)) {
+    const kept = ruleIds(a);
+    const gone = [...ruleIds(b)].filter((id) => !kept.has(id));
+    if (gone.length) out.push(`gate rule ids no longer reported: ${gone.join(', ')}`);
+  }
+  if (/^\.github\/workflows\/.+\.ya?ml$/.test(rel)) {
+    const steps = /^\s*-\s+(?:name|uses|run):/gm;
+    const [n0, n1] = [count(b, steps), count(a, steps)];
+    if (n1 < n0) out.push(`workflow steps ${n0} → ${n1}`);
+    const soft = /^\s*continue-on-error:\s*true\b|^\s*if:\s*\$?\{?\{?\s*false\b/gm;
+    const [f0, f1] = [count(b, soft), count(a, soft)];
+    if (f1 > f0) out.push(`steps that cannot fail or never run ${f0} → ${f1}`);
+  }
+  if (/^\.claude\/settings(?:\.local)?\.json$/.test(rel)) {
+    const [p0, p1] = [jsonOf(b), jsonOf(a)];
+    for (const k of ['deny', 'ask']) {
+      const [x0, x1] = [p0?.permissions?.[k]?.length ?? 0, p1?.permissions?.[k]?.length ?? 0];
+      if (x1 < x0) out.push(`permissions.${k} ${x0} → ${x1}`);
+    }
+    const hooks = (p) => JSON.stringify(p?.hooks ?? {}).match(/"command":/g)?.length ?? 0;
+    if (hooks(p1) < hooks(p0)) out.push(`hook commands ${hooks(p0)} → ${hooks(p1)}`);
+  }
+  if (rel === '.gitleaksignore') {
+    const lines = (t) => t.split('\n').filter((l) => l.trim() && !l.trim().startsWith('#')).length;
+    if (lines(a) > lines(b)) out.push(`secret-scan ignores ${lines(b)} → ${lines(a)}`);
+  }
+  if (rel === 'scripts/mojibake-allowlist.json') {
+    const size = (t) => { const j = jsonOf(t); return Array.isArray(j) ? j.length : j && typeof j === 'object' ? JSON.stringify(j).length : 0; };
+    if (size(a) > size(b)) out.push('the mojibake allowlist grew');
+  }
+  return out;
+}
+
+/** Whether a change of `rel` can weaken a check or a control: the files checkWeakenings and controlWeakenings read. */
+export const mayWeaken = (rel) => TEST_FILE.test(rel) || CODE_FILE.test(rel) || GATE_FILE.test(rel) || /\.sql$/i.test(rel)
+  || /^\.github\/workflows\/.+\.ya?ml$/.test(rel) || /^\.claude\/settings(?:\.local)?\.json$/.test(rel)
+  || rel === '.gitleaksignore' || rel === 'scripts/mojibake-allowlist.json';
+
+const NOT_TEST = (rel) => !TEST_FILE.test(rel) && !/\.stories\.tsx?$/.test(rel);
+const POLICIES = /\bcreate\s+policy\s+(?:if\s+not\s+exists\s+)?("[^"]+"|[\w$]+)/gi;
+const DROPS = /\bdrop\s+policy\s+(?:if\s+exists\s+)?("[^"]+"|[\w$]+)/gi;
+const names = (text, re) => new Set([...String(text).matchAll(re)].map((m) => m[1].replace(/"/g, '').toLowerCase()));
+const sqlCode = (text) => String(text).replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** Checklist A10: what a change of `rel` switches off: fewer CAPTCHA checks or rate-limit checks in product code, a
+ *  security header gone from src/lib/security/headers.ts, and in SQL a policy dropped and not created again, row level
+ *  security disabled or no longer forced, or a policy that lets every row through (`using (true)`, `with check (true)`). */
+export function controlWeakenings(rel, before, after) {
+  const out = [];
+  const b = String(before ?? '');
+  const a = String(after ?? '');
+  if (/^src\//.test(rel) && CODE_FILE.test(rel) && NOT_TEST(rel)) {
+    const [cb, ca] = [codeParts(rel, b).code, codeParts(rel, a).code];
+    for (const [what, re] of [['CAPTCHA checks', /\bverifyTurnstile\s*\(|\w+WithCaptcha\s*\(/g], ['rate-limit checks', /\b\w*[rR]ateLimit\w*\s*\(/g]]) {
+      const [n0, n1] = [count(cb, re), count(ca, re)];
+      if (n1 < n0) out.push(`${what} ${n0} → ${n1}`);
+    }
+  }
+  if (rel === 'src/lib/security/headers.ts') {
+    const keys = (t) => new Set([...t.matchAll(/\bkey:\s*'([A-Za-z-]+)'/g)].map((m) => m[1]));
+    const kept = keys(a);
+    const gone = [...keys(b)].filter((k) => !kept.has(k));
+    if (gone.length) out.push(`security headers gone: ${gone.join(', ')}`);
+  }
+  if (/\.sql$/i.test(rel)) {
+    const [sb, sa] = [sqlCode(b), sqlCode(a)];
+    const created = names(sa, POLICIES);
+    const dropped = [...names(sa, DROPS)].filter((n) => !created.has(n) && !names(sb, DROPS).has(n));
+    if (dropped.length) out.push(`policies dropped and not created again: ${dropped.join(', ')}`);
+    for (const [what, re] of [['row level security disabled', /\bdisable\s+row\s+level\s+security\b/gi], ['row level security no longer forced', /\bno\s+force\s+row\s+level\s+security\b/gi], ['policies that let every row through', /\b(?:using|with\s+check)\s*\(\s*true\s*\)/gi]]) {
+      const [n0, n1] = [count(sb, re), count(sa, re)];
+      if (n1 > n0) out.push(`${what} ${n0} → ${n1}`);
+    }
+  }
+  return out;
 }
 
 /** Lockfile entries that resolve outside the npm registry or carry no integrity hash. */
@@ -210,12 +338,14 @@ export function run(base, head, now = Date.now()) {
   lines.push('### Added lines the secret scan skips (inline allow marker; the owner reads each)', '');
   lines.push(...(markers.length ? markers.map((m) => `- \`${m}\``) : ['None.']), '');
 
-  lines.push('### Tests deleted or weakened', '');
+  lines.push('### Tests deleted, checks weakened (A9) and security controls switched off (A10)', '');
   const testFlags = [];
-  for (const c of changes.filter((x) => TEST_FILE.test(x.from ?? x.path))) {
-    if (c.code === 'D') { testFlags.push(`- \`${c.path}\` deleted`); continue; }
-    if (c.code !== 'M' && c.code !== 'R') continue;
-    const flags = testWeakening(show(base, c.from ?? c.path) ?? '', show(head, c.path) ?? '');
+  for (const c of changes) {
+    if (c.code === 'D') { if (TEST_FILE.test(c.path) || GATE_FILE.test(c.path)) testFlags.push(`- \`${c.path}\` deleted`); continue; }
+    if (!['A', 'M', 'R', 'C'].includes(c.code)) continue;
+    const before = c.code === 'A' ? '' : show(base, c.from ?? c.path) ?? '';
+    const after = show(head, c.path) ?? '';
+    const flags = [...checkWeakenings(c.path, before, after), ...controlWeakenings(c.path, before, after)];
     if (flags.length) testFlags.push(`- \`${c.path}\`: ${flags.join('; ')}`);
   }
   lines.push(...(testFlags.length ? testFlags : ['None.']), '');

@@ -5,7 +5,7 @@
  * Usage:
  *   npm run check:kickoff-evidence
  *   KICKOFF_EVIDENCE_BASE_SHA=<base> KICKOFF_EVIDENCE_HEAD_SHA=<head> npm run check:kickoff-evidence
- *   node scripts/check-kickoff-evidence.mjs --files tasks/Sprints/Sprint_90_kickoff_prompt_Task_920.md
+ *   node scripts/check-kickoff-evidence.mjs --files tasks/Sprints/<kickoff>.md
  *   npm run check:kickoff-evidence:verify
  */
 

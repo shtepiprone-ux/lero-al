@@ -192,7 +192,7 @@ function evalGridSection(args) {
   // A grid renders no `.wrapper`/`RailControls` of its own (MantineListingCardTrack.tsx early-
   // returns for `mode==='grid'`) — match the SAME CSS-module class markers `RAIL_SELECTOR`/the
   // rail's `.control` use, not a locale-text heuristic (an aria-label substring match previously
-  // caught the card's OWN "Copy listing ID" button, whose uk string also contains "оголошення").
+  // caught the card's OWN "Copy listing ID" button, whose uk string also contains the uk word for "listing").
   const strayControls = Array.from(grid.querySelectorAll('button[class*="MantineListingCardTrack"][class*="control"]'));
   return {
     columnCount,

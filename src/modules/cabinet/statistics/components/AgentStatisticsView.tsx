@@ -84,7 +84,7 @@ function sparklineOf(points: ActivityPoint[], metric: ActivityMetric): Dashboard
  * references by Task 891 §2.1: KPI mini-charts, the activity area chart, the top-listings bar chart
  * and the portfolio donut). Composes only the 843-846/845/889 canonical patterns and 848/849's data;
  * the 791 server→client boundary lesson: this is the client boundary — it receives only serializable
- * data/strings/numbers from `src/app/[locale]/cabinet/statistics/page.tsx` and owns every callback
+ * data/strings/numbers from `src/app/[locale]/(site)/cabinet/statistics/page.tsx` and owns every callback
  * itself (period/table changes and pagination all become a `router.replace`, never a function prop
  * crossing the server/client boundary).
  */

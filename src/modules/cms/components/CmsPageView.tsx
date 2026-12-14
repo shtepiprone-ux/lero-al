@@ -9,7 +9,7 @@ export interface CmsPageViewProps {
 
 /**
  * Task 869 — presentational server component for the public CMS route
- * (`src/app/[locale]/[slug]/page.tsx`). Plain data in, JSX out: locale resolution, the `sq`
+ * (`src/app/[locale]/(site)/[slug]/page.tsx`). Plain data in, JSX out: locale resolution, the `sq`
  * fallback and every `notFound()` decision stay in the route (§10.3). No hooks, no network, no
  * `'use client'`.
  *

@@ -85,7 +85,8 @@ export const kickoffHash = (body) => createHash('sha256').update(String(body).re
 // Kickoffs written before the rule, each with the sha256 of its text on 2026-11-16. A listed kickoff whose text differs
 // has been revised since, and is held to the rule like any other (Task 956 Review 6, F22).
 export const CAUSE_GRANDFATHERED = new Map([
-  ['926', 'af68a6807ae740a2015cb8ca8dbad0936a0acc648efb78c395cc14d50115be49'],
+  // 926: its text with the Ukrainian quotes and labels translated on 2026-12-13, because project files are English only, the site's Ukrainian text kept verbatim in a code span (owner, 2026-12-13, "Allow the quote"); no design change (owner, 2026-12-13, A11)
+  ['926', 'e40015e21fb0de54e34dd84c6067a3f7139df187171d5530821d813b207cd360'],
   ['939', '0ecb856e27e4aa21c3162fa7f52cd913ad41b9a03e6361a480c0226d66662b54'],
   ['945', '1d83a7d73fc2e07c37a7118c064a777954e057f2b6d715416d370814cb9ad595'],
   ['947', 'b6020fe3733e267d50a0088b95e45c7a9fb4e1aea356759aa973e650b91f14f2'],
@@ -98,14 +99,17 @@ export const CAUSE_GRANDFATHERED = new Map([
   ['953', 'b10536cbdee8e2da96847502354e7debb33d72fafd883cd0f05f3358a0772ec2'],
   ['954', '3d232dd0cd9eb1f5f04220611fd430f4d8f17b6e6ff3338de893d0d6007f4646'],
   ['955', 'bd2148064d63723bc0d756ce52c9185ea2d542a2ee0b008b41d245acd39319dc'],
-  ['957', '14c70fdca0575335097e13773f2945fada9e3ebc1f83292ae85580b588a8ac01'],
+  // 957: its text with the Ukrainian quotes and labels translated on 2026-12-13, because project files are English only, the site's Ukrainian text kept verbatim in a code span (owner, 2026-12-13, "Allow the quote"); no design change (owner, 2026-12-13, A11)
+  ['957', '006bef69f393f318c4b25ffc10832f43f422e78542e9ce713424c1bbfe0f2168'],
   // 958: its text with the "## OWASP" Secrets_Management quote replaced on 2026-12-09, because the remap of Task 1186 moved the old one to CI_CD_Security; no design change (owner, 2026-12-09, O1189-4)
   ['958', '08eadd16fc44edef0347a1bf1fa6845365de5cf82771ca37002f550bd0a44a9a'],
   ['959', '575dab5fb22fdb1011dfa45e8c94f56381060b853610c44ad8a8aa2cdcfed4dd'],
   ['962', '4bd89a630299e1b1681cd45baf790c0e824c0a0a3c2c8e67b3fedbc1c1d8d858'],
   ['963', '323199cdcaebf74fcb04aa11a2893789ef8a0d4cc6974e9af7375c9b0e3f1762'],
-  ['964', '7f74cf0292fbc40bff0d9ce4265e113e63c27944ea791db5a884618ee5a8dca0'],
-  ['965', '01cc7f3a1ee44ab396c9cb5ac56b9ee0ca07b115604a1a5d4eb58e81ceb83d5f'],
+  // 964: its text with the Ukrainian quotes and labels translated on 2026-12-13, because project files are English only; no design change (owner, 2026-12-13, A11)
+  ['964', '5cbeae4beae2dd1a75f595a0f2b556fd569ca950ad3feccc032b7556e4f6055e'],
+  // 965: its text with the Ukrainian quotes and labels translated on 2026-12-13, because project files are English only; no design change (owner, 2026-12-13, A11)
+  ['965', '5df32d37f8aa2f265bc5bcc2b9753663cb811c99443e05b403975d5e946e5242'],
   ['967', '8f3ba3d9990a0c194ac107952440496ad5d12a33761656daf9bf597f70cdb2d2'],
   ['968', 'bf5fb2c03c90c831d24385f1e7e43789536940a93236ddc6aa5e5f1f5153c8ca'],
   ['969', 'b1e6ac561e7acb932ded22d291f5d849af2cafff4081e69bf33721ed6825fd70'],
@@ -168,6 +172,8 @@ export function checkFile(rel, buf, { exists = inRepository } = {}) {
   }
   const inv = INVISIBLE.exec(body) ?? /\uFEFF/.exec(body);
   if (inv) out.push(finding('invisible-character', `U+${inv[0].codePointAt(0).toString(16).toUpperCase().padStart(4, '0')} — write it as an escape (\\u....) in code; remove it from prose`, lineOf(body, inv.index)));
+  const ru = RUSSIAN_LETTER.exec(body);
+  if (ru) out.push(finding('russian', `U+${ru[0].codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}, a letter Ukrainian does not have: project files are English and the site's Ukrainian is in messages/uk.json; test data writes it as an escape (\\u....) (checklist A11)`, lineOf(body, ru.index)));
   const conflict = /^(?:<{7}|>{7})(?: |$)/m.exec(body);
   if (conflict && /^={7}$/m.test(body)) out.push(finding('merge-conflict', 'merge conflict marker', lineOf(body, conflict.index)));
   for (const [name, re] of SECRET_PATTERNS) {
@@ -189,20 +195,34 @@ export function checkFile(rel, buf, { exists = inRepository } = {}) {
     const kind = /\.tsx$/i.test(rel) ? t.ScriptKind.TSX : /\.(ts|mts|cts)$/i.test(rel) ? t.ScriptKind.TS : /\.jsx$/i.test(rel) ? t.ScriptKind.JSX : t.ScriptKind.JS;
     const sf = t.createSourceFile(rel, body, t.ScriptTarget.Latest, false, kind);
     for (const d of (sf.parseDiagnostics ?? []).slice(0, 3)) out.push(finding('syntax', t.flattenDiagnosticMessageText(d.messageText, ' '), lineOf(body, d.start ?? 0)));
-    out.push(...productCodeFindings(rel, body));
+    out.push(...productCodeFindings(rel, body), ...gitEnvFindings(rel, body, sf, t));
+    const cc = commentCyrillicInCode(body, sf, t);
+    if (cc) out.push(finding('not-english', `"${cc.word}" in a comment: a comment is English, the site's Ukrainian stays in strings and messages/ (checklist A11)`, cc.line));
+    for (const p of commentStalePaths(rel, body, sf, t, exists)) out.push(finding('stale-path', `a comment names \`${p.target}\`, which is not in the repository — point to the current file, or say on the same line that it was removed`, p.line));
+    const tn = testNameCyrillic(body, sf, t);
+    if (tn) out.push(finding('not-english', `"${tn.word}" in a test name: a test name is English; the locale text it checks goes in the test body (checklist A11)`, tn.line));
   } else if (ext === '.css') {
-    try { postcssParse().parse(body, { from: rel }); } catch (e) { out.push(finding('css', e.reason ?? e.message, e.line)); }
+    let root = null;
+    try { root = postcssParse().parse(body, { from: rel }); } catch (e) { out.push(finding('css', e.reason ?? e.message, e.line)); }
+    const cc = root && commentCyrillicInCss(root);
+    if (cc) out.push(finding('not-english', `"${cc.word}" in a comment: a comment is English (checklist A11)`, cc.line));
   } else if (ext === '.sql') {
     const err = sqlStructure(body);
     if (err) out.push(finding('sql', err.message, err.line));
+    const cc = !err && sqlCommentCyrillic(body);
+    if (cc) out.push(finding('not-english', `"${cc.word}" in a comment: a comment is English, the Ukrainian a migration writes as data stays in its strings (checklist A11)`, cc.line));
   } else if (ext === '.svg') {
     const m = /<script\b|\son[a-z]+\s*=|javascript:/i.exec(body);
     if (m) out.push(finding('svg-active-content', 'script, event handler or javascript: URL in an SVG', lineOf(body, m.index)));
   } else if (ext === '.md') {
+    const cy = cyrillicIn(markdownProse(body));
+    if (cy) out.push(finding('not-english', `"${cy.word}": project files are English only, Ukrainian is for talking in the sessions; translate it (the owner's words faithfully); the site's Ukrainian text is quoted verbatim only inside a code span or a code block (checklist A11)`, cy.line));
     for (const l of brokenLinks(rel, body, exists)) out.push(finding('broken-link', `relative link target does not exist: ${l.target}`, l.line));
     for (const p of stalePaths(rel, body, exists)) {
       out.push(p.script
         ? finding('stale-path', `names \`${p.target}\`, which is not a package.json script — name the current command, or say on the same line that it was removed`, p.line)
+        : p.kind === 'route' ? finding('stale-path', `names the route \`${p.target}\`, which no page or route handler under src/app serves — name the current route, or say on the same line that it was removed`, p.line)
+        : p.kind === 'key' ? finding('stale-path', `names the message key \`${p.target}\`, which messages/en.json does not have — name the current key, or say on the same line that it was removed`, p.line)
         : finding('stale-path', `names \`${p.target}\`, which is not in the repository — point to the current file, or say on the same line that it was removed`, p.line));
     }
     out.push(...ledgerFindings(rel, body, exists));
@@ -213,8 +233,19 @@ export function checkFile(rel, buf, { exists = inRepository } = {}) {
       out.push(...kickoffFindings(body, { task }), ...reviewSectionFindings(body, task), ...owaspFindings(rel, body));
     }
   }
+  // Every other text file (JSON, YAML, text, HTML, PowerShell, shell, a patch) holds no Cyrillic at all, unless it is
+  // the site's own words: messages/, or what a page or a Story printed, captured as evidence (owner, 2026-12-13: two
+  // review ledgers quoted the owner in Ukrainian and a Sprint 0 task was a .txt; code, CSS, SQL and Markdown have
+  // their own checks above).
+  if (!CODE_EXT.test(rel) && !['.css', '.sql', '.md'].includes(ext) && !CYRILLIC_DATA.test(rel)) {
+    const cy = cyrillicIn(body);
+    if (cy) out.push(finding('not-english', `"${cy.word}": project files are English only; the site's Ukrainian is in messages/, and a captured page belongs in docs/sessions/evidence/ (checklist A11)`, cy.line));
+  }
   return out;
 }
+
+// The site's own words: its messages, and what its pages and Stories printed, captured as evidence of a check.
+export const CYRILLIC_DATA = /^(?:messages\/|docs\/sessions\/evidence\/|docs\/sessions\/assets\/|docs\/sessions\/[^/]+-assets\/|docs\/reviews\/artifacts\/)/;
 
 let repoPaths;
 /** True when the repository-relative path is a tracked or untracked-not-ignored file, or a folder holding one: what a
@@ -245,20 +276,30 @@ export function existsFor(rel) {
 }
 
 // Records of the past keep the paths they had; everything else is policy or reference an agent acts on.
-const HISTORY_DOC = /^(docs\/(sessions|reviews|governance-reports)\/|docs\/backlog-archive\.md$|tasks\/|reports\/)/;
+// docs/rules/migration/<date>/ holds the rule texts as they were before a migration, verbatim, for rules-migration.test.mjs.
+const HISTORY_DOC = /^(docs\/(sessions|reviews|governance-reports)\/|docs\/rules\/migration\/|docs\/backlog-archive\.md$|tasks\/|reports\/)/;
 const INLINE_PATH = /`((?:\.github|\.claude|\.githooks|\.storybook|\.agents|scripts|src|docs|supabase|messages|public|playwright)\/[^`\s]+?)(?::\d+(?:[-,]\d+)*)?`/g;
-// A line that itself says the file is gone, or that the work will create it, may name a path that is not there.
-export const PATH_HISTORY_LINE = /\b(removed|deleted|retired|replaced|superseded|no longer|renamed|moved|was|were|legacy|former|creates?|adds?|new|will|gitignored|not in git|not exist|local only)\b/i;
+// A line that itself says the file is gone, or that the work will create it, may name a path that is not there. Only
+// words that say so: "was", "were", "new", "will", "adds" and "legacy" alone say nothing about a file (2026-12-13: "The new
+// hook `.claude/tools/<name>.mjs`" and "Agents will run `node scripts/<name>.mjs`" passed with neither file in the
+// repository).
+export const PATH_HISTORY_LINE = /\b(removed|deleted|retired|replaced|superseded|no longer|renamed|moved|former|creates?|will (?:be )?(?:created|added|written|made)|to be created|gitignored|not in git|not exist|local[- ]only|is gone|are gone|generates)\b/i;
 
 /** Inline-code repository paths in an active document that point at nothing (rules naming deleted hooks, docs naming
  *  deleted components): an agent following them acts on a file that does not exist. */
-export function stalePaths(rel, body, exists) {
+export function stalePaths(rel, body, exists, refs = {}) {
   if (HISTORY_DOC.test(rel)) return [];
   const out = [];
   let fence = false;
   body.split('\n').forEach((line, i) => {
     if (/^\s*(```|~~~)/.test(line)) { fence = !fence; return; }
-    if (fence || PATH_HISTORY_LINE.test(line)) return;
+    if (PATH_HISTORY_LINE.test(line)) return;
+    // The file a command runs exists, in a code span or a code block, in whatever folder (owner, 2026-12-13,
+    // translated: "write a script for such gaps right away"): docs/qa-rules.md told agents to run
+    // `node qa-import/validate-ui-navigation.mjs`, a file in no commit, and INLINE_PATH reads only a code span that
+    // starts with a path in one of the repository's own top folders.
+    for (const target of commandFiles(line, fence)) if (!exists(target)) out.push({ target, line: i + 1 });
+    if (fence) return;
     for (const m of line.matchAll(INLINE_PATH)) {
       if (/[*{}<>$|#?]|\.\.|\u2026|YYYY|NNN/.test(m[1])) continue;
       const target = m[1].replace(/[.,;:)]+$/, '').replace(/\/+$/, '');
@@ -267,8 +308,156 @@ export function stalePaths(rel, body, exists) {
     for (const m of line.matchAll(NPM_RUN)) {
       if (!scripts().has(m[1])) out.push({ target: `npm run ${m[1]}`, line: i + 1, script: true });
     }
+    // A code span that names a file in any other folder, a route of the site or a message key names one that exists
+    // (owner, 2026-12-13): docs/qa-rules.md named `qa-import/qa-test-suite.json` and the routes `/admin/badges` and
+    // `/admin/pages-admin`, none of which exists.
+    for (const m of line.matchAll(/`([^`\s]+)`/g)) {
+      const ref = missingReference(m[1], exists, { ...refs, rel, line });
+      if (ref) out.push({ ...ref, line: i + 1 });
+    }
   });
   return out;
+}
+
+const TOP_FOLDER = /^(?:\.github|\.claude|\.githooks|\.storybook|\.agents|scripts|src|docs|supabase|messages|public|playwright)\//;
+const OTHER_FILE = /^[\w.-]+(?:\/[\w.@()[\]-]+)+\.(?:mjs|cjs|js|jsx|ts|tsx|mts|cts|json|jsonl|md|sql|ya?ml|css|ps1|sh|py|txt|html|svg)$/;
+const SEGMENT = String.raw`(?:[\w.-]+|\[\[?(?:\.\.\.)?\w+\]\]?)`;
+const ROUTE = new RegExp(String.raw`^\/${SEGMENT}(?:\/${SEGMENT})*\/?$`);
+const MESSAGE_KEY = /^[a-z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+$/;
+const FILE_EXT = /\.(?:mjs|cjs|js|jsx|ts|tsx|mts|cts|json|jsonl|md|sql|ya?ml|css|ps1|sh|py|txt|html|svg|png|jpg|log|env|lock|toml)$/i;
+const LOCALE_PREFIX = /^\/(?:sq|en|uk|it)(?=\/|$)/;
+// A file inside an archive (`demo_tailadmin_com.zip/css/style.css`) or on a site (`demo.tailadmin.com/tooltips.html`).
+const ELSEWHERE = /^(?:[\w.-]+\.(?:zip|tar|tgz|gz|7z)|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|io|dev|app|al|co|so))\//i;
+let ignoredTops;
+/** The top folders the root .gitignore names (`/node_modules`, `/.screenshots/`): a tool's output or local evidence,
+ *  never in the repository, so a document's path into one names no repository file. */
+export function ignoredTop(p, root = ROOT) {
+  if (!ignoredTops) {
+    ignoredTops = new Set();
+    try {
+      for (const raw of readFileSync(path.join(root, '.gitignore'), 'utf8').split('\n')) {
+        const m = /^\/?([\w.-]+)\/?\s*$/.exec(raw.trim());
+        if (m && !raw.trim().startsWith('!')) ignoredTops.add(m[1]);
+      }
+    } catch { /* no .gitignore: none */ }
+  }
+  return ignoredTops.has(p.split('/')[0]);
+}
+
+/** What one code span names that does not exist: a file outside INLINE_PATH's folders, a route of the site, or a key of
+ *  `messages/en.json`; null when it names none, or one that exists. */
+export function missingReference(span, exists, { routes = appRoutes(), keys = messageKeys(), rel = '', line = '', tails = null } = {}) {
+  const s = span.replace(/[.,;:]+$/, '');
+  if (/[*{}<>$|#?]|\.\.(?!\.)|…|YYYY|NNN/.test(s.replace(/\[\[?\.\.\.\w+\]\]?/g, ''))) return null;
+  if (OTHER_FILE.test(s) && !TOP_FOLDER.test(s) && !/^(?:node|https?|file):/.test(s)) {
+    // A short path is read the way a reader finds it: from the root, from the document's folder, or as the tail of a
+    // file of the repository (`admin/page.tsx` for `src/app/[locale]/admin/page.tsx`); a tool's output folder is
+    // gitignored and never in it.
+    if (ignoredTop(s) || ELSEWHERE.test(s) || gitIgnored(s)) return null;
+    const near = path.posix.normalize(path.posix.join(path.posix.dirname(rel), s));
+    if (exists(s) || exists(near)) return null;
+    return (tails ?? repositoryTails(rel)).has(s) ? null : { target: s, kind: 'file' };
+  }
+  if (ROUTE.test(s)) {
+    const local = LOCALE_PREFIX.test(s);
+    const segs = s.replace(LOCALE_PREFIX, '').split('/').filter(Boolean);
+    if (!segs.length) return null;
+    // Only a span that is a route of this site: with a locale prefix, or starting at a top segment the app has.
+    if (!local && !routes.tops.has(segs[0])) return null;
+    return routes.patterns.some((p) => routeMatches(p, segs)) ? null : { target: s, kind: 'route' };
+  }
+  if (MESSAGE_KEY.test(s) && !FILE_EXT.test(s)) {
+    const parts = s.split('.');
+    if (!keys.tops.has(parts[0])) return null;
+    // `auth`, `storage` and `public` are also Postgres schemas (`auth.users`): a two-part key is read as a message key
+    // only on a line that speaks of messages or keys, a longer one only below a namespace messages/en.json has.
+    if (parts.length === 2 ? !/messages\/|\bkeys?\b|\bt\(|\blabels?\b/i.test(line) : !keys.paths.has(parts.slice(0, 2).join('.'))) return null;
+    return keys.paths.has(s) ? null : { target: s, kind: 'key' };
+  }
+  return null;
+}
+
+/** A route pattern (the URL segments of a page or route handler, `[x]` dynamic) against the segments a document names. */
+export function routeMatches(pattern, segs) {
+  for (let i = 0; i < pattern.length; i++) {
+    const p = pattern[i];
+    if (/^\[\[?\.\.\./.test(p)) return /^\[\[/.test(p) ? true : segs.length > i;
+    if (i >= segs.length) return false;
+    if (/^\[\w+\]$/.test(p)) continue;
+    if (p !== segs[i]) return false;
+  }
+  return segs.length === pattern.length;
+}
+
+const tailCache = new Map();
+/** Every tail of every path a document of `rel` may name (`a/b/c.ts` gives `b/c.ts` and `c.ts`): the repository's
+ *  files, and the internal files for an internal document (existsFor). */
+export function repositoryTails(rel) {
+  const internal = isInternalPath(rel);
+  if (tailCache.has(internal)) return tailCache.get(internal);
+  inRepository('');
+  const files = internal ? [...repoPaths, ...(internalPaths ??= pathSet(internalFiles(ROOT)))] : [...repoPaths];
+  const out = new Set();
+  for (const p of files) { const parts = p.split('/'); for (let i = 1; i < parts.length; i++) out.add(parts.slice(i).join('/')); }
+  tailCache.set(internal, out);
+  return out;
+}
+
+let routeCache;
+/** The routes of `src/app`: every folder holding a page or a route handler, route groups `(x)`, parallel slots `@x`
+ *  and the `[locale]` segment left out (https://nextjs.org/docs/app/getting-started/project-structure). */
+export function appRoutes(root = ROOT) {
+  if (routeCache && root === ROOT) return routeCache;
+  const patterns = [];
+  const walk = (dir, segs) => {
+    let names;
+    try { names = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    if (names.some((n) => n.isFile() && /^(?:page|route)\.(?:tsx|ts|jsx|js|mdx)$/.test(n.name))) patterns.push(segs);
+    for (const n of names) {
+      if (!n.isDirectory() || n.name.startsWith('_') || n.name === '__tests__') continue;
+      const skip = /^\(.*\)$/.test(n.name) || n.name.startsWith('@') || n.name === '[locale]';
+      walk(path.join(dir, n.name), skip ? segs : [...segs, n.name]);
+    }
+  };
+  walk(path.join(root, 'src', 'app'), []);
+  const out = { patterns, tops: new Set(patterns.map((p) => p[0]).filter((t) => t && !t.startsWith('['))) };
+  if (root === ROOT) routeCache = out;
+  return out;
+}
+
+let keyCache;
+/** The key paths of `messages/en.json`, objects and leaves, and its top namespaces. */
+export function messageKeys(root = ROOT) {
+  if (keyCache && root === ROOT) return keyCache;
+  const paths = new Set();
+  let json = {};
+  try { json = JSON.parse(readFileSync(path.join(root, 'messages', 'en.json'), 'utf8')); } catch { /* no messages: no keys */ }
+  const walk = (o, pre) => { for (const [k, v] of Object.entries(o)) { const p = pre ? `${pre}.${k}` : k; paths.add(p); if (v && typeof v === 'object') walk(v, p); } };
+  walk(json, '');
+  const out = { paths, tops: new Set(Object.keys(json)) };
+  if (root === ROOT) keyCache = out;
+  return out;
+}
+
+// A command that runs a file: node, tsx, bash, sh, python, PowerShell -File, npx tsx, npx vitest run, npx playwright test.
+const RUNNER = /(?:^|[\s;&|(])((?:npx\s+)?(?:node|tsx|bash|sh|python3?|py|pwsh|powershell)(?:\.exe)?|npx\s+(?:vitest\s+run|vitest|playwright\s+test))\s+([^\n]*)/g;
+const RUN_FILE = /^[\w.@-]+\/[\w./@-]*\.(?:mjs|cjs|js|ts|mts|tsx|ps1|sh|py)$/;
+
+/** The files the commands of one line run: in a code span of prose, or anywhere on a line of a code block. */
+export function commandFiles(line, inFence = false) {
+  const spans = inFence ? [line] : [...line.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+  const out = [];
+  for (const span of spans) {
+    for (const m of span.matchAll(RUNNER)) {
+      for (const raw of m[2].split(/\s+/)) {
+        if (/^[;&|]/.test(raw)) break;
+        const token = raw.replace(/^['"]|['",;)]+$/g, '').replace(/^\.\//, '');
+        if (!token || token.startsWith('-') || /[*{}<>$|#?]|\.\.|\u2026|YYYY|NNN/.test(token)) continue;
+        if (RUN_FILE.test(token)) out.push(token);
+      }
+    }
+  }
+  return [...new Set(out)];
 }
 
 const NPM_RUN = /\bnpm run ([a-z0-9][\w:.-]*\w)/gi;
@@ -376,6 +565,184 @@ export function localeFindings(rel, body) {
   return localeCheck(messages, [], icuParse)
     .filter((f) => /^M[1-5]$/.test(f.id) || (f.id === 'M0' && !f.at.startsWith('src/')))
     .map((f) => finding('locale', `${f.id} ${f.at}: ${f.message} (scripts/quality/locale-safety.mjs)`));
+}
+
+// Checklist A11 (owner, 2026-11-19, translated: "Russian again. You keep switching to it, although it is forbidden!"):
+// the letters of Russian that Ukrainian does not have (written here as escapes), are a finding in every file.
+export const RUSSIAN_LETTER = /[\u044b\u044d\u0451\u044a\u042b\u042d\u0401\u042a]/u;
+
+// Checklist A11, its second half (owner, 2026-12-13, translated: "the project's files must be English only; Ukrainian is
+// used only when talking in the sessions; do not confuse these two rules"): the prose of a Markdown file holds no
+// Cyrillic, the owner's words translated; the site's Ukrainian text is quoted verbatim only inside a code span or a
+// code block (owner, 2026-12-13, the choice "Allow the quote (Recommended)" (translated): records that replaced the
+// quotes with English words stated values messages/uk.json does not hold).
+/** The first Cyrillic word of a text, with its line, or null. */
+export function cyrillicIn(body) {
+  const m = /\p{Script=Cyrillic}+/u.exec(String(body));
+  return m ? { word: m[0], line: lineOf(String(body), m.index) } : null;
+}
+
+/** A Markdown text with its fenced code blocks and code spans blanked, every line kept: the prose a reader reads.
+ *  A fence opens on a line that starts (up to three spaces) with three or more backticks or tildes and closes on a
+ *  line of the same character, at least as long; an unclosed one runs to the end. A code span is a run of backticks to
+ *  the next run of the same length, inside one paragraph (https://spec.commonmark.org/0.31.2/#code-spans,
+ *  #fenced-code-blocks). */
+export function markdownProse(body) {
+  let fence = null;
+  const lines = String(body).split('\n').map((line) => {
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      if (f && f[1][0] === fence[0] && f[1].length >= fence.length && /^ {0,3}[`~]+\s*$/.test(line)) fence = null;
+      return '';
+    }
+    if (f) { fence = f[1]; return ''; }
+    return line;
+  });
+  return lines.join('\n').replace(/(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n)[^])*?[^`])\1(?!`)/g, (m) => m.replace(/[^\n]/g, ' '));
+}
+
+// The same rule for code (owner, 2026-12-13): a comment is project prose, so it is English. The site's Ukrainian in a
+// string, a template, JSX text or a regular expression is product data (the uk locale, its test and Story data) and is
+// not held by this rule. The comments are the ones TypeScript's parser finds: ts.getLeadingCommentRanges at the full
+// start of every node and token, and ts.getTrailingCommentRanges at its end (a comment on the same line as the token
+// before it is a trailing one, https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API). No range is read
+// from JSX text or from the end of a token that JSX text follows, so "//" inside a string, a regular expression or JSX
+// text is never read as a comment.
+/** The first Cyrillic word inside a comment of a parsed code file, with its line, or null. */
+export function commentCyrillicInCode(body, sf, t) {
+  for (const r of codeComments(body, sf, t)) {
+    const m = /\p{Script=Cyrillic}+/u.exec(body.slice(r.pos, r.end));
+    if (m) return { word: m[0], line: lineOf(body, r.pos + m.index) };
+  }
+  return null;
+}
+
+/** Every comment of a code file, in source order, as the TypeScript parser reads it: the leading and trailing comment
+ *  ranges of every token, none inside JSX text (`// x` there is text the page shows). */
+export function codeComments(body, sf, t) {
+  const K = t.SyntaxKind;
+  const beforeJsxText = (node, parent) => node.kind === K.JsxText || node.kind === K.GreaterThanToken
+    || (node.kind === K.CloseBraceToken && parent?.kind === K.JsxExpression)
+    || [K.JsxElement, K.JsxSelfClosingElement, K.JsxFragment, K.JsxOpeningElement, K.JsxClosingElement, K.JsxOpeningFragment, K.JsxClosingFragment, K.JsxExpression].includes(node.kind);
+  const seen = new Set();
+  const out = [];
+  const read = (ranges) => { for (const r of ranges ?? []) if (!seen.has(r.pos)) { seen.add(r.pos); out.push(r); } };
+  const visit = (node, parent) => {
+    if (node.kind !== K.JsxText) read(t.getLeadingCommentRanges(body, node.pos));
+    if (!beforeJsxText(node, parent)) read(t.getTrailingCommentRanges(body, node.end));
+    for (const child of node.getChildren(sf)) visit(child, node);
+  };
+  visit(sf, null);
+  return out.sort((a, b) => a.pos - b.pos);
+}
+
+const COMMENT_PATH = /(?:^|[\s`'"(])((?:\.github|\.claude|\.githooks|\.storybook|scripts|src|docs|supabase|messages|public|playwright|tasks)\/[\w./@()[\]-]*\.(?:mjs|cjs|js|jsx|ts|tsx|mts|json|md|sql|ya?ml|css|ps1|sh))(?::\d+)?(?=$|[\s`'",;:)\]])/g;
+
+/** The repository paths a comment of a code file names that point at nothing (owner, 2026-12-13: nine comments named
+ *  pages and files moved away, `src/components/ui/AppImage.tsx` for `src/design-system/media/AppImage.tsx`). A line
+ *  that, with the line before it, says the file is gone or will be made is history; a path into an internal folder
+ *  is checked only where the internal files are (this PC), as CI has none. */
+export function commentStalePaths(rel, body, sf, t, exists = existsFor(rel), internalHere = internalFilesHere(), ignored = gitIgnored) {
+  if (HISTORY_DOC.test(rel)) return [];
+  const out = [];
+  const source = body.split('\n');
+  for (const r of codeComments(body, sf, t)) {
+    const first = lineOf(body, r.pos);
+    body.slice(r.pos, r.end).split('\n').forEach((text, i) => {
+      const n = first + i;
+      // A sentence wraps over `//` lines, each its own comment: the source line before counts too.
+      if (PATH_HISTORY_LINE.test(text) || (n > 1 && PATH_HISTORY_LINE.test(source[n - 2]))) return;
+      for (const m of text.matchAll(COMMENT_PATH)) {
+        const p = m[1];
+        if (/[*{}<>$]|\.\.|YYYY|NNN/.test(p) || ignoredTop(p) || ignored(p)) continue;
+        if (isInternalPath(p) && !isInternalPath(rel) && !internalHere) continue;
+        const seen = isInternalPath(p) && !isInternalPath(rel) ? existsFor('docs/x.md') : exists;
+        if (!seen(p)) out.push({ target: p, line: n });
+      }
+    });
+  }
+  return out;
+}
+
+const ignoredCache = new Map();
+/** Whether .gitignore covers a path (`git check-ignore`, https://git-scm.com/docs/git-check-ignore: exit 0 ignored,
+ *  1 not): a test's saved login state or a report a script writes is local by design. */
+export function gitIgnored(p) {
+  if (!ignoredCache.has(p)) ignoredCache.set(p, spawnSync('git', ['check-ignore', '-q', '--', p], { cwd: ROOT, windowsHide: true }).status === 0);
+  return ignoredCache.get(p);
+}
+
+let internalHereCache;
+/** Whether the internal files are on this machine (the owner's PC); CI checks out the public repository alone. */
+export function internalFilesHere() {
+  internalHereCache ??= existsSync(path.join(ROOT, 'docs')) && existsSync(path.join(ROOT, 'CLAUDE.md'));
+  return internalHereCache;
+}
+
+// A test name is project prose too (.claude/rules/shared/project-language.md: "test names"): the first argument of
+// test(), it() or describe(), with their .each, .skip, .only, .todo and .concurrent forms, holds no Cyrillic.
+/** The first Cyrillic word in the name of a test, with its line, or null. */
+export function testNameCyrillic(body, sf, t) {
+  const K = t.SyntaxKind;
+  const root = (e) => (t.isPropertyAccessExpression(e) ? root(e.expression) : t.isCallExpression(e) ? root(e.expression) : e);
+  let hit = null;
+  const visit = (node) => {
+    if (hit) return;
+    if (t.isCallExpression(node)) {
+      const callee = root(node.expression);
+      const name = node.arguments[0];
+      if (t.isIdentifier(callee) && ['test', 'it', 'describe'].includes(callee.text) && name
+        && (name.kind === K.StringLiteral || name.kind === K.NoSubstitutionTemplateLiteral || name.kind === K.TemplateExpression)) {
+        const text = body.slice(name.getStart(sf), name.end);
+        const m = /\p{Script=Cyrillic}+/u.exec(text);
+        if (m) { hit = { word: m[0], line: lineOf(body, name.getStart(sf) + m.index) }; return; }
+      }
+    }
+    t.forEachChild(node, visit);
+  };
+  visit(sf);
+  return hit;
+}
+
+/** The first Cyrillic word inside a comment of a parsed CSS file (PostCSS's own comment nodes), with its line, or null. */
+export function commentCyrillicInCss(root) {
+  let hit = null;
+  root.walkComments((c) => {
+    const m = hit ? null : /\p{Script=Cyrillic}+/u.exec(c.text);
+    if (m) hit = { word: m[0], line: c.source?.start?.line };
+  });
+  return hit;
+}
+
+// Checklist A8 (owner, 2026-12-13, translated: "it must be a script (gate), because you keep breaking the rules"): no code
+// sets a variable that points Git at another repository, work tree or index. The first run of pre-push.mjs set GIT_DIR to
+// this repository's .git, and the `git init` of two tests it started wrote core.worktree into its .git/config. A program
+// that needs a repository gets one of its own. Only a test may set one, to a decoy it creates, with `git-env-decoy:` and
+// its reason on the same line.
+export const GIT_ENV = /^(GIT_DIR|GIT_WORK_TREE|GIT_INDEX_FILE|GIT_OBJECT_DIRECTORY|GIT_COMMON_DIR|GIT_ALTERNATE_OBJECT_DIRECTORIES)$/;
+const GIT_ENV_DECOY = /git-env-decoy:\s*\S/;
+export function gitEnvFindings(rel, body, sf, t) {
+  const out = [];
+  const lines = body.split('\n');
+  const flag = (node, name) => {
+    const line = lineOf(body, node.getStart(sf));
+    if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(rel) && GIT_ENV_DECOY.test(lines[line - 1] ?? '')) return;
+    out.push(finding('git-env', `sets ${name}, which points Git at another repository: a started program (a test's \`git init\`, a commit) then writes there; give it a repository of its own (checklist A8)`, line));
+  };
+  const nameOf = (n) => (n && (t.isIdentifier(n) || t.isStringLiteral(n) || t.isNoSubstitutionTemplateLiteral(n)) ? n.text : null);
+  const visit = (node) => {
+    if (t.isPropertyAssignment(node) || t.isShorthandPropertyAssignment(node)) {
+      const name = nameOf(node.name);
+      if (name && GIT_ENV.test(name)) flag(node, name);
+    } else if (t.isBinaryExpression(node) && node.operatorToken.kind === t.SyntaxKind.EqualsToken) {
+      const left = node.left;
+      const name = t.isPropertyAccessExpression(left) ? left.name.text : t.isElementAccessExpression(left) ? nameOf(left.argumentExpression) : null;
+      if (name && GIT_ENV.test(name)) flag(node, name);
+    }
+    t.forEachChild(node, visit);
+  };
+  visit(sf);
+  return out;
 }
 
 /** Product code: the client sinks of client-sinks.mjs (K1-K8) and the translation calls that bypass next-intl's text
@@ -592,7 +959,7 @@ export function acceptanceCriteria(block, firstLine) {
 export const AUTOMATED_TEST = /\.(test|spec)\.(ts|tsx|mts|mjs|js)\b|\.stories\.tsx\b[^.]*\bplay\b|`(?:npm [a-z]|npx |node |gh )[^`]+`/;
 
 /** Structural SQL check: strings, quoted identifiers, dollar quotes, comments and parentheses are balanced. */
-export function sqlStructure(sql) {
+export function sqlStructure(sql, comments = null) {
   let depth = 0;
   let i = 0;
   const n = sql.length;
@@ -600,11 +967,12 @@ export function sqlStructure(sql) {
   while (i < n) {
     const c = sql[i];
     const d = sql[i + 1];
-    if (c === '-' && d === '-') { const e = sql.indexOf('\n', i); i = e < 0 ? n : e + 1; continue; }
+    if (c === '-' && d === '-') { const e = sql.indexOf('\n', i); comments?.push({ pos: i, end: e < 0 ? n : e }); i = e < 0 ? n : e + 1; continue; }
     if (c === '/' && d === '*') {
       let nest = 1; const start = i; i += 2;
       while (i < n && nest > 0) { if (sql[i] === '/' && sql[i + 1] === '*') { nest++; i += 2; } else if (sql[i] === '*' && sql[i + 1] === '/') { nest--; i += 2; } else i++; }
       if (nest > 0) return { message: 'unterminated block comment', ...at(start) };
+      comments?.push({ pos: start, end: i });
       continue;
     }
     if (c === "'" ) {
@@ -627,6 +995,19 @@ export function sqlStructure(sql) {
     i++;
   }
   return depth === 0 ? null : { message: `${depth} unclosed "("`, line: lineOf(sql, n) };
+}
+
+/** The first Cyrillic word in a comment of a SQL file (a line or a block comment, read by sqlStructure, so a string, a quoted
+ *  identifier or a dollar-quoted body is never a comment), or null: a comment is English (checklist A11); the
+ *  Ukrainian a migration writes as data stays in its strings. */
+export function sqlCommentCyrillic(sql) {
+  const comments = [];
+  sqlStructure(sql, comments);
+  for (const r of comments) {
+    const m = /\p{Script=Cyrillic}+/u.exec(sql.slice(r.pos, r.end));
+    if (m) return { word: m[0], line: lineOf(sql, r.pos + m.index) };
+  }
+  return null;
 }
 
 /** Parses PowerShell files with the PowerShell parser (pwsh, else Windows PowerShell). Fails closed. */

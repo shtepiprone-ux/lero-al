@@ -1085,7 +1085,7 @@
         "outside"
       ],
       "exemptTargets": ".range-day-cell",
-      "ownerDecision": "owner D9, 2026-10-16: \"Залишити 39 px, виняток у реєстрі\" - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
+      "ownerDecision": "owner D9, 2026-10-16: \"Keep 39 px, an exception in the registry\" (translated) - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
     },
     {
       "id": "mantine-primitives-rangedatepicker--default~select-dates",
@@ -1105,7 +1105,7 @@
         "min": 640
       },
       "exemptTargets": ".range-day-cell",
-      "ownerDecision": "owner D9, 2026-10-16: \"Залишити 39 px, виняток у реєстрі\" - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
+      "ownerDecision": "owner D9, 2026-10-16: \"Keep 39 px, an exception in the registry\" (translated) - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
     },
     {
       "id": "mantine-primitives-rangedatepicker--open-bounded-no-value",
@@ -1120,7 +1120,7 @@
         "outside"
       ],
       "exemptTargets": ".range-day-cell",
-      "ownerDecision": "owner D9, 2026-10-16: \"Залишити 39 px, виняток у реєстрі\" - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
+      "ownerDecision": "owner D9, 2026-10-16: \"Keep 39 px, an exception in the registry\" (translated) - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
     },
     {
       "id": "mantine-primitives-rangedatepicker--single-date",
@@ -1135,7 +1135,7 @@
         "outside"
       ],
       "exemptTargets": ".range-day-cell",
-      "ownerDecision": "owner D9, 2026-10-16: \"Залишити 39 px, виняток у реєстрі\" - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
+      "ownerDecision": "owner D9, 2026-10-16: \"Keep 39 px, an exception in the registry\" (translated) - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
     },
     {
       "id": "mantine-primitives-rangedatepicker--single-date-selected",
@@ -1150,7 +1150,7 @@
         "outside"
       ],
       "exemptTargets": ".range-day-cell",
-      "ownerDecision": "owner D9, 2026-10-16: \"Залишити 39 px, виняток у реєстрі\" - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
+      "ownerDecision": "owner D9, 2026-10-16: \"Keep 39 px, an exception in the registry\" (translated) - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
     },
     {
       "id": "mantine-primitives-rangedatepicker--single-date-selected~05-02-2026",
@@ -1170,7 +1170,7 @@
         "min": 640
       },
       "exemptTargets": ".range-day-cell",
-      "ownerDecision": "owner D9, 2026-10-16: \"Залишити 39 px, виняток у реєстрі\" - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
+      "ownerDecision": "owner D9, 2026-10-16: \"Keep 39 px, an exception in the registry\" (translated) - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
     },
     {
       "id": "mantine-primitives-relativetime--default",
@@ -4993,7 +4993,7 @@
       ],
       "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > main:nth-child(3) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > div:nth-child(1) > div:nth-child(4) > div:nth-child(2) > div:nth-child(2) > div:nth-child(5) > div:nth-child(1) > div:nth-child(8) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > button:nth-child(2)",
       "exemptTargets": ".range-day-cell",
-      "ownerDecision": "owner D9, 2026-10-16: \"Залишити 39 px, виняток у реєстрі\" - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
+      "ownerDecision": "owner D9, 2026-10-16: \"Keep 39 px, an exception in the registry\" (translated) - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
     },
     {
       "id": "patterns-mantine-adminuserprofileview--edit-blocked~blocked",
@@ -6564,7 +6564,7 @@
         "outside"
       ],
       "exemptTargets": ".range-day-cell",
-      "ownerDecision": "owner D9, 2026-10-16: \"Залишити 39 px, виняток у реєстрі\" - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
+      "ownerDecision": "owner D9, 2026-10-16: \"Keep 39 px, an exception in the registry\" (translated) - the day cells of the RangeDatePicker calendar stay 39px (documented exemption §6t, Tasks 558-561); seven 44px columns do not fit 320px"
     },
     {
       "id": "patterns-mantine-dashboardradar--default~period",

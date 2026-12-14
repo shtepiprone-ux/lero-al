@@ -9,7 +9,7 @@
  *
  * Replaces duplicated procedural filter logic previously in:
  *  – src/app/api/listings/route.ts
- *  – src/app/[locale]/listings/page.tsx
+ *  – src/app/[locale]/(site)/listings/page.tsx
  */
 
 import { getSchema, getUndergroundFloorTypes, getFloorFilterMin } from './propertyTypeSchema'

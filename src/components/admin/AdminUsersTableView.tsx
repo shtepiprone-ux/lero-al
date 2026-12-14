@@ -444,7 +444,7 @@ export function AdminUsersTableView({
           />
 
           {/* Role filter — SegmentedControl with horizontal scroll on mobile.
-              Ukrainian labels ("Адміністратор" 13 chars) clip at 320px with fullWidth.
+              Ukrainian labels (uk "Administrator", 13 chars) clip at 320px with fullWidth.
               ScrollArea scrollbars="x" lets users swipe to see all options. */}
           <ScrollArea scrollbars="x" w="100%">
             <SegmentedControl
@@ -469,7 +469,7 @@ export function AdminUsersTableView({
           )}
 
           {/* Status filter — SegmentedControl with horizontal scroll on mobile.
-              "Заблокований" (12 chars uk) clips at ≤80px per segment. */}
+              uk "Blocked" (12 chars) clips at ≤80px per segment. */}
           <ScrollArea scrollbars="x" w="100%">
             <SegmentedControl
               value={activeStatus}

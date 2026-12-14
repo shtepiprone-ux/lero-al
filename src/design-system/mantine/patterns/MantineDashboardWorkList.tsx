@@ -71,8 +71,8 @@ function WorkListBadge({ status }: { status: NonNullable<DashboardWorkListRow['s
  * `SimilarListings`/`SimilarListingsView`), but its own `w={{base:'100%', sm:'auto'}}` +
  * `justifyContent:'center'` — correct for those three, where it sits beside a section `Title`
  * that stacks above it into a full-width secondary CTA on mobile — forces a full-width,
- * horizontally-centered button here too, defeating `justify="flex-end"` and centering "Уся
- * черга" instead of right-aligning it. This footer has no sibling title in its own row, so a
+ * horizontally-centered button here too, defeating `justify="flex-end"` and centering "The whole
+ * queue" instead of right-aligning it. This footer has no sibling title in its own row, so a
  * plain, naturally-sized tertiary Button (the same primitive `ViewAllLink` itself is built from,
  * without its full-width override) is the correct fit, not a parallel invention.
  *

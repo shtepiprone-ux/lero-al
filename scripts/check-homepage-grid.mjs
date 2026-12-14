@@ -2,8 +2,8 @@
 /**
  * check-homepage-grid.mjs — Task 828 retarget to the canonical Mantine homepage Story.
  *
- * Owner rule (2026-09-17, quoted in kickoff §5.1): "ми не покриваємо тестами TailWind Stories, ми
- * покриваємо лише Mantine" — legacy `System/*` Stories are excluded from every test. This gate now
+ * Owner rule (2026-09-17, quoted in kickoff §5.1): "we do not cover TailWind Stories with tests, we
+ * cover only Mantine" (translated) — legacy `System/*` Stories are excluded from every test. This gate now
  * measures `Patterns/Mantine/HomepageListingGrids` (`--default` / `--loading`), the canonical
  * Mantine coverage story that statically imports the real production `FeaturedListingsView` and
  * `LatestListingsView` (`src/stories/patterns/mantine/HomepageListingGrids.stories.tsx`).

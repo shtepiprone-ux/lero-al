@@ -155,7 +155,7 @@ describe('formatListingDate — includes year in all four locales', () => {
       expect(result).toMatch(/2026/)
     })
 
-    it(`${locale}: output does not contain relative-time words (no "ago", "тому")`, () => {
+    it(`${locale}: output does not contain relative-time words (no "ago" in en or uk)`, () => {
       const result = formatListingDate(ISO, locale)
       expect(result).not.toMatch(/\bago\b/i)
       expect(result).not.toMatch(/тому/i)
@@ -170,7 +170,7 @@ describe('formatListingDate — includes year in all four locales', () => {
 
   it('uk: output contains Cyrillic month abbreviation and year', () => {
     const result = formatListingDate(ISO, 'uk')
-    // January in Ukrainian short = "січ." — verify Cyrillic content
+    // January in Ukrainian short form — verify Cyrillic content
     expect(result).toMatch(/[а-яА-ЯіїєґІЇЄҐ]/)
     expect(result).toContain('2026')
   })
@@ -214,7 +214,7 @@ describe('per_sqm label allows direct use without .split("/")', () => {
     expect(listing['per_sqm'].startsWith('/')).toBe(true)
   })
 
-  it('uk: Cyrillic label starts with "/" and м² is intact', () => {
+  it('uk: Cyrillic label starts with "/" and the Cyrillic m² is intact', () => {
     const messages = JSON.parse(readFileSync(join(process.cwd(), 'messages', 'uk.json'), 'utf8')) as Record<string, unknown>
     const listing = messages['listing'] as Record<string, string>
     expect(listing['per_sqm'].startsWith('/')).toBe(true)
@@ -259,7 +259,7 @@ describe('formatShortDate / formatMonthAbbrev / formatFullDate / formatMonthFull
     expect(formatWeekdayShort(DATE, 'en')).toBe('Sat')
   })
 
-  it('uk: every formatter names вересень (the UTC month) in Cyrillic', () => {
+  it('uk: every formatter names September (the UTC month) in Cyrillic', () => {
     expect(formatShortDate(DATE, 'uk')).toBe('19 вер.')
     expect(formatMonthAbbrev(DATE, 'uk')).toBe('вер.')
     expect(formatFullDate(DATE, 'uk')).toBe('19 вересня')

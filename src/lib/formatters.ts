@@ -233,7 +233,7 @@ const CALENDAR_MESSAGES: Record<string, {
 
 /**
  * Compact localized listing-card date that always includes the year.
- * e.g. en:"Jun 15, 2026" · uk:"15 черв. 2026 р." · it:"15 giu 2026" · sq:"15 qer 2026"
+ * e.g. en:"Jun 15, 2026" · uk: the same in Cyrillic, with the year suffix · it:"15 giu 2026" · sq:"15 qer 2026"
  * Composed from `common.calendar_months_short`/`calendar_month_year_suffix`/
  * `calendar_summary_order` (the same static i18n data Task 562 added for the
  * `RangeDatePicker` calendar body) instead of a live `Intl.DateTimeFormat` call — some
@@ -262,7 +262,7 @@ export function formatListingDate(dateStr: string | null | undefined, locale: st
 
 /**
  * Compact localized date WITHOUT the year — day + short month only, e.g. en:"Jun 15" ·
- * uk:"15 черв." · it:"15 giu" · sq:"15 qer". Same safe, static `calendar_months_short` data as
+ * uk: the same in Cyrillic · it:"15 giu" · sq:"15 qer". Same safe, static `calendar_months_short` data as
  * `formatListingDate` (never a live `Intl.DateTimeFormat` call — some browsers' bundled ICU has no
  * `sq` locale data at all). For dense chart axis ticks where a full year repeated on every point
  * (Task 845 Pass 10 — a 7-point week view previously fit only 3 of 7 `formatListingDate` labels on
@@ -315,7 +315,7 @@ export function formatDateRange(first: string | null | undefined, last: string |
 }
 
 /**
- * The bare localized short month name — e.g. en:"Jun" · uk:"черв." · it:"giu" · sq:"qer". Same
+ * The bare localized short month name — e.g. en:"Jun" · uk: the same in Cyrillic · it:"giu" · sq:"qer". Same
  * safe, static `calendar_months_short` data as `formatListingDate`/`formatShortDate` (never a live
  * `Intl.DateTimeFormat` call). For a chart whose header already states the active month/year via
  * `MantineDashboardCard`'s own `scopeLabel` slot, so a per-point axis tick never needs to repeat it
@@ -338,11 +338,11 @@ export function formatMonthAbbrev(dateStr: string | null | undefined, locale: st
 }
 
 /**
- * Day + full month name, no year — e.g. en:"19 September" · uk:"19 вересня" · it:"19 settembre" ·
+ * Day + full month name, no year — e.g. en:"19 September" · uk: "19" and September in the genitive · it:"19 settembre" ·
  * sq:"19 shtator". Uses `common.calendar_months_formatting` (already in every locale file, the
  * standard CLDR "format" form used when a month name is preceded by a day number — for Ukrainian
- * specifically this is the grammatically-required GENITIVE case, "вересня" not the standalone
- * nominative "вересень" `calendar_months`/`calendar_months_short` carry; en/sq/it have no such
+ * specifically this is the grammatically-required GENITIVE case, the genitive September, not the standalone
+ * nominative form `calendar_months`/`calendar_months_short` carry; en/sq/it have no such
  * case distinction, so their `calendar_months_formatting` values are identical to their
  * `calendar_months`). Never a live `Intl.DateTimeFormat` call. For a chart tooltip that needs a
  * genuinely full, unambiguous date on hover (Task 845 Pass 10, owner-requested) while the chart's
@@ -364,7 +364,7 @@ export function formatFullDate(dateStr: string | null | undefined, locale: strin
 }
 
 /**
- * The bare full, standalone month name — e.g. en:"September" · uk:"Вересень" · it:"Settembre" ·
+ * The bare full, standalone month name — e.g. en:"September" · uk: the same in Cyrillic · it:"Settembre" ·
  * sq:"Shtator". Uses `common.calendar_months` — the NOMINATIVE/standalone CLDR form (unlike
  * `formatFullDate`'s `calendar_months_formatting`, which is the genitive/"preceded by a day
  * number" form for Ukrainian) — capitalised, since the raw message data is lowercase (a
@@ -388,7 +388,7 @@ export function formatMonthFull(dateStr: string | null | undefined, locale: stri
 }
 
 /**
- * The bare localized short weekday name — e.g. en:"Tue" · uk:"Вт" · it:"mar" · sq:"mar".
+ * The bare localized short weekday name — e.g. en:"Tue" · uk: the same in Cyrillic · it:"mar" · sq:"mar".
  * Uses `common.calendar_weekdays_short` (already in every locale file for the `RangeDatePicker`
  * calendar header, Monday-first order matching this data's own existing consumer) — capitalised
  * here regardless of the raw message casing, since uk/sq/it store lowercase abbreviations but a
@@ -396,8 +396,8 @@ export function formatMonthFull(dateStr: string | null | undefined, locale: stri
  * already applies for the same reason). Never a live `Intl.DateTimeFormat` call (same ICU-
  * completeness rationale as every other formatter in this file — some browsers' bundled ICU has
  * no `sq` locale data at all). `getUTCDay()` (0=Sun..6=Sat) is remapped to the data's Monday-first
- * order. For a chart's week-period axis tick/tooltip (Task 845 Pass 12, owner-requested: "Пн, Вт,
- * Ср..." — a real weekday name, never a generic "Day N" counter). Returns '—' on null, undefined,
+ * order. For a chart's week-period axis tick/tooltip (Task 845 Pass 12, owner-requested: "Mon, Tue,
+ * Wed..." (translated) — a real weekday name, never a generic "Day N" counter). Returns '—' on null, undefined,
  * or invalid input.
  */
 export function formatWeekdayShort(dateStr: string | null | undefined, locale: string): string {

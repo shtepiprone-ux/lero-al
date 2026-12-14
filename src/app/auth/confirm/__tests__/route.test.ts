@@ -60,10 +60,13 @@ const SESSION_COOKIES = [
   { name: 'sb-test-refresh-token', value: 'refresh-tok', options: { httpOnly: true, path: '/' } },
 ]
 
+// The token is spent by the confirmation page's form (POST, same origin), never by the e-mail's link (owner, 2026-12-13); the redirect is a 303, so the browser follows with GET.
 function makeRequest(params: Record<string, string>) {
-  const url = new URL('http://localhost:3000/auth/confirm')
-  Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v))
-  return new NextRequest(url.toString())
+  return new NextRequest('http://localhost:3000/auth/confirm', {
+    method: 'POST',
+    body: new URLSearchParams(params),
+    headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'http://localhost:3000' },
+  })
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────
@@ -85,12 +88,12 @@ describe('/auth/confirm route handler — signup confirmation session consistenc
       return { data: { user: MOCK_USER, session: { access_token: 'access-tok' } }, error: null }
     })
 
-    const { GET } = await import('../route')
+    const { POST } = await import('../route')
     const req = makeRequest({ token_hash: 'valid-hash', type: 'signup', next: '/uk/auth/verified' })
-    const response = await GET(req)
+    const response = await POST(req)
 
     // Must redirect to the success page, not the error page.
-    expect(response.status).toBe(307)
+    expect(response.status).toBe(303)
     expect(response.headers.get('location')).toContain('/uk/auth/verified')
     expect(response.headers.get('location')).not.toContain('error=')
 
@@ -105,11 +108,11 @@ describe('/auth/confirm route handler — signup confirmation session consistenc
   it('on verifyOtp error: redirects to /auth/verified?error=confirm_failed', async () => {
     mockVerifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: { message: 'Token has expired' } })
 
-    const { GET } = await import('../route')
+    const { POST } = await import('../route')
     const req = makeRequest({ token_hash: 'expired-hash', type: 'signup', next: '/uk/auth/verified' })
-    const response = await GET(req)
+    const response = await POST(req)
 
-    expect(response.status).toBe(307)
+    expect(response.status).toBe(303)
     expect(response.headers.get('location')).toContain('/uk/auth/verified?error=confirm_failed')
     // No session cookies on error redirect.
     const setCookieHeader = response.headers.getSetCookie?.() ?? []
@@ -119,22 +122,22 @@ describe('/auth/confirm route handler — signup confirmation session consistenc
   it('on missing user in verifyOtp data: redirects to error state', async () => {
     mockVerifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: null })
 
-    const { GET } = await import('../route')
+    const { POST } = await import('../route')
     const req = makeRequest({ token_hash: 'no-user-hash', type: 'signup', next: '/uk/auth/verified' })
-    const response = await GET(req)
+    const response = await POST(req)
 
-    expect(response.status).toBe(307)
+    expect(response.status).toBe(303)
     expect(response.headers.get('location')).toContain('error=confirm_failed')
   })
 
   // ── AC1: Invalid params → login fallback ────────────────────────────────
 
   it('on missing token_hash: redirects to auth/login fallback', async () => {
-    const { GET } = await import('../route')
+    const { POST } = await import('../route')
     const req = makeRequest({ type: 'signup', next: '/uk/auth/verified' })
-    const response = await GET(req)
+    const response = await POST(req)
 
-    expect(response.status).toBe(307)
+    expect(response.status).toBe(303)
     expect(response.headers.get('location')).toContain('/auth/login')
   })
 
@@ -143,9 +146,9 @@ describe('/auth/confirm route handler — signup confirmation session consistenc
   it('second call with same token (already consumed) redirects to error state', async () => {
     mockVerifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: { message: 'Email link is invalid or has expired' } })
 
-    const { GET } = await import('../route')
+    const { POST } = await import('../route')
     const req = makeRequest({ token_hash: 'used-hash', type: 'signup', next: '/uk/auth/verified' })
-    const response = await GET(req)
+    const response = await POST(req)
 
     expect(response.headers.get('location')).toContain('error=confirm_failed')
   })
@@ -160,9 +163,9 @@ describe('/auth/confirm route handler — signup confirmation session consistenc
   ])('derives locale %s from next param → error redirect in %s', async (next, locale) => {
     mockVerifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: { message: 'expired' } })
 
-    const { GET } = await import('../route')
+    const { POST } = await import('../route')
     const req = makeRequest({ token_hash: 'bad-hash', type: 'signup', next })
-    const response = await GET(req)
+    const response = await POST(req)
 
     expect(response.headers.get('location')).toContain(`/${locale}/auth/verified?error=confirm_failed`)
   })

@@ -182,5 +182,6 @@
   "src/components/admin/AdminLocationsView.tsx",
   "src/components/admin/LocationFormDialogView.tsx",
   "src/modules/listings/components/ListingReportDialog.tsx",
-  "src/modules/listings/components/ClearRecentlyViewedButton.tsx"
+  "src/modules/listings/components/ClearRecentlyViewedButton.tsx",
+  "src/app/[locale]/(site)/auth/verified/VerifiedCard.tsx"
 ]

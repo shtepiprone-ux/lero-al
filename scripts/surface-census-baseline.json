@@ -43,13 +43,7 @@
     "src/app/[locale]/(site)/auth/verified/VerifiedBridge.tsx :: src/app/[locale]/(site)/auth/verified/VerifiedBridge.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
-    "src/app/[locale]/(site)/auth/verified/VerifiedCard.tsx :: src/app/[locale]/(site)/auth/verified/VerifiedCard.tsx :: tier1-unenrolled-or-unstoried": {
-      "reasonCode": "tier1-unenrolled-or-unstoried"
-    },
     "src/app/[locale]/(site)/auth/verified/page.tsx :: src/app/[locale]/(site)/auth/verified/VerifiedBridge.tsx :: tier1-unenrolled-or-unstoried": {
-      "reasonCode": "tier1-unenrolled-or-unstoried"
-    },
-    "src/app/[locale]/(site)/auth/verified/page.tsx :: src/app/[locale]/(site)/auth/verified/VerifiedCard.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
     "src/app/[locale]/(site)/auth/verified/page.tsx :: src/app/[locale]/(site)/auth/verified/page.tsx :: tier1-unenrolled-or-unstoried": {

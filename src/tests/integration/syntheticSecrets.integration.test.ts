@@ -19,7 +19,8 @@ import * as Sentry from '@sentry/nextjs'
 import { NextRequest } from 'next/server'
 import { Webhook } from 'standardwebhooks'
 import { POST as authEmailHook } from '@/app/api/auth-email-hook/route'
-import { GET as authConfirm } from '@/app/auth/confirm/route'
+// the e-mail's link only opens the confirmation page; its form (POST, this site's Origin) spends the token (owner, 2026-12-13)
+import { POST as authConfirm } from '@/app/auth/confirm/route'
 import { requestPasswordResetWithCaptcha, signUpWithCaptcha } from '@/modules/auth/actions/captcha'
 import { explainRefusedSignIn } from '@/modules/auth/actions/explainRefusedSignIn'
 import { changeCabinetPassword, consumeEmailChangeToken, deleteOwnAccount, initiateEmailChange, resendEmailVerification } from '@/modules/cabinet/actions'
@@ -326,7 +327,11 @@ describe('synthetic secrets leave by no channel they may not use', () => {
 
     // an unknown confirmation link
     acting.client = run.anonymousClient()
-    const confirmed = await flow('confirm, unknown token_hash', null, ['fetch'], () => authConfirm(new NextRequest(`${ORIGIN}/auth/confirm?${new URLSearchParams({ token_hash: unknownTokenHash, type: 'signup', next: '/sq/auth/verified' })}`)))
+    const confirmed = await flow('confirm, unknown token_hash', null, ['fetch'], () => authConfirm(new NextRequest(`${ORIGIN}/auth/confirm`, {
+      method: 'POST',
+      body: new URLSearchParams({ token_hash: unknownTokenHash, type: 'signup', next: '/sq/auth/verified' }),
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: ORIGIN },
+    })))
     expect(confirmed.answer.headers.get('location'), 'the failure redirect').toBe(`${ORIGIN}/sq/auth/verified?error=confirm_failed`)
 
     // a guest asks for a reset and signs up: whatever Auth answers, the answer is a declared shape

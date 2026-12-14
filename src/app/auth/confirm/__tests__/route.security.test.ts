@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Security (Task 923 Revision 7, findings S5 / S14): GET /auth/confirm.
+ * Security (Task 923 Revision 7, findings S5 / S14): /auth/confirm (GET opens the confirmation page, POST of its form verifies; owner, 2026-12-13).
  * It must never redirect off the site, must refuse an unknown token type, must not log a person in without a valid one-time token, and must write no profile row with the session
  * (Task 956 AC15: no permissive INSERT policy exists on `users`, `handle_new_user` makes the row), whatever the sign-up metadata says; the company of a new agent is the service role's write.
  */
@@ -42,12 +42,66 @@ vi.mock('@/lib/supabase/admin', () => ({
   }),
 }))
 
-import { GET } from '../route'
+import { GET, POST } from '../route'
 
 const ORIGIN = 'https://lero.al'
 const BS = String.fromCharCode(92)
-const get = (qs: string) => GET(new NextRequest(`${ORIGIN}/auth/confirm?${qs}`))
+// The link of the e-mail (GET) only opens the page with the button; the button's form (POST, same origin) spends the one-time token: a mail scanner that opens the link
+// first spends nothing (Supabase, "Email prefetching": https://supabase.com/docs/guides/auth/auth-email-templates; owner, 2026-12-13).
+const formOf = (qs: string, url = `${ORIGIN}/auth/confirm`, headers: Record<string, string> = { origin: ORIGIN }) =>
+  new NextRequest(url, { method: 'POST', body: new URLSearchParams(qs), headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers } })
+const get = (qs: string) => POST(formOf(qs))
 const location = (r: Response) => new URL(r.headers.get('location') ?? '', ORIGIN)
+
+describe('the link of the e-mail spends no token', () => {
+  it.each(['signup', 'invite', 'recovery', 'magiclink', 'email_change', 'email'])('GET with a %s token opens the confirmation page and verifies nothing', async (type) => {
+    const res = await GET(new NextRequest(`${ORIGIN}/auth/confirm?token_hash=abc123&type=${type}&next=${encodeURIComponent('/en/cabinet')}`))
+    expect(verified).toEqual([])
+    expect(res.headers.get('set-cookie')).toBeNull()
+    const to = location(res)
+    expect(to.origin + to.pathname).toBe(`${ORIGIN}/en/auth/verified`)
+    expect(Object.fromEntries(to.searchParams)).toEqual({ token_hash: 'abc123', type, next: '/en/cabinet' })
+  })
+
+  it('GET with an attack in next keeps the page on this site and a safe next', async () => {
+    const to = location(await GET(new NextRequest(`${ORIGIN}/auth/confirm?token_hash=h&type=signup&next=${encodeURIComponent('//evil.example')}`)))
+    expect(to.host).toBe('lero.al')
+    expect(to.searchParams.get('next')).toBe('/sq/auth/verified')
+    expect(verified).toEqual([])
+  })
+
+  it.each([
+    ['another site', { origin: 'https://evil.example' }],
+    ['no Origin', {}],
+    ['the null origin', { origin: 'null' }],
+    ['another site that the browser names in Sec-Fetch-Site', { origin: 'null', 'sec-fetch-site': 'cross-site' }],
+    ['a sibling subdomain (same-site is not same-origin)', { origin: 'null', 'sec-fetch-site': 'same-site' }],
+    ['a link typed or bookmarked (none)', { origin: 'null', 'sec-fetch-site': 'none' }],
+    ['this Origin but another site in Sec-Fetch-Site', { origin: ORIGIN, 'sec-fetch-site': 'cross-site' }],
+  ])('POST from %s is refused with 403 and verifies nothing (login CSRF)', async (_label, headers) => {
+    const res = await POST(formOf('token_hash=h&type=magiclink&next=/en/cabinet', `${ORIGIN}/auth/confirm`, headers))
+    expect(res.status).toBe(403)
+    expect(res.headers.get('location')).toBeNull()
+    expect(res.headers.get('set-cookie')).toBeNull()
+    expect(verified).toEqual([])
+  })
+
+  // The page that posts here sends no Referer (`Referrer-Policy: no-referrer`, src/lib/security/headers.ts), so a browser sends `Origin: null` with its form
+  // (Fetch Standard, "Origin header": for "no-referrer", "Set serializedOrigin to `null`"; Chromium, 2026-12-14: `Origin: null`, `Sec-Fetch-Site: same-origin`).
+  // Sec-Fetch-Site is the primary signal, the Origin header its fallback (OWASP CSRF Prevention Cheat Sheet, "Fetch Metadata headers").
+  it('POST of the confirmation page as a browser sends it (Origin null, Sec-Fetch-Site same-origin) verifies the token', async () => {
+    const res = await POST(formOf('token_hash=h&type=signup&next=/en/cabinet', `${ORIGIN}/auth/confirm`, { origin: 'null', 'sec-fetch-site': 'same-origin' }))
+    expect(res.status).toBe(303)
+    expect(res.headers.get('location')).toBe(`${ORIGIN}/en/cabinet`)
+    expect(verified).toEqual([{ token_hash: 'h', type: 'signup' }])
+  })
+
+  it('POST redirects with 303, so the browser follows with GET', async () => {
+    expect((await get('token_hash=h&type=magiclink&next=/en/cabinet')).status).toBe(303)
+    verifyResult = { error: { message: 'expired' }, data: { user: null } }
+    expect((await get('token_hash=h&type=magiclink')).status).toBe(303)
+  })
+})
 
 beforeEach(() => {
   verifyResult = { error: null, data: { user: { id: 'u1', user_metadata: {} } } }
@@ -143,28 +197,31 @@ describe('the profile after a good token', () => {
 // Task 984 AC3: the origin of every redirect is the canonical origin of the configuration, never the request's host
 describe('the origin of the redirect', () => {
   const foreign = (qs: string) => [
-    new NextRequest(`https://evil.example/auth/confirm?${qs}`),
-    new NextRequest(`http://localhost:3000/auth/confirm?${qs}`, { headers: { 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'https' } }),
-    new NextRequest(`https://lero-al.vercel.app/auth/confirm?${qs}`, { headers: { host: 'evil.example' } }),
+    formOf(qs, 'https://evil.example/auth/confirm'),
+    formOf(qs, 'http://localhost:3000/auth/confirm', { origin: ORIGIN, 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'https' }),
+    formOf(qs, 'https://lero-al.vercel.app/auth/confirm', { origin: ORIGIN, host: 'evil.example' }),
   ]
   const raw = (r: Response) => r.headers.get('location') ?? ''
 
   it('[SEC-984-CONFIRM-HOST-DENY] a good token, a bad one and none redirect on https://lero.al whatever host the request names', async () => {
     for (const request of foreign('token_hash=h&type=magiclink&next=/en/cabinet')) {
       verifyResult = { error: null, data: { user: { id: 'u1', user_metadata: {} } } }
-      expect(raw(await GET(request)), request.url).toBe('https://lero.al/en/cabinet')
+      expect(raw(await POST(request)), request.url).toBe('https://lero.al/en/cabinet')
     }
     for (const request of foreign('token_hash=h&type=magiclink&next=/uk/x')) {
       verifyResult = { error: { message: 'expired' }, data: { user: null } }
-      expect(raw(await GET(request)), request.url).toBe('https://lero.al/uk/auth/verified?error=confirm_failed')
+      expect(raw(await POST(request)), request.url).toBe('https://lero.al/uk/auth/verified?error=confirm_failed')
     }
     for (const request of foreign('next=/it/x')) {
-      expect(raw(await GET(request)), request.url).toBe('https://lero.al/it/auth/login?error=auth_callback_failed')
+      expect(raw(await POST(request)), request.url).toBe('https://lero.al/it/auth/login?error=auth_callback_failed')
+    }
+    for (const url of ['https://evil.example/auth/confirm?next=/it/x', 'https://lero-al.vercel.app/auth/confirm?token_hash=h&type=magiclink&next=/uk/x']) {
+      expect(new URL(raw(await GET(new NextRequest(url, { headers: { host: 'evil.example' } })))).host, url).toBe('lero.al')
     }
     // `next` is still judged against the canonical origin: an absolute address on the request's host is refused
     const [onEvil] = foreign(`token_hash=h&type=magiclink&next=${encodeURIComponent('https://evil.example/en/cabinet')}`)
     verifyResult = { error: null, data: { user: { id: 'u1', user_metadata: {} } } }
-    expect(raw(await GET(onEvil))).toBe('https://lero.al/sq/auth/verified')
+    expect(raw(await POST(onEvil))).toBe('https://lero.al/sq/auth/verified')
   })
 
   it.each([
@@ -176,10 +233,11 @@ describe('the origin of the redirect', () => {
     vi.unstubAllEnvs()
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
     for (const qs of ['token_hash=h&type=magiclink&next=/en/cabinet', 'next=/en/x']) {
-      const res = await GET(new NextRequest(`https://lero.al/auth/confirm?${qs}`))
-      expect(res.status).toBe(500)
-      expect(res.headers.get('location')).toBeNull()
-      expect(res.headers.get('set-cookie')).toBeNull()
+      for (const res of [await GET(new NextRequest(`https://lero.al/auth/confirm?${qs}`)), await POST(formOf(qs))]) {
+        expect(res.status).toBe(500)
+        expect(res.headers.get('location')).toBeNull()
+        expect(res.headers.get('set-cookie')).toBeNull()
+      }
     }
     expect(verified).toEqual([])
     expect(adminWrites).toEqual([])
@@ -190,9 +248,10 @@ describe('the origin of the redirect', () => {
     vi.stubEnv('VERCEL_ENV', undefined)
     vi.stubEnv('NODE_ENV', 'production')
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://lero.al')
-    const res = await GET(new NextRequest('https://lero.al/auth/confirm?token_hash=h&type=magiclink'))
-    expect(res.status).toBe(500)
-    expect(res.headers.get('location')).toBeNull()
+    for (const res of [await GET(new NextRequest('https://lero.al/auth/confirm?token_hash=h&type=magiclink')), await POST(formOf('token_hash=h&type=magiclink'))]) {
+      expect(res.status).toBe(500)
+      expect(res.headers.get('location')).toBeNull()
+    }
     expect(verified).toEqual([])
   })
 })

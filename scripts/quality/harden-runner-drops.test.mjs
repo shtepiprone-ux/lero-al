@@ -259,7 +259,7 @@ test('a no-lookup drop before the canary refusal is a note; after it, or of a lo
 test('--agent-log: a no-lookup drop before the canary refusal exits 0 with the note, after it 1 (Revision 8 R1)', () => {
   const before = run(agentLog([raw(`ip address dropped: ${POOL}`), raw('domain not allowed: example.org.'), ''].join('\n')));
   assert.equal(before.status, 0, before.stdout + before.stderr);
-  assert.match(before.stdout, new RegExp(`: ${BEFORE_NOTE.replace(/[.()]/g, '\\$&')}$`, 'm'));
+  assert.ok(before.stdout.split(/\r?\n/).some((l) => l.endsWith(`: ${BEFORE_NOTE}`)), before.stdout);
   const afterCanary = run(agentLog([raw('domain not allowed: example.org.'), raw(`ip address dropped: ${POOL}`), ''].join('\n')));
   assert.equal(afterCanary.status, 1, afterCanary.stdout + afterCanary.stderr);
   const lookedUp = run(agentLog([

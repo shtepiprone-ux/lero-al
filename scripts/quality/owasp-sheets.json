@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "28f30c5c8134247c19ae4a0e7c7826365ceb92d7",
- "fetchedOn": "2026-12-14T12:57:16.733Z",
+ "commit": "90240480d973b3ff4ad8e88a9e04acce6ff05e6f",
+ "fetchedOn": "2026-12-15T06:44:07.711Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -36,7 +36,7 @@
    "name": "AML_Sanctions_AI_Agent_Payments",
    "file": "AML_Sanctions_AI_Agent_Payments_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/AML_Sanctions_AI_Agent_Payments_Cheat_Sheet.html",
-   "sha": "3770fa81c9604a09ead975a2d95d9ed6f4222cdc",
+   "sha": "18d832a73342c614d0235ee90ac2cd7ab0f9a1dd",
    "title": "AML and Sanctions Compliance for AI Agent Payments Cheat Sheet"
   },
   {
@@ -365,7 +365,7 @@
    "name": "HTTP_Headers",
    "file": "HTTP_Headers_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html",
-   "sha": "dd030417b1eff3f34dd4061959723618548b5dd1",
+   "sha": "881270580e2f7d708e40b4a3cfa89ce5dad53711",
    "title": "HTTP Security Response Headers Cheat Sheet"
   },
   {
@@ -785,7 +785,7 @@
    "name": "Server_Side_Request_Forgery_Prevention",
    "file": "Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html",
-   "sha": "66ba9ffb81f008d34c9fb9aa7143fcc8733afa4e",
+   "sha": "1c0789d41a99178e38f8dd2ed98b89b879c03cd6",
    "title": "Server-Side Request Forgery Prevention Cheat Sheet"
   },
   {
@@ -918,7 +918,7 @@
    "name": "Vulnerability_Disclosure",
    "file": "Vulnerability_Disclosure_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Vulnerability_Disclosure_Cheat_Sheet.html",
-   "sha": "74cfe5452aa7dcd5eb1ef7f66b6916df3b527f05",
+   "sha": "3eaee9e4e1a075011dd01c9b77f17d724c511a5c",
    "title": "Vulnerability Disclosure Cheat Sheet"
   },
   {

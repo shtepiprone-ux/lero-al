@@ -4,10 +4,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { CODEQL_FAIL_AT, GITLEAKS, LOCAL, ROOT, codeqlFindings, gitFree, plan, readWorkflow, scratchRepository, stepKey } from './pre-push.mjs';
+// The names of Task 1207 Revision 1, read from the namespace so that each test fails on its own before they exist.
+import * as prePush from './pre-push.mjs';
 
 const wf = readWorkflow();
 const steps = plan(wf);
@@ -113,6 +115,89 @@ test('CodeQL: a new high result fails; a result already alerted on main, or medi
   assert.match(medium.notes[0], /in a changed file/);
   assert.equal(codeqlFindings([sarif([at('js/incomplete-sanitization', 'b.mjs')], String(CODEQL_FAIL_AT))], new Set(), changed).failing.length, 1, 'exactly 7.0 is high');
   assert.equal(codeqlFindings([sarif([at('js/incomplete-sanitization', 'b.mjs')], '6.9')], new Set(), changed).failing.length, 0);
+});
+
+// Task 1207 Review 2 F1 (Revision 1 R1): CodeQL js/command-line-injection at the `.cmd` branch of `run`, and
+// js/insecure-temporary-file at the fixed names in the system temporary folder.
+test('R1: no child process gets a shell; npm and npx run as Node with the CLI script of the npm that ships with it', () => {
+  const source = readFileSync(path.join(ROOT, 'scripts', 'quality', 'pre-push.mjs'), 'utf8');
+  // The option as a key (`shell: x`) or a shorthand property (`{ ..., shell }`); the word in a comment is no option.
+  assert.doesNotMatch(source, /\bshell\s*:|[{,]\s*shell\s*[,}]/, 'no spawn option `shell`');
+  for (const [make, cli] of [[prePush.npm, 'npm-cli.js'], [prePush.npx, 'npx-cli.js']]) {
+    assert.equal(typeof make, 'function');
+    const [file, args] = make('ci', '--dry-run');
+    assert.equal(file, process.execPath, 'the running Node, never npm.cmd');
+    assert.equal(path.basename(args[0]), cli);
+    assert.ok(existsSync(args[0]), `${args[0]} exists`);
+    assert.deepEqual(args.slice(1), ['ci', '--dry-run']);
+  }
+});
+
+test('R1: two runs get two different work folders, each made new and empty in the system temporary folder', () => {
+  assert.equal(typeof prePush.workFolder, 'function');
+  const a = prePush.workFolder();
+  const b = prePush.workFolder();
+  try {
+    assert.notEqual(a, b);
+    for (const d of [a, b]) {
+      assert.equal(path.dirname(d), tmpdir());
+      assert.match(path.basename(d), /^lero-al-pre-push-[A-Za-z0-9]{6}$/);
+      assert.deepEqual(readdirSync(d), []);
+    }
+  } finally {
+    for (const d of [a, b]) rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test('R1: the result file of a full run is written under the per-user cache folder, never the system temporary folder', () => {
+  assert.equal(typeof prePush.cacheRoot, 'function');
+  const head = 'a'.repeat(40);
+  assert.equal(prePush.RESULT_DIR, path.join(prePush.cacheRoot(), 'pre-push'));
+  assert.equal(prePush.resultFile(head), path.join(prePush.cacheRoot(), 'pre-push', `${head}.json`));
+  assert.ok(!prePush.resultFile(head).toLowerCase().startsWith(tmpdir().toLowerCase()), 'not under os.tmpdir()');
+});
+
+// The CodeQL run of Revision 1 on the revised tree: js/command-line-injection at `run`'s spawnSync, the source the
+// zizmor lock fetched from the network, whose version named the folder of the program that runs.
+test('R1: the folder of zizmor is named by the action\'s pinned commit in ci.yml, never by text of a download', () => {
+  assert.equal(typeof prePush.zizmorFolder, 'function');
+  const ref = wf.jobs.workflows.steps.find((s) => String(s.uses ?? '').startsWith('zizmorcore/zizmor-action@')).uses.split('@')[1];
+  assert.equal(prePush.zizmorFolder(ref), path.join(prePush.cacheRoot(), `zizmor-action-${ref}`));
+  for (const bad of ['v0.7.1', '85b2b9fb', `../${'a'.repeat(40)}`, `${'a'.repeat(40)}/..`, '']) assert.throws(() => prePush.zizmorFolder(bad), /full commit SHA/, bad);
+});
+
+// Task 1207 Review 2 F2 (Revision 1 R2): checklists I7 and V7 run CodeQL on the working tree.
+test('R2: --worktree is taken only with --only; the copy holds the working tree, not HEAD', () => {
+  assert.equal(typeof prePush.parseArgs, 'function');
+  assert.deepEqual(prePush.parseArgs(['--only', 'codeql', '--worktree']), { only: new Set(['codeql']), worktree: true });
+  assert.deepEqual(prePush.parseArgs(['--worktree', '--only', 'codeql']), { only: new Set(['codeql']), worktree: true });
+  assert.deepEqual(prePush.parseArgs([]), { only: null, worktree: false });
+  assert.match(prePush.parseArgs(['--worktree']).error, /--worktree.*--only/);
+  assert.match(prePush.parseArgs(['--only']).error, /--only/);
+  const dir = mkdtempSync(path.join(tmpdir(), 'pre-push-worktree-'));
+  try {
+    const repo = path.join(dir, 'repo');
+    const copy = path.join(dir, 'copy');
+    const env = gitFree();
+    assert.equal(git(['init', '-q', repo], { env }).status, 0);
+    const put = (rel, body) => { mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true }); writeFileSync(path.join(repo, rel), body); };
+    put('.gitignore', 'ignored.txt\n');
+    put('a/tracked.mjs', 'old\n');
+    put('gone.mjs', 'x\n');
+    assert.equal(git(['add', '.gitignore', 'a/tracked.mjs', 'gone.mjs'], { cwd: repo, env }).status, 0);
+    put('a/tracked.mjs', 'changed in the working tree\n');
+    put('new.mjs', 'untracked\n');
+    put('ignored.txt', 'ignored\n');
+    rmSync(path.join(repo, 'gone.mjs'));
+    mkdirSync(copy);
+    prePush.copyWorktree(repo, copy);
+    assert.equal(readFileSync(path.join(copy, 'a', 'tracked.mjs'), 'utf8'), 'changed in the working tree\n');
+    assert.equal(readFileSync(path.join(copy, 'new.mjs'), 'utf8'), 'untracked\n');
+    assert.ok(!existsSync(path.join(copy, 'ignored.txt')), 'an ignored file stays out');
+    assert.ok(!existsSync(path.join(copy, 'gone.mjs')), 'a file deleted in the working tree stays out');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('CodeQL: no SARIF run fails, never passes', () => {

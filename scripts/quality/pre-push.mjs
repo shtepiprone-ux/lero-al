@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-// node scripts/quality/pre-push.mjs [--only <job>[,<job>...]]
+// node scripts/quality/pre-push.mjs [--only <job>[,<job>...] [--worktree]]
+// --worktree (with --only): the copy holds the files of the working tree instead of HEAD, and no result file is written,
+// so checklists I7 and V7 run `--only codeql --worktree` on an uncommitted tree and H1b still needs the full run on HEAD
+// (Task 1207 Review 2 F2: CodeQL ran only at H1b, after the approval).
 // Local CI before a push (owner, 2026-12-13, translated: "collect all the CI findings on GitHub and add them to the
 // gates scripts, so that such problems do not repeat"; "no new task, you can add all of it to the gates yourself").
 // The 17 red CI runs from 2026-12-03 to 2026-12-13 failed at steps no local checklist ran before the push:
@@ -13,7 +16,7 @@
 // pre-push.test.mjs fails on a step that is in none. Exit 0: every local step passed; 1: a step failed; 2: a precondition.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, createReadStream, createWriteStream, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -42,8 +45,18 @@ export const CODEQL = {
 // Security severity of a CodeQL rule: 9.0 and above critical, 7.0-8.9 high (GitHub, "About alert severity and security
 // severity levels"); PR #35 and batch/1181 failed CodeQL on "1 new alert including 1 high severity".
 export const CODEQL_FAIL_AT = 7.0;
+// The per-user cache folder of the gates (the pinned tools, the results): not the system temporary folder, whose files
+// are "by default accessible to other users" (CodeQL js/insecure-temporary-file; Task 1207 Review 2 F1).
+export function cacheRoot() {
+  const base = isWin ? (process.env.LOCALAPPDATA ?? path.join(homedir(), 'AppData', 'Local')) : path.join(homedir(), '.cache');
+  return path.join(base, 'lero-al-gates');
+}
 // Where a full run leaves its result, `<HEAD>.json` (read by .claude/tools/checklist-gate.mjs before a push block).
-export const RESULT_DIR = path.join(tmpdir(), 'lero-al-pre-push');
+export const RESULT_DIR = path.join(cacheRoot(), 'pre-push');
+export const resultFile = (head) => path.join(RESULT_DIR, `${head}.json`);
+// The work folder of one run: a new folder with six random characters (fs.mkdtempSync, "Creates a unique temporary
+// directory"), never a fixed name another user could create first; removed when the run ends.
+export const workFolder = () => mkdtempSync(path.join(tmpdir(), 'lero-al-pre-push-'));
 
 // Every step of ci.yml by `<job> :: <label>` (label: the step's name, else its first `run` line, else its action
 // without the ref). local: run here; setup: what the copy, the local Node and the local browser already give; runner: only
@@ -82,7 +95,13 @@ export function kindOf(job, step) {
 
 // The local steps. `ci` is the text of the ci.yml `run` the command reproduces (pre-push.test.mjs holds it against ci.yml).
 const node = (...args) => [process.execPath, args];
-const npm = (...args) => [isWin ? 'npm.cmd' : 'npm', args];
+// npm and npx run as the running Node with the CLI script of the npm that ships with it (npm's package.json "bin":
+// bin/npm-cli.js, bin/npx-cli.js; beside node.exe on Windows, under lib/ elsewhere), never through npm.cmd: a `.cmd`
+// file runs only through a command shell, and the `shell` option is "not recommended, see DEP0190"
+// (nodejs.org/api/child_process.html; CodeQL js/command-line-injection, Task 1207 Review 2 F1).
+const NPM_BIN = isWin ? path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin') : path.join(path.dirname(process.execPath), '..', 'lib', 'node_modules', 'npm', 'bin');
+export const npm = (...args) => [process.execPath, [path.join(NPM_BIN, 'npm-cli.js'), ...args]];
+export const npx = (...args) => [process.execPath, [path.join(NPM_BIN, 'npx-cli.js'), ...args]];
 export const LOCAL = {
   'quality :: OWASP reference — upstream equals the committed registry': { ci: 'node scripts/quality/owasp.mjs sync --verify', cmd: () => node('scripts/quality/owasp.mjs', 'sync', '--verify') },
   'quality :: ESLint (includes the OWASP JS/TS security rules)': { ci: 'npm run lint', cmd: () => npm('run', 'lint') },
@@ -97,7 +116,7 @@ export const LOCAL = {
   'dependencies :: Production dependencies have no high or critical advisory': { ci: 'node scripts/quality/audit-gate.mjs --omit-dev --level high', cmd: () => node('scripts/quality/audit-gate.mjs', '--omit-dev', '--level', 'high') },
   'dependencies :: Every dependency has no high or critical advisory': { ci: 'node scripts/quality/audit-gate.mjs --level high', cmd: () => node('scripts/quality/audit-gate.mjs', '--level', 'high') },
   'change-report :: Report; a missing or brand-new package or a foreign lockfile source fails': { ci: 'node scripts/quality/change-report.mjs "$base" HEAD', cmd: (c) => node('scripts/quality/change-report.mjs', c.base, 'HEAD') },
-  'sbom :: Generate and validate the SBOM': { ci: 'npx --yes @cyclonedx/cyclonedx-npm@6.0.1 --omit dev --validate --output-format JSON --output-file sbom.cdx.json', cmd: () => [isWin ? 'npx.cmd' : 'npx', ['--yes', '@cyclonedx/cyclonedx-npm@6.0.1', '--omit', 'dev', '--validate', '--output-format', 'JSON', '--output-file', 'sbom.cdx.json']] },
+  'sbom :: Generate and validate the SBOM': { ci: 'npx --yes @cyclonedx/cyclonedx-npm@6.0.1 --omit dev --validate --output-format JSON --output-file sbom.cdx.json', cmd: () => npx('--yes', '@cyclonedx/cyclonedx-npm@6.0.1', '--omit', 'dev', '--validate', '--output-format', 'JSON', '--output-file', 'sbom.cdx.json') },
   'codeql :: github/codeql-action/init': { ci: 'github/codeql-action/init', run: codeqlInit },
   'codeql :: github/codeql-action/analyze': { ci: 'github/codeql-action/analyze', run: codeqlAnalyze },
   'secrets :: Every commit of the change is scanned for secrets (gitleaks, version and sha256 pinned)': { ci: '"${RUNNER_TEMP}/gitleaks" git --redact --verbose --no-banner --exit-code=2 --log-opts="${range}" .', run: gitleaks },
@@ -123,8 +142,7 @@ export function plan(wf) {
 }
 
 function run(file, args, opts = {}) {
-  const shell = isWin && /\.cmd$/.test(file);
-  const r = spawnSync(file, args, { stdio: opts.capture ? ['ignore', 'pipe', 'pipe'] : 'inherit', encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true, shell, ...opts });
+  const r = spawnSync(file, args, { stdio: opts.capture ? ['ignore', 'pipe', 'pipe'] : 'inherit', encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true, ...opts });
   if (r.error) throw r.error;
   return r;
 }
@@ -134,8 +152,7 @@ function git(args, cwd = ROOT) {
   return r.stdout.trim();
 }
 function cacheDir(name) {
-  const base = isWin ? (process.env.LOCALAPPDATA ?? path.join(homedir(), 'AppData', 'Local')) : path.join(homedir(), '.cache');
-  const dir = path.join(base, 'lero-al-gates', name);
+  const dir = path.join(cacheRoot(), name);
   mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -182,9 +199,28 @@ function repositoryState() {
   const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
   return { config: read(path.join(g, 'config')), HEAD: read(path.join(g, 'HEAD')), refs: git(['for-each-ref', '--format=%(refname) %(objectname)']), 'packed-refs': read(path.join(g, 'packed-refs')) };
 }
-// The link to node_modules is removed as a link: its target, the repository's node_modules, is never touched.
-function unlink(link) {
-  if (existsSync(link) && lstatSync(link).isSymbolicLink()) rmSync(link, { recursive: true, force: true });
+// --worktree: the files of the working tree, tracked or untracked and not ignored (`git ls-files --cached --others
+// --exclude-standard`), copied into `copy`; a file deleted in the working tree, a link and a submodule are left out.
+export function copyWorktree(root, copy) {
+  const r = run('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, capture: true, env: gitFree() });
+  if (r.status !== 0) throw new Error(`git ls-files: ${r.stderr.trim()}`);
+  for (const rel of new Set(r.stdout.split('\0').filter(Boolean))) {
+    if (path.isAbsolute(rel) || rel.split('/').includes('..')) throw new Error(`git ls-files: ${rel} lies outside the repository`);
+    const from = path.join(root, rel);
+    if (!existsSync(from) || !lstatSync(from).isFile()) continue;
+    const to = path.join(copy, rel);
+    mkdirSync(path.dirname(to), { recursive: true });
+    copyFileSync(from, to);
+  }
+}
+// The arguments: --only <job>[,<job>...] and --worktree, which needs --only (H1b's full run is on HEAD).
+export function parseArgs(argv) {
+  const at = argv.indexOf('--only');
+  const jobs = at < 0 ? null : String(argv[at + 1] ?? '').split(',').filter((j) => j && !j.startsWith('--'));
+  if (jobs && !jobs.length) return { error: '--only needs a job name: --only codeql' };
+  const worktree = argv.includes('--worktree');
+  if (worktree && !jobs) return { error: '--worktree runs only with --only <job>: H1b needs the full run on HEAD' };
+  return { only: jobs ? new Set(jobs) : null, worktree };
 }
 const TAR = isWin ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
 
@@ -210,15 +246,23 @@ async function gitleaks(ctx) {
   return run(bin, ['git', '--redact', '--verbose', '--no-banner', '--exit-code=2', `--log-opts=--no-merges ${ctx.base}..HEAD`, '.'], { cwd: ROOT, env: ctx.env }).status;
 }
 
+// The folder of zizmor, named by the action's commit that ci.yml pins (a full SHA, checked), never by text of the
+// download: a path built from a network response chose the program that runs (CodeQL js/command-line-injection, the
+// CodeQL run of Task 1207 Revision 1).
+export function zizmorFolder(ref) {
+  if (!/^[0-9a-f]{40}$/.test(ref)) throw new Error(`zizmor-action is not pinned to a full commit SHA in ci.yml: ${ref}`);
+  return path.join(cacheRoot(), `zizmor-action-${ref}`);
+}
 async function zizmor(ctx) {
   const ref = ctx.wf.jobs.workflows.steps.find((s) => String(s.uses ?? '').startsWith('zizmorcore/zizmor-action@')).uses.split('@')[1];
+  const dir = zizmorFolder(ref);
+  mkdirSync(dir, { recursive: true });
   // The action installs the zizmor its commit pins in support/locks/zizmor-<version>.txt, every wheel by sha256.
   const res = await fetch(`https://raw.githubusercontent.com/zizmorcore/zizmor-action/${ref}/support/locks/zizmor-latest.txt`);
   if (!res.ok) throw new Error(`zizmor lock of the action at ${ref}: HTTP ${res.status}`);
   const lock = await res.text();
   const version = /^zizmor==(\d+\.\d+\.\d+)/m.exec(lock)?.[1];
   if (!version) throw new Error('the action\'s lock names no zizmor version');
-  const dir = cacheDir(`zizmor-${version}`);
   const target = path.join(dir, 'site');
   const exe = path.join(target, 'bin', isWin ? 'zizmor.exe' : 'zizmor');
   if (!existsSync(exe)) {
@@ -276,7 +320,9 @@ async function codeqlAnalyze(ctx) {
     sarifs.push(JSON.parse(readFileSync(out, 'utf8')));
   }
   const known = mainAlerts();
-  const changed = new Set(git(['diff', '--name-only', `${ctx.base}...HEAD`]).split('\n').filter(Boolean));
+  // --worktree: the files the working tree changes against the base, untracked ones included.
+  const names = ctx.worktree ? [git(['diff', '--name-only', ctx.base]), git(['ls-files', '--others', '--exclude-standard'])].join('\n') : git(['diff', '--name-only', `${ctx.base}...HEAD`]);
+  const changed = new Set(names.split('\n').filter(Boolean));
   const { failing, notes } = codeqlFindings(sarifs, known, changed);
   for (const n of notes) console.log(`note: ${n}`);
   for (const f of failing) console.error(`CodeQL: ${f}`);
@@ -316,8 +362,9 @@ export function codeqlFindings(sarifs, known, changed) {
   return { failing, notes };
 }
 
-async function main(argv) {
-  const only = argv.includes('--only') ? new Set(String(argv[argv.indexOf('--only') + 1] ?? '').split(',').filter(Boolean)) : null;
+async function prepareAndRun(argv, holder) {
+  const { only, worktree, error } = parseArgs(argv);
+  if (error) { console.error(`pre-push: ${error}`); return 2; }
   const wf = readWorkflow();
   const steps = plan(wf);
   const unclassified = steps.filter((s) => s.kind === 'unclassified');
@@ -336,22 +383,22 @@ async function main(argv) {
   if (run('git', ['diff', '--cached', '--quiet'], { cwd: ROOT, env: gitFree() }).status !== 0) { console.error('pre-push: the index holds staged changes; the copy takes the index of HEAD, so commit or unstage them first'); return 2; }
   const before = repositoryState();
 
-  const work = path.join(tmpdir(), `lero-al-pre-push-${head.slice(0, 12)}`);
+  const work = holder.work = workFolder();
   const copy = path.join(work, 'tree');
-  // The first version linked node_modules into the copy: such a link goes as a link, its target stays.
-  unlink(path.join(copy, 'node_modules'));
-  rmSync(work, { recursive: true, force: true });
   mkdirSync(copy, { recursive: true });
-  const tarFile = path.join(work, 'head.tar');
-  git(['archive', '--format=tar', `--output=${tarFile}`, 'HEAD']);
-  if (run(TAR, ['-xf', tarFile, '-C', copy]).status !== 0) { console.error('pre-push: the tree of HEAD could not be extracted'); return 2; }
-  rmSync(tarFile, { force: true });
+  if (worktree) copyWorktree(ROOT, copy);
+  else {
+    const tarFile = path.join(work, 'head.tar');
+    git(['archive', '--format=tar', `--output=${tarFile}`, 'HEAD']);
+    if (run(TAR, ['-xf', tarFile, '-C', copy]).status !== 0) { console.error('pre-push: the tree of HEAD could not be extracted'); return 2; }
+    rmSync(tarFile, { force: true });
+  }
   scratchRepository(copy, { head, base: localMain, branch, url: git(['remote', 'get-url', 'origin']) });
   // CI's environment: the runner sets CI and GITHUB_ACTIONS and the workflow its env. No GIT_DIR or GIT_WORK_TREE: git in
   // the copy finds the copy's own repository, and a test's `git init` in its temporary folder stays there.
   const env = { ...gitFree(), ...Object.fromEntries(Object.entries(wf.env ?? {}).map(([k, v]) => [k, String(v)])), CI: 'true', GITHUB_ACTIONS: 'true', BASE_SHA: localMain, HEAD_SHA: head };
-  const ctx = { wf, base: localMain, head, work, copy, env };
-  console.log(`pre-push: HEAD ${head.slice(0, 9)}, base ${localMain.slice(0, 9)} (GitHub's main), tree ${copy}`);
+  const ctx = { wf, base: localMain, head, work, copy, env, worktree };
+  console.log(`pre-push: ${worktree ? 'the working tree on ' : ''}HEAD ${head.slice(0, 9)}, base ${localMain.slice(0, 9)} (GitHub's main), tree ${copy}`);
 
   // CodeQL first: it reads the tree as the CodeQL job reads a fresh checkout, before node_modules is installed and
   // before a build writes into it.
@@ -389,10 +436,19 @@ async function main(argv) {
   // The result of a full run, by HEAD: the checklist gate refuses a push block without a full pass on the HEAD it pushes.
   if (!only) {
     mkdirSync(RESULT_DIR, { recursive: true });
-    writeFileSync(path.join(RESULT_DIR, `${head}.json`), `${JSON.stringify({ head, base: localMain, total, passed: results.length - failed, failed: results.filter((r) => r.status !== 0).map((r) => r.key), at: new Date().toISOString() }, null, 2)}\n`);
+    writeFileSync(resultFile(head), `${JSON.stringify({ head, base: localMain, total, passed: results.length - failed, failed: results.filter((r) => r.status !== 0).map((r) => r.key), at: new Date().toISOString() }, null, 2)}\n`);
   }
-  console.log(`pre-push: ${results.length - failed} of ${results.length} local steps passed${only ? ` (a partial run: ${results.length} of ${total}; H1b needs the full run)` : ` (all ${total})`}, HEAD ${head.slice(0, 9)}`);
+  console.log(`pre-push: ${results.length - failed} of ${results.length} local steps passed${only ? ` (a partial run${worktree ? ' on the working tree' : ''}: ${results.length} of ${total}; H1b needs the full run)` : ` (all ${total})`}, HEAD ${head.slice(0, 9)}`);
   return failed ? 1 : 0;
+}
+// The work folder is removed when the run ends, passed or failed.
+async function main(argv) {
+  const holder = { work: null };
+  try {
+    return await prepareAndRun(argv, holder);
+  } finally {
+    if (holder.work) rmSync(holder.work, { recursive: true, force: true, maxRetries: 3 });
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

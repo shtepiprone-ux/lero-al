@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "1ca2a035f5dcac1faa48328b4cc7894793eb6c9a",
- "fetchedOn": "2026-12-10T14:19:51.720Z",
+ "commit": "736c740f1bd2db1104f89df7a37c81a8072cc668",
+ "fetchedOn": "2026-12-15T06:53:18.846Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -36,7 +36,7 @@
    "name": "AML_Sanctions_AI_Agent_Payments",
    "file": "AML_Sanctions_AI_Agent_Payments_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/AML_Sanctions_AI_Agent_Payments_Cheat_Sheet.html",
-   "sha": "3770fa81c9604a09ead975a2d95d9ed6f4222cdc",
+   "sha": "18d832a73342c614d0235ee90ac2cd7ab0f9a1dd",
    "title": "AML and Sanctions Compliance for AI Agent Payments Cheat Sheet"
   },
   {
@@ -246,7 +246,7 @@
    "name": "Deserialization",
    "file": "Deserialization_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html",
-   "sha": "875118ef4c2597ebda82cb834a48b0f3a1ebdbb5",
+   "sha": "dd4429ed4a72203d94da223a27c41185d62389bd",
    "title": "Deserialization Cheat Sheet"
   },
   {
@@ -344,7 +344,7 @@
    "name": "GraphQL",
    "file": "GraphQL_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html",
-   "sha": "3b8e9e2887626415ad1950f6b84b49fb94d3a25a",
+   "sha": "e42a2e2acdc7ad9584cca4156b9e949042ed9098",
    "title": "GraphQL Cheat Sheet"
   },
   {
@@ -365,7 +365,7 @@
    "name": "HTTP_Headers",
    "file": "HTTP_Headers_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html",
-   "sha": "dd030417b1eff3f34dd4061959723618548b5dd1",
+   "sha": "881270580e2f7d708e40b4a3cfa89ce5dad53711",
    "title": "HTTP Security Response Headers Cheat Sheet"
   },
   {
@@ -435,7 +435,7 @@
    "name": "Java_Security",
    "file": "Java_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Java_Security_Cheat_Sheet.html",
-   "sha": "727509cb70e5c716275871e8be9e4efefe4a11bb",
+   "sha": "a6b43c2a53131e097b8484af8254bb516aa42b54",
    "title": "Java Security Cheat Sheet"
   },
   {
@@ -449,21 +449,21 @@
    "name": "JSON_Web_Token",
    "file": "JSON_Web_Token_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html",
-   "sha": "d7dd835adc3cccfb52e83f4c4b01808597c6e376",
+   "sha": "03efce22b9e1cbd6e1a12af1137a9b056b28f7e2",
    "title": "JSON Web Token Cheat Sheet"
   },
   {
    "name": "Key_Management",
    "file": "Key_Management_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Key_Management_Cheat_Sheet.html",
-   "sha": "388893e077755a1f76c6da0ec9d779475fc6a46f",
+   "sha": "c563b4a09c12356c6e43bcb3998944ee63926800",
    "title": "Key Management Cheat Sheet"
   },
   {
    "name": "Kubernetes_Security",
    "file": "Kubernetes_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Kubernetes_Security_Cheat_Sheet.html",
-   "sha": "6bfd1667e273092c9a74301326219690ca797936",
+   "sha": "f7e00e1b4e18c409b62620a234a3a3cd8218f2c8",
    "title": "Kubernetes Security Cheat Sheet"
   },
   {
@@ -589,7 +589,7 @@
    "name": "Nodejs_Security",
    "file": "Nodejs_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html",
-   "sha": "f645686acb87cdc72b47b316510c5801ca3cd919",
+   "sha": "75c6f02f08ebeb09712bc6d024e1dc7489f43985",
    "title": "NodeJS Security Cheat Sheet"
   },
   {
@@ -631,7 +631,7 @@
    "name": "Password_Storage",
    "file": "Password_Storage_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html",
-   "sha": "598510f4ca1e5b918a44a4bc001ca7a074f237d7",
+   "sha": "797e89a92d99fb67497cd705a2643d7ea1e59143",
    "title": "Password Storage Cheat Sheet"
   },
   {
@@ -652,7 +652,7 @@
    "name": "Pinning",
    "file": "Pinning_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Pinning_Cheat_Sheet.html",
-   "sha": "7631f40dce2983de2c277d27f018cfae267141ef",
+   "sha": "97a56a953ba85b622a529e3e5a7e492684c7652f",
    "title": "Pinning Cheat Sheet"
   },
   {
@@ -785,14 +785,14 @@
    "name": "Server_Side_Request_Forgery_Prevention",
    "file": "Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html",
-   "sha": "66ba9ffb81f008d34c9fb9aa7143fcc8733afa4e",
+   "sha": "32aa2810f8155288c04d6c5214a652a8759ab1f8",
    "title": "Server-Side Request Forgery Prevention Cheat Sheet"
   },
   {
    "name": "Server_Side_Template_Injection_Prevention",
    "file": "Server_Side_Template_Injection_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Template_Injection_Prevention_Cheat_Sheet.html",
-   "sha": "2754c131d6154848b3bb57bc67df79f26d3743e9",
+   "sha": "af2484f217e30f4501edb8fa4d17df4eb05d2693",
    "title": "Server-Side Template Injection Prevention Cheat Sheet"
   },
   {
@@ -918,14 +918,14 @@
    "name": "Vulnerability_Disclosure",
    "file": "Vulnerability_Disclosure_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Vulnerability_Disclosure_Cheat_Sheet.html",
-   "sha": "74cfe5452aa7dcd5eb1ef7f66b6916df3b527f05",
+   "sha": "3eaee9e4e1a075011dd01c9b77f17d724c511a5c",
    "title": "Vulnerability Disclosure Cheat Sheet"
   },
   {
    "name": "Vulnerable_Dependency_Management",
    "file": "Vulnerable_Dependency_Management_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html",
-   "sha": "6a35c8ffc8e149b19662810df06ab76dd7d7091d",
+   "sha": "b43558d1b7dfe13d71aeb7d17ff03d09ca6e1f5e",
    "title": "Vulnerable Dependency Management Cheat Sheet"
   },
   {
@@ -988,7 +988,7 @@
    "name": "XPath_Injection_Prevention",
    "file": "XPath_Injection_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/XPath_Injection_Prevention_Cheat_Sheet.html",
-   "sha": "40a971d0b85484d473e5c0fb8ca37a7ad8f8dce2",
+   "sha": "86ff7ee4c4c26585828c17a29301ffb975089a37",
    "title": "XPath Injection Prevention Cheat Sheet"
   },
   {

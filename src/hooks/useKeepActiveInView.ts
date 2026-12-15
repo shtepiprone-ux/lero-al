@@ -11,8 +11,8 @@ export interface ComputeNearestScrollLeftArgs {
 
 /**
  * Pure: the smallest `scrollLeft` change that brings `[itemStart, itemEnd]` fully inside
- * `[scrollLeft, scrollLeft + clientWidth]`. Never centres — Task 825 owner decision §16.2 ("Лише
- * щоб була видима" / "just enough to be visible"). An item wider than the viewport aligns to its
+ * `[scrollLeft, scrollLeft + clientWidth]`. Never centres — Task 825 owner decision §16.2 ("Just
+ * enough to be visible" (translated)). An item wider than the viewport aligns to its
  * own start rather than its end, matching the left-aligned overflow convention Task 824 R35
  * already established for this same scroller shape.
  */

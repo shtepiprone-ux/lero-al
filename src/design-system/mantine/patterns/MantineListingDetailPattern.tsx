@@ -93,8 +93,8 @@ export interface MantineListingDetailPatternProps {
    * added `share` immediately to its right, in the same group — see that prop's doc. */
   favorite?: ReactNode
   /** Real `ListingShareButton` (app) / demo icon (story) — positioned node, same idiom as
-   * `favorite`. Task 793 (owner instruction, 2026-09-06): "перенести [Поділитись] праворуч від
-   * [Додати в обране] біля badge глобально по всіх breakpoints" — share renders immediately to
+   * `favorite`. Task 793 (owner instruction, 2026-09-06): "move [Share] to the right of
+   * [Add to favorites] beside the badge globally at all breakpoints" (translated) — share renders immediately to
    * the right of favorite, in the same badges-row group, at every breakpoint. Previously owned by
    * `MantineListingContactPattern`, which no longer renders a share button. */
   share?: ReactNode

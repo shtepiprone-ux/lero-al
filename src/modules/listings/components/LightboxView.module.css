@@ -43,7 +43,7 @@
 }
 
 /*
- * Task 825 Revision 1 (R13, owner decision §16.2 "Сховати скролбар") — hides the native
+ * Task 825 Revision 1 (R13, owner decision §16.2 "Hide the scrollbar" (translated)) — hides the native
  * horizontal-scrollbar chrome on both carousel scrollers (desktop thumbnail strip, mobile
  * pagination rail) while keeping wheel/trackpad/touch scrolling and `overflow-x: auto` intact.
  * Not the legacy `globals.css` `.no-scrollbar` Tailwind-layer utility — this is a migrated

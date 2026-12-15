@@ -22,11 +22,11 @@ export function HeaderActions({ isAuthenticated, favoritesHref, onOpenAuth, noti
     <>
       {/* Notifications — authenticated only (container passes undefined for guests); rendered
           BEFORE Favorites so the two sit adjacent to each other and to the hamburger that follows
-          in HeaderView's rightCluster (owner mobile top-bar contract, Task 787: "сповіщення +
-          Обране", grouped beside the burger, Favorites nearest it). */}
+          in HeaderView's rightCluster (owner mobile top-bar contract, Task 787: "notifications +
+          Favorites" (translated), grouped beside the burger, Favorites nearest it). */}
       {notificationSlot}
 
-      {/* Favorites — authenticated only (Task 787, owner "скрізь" decision 2026-09-04: guests never
+      {/* Favorites — authenticated only (Task 787, owner "everywhere" (translated) decision 2026-09-04: guests never
           see Add listing or Favorites, mobile or desktop). The prior guest branch that opened the
           auth sheet from a Favorites heart is removed; guests reach login/register only. Icon-only,
           clause-11 exempt, mirrors the hamburger's canonical icon-only ActionIcon reference

@@ -100,7 +100,7 @@ function sparklineOf(points: TrendPoint[]) {
  * `/admin` operations dashboard (Task 853, spec v3.3 §6.1, §16.2, §17.2; rebuilt to the owner's
  * Lahomes/Omah references by Task 890 §2.1). Composes only the 843–846 + 889 canonical patterns and
  * 847's `AdminDashboardData`. The 791 server→client boundary lesson: this is the client boundary —
- * it receives only serializable data/strings/numbers from `src/app/admin/page.tsx` and owns every
+ * it receives only serializable data/strings/numbers from `src/app/[locale]/admin/page.tsx` and owns every
  * callback itself (`onRetry` = `router.refresh()`, the period change = `router.replace`).
  */
 export function AdminDashboardView({ data, activity, freshness, trends, cities, locale, now, period, periodDays }: AdminDashboardViewProps) {

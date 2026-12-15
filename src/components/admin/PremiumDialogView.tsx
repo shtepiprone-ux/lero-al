@@ -1,5 +1,6 @@
 'use client'
 
+import { useId } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
 import { Star, Trash2 } from 'lucide-react'
 import { Button, useMantineTheme } from '@mantine/core'
@@ -68,6 +69,7 @@ export function PremiumDialogView({
   const locale = useLocale()
   const theme = useMantineTheme()
   const iconSize = theme.other.iconSize.standard
+  const quickLabelId = useId()
 
   const pickerValue: DateRange = customDate ? { from: customDate, to: customDate } : { from: undefined, to: undefined }
   const isCustom = choice === PREMIUM_CUSTOM_CHOICE
@@ -112,8 +114,8 @@ export function PremiumDialogView({
             <MantineDetailList items={[{ label: t('premium_badge'), value: premiumState }]} />
           </MantineDialogSection>
         )}
-        <MantineDialogSection title={t('premium_quick_label')}>
-          <MantineRadioCardGroup value={choice} onChange={onChoiceChange}>
+        <MantineDialogSection title={t('premium_quick_label')} titleId={quickLabelId}>
+          <MantineRadioCardGroup value={choice} onChange={onChoiceChange} labelledBy={quickLabelId}>
             {presets.map(p => choiceCard(String(p.days), p.label))}
             {choiceCard(PREMIUM_CUSTOM_CHOICE, t('premium_custom_date'))}
           </MantineRadioCardGroup>

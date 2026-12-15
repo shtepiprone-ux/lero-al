@@ -145,7 +145,7 @@ describe.each([
   ['sentry.server.config', () => import('../../sentry.server.config')],
   ['sentry.edge.config', () => import('../../sentry.edge.config')],
   ['instrumentation-client', () => import('../instrumentation-client')],
-])('%s', (_name, load) => {
+])('%s', (name, load) => {
   it('removes credentials from an error report', async () => {
     process.env.NEXT_PUBLIC_SENTRY_DSN = 'https://key@o1.ingest.sentry.io/1'
     await load()
@@ -169,8 +169,11 @@ describe.each([
     expect(out).toContain('x=1')
   })
 
+  // Task 1190 Revision 7 R1 (Review 10 F9): GitHub sets GITHUB_ACTIONS to "true" in every job, where the server and edge configurations send nothing,
+  // so this case runs outside GitHub Actions; only the client configuration reads NEXT_PUBLIC_SENTRY_DSN
   it('has a DSN', async () => {
-    process.env.NEXT_PUBLIC_SENTRY_DSN = 'https://key@o1.ingest.sentry.io/1'
+    delete process.env.GITHUB_ACTIONS
+    if (name === 'instrumentation-client') process.env.NEXT_PUBLIC_SENTRY_DSN = 'https://key@o1.ingest.sentry.io/1'
     await load()
     expect(String(inits[0].dsn)).toMatch(/^https:\/\/[0-9a-z]+@.+\.ingest\.(de\.)?sentry\.io\/\d+$/)
   })
@@ -197,6 +200,19 @@ describe.each([
     const out = JSON.stringify(inits[0].beforeSendLog!({ message: 'refresh failed access_token=SECRET', attributes: { authorization: 'Bearer SECRET', route: '/auth/callback' } }))
     expect(out).not.toContain('SECRET')
     expect(out).toContain('/auth/callback')
+  })
+})
+
+// Task 1190 Revision 5 R4, Revision 7 R1 (Review 10 F9): CI's built server sends no event to production Sentry; GitHub sets GITHUB_ACTIONS to "true" in every job
+describe.each([
+  ['sentry.server.config', () => import('../../sentry.server.config')],
+  ['sentry.edge.config', () => import('../../sentry.edge.config')],
+])('%s under GitHub Actions', (_name, load) => {
+  it('has no DSN, so CI sends nothing', async () => {
+    process.env.GITHUB_ACTIONS = 'true'
+    await load()
+    expect(inits).toHaveLength(1)
+    expect(inits[0].dsn).toBeUndefined()
   })
 })
 

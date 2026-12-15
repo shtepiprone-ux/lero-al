@@ -71,7 +71,7 @@ function buildData(period: Period): DashboardRadarDatum[] {
   return categories.map((category, i) => ({ category, current: current[i], previous: previous[i] }));
 }
 
-// Owner-reported (Task 845 Pass 12): the tooltip always read "Цей місяць"/"Минулий місяць" (This
+// Owner-reported (Task 845 Pass 12): the tooltip always read the uk "This month"/"Last month" (This
 // month/Last month) regardless of the selected period — hovering the Week view's own point still
 // claimed it was a monthly value. The series label must track `period` the same way
 // `makeScopeLabel` already does, so it needs its own translated key per period (never composed by

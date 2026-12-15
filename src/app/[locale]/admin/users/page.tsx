@@ -21,7 +21,7 @@ export async function generateMetadata() {
   return { title: `${t('users_title')} — Admin` }
 }
 
-// Server Component: tokens are read straight from the theme object (precedent `src/app/admin/reports/page.tsx`);
+// Server Component: tokens are read straight from the theme object (precedent `src/app/[locale]/admin/reports/page.tsx`);
 // `!` because `createTheme()`'s return type is deep-partial.
 const iconSize = theme.other!.iconSize!
 

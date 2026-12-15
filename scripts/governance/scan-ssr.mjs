@@ -86,19 +86,19 @@ for (const file of walkTsx(SRC)) {
   const isLibUtility = /src[/\\]lib[/\\]/.test(relPath);
 
   // Known exceptions for suppressHydrationWarning
-  // next-themes requires it on the root html element to prevent flash of unstyled content
-  const isRootLayout = /app[/\\]layout\.tsx$/.test(relPath);
+  // Mantine's ColorSchemeScript sets data-mantine-color-scheme on <html> before hydration (Task 1200); the one file that renders <html> is src/app/RootDocument.tsx
+  const isRootLayout = /app[/\\]RootDocument\.tsx$/.test(relPath);
 
   lines.forEach((line, i) => {
     const lineNum = i + 1;
 
     // ── Rule S1: suppressHydrationWarning ────────────────────────────────────
-    // Exception: app/layout.tsx (required by next-themes for dark mode)
+    // Exception: app/RootDocument.tsx (Mantine ColorSchemeScript sets data-mantine-color-scheme on <html> before hydration)
     if (/suppressHydrationWarning/.test(line) && !isRootLayout) {
       finding(
         'CRITICAL',
         file, lineNum,
-        'suppressHydrationWarning detected. Fix the hydration mismatch at root cause. Exception: app/layout.tsx (next-themes).',
+        'suppressHydrationWarning detected. Fix the hydration mismatch at root cause. Exception: app/RootDocument.tsx (Mantine ColorSchemeScript sets data-mantine-color-scheme on <html> before hydration).',
         'suppressHydrationWarning'
       );
     }

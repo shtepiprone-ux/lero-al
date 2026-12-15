@@ -74,7 +74,7 @@ describe('[SEC-1145-ENCODE] installLogEncoding writes one encoded line', () => {
   it('writes a line break as the two characters backslash and n, and leaves the backslash and every other character as it is', () => {
     expect(encodeLogText('a\nb')).toBe('a\\nb')
     expect(encodeLogText('a\\nb')).toBe('a\\nb')
-    expect(encodeLogText('C:\\dir\\file "quote" ёй 日本 \u{1F600}')).toBe('C:\\dir\\file "quote" ёй 日本 \u{1F600}')
+    expect(encodeLogText('C:\\dir\\file "quote" \u0451\u0439 日本 \u{1F600}')).toBe('C:\\dir\\file "quote" \u0451\u0439 日本 \u{1F600}')
     expect(encodeLogText(`${NUL}${ESC}${DEL}${NEL}${LS}${PS}\r\t`)).toBe('\\x00\\x1B\\x7F\\x85\\u2028\\u2029\\r\\t')
   })
 

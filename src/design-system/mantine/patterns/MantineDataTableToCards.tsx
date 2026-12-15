@@ -520,7 +520,7 @@ export function MantineDataTableToCards<R extends { id: string } = TableRow>({
       <ScrollArea>
         {/* Task 877 revision 3 (kickoff §18.2): a Mantine `Badge` label ellipsizes, so its min-content
             width is near zero and a table narrower than its content squeezed exactly those columns into
-            "А…". `miw="max-content"` keeps every cell at its content width; the table still fills the card
+            "A…" (a Cyrillic A). `miw="max-content"` keeps every cell at its content width; the table still fills the card
             when the content fits and scrolls inside the `ScrollArea` when it does not. */}
         <Table
           miw="max-content"

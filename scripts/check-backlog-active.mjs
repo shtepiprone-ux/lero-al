@@ -6,8 +6,8 @@
  * sprint or task that was already sitting in the file stayed invisible to it, and so did any response
  * that wrote no file at all. On 2026-09-27 the owner found Sprints 80–82 (closed 2026-09-25) and
  * Sprint 68 (closed 2026-09-18) still listed as backlog state, with approvals from earlier sessions
- * piled into "Last Session". His words: *"Мені тобі кожного разу нагадувати, що ти слідкуєш за
- * беклогом? … Виправ правила, щоб більше не ігнорував!"*. This gate checks the whole file, every time.
+ * piled into "Last Session". The owner's words: *"Must I remind you every time that you keep track of the
+ * backlog? … Fix the rules, so that you no longer ignore it!"* (translated). This gate checks the whole file, every time.
  *
  * Checks (each failure names the line):
  *   1. "Last Session" has at most 4 non-empty lines and at most 1200 characters.

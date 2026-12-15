@@ -146,7 +146,7 @@ function singleGetLabel(key: string) {
 }
 
 describe('FilterChoiceGroup mode="single" — type/market_type-shaped consumer (Task 781R)', () => {
-  it('allOption renders first and fires onChange(\'\') — matches the type/market_type "Усі" contract', () => {
+  it('allOption renders first and fires onChange(\'\') — matches the type/market_type "All" (uk) contract', () => {
     const onChange = vi.fn()
     render(
       withProvider(
@@ -292,7 +292,7 @@ describe('FilterChoiceGroup — orientation prop (Task 778)', () => {
     // `@layer`-scoped rules. A computed-style assertion in THIS environment would silently assert
     // jsdom's fallback behavior, not Mantine's real rendering — worse than no assertion at all.
     //
-    // The real-browser measurement lives in `scripts/task778-qa-measurements.mjs`, run against the
+    // The real-browser measurement lived in `scripts/task778-qa-measurements.mjs` (removed), run against the
     // built Storybook with actual Chromium (same engine `check-stories-rendered.mjs` uses), and its
     // result is persisted at `docs/sessions/evidence/task778/AC8-AC9-measurements.json`. It measured
     // `Mantine/Primitives/FilterControls/Default`'s vertical branch (className call site) at

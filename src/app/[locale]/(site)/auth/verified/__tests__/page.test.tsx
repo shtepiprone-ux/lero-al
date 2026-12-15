@@ -14,7 +14,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderToStaticMarkup as renderMarkup } from 'react-dom/server'
 import React from 'react'
 
 // ── Module stubs ─────────────────────────────────────────────────────────────
@@ -43,13 +43,20 @@ vi.mock('lucide-react', () => ({
     React.createElement('span', { 'data-testid': 'check-circle', className }),
   XCircle: ({ className }: { className?: string }) =>
     React.createElement('span', { 'data-testid': 'x-circle', className }),
+  MailCheck: ({ className }: { className?: string }) =>
+    React.createElement('span', { 'data-testid': 'mail-check', className }),
 }))
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
+import { MantineProvider } from '@mantine/core'
+import { theme } from '@/design-system/mantine/theme'
 import { resolveSession } from '@/lib/auth/server'
 import { getTranslations } from 'next-intl/server'
 import type { User } from '@/types/database'
+
+// The card is built from Mantine components, which read the theme of the provider.
+const renderToStaticMarkup = (jsx: React.ReactElement) => renderMarkup(<MantineProvider theme={theme}>{jsx}</MantineProvider>)
 
 // Identity translator: t('some_key') → 'some_key'
 // Cast through unknown to avoid satisfying the full next-intl Translator interface in tests.
@@ -127,6 +134,44 @@ describe('VerifiedPage — page/auth-state invariant', () => {
     expect(html).toContain('verified_error_body')
     expect(html).toContain('data-testid="x-circle"')
     expect(html).toContain('/uk/auth/login')
+  })
+
+  // ── The link of the e-mail: a button spends the token, never the opening (owner, 2026-12-13) ──
+
+  it('token_hash + type → the confirmation card, whose form posts them to /auth/confirm; no session read, no success copy', async () => {
+    const { default: VerifiedPage } = await import('../page')
+
+    const jsx = await VerifiedPage({
+      params: Promise.resolve({ locale: 'uk' }),
+      searchParams: Promise.resolve({ token_hash: 'abc123', type: 'signup', next: '/uk/cabinet' }),
+    })
+    const html = renderToStaticMarkup(jsx as React.ReactElement)
+
+    expect(html).toContain('link_confirm_title')
+    expect(html).toContain('link_confirm_body')
+    expect(html).toContain('link_confirm_button')
+    const formTag = /<form[^>]*>/.exec(html)?.[0] ?? ''
+    expect(formTag).toContain('method="post"')
+    expect(formTag).toContain('action="/auth/confirm"')
+    expect(html).toContain('name="token_hash" value="abc123"')
+    expect(html).toContain('name="type" value="signup"')
+    expect(html).toContain('name="next" value="/uk/cabinet"')
+    expect(html).toMatch(/<button[^>]*type="submit"/)
+    expect(html).toContain('data-testid="mail-check"')
+    expect(html).not.toContain('verified_title')
+    expect(html).not.toContain('verified_nosession_body')
+    expect(vi.mocked(resolveSession)).not.toHaveBeenCalled()
+  })
+
+  it('error=confirm_failed wins over a token in the address', async () => {
+    const { default: VerifiedPage } = await import('../page')
+    const jsx = await VerifiedPage({
+      params: Promise.resolve({ locale: 'uk' }),
+      searchParams: Promise.resolve({ error: 'confirm_failed', token_hash: 'abc123', type: 'signup' }),
+    })
+    const html = renderToStaticMarkup(jsx as React.ReactElement)
+    expect(html).toContain('verified_error_title')
+    expect(html).not.toContain('<form')
   })
 
   it('error=confirm_failed → resolveSession() is NOT called (no unnecessary Supabase round-trip)', async () => {

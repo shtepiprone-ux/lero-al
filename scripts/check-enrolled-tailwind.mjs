@@ -81,7 +81,7 @@ const GLOBALS_CSS_PATH = join(ROOT, 'src', 'app', 'globals.css');
 const TAILWIND_PKG_PATH = join(ROOT, 'node_modules', 'tailwindcss', 'package.json');
 const BASELINE_VERSION = 1;
 
-// Owner decision 2026-09-17 (Task 829, Sprint 75, kickoff §5.1, "Детектор + 3 токени, галерея в 794"):
+// Owner decision 2026-09-17 (Task 829, Sprint 75, kickoff §5.1, "Detector + 3 tokens, the gallery in 794" (translated)):
 // only these two 794-owned gallery/LCP-mechanism files may ever be written by --seed-baseline. Every
 // other enrolled file's Tailwind debt is migrated inside the owning task, never baselined. Widening
 // this set is an owner decision, never a silent executor/reviewer choice.

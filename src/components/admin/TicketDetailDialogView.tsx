@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
 import { ClockCircleIcon, UserIcon } from '@solar-icons/react/broken'
 import { Box, Button, Group, Stack, Text, Textarea, useMantineTheme } from '@mantine/core'
@@ -55,6 +55,7 @@ export function TicketDetailDialogView({
   const locale = useLocale()
   const theme = useMantineTheme()
   const iconSize = theme.other.iconSize.standard
+  const statusLabelId = useId()
   const isComplaint = ticket.ticket_type === 'user_complaint'
 
   const statusLabel = (status: string) =>
@@ -152,8 +153,8 @@ export function TicketDetailDialogView({
           </MantineDialogSection>
         )}
 
-        <MantineDialogSection title={t('status_change_label')}>
-          <MantineRadioCardGroup value={newStatus} onChange={value => onNewStatusChange(value as TicketStatus)}>
+        <MantineDialogSection title={t('status_change_label')} titleId={statusLabelId}>
+          <MantineRadioCardGroup value={newStatus} onChange={value => onNewStatusChange(value as TicketStatus)} labelledBy={statusLabelId}>
             {SUPPORT_TICKET_STATUSES.map(s => (
               <MantineRadioCardOption key={s} value={s} label={statusLabel(s)} disabled={updating} />
             ))}

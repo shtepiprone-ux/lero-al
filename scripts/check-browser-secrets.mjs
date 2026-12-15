@@ -68,6 +68,7 @@ export const KNOWN_LEAKS = [];
 export const ADDRESS_CREDENTIAL_ENTRIES = [
   { file: 'src/app/[locale]/(site)/auth/reset-password/page.tsx', param: 'token_hash', flow: 'B1 recovery' },
   { file: 'src/app/auth/confirm/route.ts', param: 'token_hash', flow: 'B2 magic link' },
+  { file: 'src/app/[locale]/(site)/auth/verified/page.tsx', param: 'token_hash', flow: 'B2 magic link' },
   { file: 'src/app/[locale]/(site)/auth/confirm-email/page.tsx', param: 'token', flow: 'B3 e-mail change' },
   { file: 'src/app/auth/google/callback/GoogleCallbackRelay.tsx', param: 'fragment', flow: 'B4 Google callback' },
   { file: 'src/app/auth/callback/route.ts', param: 'code', flow: 'B5 auth callback' },
@@ -313,7 +314,7 @@ async function runCheck() {
     secrets.push({ kind: 'e-mail address', value: user.email });
     const supabaseOrigin = new URL(run.env.url).origin;
 
-    browser = await chromium.launch();
+    browser = await chromium.launch({ args: ['--disable-quic'] });
     const probe = await browser.newPage();
     const userAgent = (await probe.evaluate(() => navigator.userAgent)).replace(/HeadlessChrome/g, 'Chrome');
     await probe.close();
@@ -389,6 +390,9 @@ async function runCheck() {
       if (link.error || !hash) throw new Error('the magic link could not be generated');
       secrets.push({ kind: 'magic-link token', value: hash });
       await open(`/auth/confirm?token_hash=${encodeURIComponent(hash)}&type=magiclink&next=/sq`);
+      // the link opens the confirmation page, and only its button spends the token (owner, 2026-12-13)
+      await page.click('button[type="submit"]');
+      await page.waitForURL((url) => !url.pathname.endsWith('/auth/verified'), { timeout: NAVIGATION_TIMEOUT_MS });
       const finalPath = new URL(page.url()).pathname;
       if (finalPath !== '/sq') throw new Error(`the confirmation ended on ${finalPath}`);
       const session = await sessionOfCookies(run.env, await context.cookies(base));
@@ -401,6 +405,8 @@ async function runCheck() {
       const token = randomWord('zzemailchange');
       secrets.push({ kind: 'e-mail change token', value: token });
       await open(`/sq/auth/confirm-email?token=${token}`);
+      // the link opens the confirmation page, and only its button spends the token (owner, 2026-12-13)
+      await page.click('button[type="submit"]');
       await page.getByText(messagesSq.auth.confirm_email_error_title).waitFor({ timeout: NAVIGATION_TIMEOUT_MS });
       return 'the error state';
     });

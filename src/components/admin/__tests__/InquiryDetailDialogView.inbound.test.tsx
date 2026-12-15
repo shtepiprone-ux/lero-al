@@ -202,3 +202,67 @@ describe('Task 1047 AC4 stored attachments open from the dialog', () => {
     expect(within(dialog).getByText('old.pdf (1 KB)').closest('a')).toBeNull()
   })
 })
+
+describe('Task 1193 AC6 a refused file shows why it was not kept', () => {
+  const ID = '7b1c2a54-9d0e-4c43-8d7a-0e5b1a6c7d44'
+  const REASONS = {
+    type_not_allowed: 'Not kept: this file type is not accepted. Accepted: photos (not GIF), PDF, DOCX, XLSX, ODT, ODS, TXT and CSV.',
+    office_legacy_or_protected: 'Not kept: an old or password-protected Word or Excel file. Ask the sender for an unprotected DOCX, XLSX or PDF.',
+    active_content: 'Not kept: the document holds macros, embedded objects or links that run code.',
+    pdf_protected: 'Not kept: the PDF is password-protected, so it could not be checked and cleaned.',
+    unreadable: 'Not kept: the file is damaged or too complex to check.',
+  } as const
+  const CODES = Object.keys(REASONS) as (keyof typeof REASONS)[]
+  const stored = { filename: 'photo.png', size: 2048, content_type: 'image/png', key: `mail/${ID}/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a20`, preview: true }
+  const refusedFile = (code: string, index: number) => ({ filename: `file-${index}.bin`, size: (index + 1) * 1024, content_type: 'application/octet-stream', refused: code }) as NonNullable<InquiryRow['attachments']>[number]
+  const REFUSED: InquiryRow = { ...INQUIRY, id: ID, attachments: [stored, ...CODES.map(refusedFile)] }
+
+  it('[SEC-1193-DIALOG-REASON] each refused file shows its name, its size and the text of its code, right under its name; it is no link', () => {
+    renderView(REFUSED, [])
+    const dialog = screen.getByRole('dialog')
+    CODES.forEach((code, index) => {
+      expect(t[`attachment_refused_${code}`]).toBe(REASONS[code])
+      const line = within(dialog).getByText(`file-${index}.bin (${index + 1} KB)`)
+      expect(line.closest('a')).toBeNull()
+      const reason = within(dialog).getByText(REASONS[code])
+      expect(line.nextElementSibling).toBe(reason)
+    })
+    expect(within(dialog).getAllByRole('link')).toHaveLength(1)
+    expect(within(dialog).getByRole('link', { name: 'photo.png' })).toBeInTheDocument()
+  })
+
+  it('[SEC-1193-DIALOG-REASON] the reason is secondary text (extra small, dimmed) like the reply date, and the list is titled "Attachments" when every file is stored or refused', () => {
+    renderView(REFUSED, [STAFF])
+    const dialog = screen.getByRole('dialog')
+    const reason = within(dialog).getByText(REASONS.unreadable)
+    const staffRow = within(dialog).getByText('Elira Dervishi').closest('.mantine-Paper-root') as HTMLElement
+    const date = within(staffRow).getByText(/2026/)
+    expect(reason.className).toContain('mantine-Text-root')
+    expect(date.className).toContain('mantine-Text-root')
+    expect(reason.getAttribute('style') ?? '').toBe(date.getAttribute('style') ?? '')
+    expect(within(dialog).getByText(t.attachments_title)).toBeInTheDocument()
+    expect(within(dialog).queryByText(t.attachments_not_kept)).toBeNull()
+  })
+
+  it('[SEC-1193-DIALOG-REASON] a row of a customer\'s answer shows its reasons too', () => {
+    renderView({ ...INQUIRY, attachments: [] }, [{ ...INBOUND, attachments: [refusedFile('active_content', 0)] }])
+    const row = within(screen.getByRole('dialog')).getByText(t.customer_message).closest('.mantine-Paper-root') as HTMLElement
+    expect(within(row).getByText('file-0.bin (1 KB)')).toBeInTheDocument()
+    expect(within(row).getByText(REASONS.active_content)).toBeInTheDocument()
+  })
+
+  it('[SEC-1193-DIALOG-REASON] an old row without key or refused keeps "Attachments (not kept)" and no reason; so does a row with a code the dialog does not know', () => {
+    renderView({ ...INQUIRY, attachments: [refusedFile('type_not_allowed', 0), { filename: 'old.pdf', size: 1024, content_type: 'application/pdf' }] }, [])
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText(t.attachments_not_kept)).toBeInTheDocument()
+    expect(within(dialog).getByText('old.pdf (1 KB)')).toBeInTheDocument()
+    expect(within(dialog).queryAllByText(/^Not kept:/)).toHaveLength(1)
+    cleanup()
+    renderView({ ...INQUIRY, attachments: [refusedFile('<img src=x onerror=alert(1)>', 0)] }, [])
+    const unknown = screen.getByRole('dialog')
+    expect(within(unknown).getByText('file-0.bin (1 KB)')).toBeInTheDocument()
+    expect(within(unknown).queryAllByText(/^Not kept:/)).toHaveLength(0)
+    expect(within(unknown).getByText(t.attachments_not_kept)).toBeInTheDocument()
+    expect(unknown.querySelector('img')).toBeNull()
+  })
+})

@@ -3,8 +3,8 @@
    runtime probe — TypographyStylesProvider is a direct alias of the Typography component, so it
    emits the same static class as every other *-chrome.css target in this directory).
 
-   Owner verdict, 2026-09-26: "не приймаю. Шрифти не адаптивні, на мобільних екранах вони просто
-   величезні." Mantine's own Typography.css sets every heading rung (`h1`...`h6`) to one fixed
+   Owner verdict, 2026-09-26: "I do not accept. The fonts are not adaptive, on mobile screens they are simply
+   huge." (translated) Mantine's own Typography.css sets every heading rung (`h1`...`h6`) to one fixed
    `var(--mantine-hN-font-size)` with no breakpoint, so a rich-text `h2` (36px) rendered larger than
    the page title (30px) at every width, including 320px.
 

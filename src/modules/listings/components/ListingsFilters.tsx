@@ -29,7 +29,7 @@ interface Props { locations: Location[]; onClose?: () => void }
 // compositions, duplicating the canonical toggle-button pattern (`Mantine/Primitives/
 // FilterControls` — §6a filled=selected/default=unselected) AND breaking wrap: `SimpleGrid`'s
 // `cols` breakpoints key off the *viewport* width, not the drawer's own ~320px rendered width, so
-// a fixed-column grid forced long labels (e.g. "Новобудова") into a too-narrow cell at any
+// a fixed-column grid forced long labels (e.g. uk "New build") into a too-narrow cell at any
 // viewport ≥640px regardless of how narrow the side drawer itself is.
 //
 // `FilterMultiToggle` was generalized into `FilterChoiceGroup` (mode="multiple" | "single") for

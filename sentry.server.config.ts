@@ -6,7 +6,7 @@ import * as Sentry from "@sentry/nextjs";
 import { SENTRY_DATA_COLLECTION, scrubSentryEvent, scrubSentryLog, scrubSentrySpan } from "./src/lib/security/sentryScrub";
 
 Sentry.init({
-  dsn: "https://7fcf7dd0859713c0b1f918d49bb3366b@o4511243338973184.ingest.de.sentry.io/4511243349131344",
+  dsn: process.env.GITHUB_ACTIONS === "true" ? undefined : "https://7fcf7dd0859713c0b1f918d49bb3366b@o4511243338973184.ingest.de.sentry.io/4511243349131344",
 
   // Credentials never leave in a report (Task 923 Revision 7, finding S57; R66 (j)): cookies, authorization headers, request bodies and the one-time tokens in addresses are
   // removed, the application's own data (extra, contexts, exception values, spans, breadcrumbs) is walked at any depth, and logs and streamed spans are scrubbed too.

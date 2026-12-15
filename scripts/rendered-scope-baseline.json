@@ -13,9 +13,6 @@
     "src/modules/listings/components/ListingContact.tsx -> src/modules/listings/components/ListingInquiryDialog.tsx": {
       "tier": "tier1-unenrolled"
     },
-    "src/modules/listings/components/ListingContact.tsx -> src/modules/listings/components/ListingReportDialog.tsx": {
-      "tier": "tier1-unenrolled"
-    },
     "src/modules/listings/components/ListingDetailView.tsx -> src/components/shared/MapWrapper.tsx": {
       "tier": "tier1-unenrolled"
     },
@@ -23,9 +20,6 @@
       "tier": "tier1-unenrolled"
     },
     "src/modules/listings/components/ListingDetailView.tsx -> src/modules/listings/components/GalleryStaticFrame.tsx": {
-      "tier": "tier1-unenrolled"
-    },
-    "src/modules/listings/components/ListingDetailView.tsx -> src/modules/listings/components/ListingReportDialog.tsx": {
       "tier": "tier1-unenrolled"
     },
     "src/modules/listings/components/ListingDetailView.tsx -> src/modules/listings/components/ListingShareButton.tsx": {

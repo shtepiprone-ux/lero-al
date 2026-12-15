@@ -205,11 +205,12 @@ const ASSERT_STORIES = [
   // ── ListingFormShellView (2 — Task 238) ──
   { id: 'patterns-mantine-listingformshellview--owner',    label: 'ListingFormShellView/Owner',       anchors: [{ type: 'testid', value: 'listing-form-shell-view', label: 'lfsv' }] },
   { id: 'patterns-mantine-listingformshellview--staff',    label: 'ListingFormShellView/Staff',       anchors: [{ type: 'testid', value: 'listing-form-shell-view', label: 'lfsv' }] },
-  // ── VerifiedPage (4 — Task 446) ──
-  { id: 'auth-verifiedpage--success',              label: 'VerifiedPage/Success',             anchors: [{ type: 'testid', value: 'verified-page', label: 'verified' }] },
-  { id: 'auth-verifiedpage--error-state',          label: 'VerifiedPage/ErrorState',          anchors: [{ type: 'testid', value: 'verified-page', label: 'verified' }] },
-  { id: 'auth-verifiedpage--sync-fail',            label: 'VerifiedPage/SyncFail',            anchors: [{ type: 'testid', value: 'verified-page', label: 'verified' }] },
-  { id: 'auth-verifiedpage--locale-stress',        label: 'VerifiedPage/LocaleStress',        anchors: [{ type: 'testid', value: 'verified-page', label: 'verified' }] },
+  // ── VerifiedCard (5 — Task 446; the Confirm step and the Mantine page, owner 2026-12-13) ──
+  { id: 'patterns-mantine-verifiedcard--confirm',       label: 'VerifiedCard/Confirm',       anchors: [{ type: 'testid', value: 'verified-page', label: 'verified' }] },
+  { id: 'patterns-mantine-verifiedcard--success',       label: 'VerifiedCard/Success',       anchors: [{ type: 'testid', value: 'verified-page', label: 'verified' }] },
+  { id: 'patterns-mantine-verifiedcard--error-state',   label: 'VerifiedCard/ErrorState',    anchors: [{ type: 'testid', value: 'verified-page', label: 'verified' }] },
+  { id: 'patterns-mantine-verifiedcard--sync-fail',     label: 'VerifiedCard/SyncFail',      anchors: [{ type: 'testid', value: 'verified-page', label: 'verified' }] },
+  { id: 'patterns-mantine-verifiedcard--locale-stress', label: 'VerifiedCard/LocaleStress',  anchors: [{ type: 'testid', value: 'verified-page', label: 'verified' }] },
   // ── Task 468/858 — /admin/reports Views (AdminReportsView + ReportDetailDialogView, 5) ──
   { id: 'patterns-mantine-adminreportsview--default', label: 'AdminReportsView/Default', anchors: [{ type: 'testid', value: 'admin-reports-manager', label: 'reports-mgr' }] },
   { id: 'patterns-mantine-reportdetaildialogview--pending', label: 'ReportDetailDialogView/Pending', anchors: [{ type: 'selector', value: 'a[href*="u-owner"]', label: 'owner-link' }] },
@@ -1273,7 +1274,7 @@ async function captureCell(browser, storyUrl, story, locale, viewport, filename,
         //      simply being wide enough to wrap onto its own line alone (724R review B2 arm 1,
         //      first attempt: the plant wrapped solo and the "no line-mate" branch waved it
         //      through). The median of the FULL sibling set is resistant to a single outlier in
-        //      either direction — one long-translation chip label (e.g. "В процесі будівництва",
+        //      either direction — one long-translation chip label (e.g. uk "Under construction",
         //      "Planimetria libera" — real chip-set data, not a CTA in disguise) shifts the
         //      median only slightly among N≥3 genuinely chip-sized siblings, but a single planted
         //      CTA at ~4.8× the other two siblings' width fails the 3× cap regardless of which

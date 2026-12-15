@@ -13,6 +13,11 @@ interface Props {
   showEmptyState?: boolean
   /** Render the "Clear history" button — profile only, never on listing detail. */
   showClear?: boolean
+  /**
+   * Task 1201: the section of the cached guest listing page, built once for every guest (ISR). It reads neither the session nor the `rv_listings` cookie: the list is `[]`, the answer of
+   * `main` for a request without the cookie. The proxy never sends a request that carries the cookie (or a session) to that page.
+   */
+  guest?: boolean
 }
 
 /**
@@ -29,11 +34,14 @@ export async function RecentlyViewedSection({
   limit = 12,
   showEmptyState = false,
   showClear = false,
+  guest = false,
 }: Props) {
-  const user = await getUser()
+  const user = guest ? null : await getUser()
   let listings: Awaited<ReturnType<typeof getRecentlyViewedForUser>> = []
 
-  if (user) {
+  if (guest) {
+    listings = []
+  } else if (user) {
     listings = await getRecentlyViewedForUser({ excludeId: currentListingId, limit })
   } else {
     const cookieStore = await cookies()

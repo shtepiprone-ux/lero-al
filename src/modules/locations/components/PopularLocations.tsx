@@ -14,8 +14,12 @@ import { PopularLocationsView, type PopularLocationsViewLocation } from '@/modul
  *
  * Click target links to the listings page pre-filtered by location_id.
  * J.3 (Task 153) will finalize the canonical filter param.
+ *
+ * Task 1200: `guest` is the cached guest page (`src/app/[locale]/guest`), built for everyone: the cities come only from `readPublic`, filled by the anon client; the
+ * request's cookies are never read (no `isGuestRequest()`, no session client). Revision 2 (R2-2): a failed read THROWS there, so ISR keeps the last good page instead of
+ * keeping a page without the section for every guest for five minutes (`incremental-static-regeneration.md`); without `guest` it hides the section, as on `main`.
  */
-export async function PopularLocations() {
+export async function PopularLocations({ guest = false }: { guest?: boolean } = {}) {
   // Task 1157: a guest's featured cities come from Redis, filled by the anon client; otherwise (or on a failed read) the query of before
   const query = (client: Pick<Awaited<ReturnType<typeof createClient>>, 'from'>) => client
     .from('locations')
@@ -25,8 +29,12 @@ export async function PopularLocations() {
     .order('display_order', { ascending: true })
     .order('name_al', { ascending: true })
     .limit(8)
-  const guest = (await isGuestRequest()) ? await readPublic('locations', 'popular', async () => (await query(createAnonClient())).data) : null
-  const { data: locations } = guest ? { data: guest } : await query(await createClient())
+  const cached = guest || (await isGuestRequest()) ? await readPublic('locations', 'popular', async () => {
+    const { data, error } = await query(createAnonClient())
+    if (guest && error) throw error
+    return data
+  }) : null
+  const locations = cached ?? (guest ? null : (await query(await createClient())).data)
 
   if (!locations?.length) return null
 

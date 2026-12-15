@@ -71,8 +71,8 @@ function currentWeekMonday(): Date {
 }
 // Owner-reported (Task 845 Pass 12), twice in the same session: the week view showed a placeholder
 // `day-1`/`day-2`/… category, and the month/year views showed `week-1`/`week-6`/`month-1`/`month-12`
-// — every one an ordinal counter with no real calendar date behind it, rejected on sight ("Який
-// Тиждень 1, Тиждень 2...? Має бути один стандарт для всіх чартів!"). All three periods' `category`
+// — every one an ordinal counter with no real calendar date behind it, rejected on sight ("What
+// Week 1, Week 2...? There must be one standard for all the charts!" (translated)). All three periods' `category`
 // now holds a real ISO date: `weekDate(i)` (7 real days off the current ISO week, the same
 // `currentWeekMonday()` anchor `makeScopeLabel` below already uses), `monthWeekStart(i)` (the real
 // start date of each of the 6 calendar weeks a month view buckets into, off `FIXTURE_MONTH_ANCHOR`),
@@ -97,7 +97,7 @@ function monthWeekEnd(bucketIndex: number): string {
   return d.toISOString().slice(0, 10);
 }
 // A real calendar month (the 1st), January through December of the fixture year — never a fixed
-// day-count stride (Task 845 Pass 12, owner-reported: "рік починається завжди з січня" / a year
+// day-count stride (Task 845 Pass 12, owner-reported: "the year always starts from January" (translated) / a year
 // view must always start at January, and some charts showed a duplicated month name — a 30-day
 // stride from `FIXTURE_MONTH_ANCHOR` both started mid-year and drifted two consecutive jumps into
 // the same real calendar month for some `i`, since 30 days does not evenly divide every month's
@@ -146,7 +146,7 @@ function makeCategoryLabel(l: string, period: Period) {
   return (category: string) => formatDayNumber(category);
 }
 // The tooltip needs a fuller, unambiguous label than the axis (Task 845 Pass 12, owner-requested):
-// `week` pairs the weekday with its full date ("Вт, 26 серпня"); `year` shows the full month name
+// `week` pairs the weekday with its full date ("Tue, 26 August"); `year` shows the full month name
 // (`formatMonthFull`, matching the line chart's year-view tooltip exactly); `month`'s bucket is a
 // whole week, so its tooltip states the real start–end range (the same `formatShortDate` range shape
 // `makeScopeLabel` below already renders for the week period's own scope label).

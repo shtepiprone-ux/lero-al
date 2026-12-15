@@ -3,7 +3,7 @@
  * base 1.25rem/20px (<640px), sm 1.5rem/24px (640–1439px), xxl 1.875rem/30px (>=1440px),
  * matching this project's own rebound `xxl` breakpoint (90em/1440px, Task 669), not
  * Mantine's 768px default. Consumed directly by five `<Title fz={SECTION_HEADING_FZ}>`
- * sites: `src/app/[locale]/page.tsx` (`:49`, `:77`), `HowItWorksSteps.tsx`,
+ * sites: `src/app/[locale]/homeContent.tsx` (`:64`, `:92`), `HowItWorksSteps.tsx`,
  * `FeaturedListingsView.tsx`, `PopularLocationsView.tsx`. Values are preserved from the
  * prior hand-copied literal, not re-derived (§3.7 — the 24px middle step has no named
  * TailAdmin row). This file has no imports and no `'use client'` on purpose: it must be

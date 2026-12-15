@@ -3,7 +3,7 @@
  *
  * Static analysis tool that scans all UI/component surfaces and produces:
  *   1. Console summary
- *   2. Machine-readable JSON → scripts/governance/reports/component-catalog.latest.json
+ *   2. Machine-readable JSON → scripts/governance/reports/component-catalog.latest.json (this script writes it; gitignored)
  *   3. Markdown reports → docs/component-catalog.md, docs/component-coverage-matrix.md,
  *                         docs/component-risk-register.md
  *

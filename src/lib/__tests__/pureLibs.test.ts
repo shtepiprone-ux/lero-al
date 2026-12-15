@@ -28,7 +28,7 @@ describe('reserved slugs', () => {
     for (const l of ['sq', 'en', 'uk', 'it']) expect(RESERVED_SLUGS).toContain(l)
   })
 
-  it.each([['auth'], ['AUTH'], ['Cabinet'], ['listings/anything'], ['sq'], ['ci']])('%s is reserved', (s) => expect(isReservedSlug(s)).toBe(true))
+  it.each([['auth'], ['AUTH'], ['Cabinet'], ['listings/anything'], ['sq'], ['ci'], ['guest'], ['Guest'], ['guest/a']])('%s is reserved', (s) => expect(isReservedSlug(s)).toBe(true))
   it.each([['terms'], ['authentic'], ['cabinets'], ['about-us']])('%s is not', (s) => expect(isReservedSlug(s)).toBe(false))
 })
 

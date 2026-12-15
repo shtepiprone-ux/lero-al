@@ -4,20 +4,19 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { toast } from '@/lib/toast'
-import { Trash2, Loader2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog'
+import { Trash2 } from 'lucide-react'
+import { Button, useMantineTheme } from '@mantine/core'
+import { MantineDeleteConfirmModal } from '@/design-system/mantine/patterns/MantineDeleteConfirmModal'
 import { clearRecentlyViewed } from '../actions/recentlyViewedActions'
 
+/**
+ * The clear-history action of the recently viewed block (Task 795): a quiet gray text trigger and the canonical delete confirmation (`MantineDeleteConfirmModal`, §23.7), whose red
+ * primary shows its loader while the history is cleared.
+ */
 export function ClearRecentlyViewedButton() {
   const t = useTranslations('listing')
   const tc = useTranslations('common')
+  const theme = useMantineTheme()
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [clearing, setClearing] = useState(false)
@@ -39,41 +38,27 @@ export function ClearRecentlyViewedButton() {
   return (
     <>
       <Button
-        variant="ghost"
+        type="button"
+        variant="subtle"
+        color="gray"
         size="sm"
+        mih={theme.other.touchTarget}
+        leftSection={<Trash2 size={theme.other.iconSize.standard} />}
         onClick={() => setOpen(true)}
-        className="gap-1.5 text-muted-foreground hover:text-destructive"
       >
-        <Trash2 className="h-4 w-4 shrink-0" />
         {t('recently_viewed_clear')}
       </Button>
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent showCloseButton={false} className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('recently_viewed_clear_title')}</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">{t('recently_viewed_clear_body')}</p>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setOpen(false)}
-              disabled={clearing}
-            >
-              {tc('cancel')}
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleConfirm}
-              disabled={clearing}
-              className="gap-1.5"
-            >
-              {clearing && <Loader2 className="h-4 w-4 animate-spin" />}
-              {t('recently_viewed_clear_confirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <MantineDeleteConfirmModal
+        opened={open}
+        onClose={() => setOpen(false)}
+        title={t('recently_viewed_clear_title')}
+        message={t('recently_viewed_clear_body')}
+        confirmLabel={t('recently_viewed_clear_confirm')}
+        cancelLabel={tc('cancel')}
+        onConfirm={handleConfirm}
+        loading={clearing}
+      />
     </>
   )
 }

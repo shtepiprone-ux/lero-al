@@ -11,16 +11,27 @@ import { FooterView } from './FooterView'
  *
  * Task 989 (O989-1): the admin "Footer" page is the one source. The brand is the brand title of the page's language (the site name when it is empty); the text,
  * the phone, the two e-mails and each social link are shown when filled and switched on. A failed read of the contacts drops them, never the footer.
+ *
+ * Task 1200 Revision 3 (R3-1, Review 2 F5): `strict` is for the footer of the cached guest page (`src/app/[locale]/guest/layout.tsx`). It reads the site name, the footer
+ * content and the footer settings with no catch, so a failed read throws and ISR keeps the last good page, not a footer of defaults shown to every guest for five minutes.
+ * Without `strict` the component is the one of `main`.
  */
-export async function Footer() {
+export async function Footer({ strict = false }: { strict?: boolean } = {}) {
   const locale = await getLocale()
-  const [t, siteName, footerData, shared] = await Promise.all([
-    getTranslations('nav'),
-    getSetting('site_name', 'Lero.al'),
-    getFooterContent(locale).catch(() => null),
-    // inside `then`, so a throw of any kind becomes an empty result: the contacts drop, the footer stays (Task 989, T4)
-    Promise.resolve().then(() => getSettings(FOOTER_SETTING_KEYS)).catch((): Record<string, string> => ({})),
-  ])
+  const [t, siteName, footerData, shared] = strict
+    ? await Promise.all([
+      getTranslations('nav'),
+      getSettings(['site_name']).then((settings) => settings.site_name ?? 'Lero.al'),
+      getFooterContent(locale, { strict: true }),
+      getSettings(FOOTER_SETTING_KEYS),
+    ])
+    : await Promise.all([
+      getTranslations('nav'),
+      getSetting('site_name', 'Lero.al'),
+      getFooterContent(locale).catch(() => null),
+      // inside `then`, so a throw of any kind becomes an empty result: the contacts drop, the footer stays (Task 989, T4)
+      Promise.resolve().then(() => getSettings(FOOTER_SETTING_KEYS)).catch((): Record<string, string> => ({})),
+    ])
 
   const year = new Date().getFullYear()
   const brandName = footerData?.brand_title?.trim() || siteName

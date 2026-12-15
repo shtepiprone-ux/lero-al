@@ -221,7 +221,12 @@ describe('ci.yml: every job that creates synthetic data sweeps it (Task 957, O95
     }
     // the job env cannot read the runner context: a value there makes the workflow invalid
     expect(job.env?.SYNTHETIC_RUN_LOG, 'SYNTHETIC_RUN_LOG in the job env').toBeUndefined()
-    const last = steps.at(-1)
+    // Task 1190 Revision 5 R6 (owner, 2026-12-11, option 1): the job ends on "No refused connection" under if: always(),
+    // and the sweep is the step right before it, held as it was when it was the last.
+    const drops = steps.at(-1)
+    expect(drops?.name).toBe('No refused connection')
+    expect(String(drops?.if).replace(/\s/g, '')).toMatch(/^(always\(\)|\$\{\{always\(\)\}\})$/)
+    const last = steps.at(-2)
     expect(stepLog(last), 'SYNTHETIC_RUN_LOG of the sweep step').toContain('runner.temp')
     expect(stepLog(last), 'SYNTHETIC_RUN_LOG of the sweep step').toContain('synthetic-runs.txt')
     expect(last?.name).toBe('Synthetic test data of this job is removed')

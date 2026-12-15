@@ -64,7 +64,7 @@ const makeCardConfig = (l: string): CardConfig<StoryRow> => ({
       value: () => '+355 69 123 4567',
     },
     {
-      // Fix #3: long-uk label "Дата реєстрації" (15 chars) wraps in card at 320; desktop Th is nowrap.
+      // Fix #3: long-uk label "Registration date" (15 chars) wraps in card at 320; desktop Th is nowrap.
       label: storyT(l, 'storybook.mantine.admin_table_col_registered'),
       value: (row) => row.date,
     },
@@ -101,7 +101,7 @@ const makeArgs = (l = 'en') => ({
     },
     {
       key: 'date',
-      // Fix #3: long-uk desktop header "Дата реєстрації" — whiteSpace:nowrap (from theme) keeps it single-line.
+      // Fix #3: long-uk desktop header "Registration date" — whiteSpace:nowrap (from theme) keeps it single-line.
       label: storyT(l, 'storybook.mantine.admin_table_col_registered'),
       align: 'right' as const,
     },

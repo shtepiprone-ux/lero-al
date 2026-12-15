@@ -13,9 +13,13 @@
  *    JPEG, PNG, WebP and PDF bytes with their real type and `inline`, everything else (HTML or SVG declared `image/png` too) `application/octet-stream` and `attachment`; a crafted name
  *    gives an ASCII fallback and a percent-encoded `filename*`; the rows carry `key` and `preview`; a dropped mail puts nothing; a failed put, reopen or insert (a unique violation too)
  *    deletes the keys it put and writes no row.
+ *  - Task 1193 (SEC-1193-TYPES, and the Task 1047 cases above as changed by it): only JPEG, PNG, WebP, PDF (rebuilt), the Office formats, TXT and CSV are put; any other file is put nowhere,
+ *    its row is `{ filename, size, content_type, refused }`, the mail is still stored, and the log holds the outcome `attachment_refused` and the code, never the name.
  * The real processInboundEmail and the real MIME parser run against an in-memory database; the mail bucket is a double that records what was put and deleted. Every value is synthetic.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PDFDocument } from '@cantoo/pdf-lib'
+import { strToU8, zipSync } from 'fflate'
 import { createFakeDb, type Row } from '@/tests/fakeSupabase'
 
 let db = createFakeDb()
@@ -417,10 +421,17 @@ describe('Task 1047 AC1 attachments are stored in the mail bucket', () => {
   const PNG = bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
   const JPEG = bytes(0xff, 0xd8, 0xff, 0xe0)
   const WEBP = bytes(0x52, 0x49, 0x46, 0x46, 0x10, 0, 0, 0, 0x57, 0x45, 0x42, 0x50)
-  const PDF = text('%PDF-1.7\nsynthetic')
+  /** a real one-page PDF (Task 1193: every PDF is parsed and rebuilt, so a synthetic header alone is refused) */
+  let PDF: Uint8Array
+  beforeAll(async () => {
+    const doc = await PDFDocument.create()
+    doc.addPage([200, 200])
+    PDF = await doc.save()
+  })
   const HTML = text('<html><body><script>alert(1)</script></body></html>')
   const SVG = text('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
-  const DOCX = bytes(0x50, 0x4b, 0x03, 0x04)
+  /** a ZIP that is no DOCX: it has no word/document.xml */
+  const FAKE_DOCX = zipSync({ '[Content_Types].xml': strToU8('<Types/>') })
   const answer = (o: MailOptions = {}) => mail({ from: 'Visitor <visitor@example.com>', inReplyTo: '<staff-1@eu-west-1.amazonses.com>', ...o })
   const asAnswer = env({ from: 'visitor@example.com' })
   type Stored = { filename: string; size: number; content_type: string; key: string; preview: boolean }
@@ -446,14 +457,16 @@ describe('Task 1047 AC1 attachments are stored in the mail bucket', () => {
       { filename: 'plan.pdf', size: PDF.byteLength, content_type: 'application/pdf', key: r2.puts[1].key, preview: true },
     ])
     expect([...r2.puts[0].bytes]).toEqual([...PNG])
-    expect([...r2.puts[1].bytes]).toEqual([...PDF])
+    // Task 1193: the PDF is stored rebuilt, never as received
+    expect([...r2.puts[1].bytes.subarray(0, 5)]).toEqual([...text('%PDF-')])
+    expect([...r2.puts[1].bytes]).not.toEqual([...PDF])
+    expect((await PDFDocument.load(r2.puts[1].bytes)).getPageCount()).toBe((await PDFDocument.load(PDF)).getPageCount())
   })
 
   it.each([
     ['JPEG', JPEG, 'image/jpeg', 'image/jpeg'],
     ['PNG', PNG, 'image/png', 'image/png'],
     ['WebP', WEBP, 'image/webp', 'image/webp'],
-    ['PDF', PDF, 'application/octet-stream', 'application/pdf'],
   ])('[SEC-1047-STORE-TYPE] %s bytes are stored with their real type and inline', async (_l, content, declared, real) => {
     await processInboundEmail(mail({ attachments: [{ filename: 'file.bin', type: declared, content }] }), env())
     expect(r2.puts).toHaveLength(1)
@@ -462,46 +475,61 @@ describe('Task 1047 AC1 attachments are stored in the mail bucket', () => {
     expect((inquiries()[1].attachments as Stored[])[0]).toMatchObject({ preview: true, content_type: declared })
   })
 
+  it('[SEC-1047-STORE-TYPE] PDF bytes under another name and declared type are stored rebuilt, as application/pdf and inline', async () => {
+    await processInboundEmail(mail({ attachments: [{ filename: 'file.bin', type: 'application/octet-stream', content: PDF }] }), env())
+    expect(r2.puts).toHaveLength(1)
+    expect(r2.puts[0].contentType).toBe('application/pdf')
+    expect(r2.puts[0].contentDisposition).toBe(`inline; filename="file.bin"; filename*=UTF-8''file.bin`)
+    expect((inquiries()[1].attachments as Stored[])[0]).toMatchObject({ preview: true, content_type: 'application/octet-stream' })
+  })
+
+  it('[SEC-1047-STORE-TYPE] a TXT is stored as application/octet-stream and attachment, never inline', async () => {
+    await processInboundEmail(mail({ attachments: [{ filename: 'file.txt', type: 'text/plain', content: text('plain words') }] }), env())
+    expect(r2.puts).toHaveLength(1)
+    expect(r2.puts[0].contentType).toBe('application/octet-stream')
+    expect(r2.puts[0].contentDisposition).toBe(`attachment; filename="file.txt"; filename*=UTF-8''file.txt`)
+    expect((inquiries()[1].attachments as Stored[])[0]).toMatchObject({ preview: false, content_type: 'text/plain' })
+  })
+
   it.each([
     ['HTML declared image/png', HTML, 'image/png'],
     ['SVG declared image/png', SVG, 'image/png'],
     ['SVG declared image/svg+xml', SVG, 'image/svg+xml'],
-    ['a DOCX', DOCX, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
-    ['a text file', text('plain words'), 'text/plain'],
-  ])('[SEC-1047-STORE-TYPE] %s is stored as application/octet-stream and attachment, never inline', async (_l, content, declared) => {
-    await processInboundEmail(mail({ attachments: [{ filename: 'file.png', type: declared, content }] }), env())
-    expect(r2.puts).toHaveLength(1)
-    expect(r2.puts[0].contentType).toBe('application/octet-stream')
-    expect(r2.puts[0].contentDisposition).toBe(`attachment; filename="file.png"; filename*=UTF-8''file.png`)
-    expect((inquiries()[1].attachments as Stored[])[0]).toMatchObject({ preview: false, content_type: declared })
+    ['a fake DOCX', FAKE_DOCX, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    ['text named file.png', text('plain words'), 'text/plain'],
+  ])('[SEC-1047-STORE-TYPE] %s is refused type_not_allowed: nothing is put and the row says why', async (_l, content, declared) => {
+    const res = await processInboundEmail(mail({ attachments: [{ filename: 'file.png', type: declared, content }] }), env())
+    expect(res).toEqual({ status: 200, outcome: 'stored' })
+    expect(r2.tried).toEqual([])
+    expect(inquiries()[1].attachments).toEqual([{ filename: 'file.png', size: content.byteLength, content_type: declared, refused: 'type_not_allowed' }])
   })
 
   it('[SEC-1047-STORE-NAME] a name with ", \\, CR LF, /, Cyrillic and ( ) * \' gives an ASCII fallback without them and a percent-encoded filename*', async () => {
     const disposition = `attachment; filename*=UTF-8''%22Plan%22%5C%0D%0Ax%2F%D0%B4%D0%BE%D0%BC%20%281%29%2A%27.pdf`
-    await processInboundEmail(mail({ attachments: [{ filename: '', type: 'text/plain', content: text('words'), disposition }] }), env())
+    await processInboundEmail(mail({ attachments: [{ filename: '', type: 'image/png', content: PNG, disposition }] }), env())
     const stored = (inquiries()[1].attachments as Stored[])[0]
     expect(stored.filename).toBe(`"Plan"\\ x/дом (1)*'.pdf`)
     const header = r2.puts[0].contentDisposition
-    expect(header).toBe(`attachment; filename="_Plan__ x____ _1___.pdf"; filename*=UTF-8''%22Plan%22%5C%20x%2F%D0%B4%D0%BE%D0%BC%20%281%29%2A%27.pdf`)
+    expect(header).toBe(`inline; filename="_Plan__ x____ _1___.pdf"; filename*=UTF-8''%22Plan%22%5C%20x%2F%D0%B4%D0%BE%D0%BC%20%281%29%2A%27.pdf`)
     expect(header).not.toMatch(/[\r\n\\]/)
     expect(stored.key).not.toContain('Plan')
   })
 
   it('[SEC-1047-STORE-NAME] an empty name falls back to "attachment"; a long name is cut to 100 ASCII characters', async () => {
     await processInboundEmail(mail({ attachments: [
-      { filename: '', type: 'text/plain', content: text('a'), disposition: 'attachment' },
+      { filename: '', type: 'image/png', content: PNG, disposition: 'attachment' },
       { filename: `${'a'.repeat(150)}.txt`, type: 'text/plain', content: text('b') },
     ] }), env())
-    expect(r2.puts[0].contentDisposition).toBe(`attachment; filename="attachment"; filename*=UTF-8''`)
+    expect(r2.puts[0].contentDisposition).toBe(`inline; filename="attachment"; filename*=UTF-8''`)
     expect(r2.puts[1].contentDisposition).toBe(`attachment; filename="${'a'.repeat(100)}"; filename*=UTF-8''${'a'.repeat(150)}.txt`)
   })
 
   it('[SEC-1047-STORE-NAME] a 200-character cut inside a surrogate pair drops the lone half: the name is 199 characters and the stored row holds no lone surrogate', async () => {
     const disposition = `attachment; filename*=UTF-8''${'n'.repeat(199)}%F0%9F%98%80.txt`
-    const res = await processInboundEmail(mail({ attachments: [{ filename: '', type: 'text/plain', content: text('c'), disposition }] }), env())
+    const res = await processInboundEmail(mail({ attachments: [{ filename: '', type: 'image/png', content: PNG, disposition }] }), env())
     expect(res).toEqual({ status: 200, outcome: 'stored' })
     expect((inquiries()[1].attachments as Stored[])[0].filename).toBe('n'.repeat(199))
-    expect(r2.puts[0].contentDisposition).toBe(`attachment; filename="${'n'.repeat(100)}"; filename*=UTF-8''${'n'.repeat(199)}`)
+    expect(r2.puts[0].contentDisposition).toBe(`inline; filename="${'n'.repeat(100)}"; filename*=UTF-8''${'n'.repeat(199)}`)
     expect(strings(inquiries()[1]).filter((s) => LONE_SURROGATE.test(s))).toEqual([])
   })
 
@@ -580,5 +608,55 @@ describe('Task 1047 AC1 attachments are stored in the mail bucket', () => {
     const logged = JSON.stringify([...info.mock.calls, ...error.mock.calls])
     expect(logged).toContain('attachment_delete_failed')
     for (const secret of ['mail/', 'MARKER-NAME', 'MARKER-DELETE', r2.puts[0].key]) expect(logged).not.toContain(secret)
+  })
+
+  it('[SEC-1193-TYPES] a refused file is put nowhere, its row is { filename, size, content_type, refused }, the mail is stored, and the log holds the code and never the name', async () => {
+    const ole = bytes(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1)
+    const macro = zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'word/document.xml': strToU8('<w:document/>'), 'word/vbaProject.bin': strToU8('x') })
+    const res = await processInboundEmail(mail({ attachments: [
+      { filename: 'MARKER-NAME-gif.gif', type: 'image/gif', content: text('GIF89a') },
+      { filename: 'MARKER-NAME-old.doc', type: 'application/msword', content: ole },
+      { filename: 'MARKER-NAME-macro.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', content: macro },
+      { filename: 'MARKER-NAME-locked.pdf', type: 'application/pdf', content: text('%PDF-1.7\nsynthetic') },
+      { filename: 'photo.png', type: 'image/png', content: PNG },
+    ] }), env())
+    expect(res).toEqual({ status: 200, outcome: 'stored' })
+    expect(r2.puts).toHaveLength(1)
+    expect(r2.puts[0].contentType).toBe('image/png')
+    const rows = inquiries()[1].attachments as Record<string, unknown>[]
+    expect(rows.map((r) => r.refused)).toEqual(['type_not_allowed', 'office_legacy_or_protected', 'active_content', 'unreadable', undefined])
+    for (const row of rows.slice(0, 4)) expect(Object.keys(row).sort().join()).toBe('content_type,filename,refused,size')
+    expect(rows[0]).toEqual({ filename: 'MARKER-NAME-gif.gif', size: 6, content_type: 'image/gif', refused: 'type_not_allowed' })
+    expect(rows[4]).toMatchObject({ filename: 'photo.png', key: r2.puts[0].key, preview: true })
+    const logged = JSON.stringify([...info.mock.calls, ...error.mock.calls])
+    for (const code of ['type_not_allowed', 'office_legacy_or_protected', 'active_content', 'unreadable']) expect(logged).toContain(code)
+    expect(logged).toContain('attachment_refused')
+    for (const secret of ['MARKER-NAME', 'mail/', 'ana@example.com']) expect(logged).not.toContain(secret)
+  })
+
+  it('[SEC-1193-TYPES] an answer\'s refused file is a row too, and the answer is joined', async () => {
+    const res = await processInboundEmail(answer({ attachments: [{ filename: 'run.exe', type: 'application/octet-stream', content: bytes(0x4d, 0x5a) }] }), asAnswer)
+    expect(res).toEqual({ status: 200, outcome: 'joined' })
+    expect(r2.tried).toEqual([])
+    expect(replies()[1].attachments).toEqual([{ filename: 'run.exe', size: 10, content_type: 'application/octet-stream', refused: 'type_not_allowed' }])
+  })
+
+  it('[SEC-1193-TYPES] a mail whose files are all refused still opens its inquiry, and nothing is rolled back', async () => {
+    const res = await processInboundEmail(mail({ attachments: [{ filename: 'a.exe', type: 'application/octet-stream', content: bytes(0x4d, 0x5a) }] }), env())
+    expect(res).toEqual({ status: 200, outcome: 'stored' })
+    expect(inquiries()).toHaveLength(2)
+    expect(r2.deleted).toEqual([])
+  })
+
+  it('[SEC-1193-PDF-HEADER] a PDF after junk, named notes.txt and declared text/plain, is stored as a rebuilt PDF, inline', async () => {
+    const junked = new Uint8Array(500 + PDF.length)
+    junked.fill(0x6a, 0, 500)
+    junked.set(PDF, 500)
+    await processInboundEmail(mail({ attachments: [{ filename: 'notes.txt', type: 'text/plain', content: junked }] }), env())
+    expect(r2.puts).toHaveLength(1)
+    expect(r2.puts[0].contentType).toBe('application/pdf')
+    expect(r2.puts[0].contentDisposition).toBe(`inline; filename="notes.txt"; filename*=UTF-8''notes.txt`)
+    expect([...r2.puts[0].bytes.subarray(0, 5)]).toEqual([...text('%PDF-')])
+    expect((await PDFDocument.load(r2.puts[0].bytes)).getPageCount()).toBe(1)
   })
 })

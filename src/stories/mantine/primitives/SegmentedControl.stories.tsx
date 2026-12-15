@@ -32,7 +32,7 @@ export const Default: Story = {
     return (
       <MantineStoryShell>
         <Stack gap="xl">
-          {/* Section 1: Role filter — long uk labels ("Адміністратор"/"Заблокований").
+          {/* Section 1: Role filter — long uk labels ("Administrator"/"Blocked").
               At <640 with labels fitting: stretches to full width.
               At <640 with labels overflowing (e.g. uk@320): swipe-scroll via ScrollArea. */}
           <Stack gap="xs">

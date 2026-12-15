@@ -59,4 +59,28 @@ describe('getListingAccessState (the one public rule)', () => {
     db.client.from = (() => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: 'XX000', message: 'boom' } }) }) }) })) as never
     expect(await getListingAccessState('active-future')).toBe('missing')
   })
+
+  // Task 1201 AC2 [SEC-1201-FAILED-READ-DENY]: the guest page is kept 300 s by ISR, so a failed read must not become the answer `missing` (a real listing's 404 for every guest)
+  describe('`strict` (Task 1201)', () => {
+    const failingRead = () => { db.client.from = (() => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: 'XX000', message: 'boom' } }) }) }) })) as never }
+
+    it('[SEC-1201-FAILED-READ-DENY] a read error throws, after the same log line of the error code only', async () => {
+      failingRead()
+      await expect(getListingAccessState('active-future', true)).rejects.toThrow('could not be read')
+      expect(console.error).toHaveBeenCalledWith('getListingAccessState: the listing status could not be read', { code: 'XX000' })
+      expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain('boom')
+    })
+
+    it('the default still answers missing on the same error (main\'s behaviour), and `false` is the default', async () => {
+      failingRead()
+      expect(await getListingAccessState('active-future')).toBe('missing')
+      expect(await getListingAccessState('active-future', false)).toBe('missing')
+    })
+
+    it('an answered read is the same with `strict`: public, hidden and missing', async () => {
+      expect(await getListingAccessState('active-future', true)).toBe('public')
+      expect(await getListingAccessState('archived-future', true)).toBe('hidden')
+      expect(await getListingAccessState('no-such-listing', true)).toBe('missing')
+    })
+  })
 })

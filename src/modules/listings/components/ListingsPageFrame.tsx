@@ -22,7 +22,7 @@ export interface ListingsPageFrameProps {
 /**
  * Task 775 — `/listings` route chrome. Server component: no `'use client'`, no function props,
  * so it can wrap the client `ListingsShell` island without moving the server/client boundary
- * (precedent: `src/app/[locale]/page.tsx` + `MantineHomeSection.tsx`, §3.2).
+ * (precedent: `src/app/[locale]/homeContent.tsx` + `MantineHomeSection.tsx`, §3.2).
  *
  * Gutter (D775-A = A2): Mantine responsive props only, `md -> xl -> 2xl -> 3xl`, `maw` from the
  * registered `--width-page-max` token, with no legacy Tailwind gutter class and no step above `xxl`.

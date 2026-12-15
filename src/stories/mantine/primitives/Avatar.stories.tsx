@@ -101,7 +101,7 @@ export const Default: Story = {
                 size={40}
               />
             </Group>
-            {/* 4c: long uk name — locale=uk avatar_demo_name="Олена Коваленко" → "ОК" initials;
+            {/* 4c: long uk name — locale=uk avatar_demo_name, two Cyrillic words → two Cyrillic initials;
                 composite cell below — text wraps at 320, no clip or h-scroll */}
             <Box w="100%">
               <Group gap="sm" align="center" wrap="nowrap">

@@ -282,10 +282,10 @@ export function MantineListingContactPattern({
             (see the prop doc). Its default shape is `fullWidth`. */}
         {saveTrigger}
 
-        {/* Report listing — real full-width fix (724R V2 route a): the consumer-supplied
-            `reportTrigger` node sets its own `fullWidth`, same as `inquiryTrigger`'s established
-            convention. Rendered whenever supplied, independent of `state` (see the prop doc) —
-            pre-724 baseline gave Report its own row (`Group justify="flex-end"`), preserved here. */}
+        {/* Report listing — the real `ListingReportDialog` trigger keeps its intrinsic width
+            (Task 795, `inline-control`) and is right-aligned in its own row. Rendered whenever
+            supplied, independent of `state` (see the prop doc) — pre-724 baseline gave Report its
+            own row (`Group justify="flex-end"`), preserved here. */}
         {reportTrigger && (
           <Group justify="flex-end">
             {reportTrigger}

@@ -3,7 +3,6 @@ import { Open_Sans } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 import { ColorSchemeScript } from '@mantine/core'
-import { headers } from 'next/headers'
 import '@mantine/core/styles.css'
 import '@mantine/notifications/styles.css'
 import '@/design-system/mantine/input-chrome.css'
@@ -18,6 +17,9 @@ import './globals.css'
 import { MantineRootProvider } from '@/design-system/mantine/MantineRootProvider'
 import { withoutAuthCallback } from '@/lib/analytics/beforeSend'
 
+// Task 1200 Revision 2 (R2-1): the document of every root layout, once: the language layout (`[locale]/layout.tsx`, `<html lang>` is the language of the address) and the
+// `/auth/*` pages' (`auth/layout.tsx`, `lang="sq"`). Next.js: a root layout "must define `<html>` and `<body>`" and every page needs one above it (`layout.md`). It reads
+// no request API: a root layout that does makes every route dynamic (`production-checklist.md`).
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
@@ -30,13 +32,11 @@ export const viewport: Viewport = {
 // Exposed as --font-open-sans; globals.css wires it to --font-sans/--font-heading for app + Mantine.
 const sans = Open_Sans({ subsets: ['latin', 'latin-ext', 'cyrillic', 'cyrillic-ext'], variable: '--font-open-sans', display: 'swap' })
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const headersList = await headers()
-  // next-intl middleware sets X-NEXT-INTL-LOCALE on every locale-prefixed route, the admin included since Task 988 (the request locale).
-  const locale = headersList.get('X-NEXT-INTL-LOCALE') ?? 'sq'
-
+// `suppressHydrationWarning` is the one exception of `eslint.config.mjs` and `scripts/governance/scan-ssr.mjs`: Mantine's `ColorSchemeScript` sets
+// `data-mantine-color-scheme` on `<html>` before hydration (https://mantine.dev/guides/next/), a single attribute that is unavoidably different (react.dev, `hydrateRoot`).
+export function RootDocument({ lang, children }: { lang: string; children: React.ReactNode }) {
   return (
-    <html lang={locale} suppressHydrationWarning className={sans.variable} data-scroll-behavior="smooth">
+    <html lang={lang} suppressHydrationWarning className={sans.variable} data-scroll-behavior="smooth">
       <head>
         {/* Mantine color-scheme script — prevents flash of wrong color scheme (FOUC).
             Must be the first script in <head>, before any CSS or body content. */}
@@ -49,9 +49,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="dns-prefetch" href="https://res.cloudinary.com" />
       </head>
       <body>
-        <MantineRootProvider>
-          {children}
-        </MantineRootProvider>
+        <MantineRootProvider>{children}</MantineRootProvider>
         <Analytics beforeSend={withoutAuthCallback} />
         <SpeedInsights beforeSend={withoutAuthCallback} />
       </body>

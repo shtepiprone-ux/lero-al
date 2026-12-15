@@ -826,6 +826,24 @@ export const FIXTURE_STORED_ATTACHMENT_INQUIRY_REPLIES: ReplyRow[] = [
   },
 ]
 
+// ── Task 1193: a received mail whose files were not all kept, one stored file and one file per reason code (labelled fixture data) ──
+
+const FIXTURE_REFUSED_INQUIRY_ID = '8c3d0e65-2b4f-4d96-a1c7-3e5a7f9b2c48'
+
+/** a stored photo, then each reason code once, the last with a 200-character file name without a space (the longest the route keeps) to show the reason wraps under it */
+export const FIXTURE_REFUSED_ATTACHMENT_INQUIRY: InquiryRow = {
+  ...FIXTURE_EMAIL_INQUIRY,
+  id: FIXTURE_REFUSED_INQUIRY_ID,
+  attachments: [
+    { filename: 'fotografia-e-ballkonit.png', size: 612_352, content_type: 'image/png', key: `mail/${FIXTURE_REFUSED_INQUIRY_ID}/7b4e1a96-3c5d-4f08-b2a9-6d8c0e1f3a54`, preview: true },
+    { filename: 'animacion-i-apartamentit.gif', size: 2_516_582, content_type: 'image/gif', refused: 'type_not_allowed' },
+    { filename: 'kontrata-e-vjeter.doc', size: 87_040, content_type: 'application/msword', refused: 'office_legacy_or_protected' },
+    { filename: 'kerkesa-me-makro.docx', size: 53_248, content_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', refused: 'active_content' },
+    { filename: 'kontrata-e-mbrojtur.pdf', size: 301_056, content_type: 'application/pdf', refused: 'pdf_protected' },
+    { filename: `${'skeda-e-dëmtuar-e-apartamentit-'.repeat(7).slice(0, 196)}.pdf`, size: 4_096, content_type: 'application/pdf', refused: 'unreadable' },
+  ],
+}
+
 // ── Task 859 additions: /admin/support Views (labelled fixture data) ─────────
 
 export const FIXTURE_SUPPORT_TICKETS_EXTRA: SupportTicketRow[] = [

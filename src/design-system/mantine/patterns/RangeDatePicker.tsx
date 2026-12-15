@@ -525,7 +525,7 @@ function DesktopBody({
                   chrome eats a fixed part of it before a single glyph is drawn (dropdown padding
                   + option padding + border + `Group gap="sm"` + the selected row's `CheckIcon` +
                   a classic scrollbar). Measured in Chromium (Open Sans, the theme's `sm` font
-                  size) across sq/en/uk/it — widest month label uk «Вересень»/«Березень», widest
+                  size) across sq/en/uk/it — widest month label uk "September"/"March", widest
                   year 4 digits — set to the values below for locale headroom
                   (`theme.other.rangeDatePicker`). Re-measure if a locale with longer month names
                   is added. */}

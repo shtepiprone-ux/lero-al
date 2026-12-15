@@ -10,6 +10,19 @@ const nextConfig = {
   allowedDevOrigins: ['192.168.20.252'],
   // Task 1116, owner decision O1116-3: AGENTS.md was deleted; without this, `next dev` writes it again when it detects an agent.
   agentRules: false,
+  // Task 1204: a received PDF is rebuilt in a Node Worker (src/modules/contacts/lib/pdfDisarm.worker.mjs) that Node loads as it is, so its library is never bundled.
+  serverExternalPackages: ['@cantoo/pdf-lib'],
+  // Task 1204: that Worker is started by path, so no import brings it or its library into the function. Next adds only the files these globs match, never what they
+  // import: the list holds the Worker's two files and the packages it loads (pdfDecodeBudget.security.test.ts runs the Worker from a copy of these files alone).
+  outputFileTracingIncludes: {
+    '/api/email/inbound': [
+      './src/modules/contacts/lib/pdfDisarm.worker.mjs',
+      './src/modules/contacts/lib/pdfDecodeBudget.mjs',
+      './node_modules/@cantoo/pdf-lib/package.json',
+      './node_modules/@cantoo/pdf-lib/es/**/*',
+      './node_modules/{culori,fflate,html-entities,node-html-better-parser,tslib}/**/*',
+    ],
+  },
   // No images config needed — AppImage delivers via direct Cloudinary URLs (no next/image proxy).
   // Task 923 R72 (g), changed by Task 952: Next 16 no longer runs ESLint in `next build` (and removed the `eslint` option), so the stop on a lint error is the `build` script itself,
   // `npm run lint && next build` (guarded by scripts/quality/build-lints.test.mjs); a Vercel build therefore stops on a lint error outside CI too.

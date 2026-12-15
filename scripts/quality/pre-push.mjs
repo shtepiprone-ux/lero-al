@@ -22,7 +22,9 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { parseArgs as parseNodeArgs } from 'node:util';
 import yaml from 'js-yaml';
+import { INTERNAL_PATHS } from '../lib/internal-paths.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const isWin = process.platform === 'win32';
@@ -201,25 +203,49 @@ function repositoryState() {
 }
 // --worktree: the files of the working tree, tracked or untracked and not ignored (`git ls-files --cached --others
 // --exclude-standard`), copied into `copy`; a file deleted in the working tree, a link and a submodule are left out.
+// The public repository's .git/info/exclude hides the internal folders (`scripts/lib/internal-paths.mjs`) from
+// `--exclude-standard`, so the CodeQL run of I7 and V7 scanned none of the hook files (Task 1207 Review 7 F12): the
+// internal JavaScript and TypeScript files that .gitignore does not ignore are copied too, listed by
+// `git ls-files --cached --others --exclude-per-directory=.gitignore -- <internal paths>`, the form of
+// `internalFiles` in `scripts/lib/internal-paths.mjs` (https://git-scm.com/docs/git-ls-files: `--exclude-per-directory`
+// reads .gitignore only; `--exclude-standard` would add .git/info/exclude), with Git's environment cleaned (`gitFree`).
+// Returns the internal files copied.
+const INTERNAL_CODE = /\.[cm]?[jt]sx?$/;
 export function copyWorktree(root, copy) {
-  const r = run('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, capture: true, env: gitFree() });
-  if (r.status !== 0) throw new Error(`git ls-files: ${r.stderr.trim()}`);
-  for (const rel of new Set(r.stdout.split('\0').filter(Boolean))) {
+  const list = (args) => {
+    const r = run('git', ['ls-files', '-z', '--cached', '--others', ...args], { cwd: root, capture: true, env: gitFree() });
+    if (r.status !== 0) throw new Error(`git ls-files: ${r.stderr.trim()}`);
+    return r.stdout.split('\0').filter(Boolean);
+  };
+  const internal = new Set(list(['--exclude-per-directory=.gitignore', '--', ...INTERNAL_PATHS]).filter((rel) => INTERNAL_CODE.test(rel)));
+  const copied = [];
+  for (const rel of new Set([...list(['--exclude-standard']), ...internal])) {
     if (path.isAbsolute(rel) || rel.split('/').includes('..')) throw new Error(`git ls-files: ${rel} lies outside the repository`);
     const from = path.join(root, rel);
     if (!existsSync(from) || !lstatSync(from).isFile()) continue;
     const to = path.join(copy, rel);
     mkdirSync(path.dirname(to), { recursive: true });
     copyFileSync(from, to);
+    if (internal.has(rel)) copied.push(rel);
   }
+  return copied;
 }
-// The arguments: --only <job>[,<job>...] and --worktree, which needs --only (H1b's full run is on HEAD).
+// The arguments: --only <job>[,<job>...] and --worktree, which needs --only (H1b's full run is on HEAD). Any other
+// argument is refused before any work (Task 1207 Review 7 F13: `--help` started the 1.5-hour run): Node's `util.parseArgs`
+// is strict by default and throws on an unknown option or a positional word
+// (https://nodejs.org/api/util.html#utilparseargsconfig).
+const USAGE = 'usage: node scripts/quality/pre-push.mjs [--only <job>[,<job>...] [--worktree]]';
 export function parseArgs(argv) {
-  const at = argv.indexOf('--only');
-  const jobs = at < 0 ? null : String(argv[at + 1] ?? '').split(',').filter((j) => j && !j.startsWith('--'));
-  if (jobs && !jobs.length) return { error: '--only needs a job name: --only codeql' };
-  const worktree = argv.includes('--worktree');
-  if (worktree && !jobs) return { error: '--worktree runs only with --only <job>: H1b needs the full run on HEAD' };
+  let values;
+  try {
+    ({ values } = parseNodeArgs({ args: argv, options: { only: { type: 'string' }, worktree: { type: 'boolean' } }, strict: true, allowPositionals: false }));
+  } catch (e) {
+    return { error: `${e?.message ?? e}\n${USAGE}` };
+  }
+  const jobs = values.only === undefined ? null : values.only.split(',').filter(Boolean);
+  if (jobs && !jobs.length) return { error: `--only needs a job name: --only codeql\n${USAGE}` };
+  const worktree = values.worktree === true;
+  if (worktree && !jobs) return { error: `--worktree runs only with --only <job>: H1b needs the full run on HEAD\n${USAGE}` };
   return { only: jobs ? new Set(jobs) : null, worktree };
 }
 const TAR = isWin ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
@@ -307,6 +333,9 @@ async function codeqlInit(ctx) {
   rmSync(ctx.codeqlDb, { recursive: true, force: true });
   return run(exe, ['database', 'create', ctx.codeqlDb, '--db-cluster', '--language=javascript-typescript,actions', `--source-root=${ctx.copy}`, '--overwrite', '--threads=0'], { env: ctx.env }).status;
 }
+// The names CodeQL's result is compared with: the files Git lists as changed and, with --worktree, the internal code
+// files of the copy, which the public repository's Git does not list (Task 1207 Review 7 F12).
+export const changedSet = (names, internal = []) => new Set([...String(names).split('\n').filter(Boolean), ...internal]);
 async function codeqlAnalyze(ctx) {
   const exe = await codeqlCli();
   if (!ctx.codeqlDb || !existsSync(ctx.codeqlDb)) { console.error('CodeQL: no database (the init step did not run)'); return 1; }
@@ -322,7 +351,7 @@ async function codeqlAnalyze(ctx) {
   const known = mainAlerts();
   // --worktree: the files the working tree changes against the base, untracked ones included.
   const names = ctx.worktree ? [git(['diff', '--name-only', ctx.base]), git(['ls-files', '--others', '--exclude-standard'])].join('\n') : git(['diff', '--name-only', `${ctx.base}...HEAD`]);
-  const changed = new Set(names.split('\n').filter(Boolean));
+  const changed = changedSet(names, ctx.internal);
   const { failing, notes } = codeqlFindings(sarifs, known, changed);
   for (const n of notes) console.log(`note: ${n}`);
   for (const f of failing) console.error(`CodeQL: ${f}`);
@@ -386,8 +415,11 @@ async function prepareAndRun(argv, holder) {
   const work = holder.work = workFolder();
   const copy = path.join(work, 'tree');
   mkdirSync(copy, { recursive: true });
-  if (worktree) copyWorktree(ROOT, copy);
-  else {
+  let internal = [];
+  if (worktree) {
+    internal = copyWorktree(ROOT, copy);
+    console.log(`pre-push: ${internal.length} internal JavaScript/TypeScript file(s) are in the working-tree copy, so CodeQL reads them`);
+  } else {
     const tarFile = path.join(work, 'head.tar');
     git(['archive', '--format=tar', `--output=${tarFile}`, 'HEAD']);
     if (run(TAR, ['-xf', tarFile, '-C', copy]).status !== 0) { console.error('pre-push: the tree of HEAD could not be extracted'); return 2; }
@@ -397,7 +429,7 @@ async function prepareAndRun(argv, holder) {
   // CI's environment: the runner sets CI and GITHUB_ACTIONS and the workflow its env. No GIT_DIR or GIT_WORK_TREE: git in
   // the copy finds the copy's own repository, and a test's `git init` in its temporary folder stays there.
   const env = { ...gitFree(), ...Object.fromEntries(Object.entries(wf.env ?? {}).map(([k, v]) => [k, String(v)])), CI: 'true', GITHUB_ACTIONS: 'true', BASE_SHA: localMain, HEAD_SHA: head };
-  const ctx = { wf, base: localMain, head, work, copy, env, worktree };
+  const ctx = { wf, base: localMain, head, work, copy, env, worktree, internal };
   console.log(`pre-push: ${worktree ? 'the working tree on ' : ''}HEAD ${head.slice(0, 9)}, base ${localMain.slice(0, 9)} (GitHub's main), tree ${copy}`);
 
   // CodeQL first: it reads the tree as the CodeQL job reads a fresh checkout, before node_modules is installed and

@@ -200,6 +200,64 @@ test('R2: --worktree is taken only with --only; the copy holds the working tree,
   }
 });
 
+// Task 1207 Review 7 F12 (Revision 6 R5): the public .git/info/exclude hides the internal folders from
+// `git ls-files --exclude-standard`, so the CodeQL run of I7 and V7 scanned none of the hook files.
+test('R5: --worktree also copies the internal JavaScript and TypeScript files .gitignore does not ignore', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pre-push-internal-'));
+  try {
+    const repo = path.join(dir, 'repo');
+    const copy = path.join(dir, 'copy');
+    const env = gitFree();
+    assert.equal(git(['init', '-q', repo], { env }).status, 0);
+    const put = (rel, body) => { mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true }); writeFileSync(path.join(repo, rel), body); };
+    // The public repository's own way of hiding the internal folders.
+    writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.claude/\ndocs/\ntasks/\n');
+    put('.gitignore', '.claude/ignored.mjs\n');
+    put('src/public.ts', 'public\n');
+    put('.claude/tools/x.mjs', 'hook\n');
+    put('.claude/ignored.mjs', 'ignored by .gitignore\n');
+    put('.claude/notes.md', 'not code\n');
+    put('docs/y.ts', 'internal ts\n');
+    mkdirSync(copy);
+    const internal = prePush.copyWorktree(repo, copy);
+    assert.deepEqual([...internal].sort(), ['.claude/tools/x.mjs', 'docs/y.ts'], 'the internal code files that were copied');
+    assert.equal(readFileSync(path.join(copy, '.claude', 'tools', 'x.mjs'), 'utf8'), 'hook\n');
+    assert.equal(readFileSync(path.join(copy, 'docs', 'y.ts'), 'utf8'), 'internal ts\n');
+    assert.equal(readFileSync(path.join(copy, 'src', 'public.ts'), 'utf8'), 'public\n');
+    assert.ok(!existsSync(path.join(copy, '.claude', 'ignored.mjs')), 'a file .gitignore ignores stays out');
+    assert.ok(!existsSync(path.join(copy, '.claude', 'notes.md')), 'an internal file that is not JavaScript or TypeScript stays out');
+    // Empty input: no internal file, nothing copied.
+    const bare = path.join(dir, 'bare');
+    const bareCopy = path.join(dir, 'bare-copy');
+    assert.equal(git(['init', '-q', bare], { env }).status, 0);
+    writeFileSync(path.join(bare, 'a.mjs'), 'a\n');
+    mkdirSync(bareCopy);
+    assert.deepEqual([...prePush.copyWorktree(bare, bareCopy)], []);
+    // A high result in an internal file fails the run: it is in the changed names, never a note of main.
+    const names = prePush.changedSet('src/public.ts\n\n', internal);
+    assert.deepEqual([...names].sort(), ['.claude/tools/x.mjs', 'docs/y.ts', 'src/public.ts']);
+    assert.deepEqual([...prePush.changedSet('', [])], [], 'empty input');
+    assert.equal(codeqlFindings([sarif([at('js/incomplete-sanitization', '.claude/tools/x.mjs', 3)])], new Set(['js/incomplete-sanitization\t.claude/tools/x.mjs']), names).failing.length, 1, 'a result in an internal file is not a note of main');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Task 1207 Review 7 F13 (Revision 6 R6): `--help` started the 1.5-hour run. Only parseArgs is called here: a call of the
+// script itself with an unknown argument would start that run on the unchanged code.
+test('R6: parseArgs refuses every argument other than --only <jobs> and --worktree, with the usage', () => {
+  for (const bad of [['--help'], ['-h'], ['--work-tree'], ['stray'], ['--only', 'codeql', 'stray'], ['--only', 'codeql', '--worktree', '--help'], ['--only=codeql', '--bogus'], ['--worktree', '--only', 'codeql', '--work-tree']]) {
+    const got = prePush.parseArgs(bad);
+    assert.match(String(got.error), /usage: node scripts\/quality\/pre-push\.mjs/, bad.join(' '));
+    assert.equal(got.only, undefined, `${bad.join(' ')}: no job set is returned with an error`);
+  }
+  assert.deepEqual(prePush.parseArgs(['--only=codeql', '--worktree']), { only: new Set(['codeql']), worktree: true });
+  assert.deepEqual(prePush.parseArgs(['--only', 'codeql,quality']), { only: new Set(['codeql', 'quality']), worktree: false });
+  assert.deepEqual(prePush.parseArgs([]), { only: null, worktree: false });
+  assert.match(prePush.parseArgs(['--only']).error, /--only/);
+  assert.match(prePush.parseArgs(['--only', '--worktree']).error, /--only/);
+});
+
 test('CodeQL: no SARIF run fails, never passes', () => {
   for (const input of [[], [{}], [{ runs: [] }]]) {
     assert.deepEqual(codeqlFindings(input, new Set(), new Set()).failing, ['the analysis wrote no SARIF run, so nothing was checked']);

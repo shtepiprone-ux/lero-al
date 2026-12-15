@@ -365,6 +365,8 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: "22.22.3"
+      # change-report.mjs reads code through the TypeScript parser (codeParts), so the job needs the dependencies.
+      - run: npm ci --ignore-scripts
       - name: Report; a missing or brand-new package or a foreign lockfile source fails
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -453,6 +455,7 @@ jobs:
             productionresultssa3.blob.core.windows.net:443
             productionresultssa31.blob.core.windows.net:443
             productionresultssa6.blob.core.windows.net:443
+            release-assets.githubusercontent.com:443
             results-receiver.actions.githubusercontent.com:443
             uploads.github.com:443
       - name: Egress block in force

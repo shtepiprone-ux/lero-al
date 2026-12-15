@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "90240480d973b3ff4ad8e88a9e04acce6ff05e6f",
- "fetchedOn": "2026-12-15T06:44:07.711Z",
+ "commit": "736c740f1bd2db1104f89df7a37c81a8072cc668",
+ "fetchedOn": "2026-12-15T06:53:18.846Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -785,7 +785,7 @@
    "name": "Server_Side_Request_Forgery_Prevention",
    "file": "Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html",
-   "sha": "1c0789d41a99178e38f8dd2ed98b89b879c03cd6",
+   "sha": "32aa2810f8155288c04d6c5214a652a8759ab1f8",
    "title": "Server-Side Request Forgery Prevention Cheat Sheet"
   },
   {

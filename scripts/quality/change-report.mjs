@@ -112,8 +112,8 @@ export function testWeakening(before, after) {
 
 // ---- Checklist A9 and A10 (owner, 2026-12-13, translated: "all the rules for all models must be covered by tests
 // (gates)"): a change that weakens a check or switches off a security control, read from a file before and after it.
-// The Stop hook (.claude/tools/checklist-gate.mjs) refuses a turn that makes one without the owner's decision asked in
-// the turn; the change report lists them on the pull request. ----
+// The change report lists them on the pull request the owner reads before the merge; a weakening needs the owner's
+// decision asked in the question tool. ----
 
 const CODE_FILE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const GATE_FILE = /^(?:scripts\/quality\/|scripts\/check-[^/]+\.mjs$|\.claude\/tools\/|\.githooks\/)/;

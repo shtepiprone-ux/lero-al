@@ -715,8 +715,9 @@ export function commentCyrillicInCss(root) {
 }
 
 // Checklist A8 (owner, 2026-12-13, translated: "it must be a script (gate), because you keep breaking the rules"): no code
-// sets a variable that points Git at another repository, work tree or index. The first run of pre-push.mjs set GIT_DIR to
-// this repository's .git, and the `git init` of two tests it started wrote core.worktree into its .git/config. A program
+// sets a variable that points Git at another repository, work tree or index. The first run of pre-push.mjs (removed on
+// 2026-12-15) set GIT_DIR to this repository's .git, and the `git init` of two tests it started wrote core.worktree into
+// its .git/config. A program
 // that needs a repository gets one of its own. Only a test may set one, to a decoy it creates, with `git-env-decoy:` and
 // its reason on the same line.
 export const GIT_ENV = /^(GIT_DIR|GIT_WORK_TREE|GIT_INDEX_FILE|GIT_OBJECT_DIRECTORY|GIT_COMMON_DIR|GIT_ALTERNATE_OBJECT_DIRECTORIES)$/;

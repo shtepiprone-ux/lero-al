@@ -24,7 +24,7 @@ test('junk files, environment files and build output are refused', () => {
 });
 
 test('git-env (A8): code that points Git at another repository is a finding; a test\'s decoy with its reason is not', () => {
-  // The first run of pre-push.mjs, 2026-12-13: `{ ...process.env, GIT_DIR: path.join(ROOT, '.git'), GIT_WORK_TREE: copy }`.
+  // The first run of pre-push.mjs (removed on 2026-12-15), 2026-12-13: `{ ...process.env, GIT_DIR: path.join(ROOT, '.git'), GIT_WORK_TREE: copy }`.
   for (const code of [
     "const env = { ...process.env, GIT_DIR: path.join(ROOT, '.git') };",
     "const env = { 'GIT_WORK_TREE': copy };",

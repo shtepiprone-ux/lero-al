@@ -116,7 +116,9 @@ export function testWeakening(before, after) {
 // decision asked in the question tool. ----
 
 const CODE_FILE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
-const GATE_FILE = /^(?:scripts\/quality\/|scripts\/check-[^/]+\.mjs$|\.claude\/tools\/|\.githooks\/)/;
+// The report runs only in CI (ci.yml, job change-report) on the public repository, which holds no internal path
+// (scripts/lib/internal-paths.mjs), so it reads no hook or agent setting.
+const GATE_FILE = /^(?:scripts\/quality\/|scripts\/check-[^/]+\.mjs$)/;
 const SUPPRESSION = /\beslint-disable(?:-next-line|-line)?\b|@ts-(?:ignore|expect-error|nocheck)\b|\b(?:istanbul|c8|v8) ignore\b/g;
 const ruleIds = (text) => new Set([...String(text).matchAll(/\bfinding\(\s*['"`]([\w-]+)['"`]/g)].map((m) => m[1]));
 const jsonOf = (text) => { try { return JSON.parse(text); } catch { return null; } };
@@ -146,8 +148,8 @@ export function codeParts(rel, text) {
 }
 
 /** Checklist A9: what a change of `rel` loosens: fewer test cases or assertions, a new skip/only/todo, a new lint or
- *  type or coverage suppression, a rule id a gate no longer reports, fewer CI steps or a new continue-on-error, fewer
- *  denied or ask-first permissions or hooks, a longer allowlist. `before` is '' for a new file. */
+ *  type or coverage suppression, a rule id a gate no longer reports, fewer CI steps or a new continue-on-error, a
+ *  longer allowlist. `before` is '' for a new file. */
 export function checkWeakenings(rel, before, after) {
   const out = [];
   const b = String(before ?? '');
@@ -171,15 +173,6 @@ export function checkWeakenings(rel, before, after) {
     const [f0, f1] = [count(b, soft), count(a, soft)];
     if (f1 > f0) out.push(`steps that cannot fail or never run ${f0} → ${f1}`);
   }
-  if (/^\.claude\/settings(?:\.local)?\.json$/.test(rel)) {
-    const [p0, p1] = [jsonOf(b), jsonOf(a)];
-    for (const k of ['deny', 'ask']) {
-      const [x0, x1] = [p0?.permissions?.[k]?.length ?? 0, p1?.permissions?.[k]?.length ?? 0];
-      if (x1 < x0) out.push(`permissions.${k} ${x0} → ${x1}`);
-    }
-    const hooks = (p) => JSON.stringify(p?.hooks ?? {}).match(/"command":/g)?.length ?? 0;
-    if (hooks(p1) < hooks(p0)) out.push(`hook commands ${hooks(p0)} → ${hooks(p1)}`);
-  }
   if (rel === '.gitleaksignore') {
     const lines = (t) => t.split('\n').filter((l) => l.trim() && !l.trim().startsWith('#')).length;
     if (lines(a) > lines(b)) out.push(`secret-scan ignores ${lines(b)} → ${lines(a)}`);
@@ -190,11 +183,6 @@ export function checkWeakenings(rel, before, after) {
   }
   return out;
 }
-
-/** Whether a change of `rel` can weaken a check or a control: the files checkWeakenings and controlWeakenings read. */
-export const mayWeaken = (rel) => TEST_FILE.test(rel) || CODE_FILE.test(rel) || GATE_FILE.test(rel) || /\.sql$/i.test(rel)
-  || /^\.github\/workflows\/.+\.ya?ml$/.test(rel) || /^\.claude\/settings(?:\.local)?\.json$/.test(rel)
-  || rel === '.gitleaksignore' || rel === 'scripts/mojibake-allowlist.json';
 
 const NOT_TEST = (rel) => !TEST_FILE.test(rel) && !/\.stories\.tsx?$/.test(rel);
 const POLICIES = /\bcreate\s+policy\s+(?:if\s+not\s+exists\s+)?("[^"]+"|[\w$]+)/gi;

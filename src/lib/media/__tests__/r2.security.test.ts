@@ -806,6 +806,12 @@ describe('the folders of the mail bucket (Task 1049)', () => {
     await expect(listMailFolders()).rejects.toThrow()
   })
 
+  it('[SEC-1049-R2-LIST] a truncated page without a key throws at once, although the next page is readable and empty', async () => {
+    const calls = pages([page([], true), page([])])
+    await expect(listMailFolders()).rejects.toThrow('R2 LIST unreadable')
+    expect(calls).toHaveLength(1)
+  })
+
   it('[SEC-1049-R2-LIST] an unreadable second page throws, not the folders of the first page alone', async () => {
     let n = 0
     vi.stubGlobal('fetch', vi.fn(async () => {

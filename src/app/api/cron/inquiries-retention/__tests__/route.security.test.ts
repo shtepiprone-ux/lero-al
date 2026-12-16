@@ -25,6 +25,8 @@ const db = vi.hoisted(() => ({
   failFirstRead: false,
   failReplyReadsOf: new Set<string>(),
   failExistenceRead: false,
+  /** the read of the rows fails only when its ids hold this one (a second read, not the first) */
+  failExistenceReadWith: null as string | null,
   /** the rows exist but none is visible to this client (`select('id').limit(1)` and `in(...)` read none) */
   tableShowsNothing: false,
   failDeleteOf: new Set<string>(),
@@ -103,6 +105,8 @@ vi.mock('@/lib/supabase/admin', () => ({
           if (db.failReplyReadsOf.has(owner)) return failure
         } else if (table === 'contact_inquiries' && filters.some(([, k]) => k === 'in')) {
           if (db.failExistenceRead) return failure
+          const asked = filters.find(([, k]) => k === 'in')?.[2] as string[]
+          if (db.failExistenceReadWith !== null && asked.includes(db.failExistenceReadWith)) return failure
           if (db.tableShowsNothing) return { data: [], error: null }
         } else if (table === 'contact_inquiries' && filters.length === 0 && db.tableShowsNothing) {
           return { data: [], error: null }
@@ -144,6 +148,7 @@ beforeEach(() => {
   db.failFirstRead = false
   db.failReplyReadsOf = new Set()
   db.failExistenceRead = false
+  db.failExistenceReadWith = null
   db.tableShowsNothing = false
   db.failDeleteOf = new Set()
   db.beforeDelete = null
@@ -365,6 +370,23 @@ describe('GET /api/cron/inquiries-retention: the folders without a conversation 
     expect(r2.emptied).toHaveLength(100)
     expect(new Set(r2.emptied).size).toBe(100)
     expect(await res.json()).toMatchObject({ foldersEmptied: 100 })
+  })
+
+  it('[SEC-1049-ORPHAN] the limit holds inside the second read: 200 folders, the first 50 with a row, exactly 100 are emptied, none of the rest', async () => {
+    db.inquiries = Array.from({ length: 50 }, (_, i) => inquiry(i + 1, 10))
+    r2.folders = Array.from({ length: 200 }, (_, i) => folder(i + 1, 30))
+    const res = await call()
+    expect(r2.emptied).toEqual(Array.from({ length: 100 }, (_, i) => uid(i + 51)))   // the first 100 without a row, in the order of the listing
+    expect(await res.json()).toMatchObject({ foldersEmptied: 100, errors: 0 })
+  })
+
+  it('[SEC-1049-ORPHAN] the second read of the rows fails: nothing is emptied, not even what the first read found, and the error is counted once', async () => {
+    db.inquiries = Array.from({ length: 50 }, (_, i) => inquiry(i + 1, 10))
+    r2.folders = Array.from({ length: 200 }, (_, i) => folder(i + 1, 30))
+    db.failExistenceReadWith = uid(150)                                           // the second read holds the ids 101 to 200
+    const res = await call()
+    expect(r2.emptied).toEqual([])
+    expect(await res.json()).toMatchObject({ foldersEmptied: 0, errors: 1 })
   })
 
   it('[SEC-1049-ORPHAN] the rows are read 100 ids at a time: 250 folders with a row stay, in three reads', async () => {

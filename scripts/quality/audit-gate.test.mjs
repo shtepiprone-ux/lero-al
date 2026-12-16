@@ -473,6 +473,28 @@ test('runGate starts npm audit and npm view without GITHUB_TOKEN and GH_TOKEN, s
   assert.equal(ok.options.env.GITHUB_TOKEN, SECRET); // the caller's environment is not changed
 }));
 
+// Task 1197 Revision 2 R2-1 (F3): npm stops reporting a withdrawn advisory, so the report holds none; the exit code 1 must then come
+// from the problems of the exceptions (withdrawn, importers changed, a bad entry), not from a blocking advisory.
+test('runGate exits 1 on a problem of an exception when the report holds no advisory, and 0 on a sound entry', () => withTree(A_ONLY, async (root) => {
+  const empty = report();
+  const cases = [
+    ['a withdrawn advisory', { advisories: { [PICO_ID]: { cve_id: null, withdrawn_at: '2026-11-18T15:38:56Z' } } }, /GHSA-fc5q-39xc-vjpf: withdrawn on 2026-11-18: remove the entry/],
+    ['changed importers', { options: { file: { exceptions: [{ ...PICO_EXCEPTION, importers: ['src/a.ts', 'src/gone.ts'] }] } } }, /the files that import picomatch changed: revisit the reachability analysis/],
+    ['a bad entry', { options: { file: { exceptions: [{ ...PICO_EXCEPTION, decision: 'Opus' }] } } }, /is not an owner decision/],
+  ];
+  for (const [label, over, message] of cases) {
+    const g = gate({ root, report: empty, ...over, options: { ...over.options } });
+    assert.equal(await g.run(), 1, label);
+    assert.match(g.err.join('\n'), message, label);
+    assert.ok(!g.out.some((line) => line.startsWith('BLOCKING')), `${label}: the exit code comes from the problems, not from a blocking advisory`);
+  }
+  const sound = gate({ root, report: empty });
+  assert.equal(await sound.run(), 0);
+  assert.deepEqual(sound.err, []);
+  assert.match(sound.out.at(-1), /0 blocking, 0 accepted by an owner decision/);
+  assert.deepEqual(sound.fetchCalls.filter((c) => c.url === `https://api.github.com/advisories/${PICO_ID}`).length, 1); // the entry's advisory is read once
+}));
+
 // ---- AC6: the committed exceptions ----------------------------------------------------------------------------------------------
 
 test('the committed exceptions: valid, each with its owner decision and importers, none open longer than 31 days past its decision', () => {

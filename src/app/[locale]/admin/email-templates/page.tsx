@@ -23,13 +23,15 @@ export default async function AdminEmailTemplatesPage() {
   const t = await getTranslations('admin.pages')
   const db = createAdminClient()
 
-  const { data, count } = await db
+  const { data } = await db
     .from('email_templates')
-    .select('*', { count: 'exact' })
+    .select('*')
     .order('key')
     .order('locale')
 
   const templates = (data ?? []) as EmailTemplate[]
+  // One card per key (`groupByKey` of AdminEmailTemplatesManager), so the number is the number of keys, not of rows (one row per key and language; Task 1000 AC6)
+  const templateCount = new Set(templates.map((template) => template.key)).size
 
   // The role comes from requireViewer() (Task 923 R44).
   const viewer = await requireViewer()
@@ -39,7 +41,7 @@ export default async function AdminEmailTemplatesPage() {
     <AdminPageFrame>
       <AdminPageHeader
         title={t('email_templates_title')}
-        subtitle={t('email_templates_subtitle', { count: count ?? 0 })}
+        subtitle={t('email_templates_subtitle', { count: templateCount })}
       />
       <AdminEmailTemplatesManager templates={templates} isAdmin={isAdmin} />
     </AdminPageFrame>

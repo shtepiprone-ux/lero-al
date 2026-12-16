@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
+import { expect, waitFor } from 'storybook/test';
 import { AuthContext } from '@/modules/auth/context/AuthContext';
 import { ListingCard, type CardListingData } from '@/modules/listings/components/ListingCard';
 import type { ExchangeRates } from '@/lib/getExchangeRate';
@@ -212,6 +213,34 @@ function makeMixedTitleListing(l: string, id: string, title: string): CardListin
   return { ...makeFixtureListing(l, id), title };
 }
 
+// Task 996 — a card without area, rooms and bathrooms: no chips and no price per m².
+function makeBareListing(l: string, id: string): CardListingData {
+  return { ...makeFixtureListing(l, id), area_gross: null, bedrooms: null, bathrooms: null };
+}
+
+// Task 996 AC2 — in one row the price, the ID and the date end at the same distance from the bottom edge of every card (within 1 px).
+// It first expects exactly four visible footers, so a page without cards fails.
+async function expectFootersAtTheSameDistance(canvasElement: HTMLElement) {
+  await waitFor(
+    () => {
+      const footers = Array.from(canvasElement.querySelectorAll<HTMLElement>('[data-card-part="footer"]')).filter(
+        footer => footer.getBoundingClientRect().height > 0,
+      );
+      expect(footers).toHaveLength(4);
+      const distances = footers.map(footer => {
+        const card = footer.closest('.mantine-Card-root');
+        expect(card).not.toBeNull();
+        return card!.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom;
+      });
+      expect(
+        Math.max(...distances) - Math.min(...distances),
+        `the distance from each footer to its card's bottom edge: ${distances.map(d => d.toFixed(1)).join(', ')} px`,
+      ).toBeLessThanOrEqual(1);
+    },
+    { timeout: 5000 },
+  );
+}
+
 export const RailMixedTitleLengths: Story = {
   render: (_, context) => {
     const l = (context?.globals?.locale as string) ?? 'en';
@@ -222,11 +251,15 @@ export const RailMixedTitleLengths: Story = {
         <MantineListingCardTrack mode="rail">
           <ListingCard key="mixed-short" listing={makeMixedTitleListing(l, 'story-mixed-short', text.short)} variant="vertical" rates={FIXTURE_RATES} />
           <ListingCard key="mixed-long" listing={makeMixedTitleListing(l, 'story-mixed-long', text.long)} variant="vertical" rates={FIXTURE_RATES} />
-          {fixtureCards(l, 2)}
+          {fixtureCards(l, 1)}
+          <ListingCard key="mixed-bare" listing={makeBareListing(l, 'story-mixed-bare')} variant="vertical" rates={FIXTURE_RATES} />
         </MantineListingCardTrack>
       </StoryPageGutter>
       </AuthContext.Provider>
     );
+  },
+  play: async ({ canvasElement }) => {
+    await expectFootersAtTheSameDistance(canvasElement);
   },
 };
 
@@ -240,11 +273,15 @@ export const GridMixedTitleLengths: Story = {
         <MantineListingCardTrack mode="grid">
           <ListingCard key="mixed-short" listing={makeMixedTitleListing(l, 'story-mixed-short-grid', text.short)} variant="vertical" rates={FIXTURE_RATES} />
           <ListingCard key="mixed-long" listing={makeMixedTitleListing(l, 'story-mixed-long-grid', text.long)} variant="vertical" rates={FIXTURE_RATES} />
-          {fixtureCards(l, 2)}
+          {fixtureCards(l, 1)}
+          <ListingCard key="mixed-bare" listing={makeBareListing(l, 'story-mixed-bare-grid')} variant="vertical" rates={FIXTURE_RATES} />
         </MantineListingCardTrack>
       </StoryPageGutter>
       </AuthContext.Provider>
     );
+  },
+  play: async ({ canvasElement }) => {
+    await expectFootersAtTheSameDistance(canvasElement);
   },
 };
 

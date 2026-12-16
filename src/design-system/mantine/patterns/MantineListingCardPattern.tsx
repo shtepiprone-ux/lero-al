@@ -210,7 +210,7 @@ export function MantineListingCardPattern({
   )
 
   const footerPart = (
-    <Stack data-card-part="footer" gap="tight">
+    <Stack data-card-part="footer" gap="tight" mt="auto">
       <Group gap="compact" align="baseline" wrap="wrap">
         <Text component="span" fw={700} size="md" c="brand" className={styles.nowrap}>
           {data.price}
@@ -298,7 +298,7 @@ export function MantineListingCardPattern({
         {favorite}
       </Card.Section>
 
-      <Stack gap="tight" p="sm" onClick={open}>
+      <Stack gap="tight" p="sm" flex={1} onClick={open}>
         {headPart}
         {chipsPart}
         {footerPart}

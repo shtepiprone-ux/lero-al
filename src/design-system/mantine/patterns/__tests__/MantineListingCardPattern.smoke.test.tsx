@@ -199,6 +199,37 @@ describe('MantineListingCardPattern — badge and photo-count offsets resolve to
   })
 })
 
+// Task 996 (owner list item 11, 2026-11-19) — the price, the ID and the date stay at the bottom of every card. All cards of a
+// row get one height, so the free space of a card with a short title or no chips must fall above the footer, not under it:
+// the footer is the last part of its column and takes the free space above itself (`margin-top: auto`), and the grid card's
+// column grows to the card (`flex: 1`). jsdom has no layout, so the proof of the distances is the `play` of
+// `Patterns/Mantine/ListingCardTrack` (`RailMixedTitleLengths`, `GridMixedTitleLengths`); these cases pin the two props.
+describe('MantineListingCardPattern — the footer takes the free space above itself (Task 996 AC1)', () => {
+  const withChips = { name: 'with chips and price per m²', props: { pricePerSqmStr: '900 EUR / m²' } }
+  const withoutChips = { name: 'without chips and price per m²', props: { features: [] } }
+  const cases = (['grid', 'list'] as const).flatMap(layout =>
+    [withChips, withoutChips].map(card => ({ layout, name: card.name, props: card.props })),
+  )
+  const footerOf = (container: HTMLElement) => container.querySelector('[data-card-part="footer"]') as HTMLElement
+
+  it.each(cases)('layout="$layout", $name: the footer is the last part of its column', ({ layout, props }) => {
+    const { container } = renderPattern({ ...baseProps(layout), ...props })
+    const footer = footerOf(container)
+    expect(footer).not.toBeNull()
+    expect(footer.parentElement!.lastElementChild).toBe(footer)
+  })
+
+  it.each(cases)('layout="$layout", $name: the footer takes the free space above itself (margin-top: auto)', ({ layout, props }) => {
+    const { container } = renderPattern({ ...baseProps(layout), ...props })
+    expect(getComputedStyle(footerOf(container)).marginTop).toBe('auto')
+  })
+
+  it.each([withChips, withoutChips])('layout="grid", $name: the column of the texts grows to the card (flex: 1 1 0%)', ({ props }) => {
+    const { container } = renderPattern({ ...baseProps('grid'), ...props })
+    expect(getComputedStyle(footerOf(container).parentElement!).flex).toBe('1 1 0%')
+  })
+})
+
 // Task 1152 Revision 2 (owner O1152-17, 2026-12-07, translated: "On a photo the dark one stays"): the photo count keeps
 // `main`'s solid gray badge (D78-26), not the light neutral chip of rows and dialogs.
 describe('MantineListingCardPattern — the photo count is the solid badge (Task 1152 O1152-17)', () => {

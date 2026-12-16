@@ -176,8 +176,8 @@ export function importerProblems(exceptions, importersOf) {
 export function importersOf(root, name) {
   const found = [];
   const walk = (rel) => {
-    let entries;
-    try { entries = readdirSync(`${root}/${rel}`, { withFileTypes: true }); } catch { return; }
+    // No catch: a missing or unreadable folder is a scan that read nothing, never a folder with no importer (the gate exits 2).
+    const entries = readdirSync(`${root}/${rel}`, { withFileTypes: true });
     for (const entry of entries) {
       const child = `${rel}/${entry.name}`;
       if (entry.isDirectory()) { if (entry.name !== 'node_modules') walk(child); continue; }
@@ -233,41 +233,55 @@ export async function fetchAdvisory(id, options) {
 }
 
 const isNpmName = (name) => typeof name === 'string' && name.length <= 214 && /^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/i.test(name);
-const npm = (args) => spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28, shell: process.platform === 'win32', windowsHide: true, env: npmEnv(process.env) });
 
-function latestOnNpm(name) {
-  if (!isNpmName(name)) return null; // names reach a shell on Windows (OS Command Injection Defense)
-  const r = npm(['view', name, 'dist-tags.latest']);
-  return r.status === 0 ? r.stdout.trim() || null : null;
+/**
+ * The whole gate, with every outside effect given: `argv`, the parsed exceptions `file`, the repository `root`, the environment
+ * `env`, `spawn` (spawnSync's signature: npm), `fetchFn` (api.github.com), the clock `now` and the two output functions.
+ * Returns the exit code (0, 1 or 2) and never calls `process.exit`; a throw of any step fails closed with 2.
+ */
+export async function runGate({ argv, file, root, env, spawn, fetchFn, now, log, error }) {
+  // npm starts with the environment without the GitHub tokens (npmEnv), whoever calls it
+  const npm = (args) => spawn(process.platform === 'win32' ? 'npm.cmd' : 'npm', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, shell: process.platform === 'win32', windowsHide: true, env: npmEnv(env) });
+  const latestOnNpm = (name) => {
+    if (!isNpmName(name)) return null; // names reach a shell on Windows (OS Command Injection Defense)
+    const r = npm(['view', name, 'dist-tags.latest']);
+    return r.status === 0 ? r.stdout.trim() || null : null;
+  };
+  try {
+    let args;
+    try { args = parseArgs(argv); } catch (err) { error(`audit-gate: ${err.message}`); return 2; }
+    const problems = exceptionProblems(file);
+    for (const p of problems) error(`audit-gate: ${p}`);
+    const r = npm(['audit', '--json', ...(args.omitDev ? ['--omit=dev'] : [])]);
+    let report;
+    try { report = JSON.parse(r.stdout); } catch { error(`audit-gate: npm audit gave no JSON (exit ${r.status}): ${(r.stderr || '').trim().slice(0, 300)}`); return 2; }
+    const token = env.GITHUB_TOKEN;
+    const kev = kevCatalog(await fetchKevCatalog({ fetchFn, token }), now);
+    log(`KEV catalog ${kev.version} released ${kev.released}: ${kev.cves.size} entries`);
+    const entries = problems.length ? [] : file.exceptions;
+    const ids = advisoryIds(report);
+    for (const e of entries) ids.add(e.advisory);
+    const read = new Map();
+    for (const id of ids) read.set(id, await fetchAdvisory(id, { fetchFn, token })); // one request per advisory id
+    const advisoryOf = (id) => { const a = read.get(id); if (!a) throw new Error(`the advisory ${id} was not read`); return a; };
+    for (const p of [...withdrawnProblems(entries, advisoryOf), ...importerProblems(entries, (name) => importersOf(root, name))]) { error(`audit-gate: ${p}`); problems.push(p); }
+    const result = auditFindings(report, problems.length ? [] : file.exceptions, { level: args.level, now, latestOf: latestOnNpm, kev: kev.cves, cveOf: (id) => advisoryOf(id).cve_id });
+    const scope = args.omitDev ? 'production dependencies' : 'every dependency';
+    for (const a of result.accepted) log(`accepted by ${a.decision}: ${a.id} ${a.name} ${a.range} (${a.severity})`);
+    for (const b of result.blocking) log(`BLOCKING: ${b.id} ${b.name} ${b.range} (${b.severity}) — ${b.reason}`);
+    log(`audit-gate: ${scope}, level ${args.level}: ${result.blocking.length} blocking, ${result.accepted.length} accepted by an owner decision`);
+    return result.blocking.length || problems.length ? 1 : 0;
+  } catch (err) {
+    error(`audit-gate: ${err.message}`);
+    return 2;
+  }
 }
 
 async function main() {
-  let args;
-  try { args = parseArgs(process.argv.slice(2)); } catch (err) { console.error(`audit-gate: ${err.message}`); process.exit(2); }
   const file = JSON.parse(readFileSync(EXCEPTIONS_FILE, 'utf8'));
-  const problems = exceptionProblems(file);
-  for (const p of problems) console.error(`audit-gate: ${p}`);
-  const r = npm(['audit', '--json', ...(args.omitDev ? ['--omit=dev'] : [])]);
-  let report;
-  try { report = JSON.parse(r.stdout); } catch { console.error(`audit-gate: npm audit gave no JSON (exit ${r.status}): ${(r.stderr || '').trim().slice(0, 300)}`); process.exit(2); }
-  const token = process.env.GITHUB_TOKEN;
-  const kev = kevCatalog(await fetchKevCatalog({ token }), Date.now());
-  console.log(`KEV catalog ${kev.version} released ${kev.released}: ${kev.cves.size} entries`);
-  const entries = problems.length ? [] : file.exceptions;
-  const ids = advisoryIds(report);
-  for (const e of entries) ids.add(e.advisory);
-  const read = new Map();
-  for (const id of ids) read.set(id, await fetchAdvisory(id, { token })); // one request per advisory id
-  const advisoryOf = (id) => { const a = read.get(id); if (!a) throw new Error(`the advisory ${id} was not read`); return a; };
-  for (const p of [...withdrawnProblems(entries, advisoryOf), ...importerProblems(entries, (name) => importersOf(ROOT, name))]) { console.error(`audit-gate: ${p}`); problems.push(p); }
-  const result = auditFindings(report, problems.length ? [] : file.exceptions, { level: args.level, latestOf: latestOnNpm, kev: kev.cves, cveOf: (id) => advisoryOf(id).cve_id });
-  const scope = args.omitDev ? 'production dependencies' : 'every dependency';
-  for (const a of result.accepted) console.log(`accepted by ${a.decision}: ${a.id} ${a.name} ${a.range} (${a.severity})`);
-  for (const b of result.blocking) console.log(`BLOCKING: ${b.id} ${b.name} ${b.range} (${b.severity}) — ${b.reason}`);
-  console.log(`audit-gate: ${scope}, level ${args.level}: ${result.blocking.length} blocking, ${result.accepted.length} accepted by an owner decision`);
-  process.exit(result.blocking.length || problems.length ? 1 : 0);
+  return runGate({ argv: process.argv.slice(2), file, root: ROOT, env: process.env, spawn: spawnSync, fetchFn: globalThis.fetch, now: Date.now(), log: console.log, error: console.error });
 }
 
 if (isEntryPoint(import.meta.url)) {
-  main().catch((err) => { console.error(`audit-gate: ${err.message}`); process.exit(2); });
+  main().then((code) => process.exit(code), (err) => { console.error(`audit-gate: ${err.message}`); process.exit(2); });
 }

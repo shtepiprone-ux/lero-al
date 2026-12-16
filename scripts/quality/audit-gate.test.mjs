@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   advisoryIds, auditFindings, exceptionProblems, fetchAdvisory, fetchKevCatalog, importerProblems, importersOf, kevCatalog,
-  npmEnv, parseArgs, withdrawnProblems,
+  KEV_URL, npmEnv, parseArgs, runGate, withdrawnProblems,
 } from './audit-gate.mjs';
 
 const advisory = (id, name, severity, range) => ({
@@ -296,8 +296,8 @@ test('importersOf finds a static, a dynamic and a require import of a package an
   }
 });
 
-test('importersOf names a scoped package, never builds a pattern from the name, and survives a tree without src or scripts', () => {
-  const root = decoy({ 'src/a.ts': "import x from '@scope/pkg/sub';\nimport y from 'a.b';\n" });
+test('importersOf names a scoped package and never builds a pattern from the name', () => {
+  const root = decoy({ 'src/a.ts': "import x from '@scope/pkg/sub';\nimport y from 'a.b';\n", 'scripts/keep.txt': '' });
   try {
     assert.deepEqual(importersOf(root, '@scope/pkg'), ['src/a.ts']);
     assert.deepEqual(importersOf(root, '@scope/pk'), []); // a name that only starts the same
@@ -307,11 +307,33 @@ test('importersOf names a scoped package, never builds a pattern from the name, 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-  const bare = mkdtempSync(path.join(os.tmpdir(), 'audit-gate-decoy-'));
+});
+
+// Task 1197 Revision 1 R1-1 (F1): a tree the scan could not read is not a tree with no importer
+test('importersOf throws on a tree it cannot read: no folders, no src, no scripts, a file where a folder belongs', () => {
+  const unreadable = [
+    ['neither src nor scripts', {}],
+    ['no src', { 'scripts/a.mjs': "import 'picomatch';\n" }],
+    ['no scripts', { 'src/a.ts': "import 'picomatch';\n" }],
+    ['src is a file', { src: 'not a folder', 'scripts/a.mjs': '' }],
+  ];
+  for (const [label, files] of unreadable) {
+    const root = decoy(files);
+    try {
+      assert.throws(() => importersOf(root, 'picomatch'), (err) => err.code === 'ENOENT' || err.code === 'ENOTDIR', label);
+      // the reproduction of F1: an entry that says "no file imports it" must not pass over an unread tree
+      assert.throws(() => importerProblems([{ ...EXCEPTION, importers: [] }], (name) => importersOf(root, name)), (err) => err.code === 'ENOENT' || err.code === 'ENOTDIR', label);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+  // both folders present and empty of code: a real answer, no importer
+  const empty = decoy({ 'src/keep.txt': '', 'scripts/keep.txt': '' });
   try {
-    assert.deepEqual(importersOf(bare, 'picomatch'), []);
+    assert.deepEqual(importersOf(empty, 'picomatch'), []);
+    assert.deepEqual(importerProblems([{ ...EXCEPTION, importers: [] }], (name) => importersOf(empty, name)), []);
   } finally {
-    rmSync(bare, { recursive: true, force: true });
+    rmSync(empty, { recursive: true, force: true });
   }
 });
 
@@ -337,6 +359,119 @@ test('npmEnv removes GITHUB_TOKEN and GH_TOKEN and keeps the rest', () => {
   assert.equal(source.GITHUB_TOKEN, 'a'); // the caller's environment is not changed
   assert.deepEqual(npmEnv({}), {});
 });
+
+// ---- Revision 1 R1-2 (F2): the running gate applies the new checks and starts npm without the token ------------------------------
+// runGate gets a stubbed spawn (npm) and fetchFn (api.github.com): no network, no npm, no run of the entry point.
+
+const SECRET = 'SECRET-TOKEN-VALUE-0123';
+const SECRET_GH = 'SECRET-GH-TOKEN-VALUE-4567';
+const PICO_ID = 'GHSA-fc5q-39xc-vjpf';
+const GATE_NOW = Date.parse(RELEASED) + DAY;
+const PICO_EXCEPTION = { ...EXCEPTION, importers: ['src/a.ts'], expires: '2026-12-17' };
+
+const gate = (over = {}) => {
+  const out = [];
+  const err = [];
+  const spawnCalls = [];
+  const fetchCalls = [];
+  const advisories = { [PICO_ID]: { cve_id: null, withdrawn_at: null }, [KEV_ID]: { cve_id: KEV_CVE, withdrawn_at: null }, ...over.advisories };
+  const spawn = (cmd, args, options) => {
+    spawnCalls.push({ cmd, args, options });
+    if (args[0] === 'audit') return { status: 1, stdout: over.auditOut ?? JSON.stringify(over.report ?? report(PICO)), stderr: '' };
+    return { status: 0, stdout: '4.0.7\n', stderr: '' };
+  };
+  const fetchFn = async (url, init) => {
+    fetchCalls.push({ url, init });
+    if (url === KEV_URL) return { status: over.kevStatus ?? 200, text: async () => over.kevText ?? catalog(RELEASED) };
+    const id = url.split('/').pop();
+    if (over.advisoryStatus) return { status: over.advisoryStatus, text: async () => '{}' };
+    return { status: 200, text: async () => JSON.stringify({ ghsa_id: id, ...advisories[id] }) };
+  };
+  const options = {
+    argv: ['--level', 'high'], file: { exceptions: [PICO_EXCEPTION] }, root: over.root, env: { PATH: '/bin', GITHUB_TOKEN: SECRET, GH_TOKEN: SECRET_GH },
+    spawn, fetchFn, now: GATE_NOW, log: (line) => out.push(line), error: (line) => err.push(line), ...over.options,
+  };
+  return { options, out, err, spawnCalls, fetchCalls, run: () => runGate(options) };
+};
+const withTree = async (files, fn) => {
+  const root = decoy({ 'scripts/keep.txt': '', 'src/keep.txt': '', ...files });
+  try { return await fn(root); } finally { rmSync(root, { recursive: true, force: true }); }
+};
+const A_ONLY = { 'src/a.ts': "import m from 'picomatch';\n" };
+
+test('runGate accepts an exception whose advisory is not withdrawn and whose importers match: exit 0', () => withTree(A_ONLY, async (root) => {
+  const g = gate({ root });
+  assert.equal(await g.run(), 0);
+  assert.deepEqual(g.err, []);
+  assert.match(g.out.join('\n'), /accepted by O972-3: GHSA-fc5q-39xc-vjpf picomatch <=4\.0\.7 \(high\)/);
+  assert.match(g.out[0], /^KEV catalog 2026\.12\.11 released 2026-11-16T15:05:13\.000Z: 2 entries$/);
+  assert.match(g.out.at(-1), /0 blocking, 1 accepted by an owner decision/);
+  // one request per advisory id (the report's and the exception's are one), one for the catalog
+  assert.deepEqual(g.fetchCalls.map((c) => c.url), [KEV_URL, `https://api.github.com/advisories/${PICO_ID}`]);
+}));
+
+test('runGate reports an accepted advisory that is withdrawn: exit 1, "withdrawn on"', () => withTree(A_ONLY, async (root) => {
+  const g = gate({ root, advisories: { [PICO_ID]: { cve_id: null, withdrawn_at: '2026-11-18T15:38:56Z' } } });
+  assert.equal(await g.run(), 1);
+  assert.match(g.err.join('\n'), /GHSA-fc5q-39xc-vjpf: withdrawn on 2026-11-18: remove the entry/);
+}));
+
+test('runGate reports an accepted advisory whose package has another importer: exit 1, "revisit the reachability analysis"', () => withTree({ ...A_ONLY, 'scripts/b.mjs': "import 'picomatch/posix';\n" }, async (root) => {
+  const g = gate({ root });
+  assert.equal(await g.run(), 1);
+  assert.match(g.err.join('\n'), /the files that import picomatch changed: revisit the reachability analysis/);
+}));
+
+test('runGate blocks a KEV advisory rated moderate at --level high: exit 1, "BLOCKING"', () => withTree({}, async (root) => {
+  const g = gate({ root, report: report(KEV_MODERATE), options: { file: { exceptions: [] } } });
+  assert.equal(await g.run(), 1);
+  assert.match(g.out.join('\n'), /BLOCKING: GHSA-fv66-9v8q-g76r react-server-dom-webpack <19\.0\.1 \(moderate\) — listed in the CISA Known Exploited Vulnerabilities catalog \(CVE-2025-55182\)/);
+  // the same moderate advisory with a CVE that is not in the catalog passes at the level
+  const other = gate({ root, report: report(KEV_MODERATE), options: { file: { exceptions: [] } }, advisories: { [KEV_ID]: { cve_id: 'CVE-2020-0001', withdrawn_at: null } } });
+  assert.equal(await other.run(), 0);
+}));
+
+test('runGate exits 2 on a stale catalog, a 403 on the catalog, a 403 on an advisory and an npm answer that is not JSON', () => withTree(A_ONLY, async (root) => {
+  const cases = [
+    ['a stale catalog', { options: { now: Date.parse(RELEASED) + 15 * DAY } }, /older than 14 days/],
+    ['a 403 on the catalog', { kevStatus: 403 }, /GitHub answered 403/],
+    ['a 403 on an advisory', { advisoryStatus: 403 }, /GitHub answered 403/],
+    ['an empty catalog', { kevText: '{"vulnerabilities":[]}' }, /entries/],
+    ['a catalog answered with no text', { kevText: '' }, /not JSON/],
+    ['npm answering no JSON', { auditOut: '<html>not json</html>' }, /npm audit gave no JSON/],
+    ['npm answering nothing', { auditOut: '' }, /npm audit gave no JSON/],
+    ['an unknown argument', { options: { argv: ['--level', 'high', '--force'] } }, /unknown argument/],
+  ];
+  for (const [label, over, message] of cases) {
+    const g = gate({ root, ...over, options: { ...over.options } });
+    assert.equal(await g.run(), 2, label);
+    assert.match(g.err.join('\n'), message, label);
+    assert.ok(!g.out.some((line) => /accepted by|0 blocking/.test(line)), `${label}: no verdict was printed`);
+  }
+}));
+
+test('runGate starts npm audit and npm view without GITHUB_TOKEN and GH_TOKEN, sends the token only as a header, and never logs it', () => withTree(A_ONLY, async (root) => {
+  const seen = [];
+  for (const over of [{}, { kevStatus: 403 }, { advisoryStatus: 403 }, { advisories: { [PICO_ID]: { cve_id: null, withdrawn_at: '2026-11-18T15:38:56Z' } } }, { options: { argv: ['--level', 'high', '--omit-dev'] } }]) {
+    const g = gate({ root, ...over, options: { ...over.options } });
+    await g.run();
+    seen.push(g);
+    for (const call of g.spawnCalls) {
+      assert.deepEqual(Object.keys(call.options.env).sort(), ['PATH'], 'npm gets the environment without both tokens, and the rest');
+      assert.equal(call.options.cwd, root);
+    }
+    for (const line of [...g.out, ...g.err]) {
+      assert.ok(!line.includes(SECRET) && !line.includes(SECRET_GH), `a log line holds a token: ${line}`);
+    }
+    for (const call of g.fetchCalls) assert.ok(!call.url.includes(SECRET));
+  }
+  const ok = seen[0];
+  assert.deepEqual(ok.spawnCalls.map((c) => c.args[0]).sort(), ['audit', 'view']); // both npm calls were made and both were checked
+  assert.deepEqual(ok.spawnCalls.find((c) => c.args[0] === 'audit').args, ['audit', '--json']);
+  assert.deepEqual(seen[4].spawnCalls.find((c) => c.args[0] === 'audit').args, ['audit', '--json', '--omit=dev']);
+  assert.ok(ok.fetchCalls.every((c) => c.init.headers.Authorization === `Bearer ${SECRET}`), 'the token is in the header of every request');
+  assert.equal(ok.options.env.GITHUB_TOKEN, SECRET); // the caller's environment is not changed
+}));
 
 // ---- AC6: the committed exceptions ----------------------------------------------------------------------------------------------
 

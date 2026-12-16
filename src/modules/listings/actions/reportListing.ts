@@ -8,6 +8,7 @@ import { requireViewer } from '@/lib/auth/requireViewer'
 import { hasPermission } from '@/lib/auth/permissions'
 import type { ReportReason, ReportStatus } from '@/types/database'
 import * as React from 'react'
+import { revalidatePath } from 'next/cache'
 import { sendEmail } from '@/modules/notifications/lib/emails/send'
 import {
   ReporterNotificationEmail,
@@ -292,6 +293,7 @@ export async function deleteReportAction(
 
   if (!deleted || deleted.length === 0) return { error: 'not_found' }
 
+  revalidatePath('/[locale]/admin/reports', 'page')
   return {}
 }
 

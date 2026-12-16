@@ -11,6 +11,9 @@ let db = createFakeDb()
 let currentUser: { id: string } | null = null
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => db.client }))
 vi.mock('@/lib/auth/server', () => ({ getUser: async () => currentUser }))
+// `vitest.config.ts` replaces `next/cache` with a stub, so a test that counts the calls mocks it (Task 1000)
+const revalidatePathCalls: unknown[][] = []
+vi.mock('next/cache', () => ({ revalidatePath: (...args: unknown[]) => { revalidatePathCalls.push(args) } }))
 const likePatterns: string[] = []
 
 import { createCompanyAction, deleteCompanyAction, updateCompanyAction } from '../actions'
@@ -24,6 +27,7 @@ beforeEach(() => {
   })
   currentUser = null
   likePatterns.length = 0
+  revalidatePathCalls.length = 0
   vi.spyOn(console, 'error').mockImplementation(() => {})
   // the fake has no ilike: a case-insensitive exact-ish lookup that records the pattern it was given
   const real = db.client.from
@@ -51,14 +55,17 @@ describe('createCompanyAction (staff)', () => {
     const res = await createCompanyAction('  Alba Homes  ')
     expect(res).toEqual({ id: expect.any(String) })
     expect(db.tables.companies.at(-1)?.name).toBe('Alba Homes')
+    // Task 1000 AC2: the number under the heading follows the new row, so the companies page asks for one new render
+    expect(revalidatePathCalls).toEqual([['/[locale]/admin/companies', 'page']])
   })
 
-  it('an existing name (any case, any spacing around) returns that company as a duplicate', async () => {
+  it('an existing name (any case, any spacing around) returns that company as a duplicate and asks for no new render', async () => {
     for (const name of ['Nova Real Estate', 'nova real estate', '  NOVA REAL ESTATE  ']) {
       const res = await createCompanyAction(name)
       expect(res).toEqual({ id: 'c1', duplicate: true })
     }
     expect(db.tables.companies).toHaveLength(1)
+    expect(revalidatePathCalls).toEqual([])
   })
 
   it('wildcards in the name are escaped before they reach the lookup, so "%" does not match every company', async () => {
@@ -72,10 +79,12 @@ describe('createCompanyAction (staff)', () => {
   it.each([[''], [' '], ['a'], [undefined], [null], [5], [{}], [['Nova']]])('refuses the name %j', async (name) => {
     expect(await createCompanyAction(name as never)).toEqual({ error: 'company_name_too_short' })
     expect(db.tables.companies).toHaveLength(1)
+    expect(revalidatePathCalls).toEqual([])
   })
 
   it('refuses a name over 120 characters and accepts exactly 120', async () => {
     expect(await createCompanyAction('x'.repeat(121))).toEqual({ error: 'company_name_too_long' })
+    expect(revalidatePathCalls).toEqual([])
     expect((await createCompanyAction('y'.repeat(120))).id).toBeDefined()
   })
 
@@ -91,6 +100,7 @@ describe('createCompanyAction (staff)', () => {
     }) as never
     const res = await createCompanyAction('Race Co')
     expect(res).toEqual({ id: 'winner', duplicate: true })
+    expect(revalidatePathCalls).toEqual([])
   })
 
   it('another database error is "save_failed"', async () => {
@@ -101,6 +111,7 @@ describe('createCompanyAction (staff)', () => {
       return c
     }) as never
     expect(await createCompanyAction('Brand New Co')).toEqual({ error: 'save_failed' })
+    expect(revalidatePathCalls).toEqual([])
   })
 })
 
@@ -113,6 +124,7 @@ describe('[SEC-926-CREATE-DENY] createCompanyAction refuses everyone without com
     expect(await createCompanyAction('Alba Homes')).toEqual({ error: 'unauthorized' })
     expect(companyInserts()).toEqual([])
     expect(db.tables.companies).toHaveLength(1)
+    expect(revalidatePathCalls).toEqual([])
   })
 
   it.each([['a signed-in agent', 'agt'], ['an ordinary user', 'usr']])('%s is "forbidden"', async (_l, id) => {
@@ -120,6 +132,7 @@ describe('[SEC-926-CREATE-DENY] createCompanyAction refuses everyone without com
     expect(await createCompanyAction('Alba Homes')).toEqual({ error: 'forbidden' })
     expect(companyInserts()).toEqual([])
     expect(db.tables.companies).toHaveLength(1)
+    expect(revalidatePathCalls).toEqual([])
   })
 
   it('a session whose profile row is missing is "unauthorized" (a zombie session is a guest)', async () => {
@@ -127,6 +140,7 @@ describe('[SEC-926-CREATE-DENY] createCompanyAction refuses everyone without com
     expect(await createCompanyAction('Alba Homes')).toEqual({ error: 'unauthorized' })
     expect(companyInserts()).toEqual([])
     expect(db.tables.companies).toHaveLength(1)
+    expect(revalidatePathCalls).toEqual([])
   })
 
   it('a moderator whose companies.manage key is off is "forbidden"', async () => {
@@ -135,6 +149,7 @@ describe('[SEC-926-CREATE-DENY] createCompanyAction refuses everyone without com
     expect(await createCompanyAction('Alba Homes')).toEqual({ error: 'forbidden' })
     expect(companyInserts()).toEqual([])
     expect(db.tables.companies).toHaveLength(1)
+    expect(revalidatePathCalls).toEqual([])
   })
 
   it('a refused caller learns nothing about an existing company: a duplicate name gets the same refusal, not the company id', async () => {
@@ -143,6 +158,7 @@ describe('[SEC-926-CREATE-DENY] createCompanyAction refuses everyone without com
     currentUser = null
     expect(await createCompanyAction('nova real estate')).toEqual({ error: 'unauthorized' })
     expect(db.log.filter((l) => l.table === 'companies')).toEqual([])
+    expect(revalidatePathCalls).toEqual([])
   })
 })
 
@@ -154,6 +170,7 @@ describe('[SEC-926-CREATE-ALLOW] createCompanyAction inserts for staff with comp
     expect(res).not.toHaveProperty('logoGrant')
     expect(companyInserts()).toHaveLength(1)
     expect(db.tables.companies.at(-1)?.name).toBe('Alba Homes')
+    expect(revalidatePathCalls).toEqual([['/[locale]/admin/companies', 'page']])
   })
 })
 
@@ -166,6 +183,7 @@ describe('rename and delete: staff only', () => {
   it.each(calls)('%s is refused for an anonymous caller', async (_n, call) => {
     expect(await call()).toEqual({ error: 'unauthorized' })
     expect(db.tables.companies).toEqual([{ id: 'c1', name: 'Nova Real Estate' }])
+    expect(revalidatePathCalls).toEqual([])
   })
 
   // a session whose profile row is missing is a guest for `requireViewer()` (a "zombie" session), so it gets the guest's answer
@@ -174,6 +192,7 @@ describe('rename and delete: staff only', () => {
     it.each(calls)('%s is refused and nothing changes', async (_n, call) => {
       expect(await call()).toEqual({ error })
       expect(db.tables.companies).toEqual([{ id: 'c1', name: 'Nova Real Estate' }])
+      expect(revalidatePathCalls).toEqual([])
     })
   })
 
@@ -194,6 +213,19 @@ describe('rename and delete: staff only', () => {
       db.tables.companies.push({ id: 'c2', name: 'Other' })
       expect(await deleteCompanyAction('c1')).toEqual({})
       expect(db.tables.companies.map((c) => c.id)).toEqual(['c2'])
+      // Task 1000 AC2: the number under the heading follows the delete
+      expect(revalidatePathCalls).toEqual([['/[locale]/admin/companies', 'page']])
+    })
+
+    it('a failed delete is "delete_failed" and asks for no new render', async () => {
+      const real = db.client.from
+      db.client.from = ((t: string) => {
+        const c = real(t) as Record<string, unknown>
+        if (t === 'companies') c.delete = () => ({ eq: async () => ({ data: null, error: { code: 'XX', message: 'boom' } }) })
+        return c
+      }) as never
+      expect(await deleteCompanyAction('c1')).toEqual({ error: 'delete_failed' })
+      expect(revalidatePathCalls).toEqual([])
     })
   })
 })

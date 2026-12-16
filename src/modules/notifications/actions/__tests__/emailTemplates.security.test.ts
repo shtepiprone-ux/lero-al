@@ -13,6 +13,9 @@ let currentUser: { id: string } | null = null
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => db.client }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => db.client }))
 vi.mock('@/lib/auth/server', () => ({ getUser: async () => currentUser }))
+// `vitest.config.ts` replaces `next/cache` with a stub, so a test that counts the calls mocks it (Task 1000)
+const revalidatePathCalls: unknown[][] = []
+vi.mock('next/cache', () => ({ revalidatePath: (...args: unknown[]) => { revalidatePathCalls.push(args) } }))
 
 import { deleteEmailTemplateGroupAction, deleteEmailTemplateLocaleAction, upsertEmailTemplateAction } from '../emailTemplates'
 
@@ -38,6 +41,7 @@ beforeEach(() => {
     email_templates: [{ id: 't1', key: 'a', locale: 'sq' }, { id: 't2', key: 'a', locale: 'en' }, { id: 't3', key: 'b', locale: 'sq' }],
   })
   currentUser = { id: 'adm' }
+  revalidatePathCalls.length = 0
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -47,6 +51,8 @@ describe('upsertEmailTemplateAction', () => {
     const res = await upsertEmailTemplateAction(T)
     expect(res.error).toBeUndefined()
     expect(db.tables.email_templates.at(-1)).toMatchObject({ key: 'price_change_alert', locale: 'sq', subject: 'Çmimi', html_body: '<p>{{listingTitle}}</p>', is_active: true, updated_by: id })
+    // Task 1000 AC3: the number under the heading follows a new template, so the templates page asks for one new render
+    expect(revalidatePathCalls).toEqual([['/[locale]/admin/email-templates', 'page']])
   })
 
   it('saving the same key and language again updates one row', async () => {
@@ -60,6 +66,7 @@ describe('upsertEmailTemplateAction', () => {
     currentUser = who
     expect(await upsertEmailTemplateAction(T)).toEqual({ error })
     expect(db.tables.email_templates).toHaveLength(3)
+    expect(revalidatePathCalls).toEqual([])
   })
 
   it.each([
@@ -71,6 +78,7 @@ describe('upsertEmailTemplateAction', () => {
   ])('refuses %s and saves nothing', async (_l, patch) => {
     expect(await upsertEmailTemplateAction({ ...T, ...patch } as never)).toEqual({ error: 'validation' })
     expect(db.tables.email_templates).toHaveLength(3)
+    expect(revalidatePathCalls).toEqual([])
   })
 
   it('accepts a body of exactly 200 000 characters and 50 variables', async () => {
@@ -85,6 +93,7 @@ describe('upsertEmailTemplateAction', () => {
   it('a database failure is "save_failed"', async () => {
     failing('email_templates', 'upsert')
     expect(await upsertEmailTemplateAction(T)).toEqual({ error: 'save_failed' })
+    expect(revalidatePathCalls).toEqual([])
   })
 })
 
@@ -99,12 +108,15 @@ describe('deleting templates is for administrators only', () => {
     it.each(calls)('%s is refused', async (_n, call) => {
       expect(await call()).toEqual({ error })
       expect(db.tables.email_templates).toHaveLength(3)
+      expect(revalidatePathCalls).toEqual([])
     })
   })
 
   it('an administrator deletes every language of a key, and only that key', async () => {
     expect(await deleteEmailTemplateGroupAction('a')).toEqual({})
     expect(db.tables.email_templates.map((t) => t.id)).toEqual(['t3'])
+    // Task 1000 AC3: the number under the heading follows the delete
+    expect(revalidatePathCalls).toEqual([['/[locale]/admin/email-templates', 'page']])
   })
 
   it('an administrator deletes one language by id, and only that one', async () => {
@@ -116,5 +128,6 @@ describe('deleting templates is for administrators only', () => {
     failing('email_templates', 'delete')
     expect(await deleteEmailTemplateGroupAction('a')).toEqual({ error: 'delete_failed' })
     expect(await deleteEmailTemplateLocaleAction('t1')).toEqual({ error: 'delete_failed' })
+    expect(revalidatePathCalls).toEqual([])
   })
 })

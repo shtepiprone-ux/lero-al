@@ -324,10 +324,15 @@ jobs:
           node-version: "22.22.3"
       - name: Lockfile is enforced
         run: npm ci --ignore-scripts
-      # audit-gate.mjs is npm audit at the level, except an advisory an owner decision in audit-exceptions.json accepts
-      - name: Production dependencies have no high or critical advisory
+      # audit-gate.mjs is npm audit at the level plus every advisory in the CISA KEV catalog, except an advisory an owner decision in audit-exceptions.json accepts;
+      # it reads the catalog and each advisory through api.github.com (allowed above) with the job's read-only token, which it keeps from npm (Task 1197)
+      - name: Production dependencies have no high, critical or known exploited advisory
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/quality/audit-gate.mjs --omit-dev --level high
-      - name: Every dependency has no high or critical advisory
+      - name: Every dependency has no high, critical or known exploited advisory
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/quality/audit-gate.mjs --level high
       # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
       - name: No refused connection

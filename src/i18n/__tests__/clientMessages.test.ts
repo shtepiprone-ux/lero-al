@@ -46,7 +46,7 @@ function at(catalogue: unknown, path: string): unknown {
 interface Read { namespace: string | null; key?: string; dynamicKey?: boolean; escaped?: boolean }
 
 const CODE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/
-const NOT_PRODUCT = /\.(test|spec|stories)\.|\.d\.ts$/
+const isNotProduct = (name: string) => /\.(?:test|spec|stories)\./.test(name) || name.endsWith('.d.ts')
 const kindOf = (name: string) => (/x$/.test(name) ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
 
 function parse(text: string, name: string): ts.SourceFile {
@@ -145,7 +145,7 @@ function sourceFiles(dir: string, accept: (path: string) => boolean, acc: string
     const path = join(dir, name)
     if (statSync(path).isDirectory()) {
       if (name !== 'node_modules' && name !== '__tests__') sourceFiles(path, accept, acc)
-    } else if (CODE.test(name) && !NOT_PRODUCT.test(name) && accept(path)) acc.push(path)
+    } else if (CODE.test(name) && !isNotProduct(name) && accept(path)) acc.push(path)
   }
   return acc
 }
@@ -155,7 +155,7 @@ function resolveImport(from: string, specifier: string): string | null {
   if (base === null) return null
   const candidates = [base, ...['.ts', '.tsx', '.mts', '.js', '.jsx'].map((extension) => base + extension), ...['index.ts', 'index.tsx', 'index.js'].map((name) => join(base, name))]
   for (const candidate of candidates) {
-    if (existsSync(candidate) && statSync(candidate).isFile()) return CODE.test(candidate) && !NOT_PRODUCT.test(candidate) ? candidate : null
+    if (existsSync(candidate) && statSync(candidate).isFile()) return CODE.test(candidate) && !isNotProduct(candidate) ? candidate : null
   }
   return null
 }

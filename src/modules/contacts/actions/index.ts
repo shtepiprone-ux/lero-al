@@ -1,8 +1,10 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
 import { headers } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { checkStaff } from '@/lib/auth/staff'
+import { deleteMailFolder } from '@/lib/media/r2'
 import { isPlainEmail } from '@/lib/security/inputs'
 import { sendContactInquiryReply } from '@/modules/notifications/lib/emails/contactInquiry'
 import { getSentMessageId, type ThreadingHeaders } from '@/modules/notifications/lib/emails/send'
@@ -285,4 +287,56 @@ export async function sendInquiryReply(
   }
 
   return { reply: newReply }
+}
+
+const CONVERSATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/** a name that says what failed and never what it held: a storage error may carry a key or an address in its text */
+function failureCode(error: unknown): string {
+  return error instanceof Error ? error.name : 'unknown'
+}
+
+/**
+ * Task 1048 (O1048-1, O1048-2): an administrator deletes a conversation of the Support or Sales page with every reply and every file under its folder of the mail bucket.
+ * The order matters: the role first (a Server Action is a public POST entry point; only an active administrator passes, a moderator with `inquiries.manage` does not), then the
+ * id, then the folder (a failure leaves the row, so a second try finishes), then the row (its replies go with it, `ON DELETE CASCADE`), then the folder once more (an answer received
+ * meanwhile put its files before its row); a failure of that last step is logged and does not change the answer, the row is gone and Task 1049's daily job deletes a folder without
+ * a conversation. No log line holds a key, an address, a name or a text.
+ */
+export async function deleteInquiry(
+  inquiryId: string,
+): Promise<{ error?: 'forbidden' | 'validation' | 'not_found' | 'delete_failed' }> {
+  const staff = await checkStaff({ adminOnly: true })
+  if (!staff.ok) return { error: 'forbidden' }
+  if (typeof inquiryId !== 'string' || !CONVERSATION_ID.test(inquiryId)) return { error: 'validation' }
+
+  try {
+    await deleteMailFolder(inquiryId)
+  } catch (error) {
+    console.error('[contact-inquiry] conversation delete failed', { step: 'folder', code: failureCode(error) })
+    return { error: 'delete_failed' }
+  }
+
+  const { data: deleted, error: rowError } = await createAdminClient()
+    .from('contact_inquiries')
+    .delete()
+    .eq('id', inquiryId)
+    .select('id')
+  if (rowError) {
+    console.error('[contact-inquiry] conversation delete failed', { step: 'row', code: rowError.code })
+    return { error: 'delete_failed' }
+  }
+  if (deleted && deleted.length > 0) {
+    console.info('[contact-inquiry] conversation deleted', { inquiryId, actorId: staff.userId })
+  }
+
+  try {
+    await deleteMailFolder(inquiryId)
+  } catch (error) {
+    console.error('[contact-inquiry] conversation folder left after the row was deleted', { step: 'folder_after_row', code: failureCode(error) })
+  }
+
+  revalidatePath('/[locale]/admin/inquiries/support', 'page')
+  revalidatePath('/[locale]/admin/inquiries/sales', 'page')
+  return deleted && deleted.length > 0 ? {} : { error: 'not_found' }
 }

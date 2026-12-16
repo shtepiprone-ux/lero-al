@@ -30,9 +30,11 @@ import { AdminInquiriesManager, type InquiryRow, type ReplyRow } from '../AdminI
 
 const mockUpdateInquiryStatus = vi.fn()
 const mockSendInquiryReply = vi.fn()
+const mockDeleteInquiry = vi.fn()
 vi.mock('@/modules/contacts/actions', () => ({
   updateInquiryStatus: (...args: unknown[]) => mockUpdateInquiryStatus(...args),
   sendInquiryReply: (...args: unknown[]) => mockSendInquiryReply(...args),
+  deleteInquiry: (...args: unknown[]) => mockDeleteInquiry(...args),
 }))
 
 const mockToastSuccess = vi.fn()
@@ -53,6 +55,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockUpdateInquiryStatus.mockResolvedValue({})
   mockSendInquiryReply.mockResolvedValue({})
+  mockDeleteInquiry.mockResolvedValue({})
   // jsdom has no scrollIntoView; Mantine's Combobox calls it on the selected option.
   Element.prototype.scrollIntoView = vi.fn()
   vi.stubGlobal(
@@ -109,11 +112,11 @@ const CLOSED_INQUIRY: InquiryRow = {
 }
 const INQUIRIES = [NEW_INQUIRY, PROGRESS_INQUIRY, CLOSED_INQUIRY]
 
-function renderManager(inquiries: InquiryRow[] = INQUIRIES, replies: ReplyRow[] = []) {
+function renderManager(inquiries: InquiryRow[] = INQUIRIES, replies: ReplyRow[] = [], canDelete = false) {
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <MantineProvider theme={theme} env="test">
-        <AdminInquiriesManager inquiries={inquiries} replies={replies} mailboxScope="sales" />
+        <AdminInquiriesManager inquiries={inquiries} replies={replies} mailboxScope="sales" canDelete={canDelete} />
       </MantineProvider>
     </NextIntlClientProvider>,
   )
@@ -216,12 +219,109 @@ describe('AdminInquiriesManager — Task 894', () => {
   })
 })
 
+// Task 1048 AC4: an administrator deletes a conversation from its dialog, after a confirmation.
+describe('AdminInquiriesManager — an administrator deletes a conversation (Task 1048)', () => {
+  const deleteButton = () => screen.getByRole('button', { name: messages.common.delete })
+  const dialogs = () => screen.queryAllByRole('dialog')
+
+  async function askToDelete(index = 0) {
+    const dialog = await openRow(index)
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: messages.common.delete })) })
+    return screen.findByRole('dialog', { name: t.delete_confirm_title })
+  }
+
+  it('a moderator (no canDelete) has no Delete control', async () => {
+    renderManager(INQUIRIES, [], false)
+    const dialog = await openRow(0)
+    expect(within(dialog).queryByRole('button', { name: messages.common.delete })).toBeNull()
+    expect(mockDeleteInquiry).not.toHaveBeenCalled()
+  })
+
+  it('Delete asks first and calls nothing; Cancel calls nothing and leaves the dialog and the row', async () => {
+    renderManager(INQUIRIES, [], true)
+    const confirm = await askToDelete()
+    expect(confirm).toHaveTextContent(t.delete_confirm_body)
+    expect(mockDeleteInquiry).not.toHaveBeenCalled()
+    await act(async () => { fireEvent.click(within(confirm).getByRole('button', { name: messages.common.cancel })) })
+    expect(mockDeleteInquiry).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: t.delete_confirm_title })).toBeNull())
+    expect(screen.getByRole('dialog', { name: t.detail_title })).toBeTruthy()
+    expect(rows()).toHaveLength(3)
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+    expect(mockToastError).not.toHaveBeenCalled()
+  })
+
+  it('Escape while the confirmation is open closes only the confirmation, and calls nothing', async () => {
+    renderManager(INQUIRIES, [], true)
+    const confirm = await askToDelete()
+    await act(async () => { fireEvent.keyDown(confirm, { key: 'Escape' }) })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: t.delete_confirm_title })).toBeNull())
+    expect(screen.getByRole('dialog', { name: t.detail_title })).toBeTruthy()
+    expect(mockDeleteInquiry).not.toHaveBeenCalled()
+    expect(rows()).toHaveLength(3)
+  })
+
+  it.each([
+    ['no error', {}],
+    ['not_found (another administrator deleted it first)', { error: 'not_found' }],
+  ])('confirming calls deleteInquiry once with the id; %s removes the row, closes the dialog and shows the success toast', async (_label, answer) => {
+    mockDeleteInquiry.mockResolvedValue(answer)
+    renderManager(INQUIRIES, [], true)
+    const confirm = await askToDelete()
+    await act(async () => { fireEvent.click(within(confirm).getByRole('button', { name: messages.common.delete })) })
+    expect(mockDeleteInquiry).toHaveBeenCalledTimes(1)
+    expect(mockDeleteInquiry).toHaveBeenCalledWith('inq-new')
+    await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledWith(t.delete_success))
+    await waitFor(() => expect(dialogs()).toHaveLength(0))
+    expect(rows()).toHaveLength(2)
+    expect(rows()[0]).toHaveTextContent('Invoice question')   // the deleted row was the first one
+    expect(mockToastError).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['delete_failed', () => mockDeleteInquiry.mockResolvedValue({ error: 'delete_failed' })],
+    ['forbidden', () => mockDeleteInquiry.mockResolvedValue({ error: 'forbidden' })],
+    ['a rejected call', () => mockDeleteInquiry.mockRejectedValue(new Error('network'))],
+  ])('%s closes the confirmation, keeps the dialog and the row, and shows the error toast', async (_label, arrange) => {
+    arrange()
+    renderManager(INQUIRIES, [], true)
+    const confirm = await askToDelete()
+    await act(async () => { fireEvent.click(within(confirm).getByRole('button', { name: messages.common.delete })) })
+    await waitFor(() => expect(mockToastError).toHaveBeenCalledWith(t.delete_error))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: t.delete_confirm_title })).toBeNull())
+    expect(screen.getByRole('dialog', { name: t.detail_title })).toBeTruthy()
+    expect(rows()).toHaveLength(3)
+    expect(mockToastSuccess).not.toHaveBeenCalled()
+  })
+
+  it('while the call runs the confirmation does not close; a conversation opened meanwhile stays open after the answer', async () => {
+    let finish: (answer: { error?: string }) => void = () => {}
+    mockDeleteInquiry.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    renderManager(INQUIRIES, [], true)
+    const confirm = await askToDelete()
+    await act(async () => { fireEvent.click(within(confirm).getByRole('button', { name: messages.common.delete })) })
+    expect(mockDeleteInquiry).toHaveBeenCalledTimes(1)
+    // Cancel and Escape do nothing while it runs
+    await act(async () => { fireEvent.keyDown(confirm, { key: 'Escape' }) })
+    expect(screen.getByRole('dialog', { name: t.delete_confirm_title })).toBeTruthy()
+    // another conversation is opened meanwhile
+    await act(async () => { fireEvent.click(rows()[1]) })
+    await act(async () => { finish({}) })
+    await waitFor(() => expect(mockToastSuccess).toHaveBeenCalledWith(t.delete_success))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: t.delete_confirm_title })).toBeNull())
+    expect(rows()).toHaveLength(2)
+    expect(await screen.findByRole('dialog', { name: t.detail_title })).toBeTruthy()
+    expect(screen.getByRole('dialog', { name: t.detail_title })).toHaveTextContent('Invoice question')
+    expect(deleteButton()).toBeTruthy()
+  })
+})
+
 // Task 953 (set-state-in-effect): the rows and replies follow the props the server sends after a refresh, and nothing else resets them.
 describe('AdminInquiriesManager — local copy follows the server props (Task 953)', () => {
   const tree = (inquiries: InquiryRow[], replies: ReplyRow[] = []) => (
     <NextIntlClientProvider locale="en" messages={messages}>
       <MantineProvider theme={theme} env="test">
-        <AdminInquiriesManager inquiries={inquiries} replies={replies} mailboxScope="sales" />
+        <AdminInquiriesManager inquiries={inquiries} replies={replies} mailboxScope="sales" canDelete={false} />
       </MantineProvider>
     </NextIntlClientProvider>
   )

@@ -11,7 +11,7 @@
 
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { MantineProvider } from '@mantine/core'
 import { theme } from '@/design-system/mantine/theme'
@@ -20,6 +20,8 @@ import type { ReportRow } from '../AdminReportsManager'
 import type { AdminListing } from '../AdminListingsTable'
 import { ReportDetailDialogView } from '../ReportDetailDialogView'
 import { ListingPreviewDialogView } from '../ListingPreviewDialogView'
+import { InquiryDetailDialogView } from '../InquiryDetailDialogView'
+import type { InquiryRow } from '../AdminInquiriesManager'
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }),
@@ -123,5 +125,88 @@ describe('a delete confirmation stacked over a detail dialog exposes one dialog'
     const dialogs = await screen.findAllByRole('dialog')
     expect(dialogs).toHaveLength(1)
     expect(dialogs[0]).toHaveTextContent(messages.admin.listings.delete_confirm)
+  })
+
+  // Task 1048 AC3: an administrator's conversation dialog asks before it deletes, and the confirmation is the only exposed dialog
+  it('InquiryDetailDialogView: only the confirm is exposed while it is open, with the language\'s text', async () => {
+    render(wrap(inquiryDialog({ canDelete: true, showDeleteConfirm: true })))
+    const dialogs = await screen.findAllByRole('dialog')
+    expect(dialogs).toHaveLength(1)
+    expect(dialogs[0]).toHaveTextContent(messages.admin.inquiries.delete_confirm_title)
+    expect(dialogs[0]).toHaveTextContent(messages.admin.inquiries.delete_confirm_body)
+    expect(within(dialogs[0]).getByRole('button', { name: messages.common.delete })).toBeTruthy()
+    expect(within(dialogs[0]).getByRole('button', { name: messages.common.cancel })).toBeTruthy()
+  })
+})
+
+const INQUIRY: InquiryRow = {
+  id: 'inq-1',
+  created_at: '2026-12-01T10:00:00Z',
+  topic: 'sales',
+  custom_subject: null,
+  name: 'Blerina Hoxha',
+  email: 'blerina@example.com',
+  message: 'A message',
+  target_mailbox: 'sales@lero.al',
+  status: 'new',
+  reply_count: 0,
+  handled_at: null,
+}
+
+function inquiryDialog(extra: { canDelete?: boolean; showDeleteConfirm?: boolean; deleting?: boolean; isPending?: boolean }) {
+  return (
+    <InquiryDetailDialogView
+      inquiry={INQUIRY}
+      replies={[]}
+      subject="Sales"
+      statusOptions={[{ code: 'new', labelKey: 'status_new' }]}
+      replyBody=""
+      onReplyBodyChange={noop}
+      isPending={extra.isPending ?? false}
+      onStatusSubmit={noop}
+      onSendReply={noop}
+      onClose={noop}
+      canDelete={extra.canDelete ?? false}
+      showDeleteConfirm={extra.showDeleteConfirm ?? false}
+      deleting={extra.deleting ?? false}
+      onRequestDelete={noop}
+      onCancelDelete={noop}
+      onConfirmDelete={noop}
+    />
+  )
+}
+
+describe('the footer of the conversation dialog (Task 1048)', () => {
+  it('with canDelete the footer is Delete and Send reply, and Close is gone', async () => {
+    render(wrap(inquiryDialog({ canDelete: true })))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('button', { name: messages.common.delete })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: messages.admin.inquiries.send_reply })).toBeTruthy()
+    // the only "Close" left is the round button of the header (its label is the same word)
+    expect(within(dialog).getAllByRole('button', { name: messages.common.close })).toHaveLength(1)
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  })
+
+  it('without canDelete the footer is Close and Send reply, and no Delete or confirmation exists anywhere', async () => {
+    render(wrap(inquiryDialog({ canDelete: false })))
+    const dialog = await screen.findByRole('dialog')
+    // the footer's Close and the round button of the header
+    expect(within(dialog).getAllByRole('button', { name: messages.common.close })).toHaveLength(2)
+    expect(within(dialog).getByRole('button', { name: messages.admin.inquiries.send_reply })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: messages.common.delete })).toBeNull()
+    expect(document.body.textContent).not.toContain(messages.admin.inquiries.delete_confirm_title)
+  })
+
+  it('without canDelete a confirmation that is asked for is never rendered', async () => {
+    render(wrap(inquiryDialog({ canDelete: false, showDeleteConfirm: true })))
+    const dialogs = await screen.findAllByRole('dialog')
+    expect(dialogs).toHaveLength(1)
+    expect(document.body.textContent).not.toContain(messages.admin.inquiries.delete_confirm_title)
+  })
+
+  it('Delete is disabled while a reply is sent', async () => {
+    render(wrap(inquiryDialog({ canDelete: true, isPending: true })))
+    const dialog = await screen.findByRole('dialog')
+    expect((within(dialog).getByRole('button', { name: messages.common.delete }) as HTMLButtonElement).disabled).toBe(true)
   })
 })

@@ -142,6 +142,52 @@ export async function deleteMailObjects(keys: readonly string[]): Promise<void> 
   await deleteIn('mail', keys)
 }
 
+const FOLDER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const LIST_KEYS_PER_ROUND = 100
+const FOLDER_ROUNDS = 20
+const LISTED_KEY = /<Key>([^<]*)<\/Key>/g
+const LISTED_COUNT = /<KeyCount>([^<]*)<\/KeyCount>/g
+
+/**
+ * The keys of one ListObjectsV2 answer, or a throw when the answer cannot be read (Task 1048). Readable: status 200, a `<ListBucketResult` body, exactly one `<KeyCount>` that is a whole
+ * number and equals the number of `<Key>` elements; an unreadable answer is never "empty". Every key must sit under `prefix` and pass `assertKey`. No error text holds a key or the id.
+ */
+function listedKeys(status: number, body: string, prefix: string): string[] {
+  if (status !== 200) throw new Error(`R2 LIST failed: ${status}`)
+  if (!body.includes('<ListBucketResult')) throw new Error('R2 LIST unreadable')
+  const counts = [...body.matchAll(LISTED_COUNT)]
+  if (counts.length !== 1 || !/^[0-9]{1,9}$/.test(counts[0][1])) throw new Error('R2 LIST unreadable')
+  const keys = [...body.matchAll(LISTED_KEY)].map((match) => match[1])
+  if (keys.length !== Number(counts[0][1])) throw new Error('R2 LIST unreadable')
+  for (const key of keys) {
+    if (!key.startsWith(prefix)) throw new Error('R2 LIST key outside the folder')
+    assertKey(key)
+  }
+  return keys
+}
+
+/**
+ * Deletes every object under `mail/<inquiryId>/` of the mail bucket (Task 1048). Only a listing finds them all: the keys in a database row are not all of them (an answer received during the
+ * deletion puts its files before its row, and a failed discard leaves a file no row names). Cloudflare: ListObjectsV2 takes `list-type`, `prefix` and `max-keys`, and the list is strongly
+ * consistent (developers.cloudflare.com/r2/api/s3/api/, /r2/reference/consistency/).
+ * A round lists up to 100 keys and deletes them. It returns only after a round whose listing is readable and holds no key; a folder that still holds keys after 20 rounds throws. A bad id
+ * or a missing mail variable throws before any call.
+ */
+export async function deleteMailFolder(inquiryId: string): Promise<void> {
+  if (typeof inquiryId !== 'string' || !FOLDER_ID.test(inquiryId)) throw new Error('R2 folder refused')
+  const s = settings('mail')
+  const prefix = `mail/${inquiryId}/`
+  const query = new URLSearchParams({ 'list-type': '2', 'max-keys': String(LIST_KEYS_PER_ROUND), prefix })
+  const listUrl = `${s.origin}/${s.bucket}?${query.toString()}`
+  for (let round = 0; round < FOLDER_ROUNDS; round += 1) {
+    const res = await client(s).fetch(listUrl, { method: 'GET' })
+    const keys = listedKeys(res.status, await res.text(), prefix)
+    if (keys.length === 0) return
+    await deleteIn('mail', keys)
+  }
+  throw new Error('R2 folder still holds files')
+}
+
 /**
  * Stores one attachment of a received mail in the mail bucket (Task 1047). Cloudflare does not list the `response-content-*` overrides of GetObject, so the type and the disposition
  * the browser gets are fixed here, at PUT time; `Cache-Control: private, no-store` goes with them. A non-2xx answer throws.

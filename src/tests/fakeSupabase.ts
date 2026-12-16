@@ -25,6 +25,7 @@ export function createFakeDb(seed: Record<string, Row[]> = {}) {
     let wantOne: 'single' | 'maybe' | null = null
     let conflictOn: string[] = []
     let countOpt: { head?: boolean } | null = null
+    let returning = false
 
     const match = (r: Row) => filters.every(([c, kind, v]) => {
       if (kind === 'eq') return r[c] === v
@@ -65,9 +66,11 @@ export function createFakeDb(seed: Record<string, Row[]> = {}) {
         data = hit
       } else if (op === 'delete') {
         const keep = tables[table].filter((r) => !match(r))
+        const removed = tables[table].filter(match)
         affected = tables[table].length - keep.length
         tables[table] = keep
-        data = []
+        // as PostgREST answers: the removed rows when `.select()` follows the delete, nothing otherwise
+        data = returning ? removed : []
       } else {
         let hit = tables[table].filter(match)
         total = hit.length
@@ -101,7 +104,7 @@ export function createFakeDb(seed: Record<string, Row[]> = {}) {
     }
 
     const chain: Record<string, unknown> = {
-      select: (_cols?: string, opts?: { count?: string; head?: boolean }) => { if (opts?.count) countOpt = { head: opts.head }; return chain },
+      select: (_cols?: string, opts?: { count?: string; head?: boolean }) => { returning = true; if (opts?.count) countOpt = { head: opts.head }; return chain },
       insert: (v: unknown) => { op = 'insert'; values = v; return chain },
       update: (v: unknown) => { op = 'update'; values = v; return chain },
       upsert: (v: unknown, o?: { onConflict?: string }) => { op = 'upsert'; values = v; conflictOn = (o?.onConflict ?? '').split(',').map((s) => s.trim()).filter(Boolean); return chain },

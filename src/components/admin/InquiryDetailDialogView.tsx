@@ -2,12 +2,13 @@
 
 import { Fragment, type ReactNode } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
-import { SendSquareIcon } from '@solar-icons/react/broken'
+import { SendSquareIcon, TrashBinTrashIcon } from '@solar-icons/react/broken'
 import { Alert, Anchor, Button, Group, Paper, Stack, Text, Textarea, useMantineTheme } from '@mantine/core'
 import { MantineModal } from '@/design-system/mantine/patterns/MantineModal'
 import { MantineDialogSections, MantineDialogSection } from '@/design-system/mantine/patterns/MantineDialogSections'
 import { MantineDetailList } from '@/design-system/mantine/patterns/MantineDetailList'
 import { MantineDialogFooter } from '@/design-system/mantine/patterns/MantineDialogFooter'
+import { MantineDeleteConfirmModal } from '@/design-system/mantine/patterns/MantineDeleteConfirmModal'
 import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
 import { StatusChangeSelect, type StatusSelectOption } from '@/components/admin/StatusChangeSelect'
 import { formatDate } from '@/lib/formatters'
@@ -28,6 +29,18 @@ export interface InquiryDetailDialogViewProps {
   onStatusSubmit: (next: { toStatus: ContactStatus; note: string | null }) => Promise<void> | void
   onSendReply: () => void
   onClose: () => void
+  /**
+   * Task 1048 (O1048-2, O1048-3): only an administrator deletes a conversation. With `canDelete` the footer's secondary is the resting Delete and the confirmation exists; without it
+   * (a moderator, and every caller that does not pass it) the footer is Close as before and no Delete or confirmation is rendered. The page only decides what is shown: the action checks the role.
+   */
+  canDelete?: boolean
+  /** The delete confirmation is open (the canonical `MantineDeleteConfirmModal` over this dialog). */
+  showDeleteConfirm?: boolean
+  /** The delete call is running: the confirmation shows its loader. */
+  deleting?: boolean
+  onRequestDelete?: () => void
+  onCancelDelete?: () => void
+  onConfirmDelete?: () => void
 }
 
 /** Keeps line breaks of user text without a style: fragments joined by `<br />`. */
@@ -95,7 +108,7 @@ function AttachmentNames({ attachments, inquiryId, replyId }: { attachments: Inq
  * `AdminInquiriesManager`; Task 859 Revision 2, R29: the canonical dialog anatomy, §23.7). A structured
  * `MantineModal` (bottom sheet below 640px) with the topic as its description and sections: the facts as
  * `MantineDetailList`, the status as `StatusChangeSelect`, the message, the replies and the reply composer, then a
- * `MantineDialogFooter` pair — Close (secondary) and Send reply (the one primary). `useTranslations` /
+ * `MantineDialogFooter` pair — Close (secondary; Delete for an administrator, Task 1048) and Send reply (the one primary). `useTranslations` /
  * `useLocale` / `useMantineTheme` only: no state, no server action, no toast (the status toasts belong to
  * `StatusChangeSelect`).
  */
@@ -110,6 +123,12 @@ export function InquiryDetailDialogView({
   onStatusSubmit,
   onSendReply,
   onClose,
+  canDelete = false,
+  showDeleteConfirm = false,
+  deleting = false,
+  onRequestDelete,
+  onCancelDelete,
+  onConfirmDelete,
 }: InquiryDetailDialogViewProps) {
   const t = useTranslations('admin.inquiries')
   const tc = useTranslations('common')
@@ -117,6 +136,7 @@ export function InquiryDetailDialogView({
   const theme = useMantineTheme()
 
   return (
+    <>
     <MantineModal
       opened
       onClose={onClose}
@@ -124,9 +144,25 @@ export function InquiryDetailDialogView({
       size="lg"
       title={t('detail_title')}
       description={subject}
+      covered={canDelete && showDeleteConfirm}
       footer={
         <MantineDialogFooter
-          secondary={<Button type="button" variant="default" onClick={onClose}>{tc('close')}</Button>}
+          secondary={
+            canDelete ? (
+              <Button
+                type="button"
+                variant="default"
+                c="red.7"
+                leftSection={<TrashBinTrashIcon size={theme.other.iconSize.standard} aria-hidden="true" />}
+                disabled={isPending}
+                onClick={onRequestDelete}
+              >
+                {tc('delete')}
+              </Button>
+            ) : (
+              <Button type="button" variant="default" onClick={onClose}>{tc('close')}</Button>
+            )
+          }
           primary={
             <Button
               type="button"
@@ -207,5 +243,18 @@ export function InquiryDetailDialogView({
         </MantineDialogSection>
       </MantineDialogSections>
     </MantineModal>
+    {canDelete && (
+      <MantineDeleteConfirmModal
+        opened={showDeleteConfirm}
+        onClose={() => onCancelDelete?.()}
+        title={t('delete_confirm_title')}
+        message={t('delete_confirm_body')}
+        confirmLabel={tc('delete')}
+        cancelLabel={tc('cancel')}
+        loading={deleting}
+        onConfirm={() => onConfirmDelete?.()}
+      />
+    )}
+    </>
   )
 }

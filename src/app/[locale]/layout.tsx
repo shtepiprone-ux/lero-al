@@ -3,6 +3,7 @@ import { getMessages, setRequestLocale } from 'next-intl/server'
 import { notFound } from 'next/navigation'
 import { RootDocument } from '../RootDocument'
 import { routing } from '@/i18n/routing'
+import { publicClientMessages } from '@/i18n/clientMessages'
 
 export { viewport } from '../RootDocument'
 
@@ -30,7 +31,7 @@ export default async function LocaleLayout({
 
   return (
     <RootDocument lang={locale}>
-      <NextIntlClientProvider locale={locale} messages={messages}>
+      <NextIntlClientProvider locale={locale} messages={publicClientMessages(messages)}>
         {children}
       </NextIntlClientProvider>
     </RootDocument>

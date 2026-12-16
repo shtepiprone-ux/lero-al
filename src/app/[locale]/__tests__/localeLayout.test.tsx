@@ -13,7 +13,11 @@ import React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NextIntlClientProvider } from 'next-intl'
 
-const intl = vi.hoisted(() => ({ messages: { hello: 'world' }, setRequestLocale: (() => {}) as (locale: string) => void }))
+// Task 1002 AC3: the catalogue holds `storybook` and `admin`, which the public pick cuts
+const intl = vi.hoisted(() => ({
+  messages: { hello: 'world', storybook: { story: 'S' }, admin: { users: { avatar_x: 'A', users_new_btn: 'N' }, settings: { title: 'T' } } } as Record<string, unknown>,
+  setRequestLocale: (() => {}) as (locale: string) => void,
+}))
 vi.mock('next-intl/server', () => ({
   getMessages: async () => intl.messages,
   setRequestLocale: (locale: string) => intl.setRequestLocale(locale),
@@ -23,6 +27,7 @@ vi.mock('next/font/google', () => ({ Open_Sans: () => ({ variable: 'font-open-sa
 
 import LocaleLayout from '../layout'
 import { RootDocument } from '../../RootDocument'
+import { publicClientMessages } from '@/i18n/clientMessages'
 
 type El = { type: unknown; props: { children?: unknown; [key: string]: unknown } }
 
@@ -45,7 +50,10 @@ describe('LocaleLayout — the language of the slug (Task 988)', () => {
     const { provider } = await render('en', child)
     expect(provider.type).toBe(NextIntlClientProvider)
     expect(provider.props.locale).toBe('en')
-    expect(provider.props.messages).toBe(intl.messages)
+    // Task 1002 AC3: the provider gets the public pick of the catalogue, not the catalogue
+    expect(provider.props.messages).toEqual(publicClientMessages(intl.messages as never))
+    expect(provider.props.messages).not.toBe(intl.messages)
+    expect(provider.props.messages).toEqual({ hello: 'world', admin: { users: { avatar_x: 'A' } } })
     expect(provider.props.children).toBe(child)
     expect(intl.setRequestLocale).toHaveBeenCalledWith('en')
   })

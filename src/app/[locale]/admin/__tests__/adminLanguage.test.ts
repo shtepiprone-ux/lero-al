@@ -121,7 +121,11 @@ describe('adminLanguage', () => {
         const body = functionText(text, signature)
         if (!body) continue
         const translates = body.search(TRANSLATES)
-        if (translates >= 0) {
+        if (translates >= 0 && file.endsWith('layout.tsx')) {
+          // Task 1002 (owner decision 2026-12-16): the admin layout takes its language from the slug and reads the messages for its provider only after the viewer check
+          const viewer = body.indexOf('await requireViewer()')
+          if (viewer < 0 || viewer > translates) offenders.push(`${relative(file)} ${name}: reads the messages before await requireViewer()`)
+        } else if (translates >= 0) {
           const locale = body.indexOf('await getAdminLocale()')
           if (locale < 0 || locale > translates) offenders.push(`${relative(file)} ${name}: translates before await getAdminLocale()`)
         }

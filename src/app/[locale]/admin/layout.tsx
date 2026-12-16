@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation'
-import { setRequestLocale } from 'next-intl/server'
+import { NextIntlClientProvider } from 'next-intl'
+import { getMessages, setRequestLocale } from 'next-intl/server'
 import { requireViewer } from '@/lib/auth/requireViewer'
 import { allowedAdminPageKeys } from '@/lib/auth/permissions'
 import { adminHref, adminSidebarPaths } from '@/lib/auth/adminPages'
@@ -7,6 +8,7 @@ import { AdminShell } from '@/components/admin/AdminShell'
 import type { Metadata } from 'next'
 import { getAllSettings, getSettings } from '@/modules/admin/lib/settings'
 import { isAppLocale } from '@/i18n/uiLocale'
+import { adminClientMessages } from '@/i18n/clientMessages'
 import { isBrandImageUrl } from '@/lib/uploads/imageUrl'
 
 // Task 989: the admin tab shows the saved favicon too, only when it is an image of the account's own Cloudinary; else the fixed `public/favicon.ico`, also when the
@@ -17,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // Task 988 (owner decision O988-4): the admin lives under the language slug. Its language is the `[locale]` segment, checked and given to next-intl by
-// `src/app/[locale]/layout.tsx`, whose provider carries the messages of that language: no cookie and no second message bundle here.
+// `src/app/[locale]/layout.tsx`, whose provider carries the public pick of the messages of that language: no cookie here, and the provider below carries the admin's pick of the same language (Task 1002).
 export default async function AdminLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {
   const { locale } = await params
   if (!isAppLocale(locale)) notFound()   // every redirect below is built from it
@@ -39,5 +41,13 @@ export default async function AdminLayout({ children, params }: { children: Reac
   const settings = await getAllSettings()
   const siteName = settings['site_name'] ?? 'Lero.al'
 
-  return <AdminShell siteName={siteName} locale={locale} allowedPaths={allowedPaths}>{children}</AdminShell>
+  // Task 1002: the locale layout above gives the browser the public pick of the texts; the admin's browser code reads the staff texts too. next-intl treats a provider's props
+  // as atomic (https://next-intl.dev/docs/usage/configuration), so this provider carries the admin's whole set without `storybook`. Read after the viewer check above.
+  const messages = adminClientMessages(await getMessages())
+
+  return (
+    <NextIntlClientProvider locale={locale} messages={messages}>
+      <AdminShell siteName={siteName} locale={locale} allowedPaths={allowedPaths}>{children}</AdminShell>
+    </NextIntlClientProvider>
+  )
 }

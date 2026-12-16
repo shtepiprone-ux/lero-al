@@ -115,7 +115,7 @@ export interface ResponsiveBottomSheetProps {
    * original single-scroll-region `body` untouched.
    */
   footer?: ReactNode
-  /** Another dialog is open above this sheet (Task 859 Revision 3): hidden from assistive technology and inert. */
+  /** Another dialog is open above this sheet (Task 859 Revision 3): hidden from assistive technology and inert; Escape does not close it (Task 1217). */
   covered?: boolean
 }
 
@@ -149,7 +149,7 @@ export function ResponsiveBottomSheet({
     <Drawer
       opened={opened}
       onClose={onClose}
-      {...(covered && { 'aria-hidden': true, inert: true })}
+      {...(covered && { 'aria-hidden': true, inert: true, closeOnEscape: false })}
       position="bottom"
       withCloseButton={false}
       size="auto"

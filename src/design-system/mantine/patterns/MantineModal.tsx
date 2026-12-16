@@ -32,8 +32,8 @@ export interface MantineModalProps {
   icon?: ReactNode
   /**
    * Another dialog (a delete confirmation) is open above this one (Task 859 Revision 3, R36): this dialog is hidden
-   * from assistive technology and inert while it is covered, as WAI-ARIA requires of what lies under a modal.
-   * Structured only.
+   * from assistive technology and inert while it is covered, as WAI-ARIA requires of what lies under a modal, and Escape does not close it
+   * (Task 1217: Mantine calls `onClose` of every open modal on Escape, so one key closed both dialogs). Structured only.
    */
   covered?: boolean
 }
@@ -111,7 +111,7 @@ function StructuredModal({ opened, onClose, title, description, icon, children, 
   }
 
   return (
-    <Modal.Root opened={opened} onClose={onClose} centered size={size} {...(covered && { 'aria-hidden': true, inert: true })}>
+    <Modal.Root opened={opened} onClose={onClose} centered size={size} {...(covered && { 'aria-hidden': true, inert: true, closeOnEscape: false })}>
       <Modal.Overlay />
       <Modal.Content>
         {/* Owner O1152-15 a: opening by pointer puts no focus ring on the close button. The focus goes to Mantine's visually hidden initial-focus

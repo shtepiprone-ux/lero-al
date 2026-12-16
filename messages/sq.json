@@ -939,6 +939,7 @@
       "delete_dialog_body": "Ky veprim nuk mund te kthehet.",
       "preview_title": "Detajet e listimit",
       "delete_success": "Njoftimi u fshi",
+      "delete_error": "Njoftimi nuk u fshi. Provoni sërish.",
       "premium_success": "Statusi premium u vendos",
       "premium_removed_success": "Premium u hoq",
       "premium_error_forbidden": "Nuk keni leje për të vendosur statusin premium",

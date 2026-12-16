@@ -151,7 +151,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockSearch = ''
   mockSetListingPremium.mockResolvedValue({})
-  mockDeleteListing.mockResolvedValue(undefined)
+  mockDeleteListing.mockResolvedValue({})
   mockUpdateListingStatus.mockResolvedValue({})
   mockRequireViewer.mockResolvedValue({ ok: true, userId: 'admin-1', role: 'admin' })
   // The property-type hook falls back to the static constants when the API is unreachable.
@@ -411,6 +411,99 @@ describe('ListingPreviewDialog — delete (T5)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(mockDeleteListing).not.toHaveBeenCalled()
     expect(screen.queryByText(t.delete_confirm)).toBeNull()
+  })
+
+  // Task 1217 (AC3): Mantine calls `onClose` of every open modal on Escape, so Escape on the confirmation closed the listing dialog under it too.
+  describe('Escape over the delete confirmation (Task 1217, AC3)', () => {
+    const confirmOpen = () => screen.queryByText(t.delete_confirm) !== null
+
+    async function openConfirm() {
+      renderTable()
+      await openPreview(ACTIVE_LISTING.title)
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+      await screen.findByText(t.delete_confirm)
+    }
+
+    it('Escape closes only the confirmation; a second Escape closes the dialog; nothing is deleted', async () => {
+      await openConfirm()
+
+      await act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }) })
+      await waitFor(() => expect(confirmOpen()).toBe(false))
+      expect(screen.getByRole('dialog')).toBeTruthy()
+
+      await act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }) })
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(mockDeleteListing).not.toHaveBeenCalled()
+      expect(mockToastSuccess).not.toHaveBeenCalled()
+      expect(screen.queryAllByText(ACTIVE_LISTING.title).length).toBeGreaterThan(0)
+    })
+
+    it('Escape while the delete runs closes nothing; the delete then ends with one success toast', async () => {
+      let finish: (value: { error?: string }) => void = () => {}
+      mockDeleteListing.mockReturnValue(new Promise(resolve => { finish = resolve }))
+      await openConfirm()
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete' })) })
+      expect(mockDeleteListing).toHaveBeenCalledTimes(1)
+
+      await act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }) })
+      expect(confirmOpen()).toBe(true)
+      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(2)
+
+      await act(async () => { finish({}) })
+      await waitFor(() => expect(screen.queryAllByText(ACTIVE_LISTING.title)).toHaveLength(0))
+      expect(mockToastSuccess).toHaveBeenCalledTimes(1)
+      expect(mockToastSuccess).toHaveBeenCalledWith(t.delete_success)
+      expect(mockToastError).not.toHaveBeenCalled()
+    })
+  })
+
+  // Task 1217 (AC4): the dialog reads the answer of the delete. A refused or a failed call keeps the listing on the screen and says so; `{}` is a success.
+  describe('a delete the server refused or that failed (Task 1217, AC4)', () => {
+    const tableTitles = () => within(screen.getByTestId('admin-table')).queryAllByText(ACTIVE_LISTING.title).length
+    let titlesBefore = 0
+
+    async function confirmDelete() {
+      renderTable()
+      titlesBefore = tableTitles()
+      expect(titlesBefore).toBeGreaterThan(0)
+      await openPreview(ACTIVE_LISTING.title)
+      fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+      await screen.findByText(t.delete_confirm)
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete' })) })
+    }
+
+    function expectListingKept() {
+      expect(mockDeleteListing).toHaveBeenCalledTimes(1)
+      expect(mockToastError).toHaveBeenCalledTimes(1)
+      expect(mockToastError).toHaveBeenCalledWith(t.delete_error)
+      expect(mockToastSuccess).not.toHaveBeenCalled()
+      expect(screen.queryByText(t.delete_confirm)).toBeNull()
+      expect(screen.getByRole('dialog')).toBeTruthy()
+      expect(tableTitles()).toBe(titlesBefore)
+    }
+
+    it("an answer { error: 'delete_failed' } toasts delete_error, closes the confirmation and keeps the dialog and the row", async () => {
+      mockDeleteListing.mockResolvedValue({ error: 'delete_failed' })
+      await confirmDelete()
+      await waitFor(() => expect(mockToastError).toHaveBeenCalled())
+      expectListingKept()
+    })
+
+    it('a rejected call toasts delete_error, closes the confirmation and keeps the dialog and the row', async () => {
+      mockDeleteListing.mockRejectedValue(new Error('permission denied'))
+      await confirmDelete()
+      await waitFor(() => expect(mockToastError).toHaveBeenCalled())
+      expectListingKept()
+    })
+
+    it('an empty answer {} is a success: one success toast, no error toast, the row leaves', async () => {
+      mockDeleteListing.mockResolvedValue({})
+      await confirmDelete()
+      await waitFor(() => expect(within(screen.getByTestId('admin-table')).queryAllByText(ACTIVE_LISTING.title)).toHaveLength(0))
+      expect(mockToastSuccess).toHaveBeenCalledTimes(1)
+      expect(mockToastSuccess).toHaveBeenCalledWith(t.delete_success)
+      expect(mockToastError).not.toHaveBeenCalled()
+    })
   })
 })
 

@@ -292,6 +292,58 @@ describe('AdminReportsManager — Task 463 capability controls', () => {
     expect(rows(container).length).toBe(1)
   })
 
+  // Task 1217 (AC2): Mantine calls `onClose` of every open modal on Escape, so Escape on the confirmation closed the report dialog under it and the typed note
+  // was lost. A covered dialog ignores Escape; while the delete runs the confirmation ignores it too.
+  describe('Escape over the delete confirmation (Task 1217, AC2)', () => {
+    // `hidden`: the dialog under the confirmation is hidden from assistive technology (`covered`), the query must still see it
+    const detail = () => screen.queryByRole('dialog', { name: t.detail_title, hidden: true })
+    const confirm = () => screen.queryByTestId('delete-confirm-dialog')
+    const noteField = () => screen.getByPlaceholderText(t.notes_placeholder) as HTMLTextAreaElement
+
+    async function openConfirmWithNote() {
+      const view = renderManager({ reports: [BASE_REPORT], canDeleteReports: true })
+      const dialog = await openFirstRow(view.container)
+      await act(async () => { fireEvent.change(noteField(), { target: { value: 'moderation note' } }) })
+      await act(async () => { fireEvent.click(within(dialog).getByTestId('delete-btn')) })
+      await screen.findByTestId('delete-confirm-dialog')
+      return view
+    }
+
+    it('Escape closes only the confirmation: the note stays, nothing is deleted; a second Escape closes the dialog', async () => {
+      const { container } = await openConfirmWithNote()
+
+      await act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }) })
+      await waitFor(() => expect(confirm()).toBeNull())
+      expect(detail()).not.toBeNull()
+      expect(noteField().value).toBe('moderation note')
+      expect(mockDeleteReport).not.toHaveBeenCalled()
+      expect(rows(container).length).toBe(1)
+
+      await act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }) })
+      await waitFor(() => expect(detail()).toBeNull())
+      expect(mockDeleteReport).not.toHaveBeenCalled()
+    })
+
+    it('Escape while the delete runs closes nothing; the delete then ends with one success toast', async () => {
+      let finish: (value: { error?: string }) => void = () => {}
+      mockDeleteReport.mockReturnValue(new Promise(resolve => { finish = resolve }))
+      const { container } = await openConfirmWithNote()
+      const confirmModal = await screen.findByRole('dialog', { name: t.confirm_delete_title })
+      await act(async () => { fireEvent.click(within(confirmModal).getByTestId('confirm-delete-btn')) })
+      expect(mockDeleteReport).toHaveBeenCalledTimes(1)
+
+      await act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }) })
+      expect(confirm()).not.toBeNull()
+      expect(detail()).not.toBeNull()
+      expect(noteField().value).toBe('moderation note')
+
+      await act(async () => { finish({}) })
+      await waitFor(() => expect(rows(container).length).toBe(0))
+      expect(mockToastSuccess).toHaveBeenCalledTimes(1)
+      expect(mockToastSuccess).toHaveBeenCalledWith(t.success_deleted)
+    })
+  })
+
   // R13: typed error toasts — status update forbidden → error_forbidden
   it('status update forbidden → error_forbidden toast', async () => {
     mockUpdateReportStatus.mockResolvedValue({ error: 'forbidden' })

@@ -939,6 +939,7 @@
       "delete_dialog_body": "Questa azione non può essere annullata.",
       "preview_title": "Dettagli annuncio",
       "delete_success": "Annuncio eliminato",
+      "delete_error": "L'annuncio non è stato eliminato. Riprova.",
       "premium_success": "Stato premium impostato",
       "premium_removed_success": "Stato premium rimosso",
       "premium_error_forbidden": "Non hai il permesso di impostare lo stato premium",

@@ -939,6 +939,7 @@
       "delete_dialog_body": "Цю дію не можна скасувати.",
       "preview_title": "Деталі оголошення",
       "delete_success": "Оголошення видалено",
+      "delete_error": "Оголошення не видалено. Спробуйте ще раз.",
       "premium_success": "Premium статус встановлено",
       "premium_removed_success": "Premium статус знято",
       "premium_error_forbidden": "У вас немає дозволу на встановлення преміум-статусу",

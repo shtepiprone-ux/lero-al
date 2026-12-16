@@ -148,6 +148,31 @@ describe('MantineModal — structured anatomy', () => {
     expect(root.hasAttribute('aria-hidden')).toBe(false)
     expect(root.hasAttribute('inert')).toBe(false)
   })
+
+  // Task 1217: Mantine calls `onClose` of every open modal on Escape (`ModalBase/use-modal`), so a dialog under a confirmation closed with it.
+  // A covered dialog does not close on Escape, in the centred dialog and in the sheet; the same dialog uncovered does; with no `covered` at all nothing changes.
+  it('AC1: a covered dialog ignores Escape at 1024 and at 320, the same dialog uncovered closes on it', () => {
+    for (const w of [1024, 320]) {
+      setViewport(w)
+      const coveredClose = vi.fn()
+      const covered = renderApp(<MantineModal {...props} covered onClose={coveredClose} />)
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(coveredClose, `${w}px covered`).not.toHaveBeenCalled()
+      covered.unmount()
+
+      const uncoveredClose = vi.fn()
+      const uncovered = renderApp(<MantineModal {...props} covered={false} onClose={uncoveredClose} />)
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(uncoveredClose, `${w}px uncovered`).toHaveBeenCalledTimes(1)
+      uncovered.unmount()
+
+      const plainClose = vi.fn()
+      const plain = renderApp(<MantineModal {...props} onClose={plainClose} />)
+      fireEvent.keyDown(document.body, { key: 'Escape' })
+      expect(plainClose, `${w}px no covered`).toHaveBeenCalledTimes(1)
+      plain.unmount()
+    }
+  })
 })
 
 describe('MantineModal — focus', () => {

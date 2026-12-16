@@ -188,6 +188,60 @@ export async function deleteMailFolder(inquiryId: string): Promise<void> {
   throw new Error('R2 folder still holds files')
 }
 
+const LISTED_DATE = /<LastModified>([^<]*)<\/LastModified>/g
+const LISTED_TRUNCATED = /<IsTruncated>([^<]*)<\/IsTruncated>/g
+const FOLDER_LIST_KEYS_PER_PAGE = 1000
+const FOLDER_LIST_PAGES = 20
+
+/**
+ * One page of the listing of the whole mail bucket: the keys (read by `listedKeys`, all under `mail/`), the date of each, and whether more keys follow. Readable only when there is exactly one
+ * `<IsTruncated>`, `true` or `false`, as many `<LastModified>` as `<Key>`, each a date `Date.parse` reads, and a truncated page holds a key (a page without one would never advance). No error
+ * text holds a key.
+ */
+function listedPage(status: number, body: string): { keys: string[]; dates: number[]; truncated: boolean } {
+  const keys = listedKeys(status, body, 'mail/')
+  const flags = [...body.matchAll(LISTED_TRUNCATED)].map((match) => match[1])
+  if (flags.length !== 1 || (flags[0] !== 'true' && flags[0] !== 'false')) throw new Error('R2 LIST unreadable')
+  const dates = [...body.matchAll(LISTED_DATE)].map((match) => Date.parse(match[1]))
+  if (dates.length !== keys.length || dates.some((date) => !Number.isFinite(date))) throw new Error('R2 LIST unreadable')
+  const truncated = flags[0] === 'true'
+  if (truncated && keys.length === 0) throw new Error('R2 LIST unreadable')
+  return { keys, dates, truncated }
+}
+
+/** the folder id of a key `mail/<lower-case uuid>/<name>`, or null for any other key */
+function folderOf(key: string): string | null {
+  const parts = key.split('/')
+  return parts.length >= 3 && parts[0] === 'mail' && FOLDER_ID.test(parts[1]) ? parts[1] : null
+}
+
+/**
+ * The folders `mail/<inquiry id>/` of the mail bucket with the date of the newest file of each, in ms (Task 1049). Pages of up to 1,000 keys, the next one after the last key of the page before
+ * (`start-after`, developers.cloudflare.com/r2/api/s3/api/), at most 20 pages. A key that is not `mail/<lower-case uuid>/<name>` is skipped. When the 20th page is still truncated, `complete` is
+ * false and the folder of its last key is left out, because a younger file of it may be on the next page. A page that cannot be read in every part throws, never an empty or complete bucket; a
+ * missing mail variable throws before any call.
+ */
+export async function listMailFolders(): Promise<{ folders: { id: string; newest: number }[]; complete: boolean }> {
+  const s = settings('mail')
+  const newest = new Map<string, number>()
+  let startAfter: string | null = null
+  for (let page = 1; page <= FOLDER_LIST_PAGES; page += 1) {
+    const query = new URLSearchParams({ 'list-type': '2', 'max-keys': String(FOLDER_LIST_KEYS_PER_PAGE), prefix: 'mail/' })
+    if (startAfter !== null) query.set('start-after', startAfter)
+    const res = await client(s).fetch(`${s.origin}/${s.bucket}?${query.toString()}`, { method: 'GET' })
+    const { keys, dates, truncated } = listedPage(res.status, await res.text())
+    keys.forEach((key, index) => {
+      const id = folderOf(key)
+      if (id !== null) newest.set(id, Math.max(newest.get(id) ?? 0, dates[index]))
+    })
+    if (!truncated) return { folders: [...newest].map(([id, date]) => ({ id, newest: date })), complete: true }
+    startAfter = keys[keys.length - 1]
+  }
+  const last = folderOf(startAfter as string)
+  if (last !== null) newest.delete(last)
+  return { folders: [...newest].map(([id, date]) => ({ id, newest: date })), complete: false }
+}
+
 /**
  * Stores one attachment of a received mail in the mail bucket (Task 1047). Cloudflare does not list the `response-content-*` overrides of GetObject, so the type and the disposition
  * the browser gets are fixed here, at PUT time; `Cache-Control: private, no-store` goes with them. A non-2xx answer throws.

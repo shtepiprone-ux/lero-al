@@ -24,6 +24,10 @@
     {
       "path": "/api/cron/cloudinary-cleanup",
       "schedule": "15 3 * * *"
+    },
+    {
+      "path": "/api/cron/inquiries-retention",
+      "schedule": "45 4 * * *"
     }
   ],
   "git": {

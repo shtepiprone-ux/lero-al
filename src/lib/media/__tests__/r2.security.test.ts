@@ -13,13 +13,17 @@
  *  - SEC-1048-R2-MAIL-FOLDER (Task 1048 AC2): `deleteMailFolder` lists `mail/<inquiry id>/` of the mail bucket with the mail key id and deletes every listed key, again and again until a
  *    listing is empty; an unreadable listing (a status other than 200, no or a wrong `KeyCount`, HTML, nothing), a key outside the prefix, a failed delete, a folder that never empties, a
  *    bad id and a missing mail variable all throw, the last two before any call; no listing variable is read.
+ *  - SEC-1049-R2-LIST (Task 1049 AC4): `listMailFolders` lists the mail bucket with the mail key id, the prefix `mail/` and 1,000 keys, reads further pages by `start-after`, gives each folder its
+ *    newest file date, skips a key that is not `mail/<uuid>/<name>`, stops at 20 pages without the folder of the last key (`complete` false), and throws on every page it cannot read in every
+ *    part (a status other than 200, HTML, nothing, a missing or doubled `IsTruncated`, a missing or unreadable date, a truncated page without a key, a key outside `mail/`) or without a
+ *    mail variable (before any call); no error text holds a key or an id.
  * The code under test is the real module. The only double is the network (`fetch`). Every value is synthetic.
  */
 import { createHash, createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CACHE_CONTROL, MAIL_GET_EXPIRES_SECONDS, PRESIGN_EXPIRES_SECONDS, R2ConfigError, R2TooLargeError, deleteMailFolder, deleteMailObjects, deleteObjects, getMailObject, headObject, keyFromPublicUrl, presignMailGet, presignPut, publicUrl, putMailObject, readHead } from '../r2'
+import { CACHE_CONTROL, MAIL_GET_EXPIRES_SECONDS, PRESIGN_EXPIRES_SECONDS, R2ConfigError, R2TooLargeError, deleteMailFolder, deleteMailObjects, deleteObjects, getMailObject, headObject, keyFromPublicUrl, listMailFolders, presignMailGet, presignPut, publicUrl, putMailObject, readHead } from '../r2'
 
 const ENV = {
   R2_ACCESS_KEY_ID: 'AKTESTACCESSKEY1038',
@@ -671,5 +675,177 @@ describe('the folder of a conversation in the mail bucket (Task 1048)', () => {
     const { deleted } = bucket([fileKey(1)])
     await expect(deleteMailFolder(INQUIRY)).resolves.toBeUndefined()
     expect(deleted).toEqual([fileKey(1)])
+  })
+})
+
+describe('the folders of the mail bucket (Task 1049)', () => {
+  const uid = (n: number) => `1111111${n % 10}-0000-4000-8000-${String(n).padStart(12, '0')}`
+  const key = (folder: number, file = 1) => `mail/${uid(folder)}/00000000-0000-4000-8000-${String(file).padStart(12, '0')}`
+  const LISTING_VARIABLES = ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET_NAME'] as const
+  const MAIL_VARIABLES = ['R2_MAIL_ACCESS_KEY_ID', 'R2_MAIL_SECRET_ACCESS_KEY', 'R2_MAIL_BUCKET_NAME'] as const
+  const DATE = (day: number) => `2026-12-${String(day).padStart(2, '0')}T10:00:00.000Z`
+  const MS = (day: number) => Date.parse(DATE(day))
+
+  interface Entry { key: string; modified?: string }
+  /** one ListObjectsV2 page as Cloudflare writes it: `Contents` with a key and a date, the key count and `IsTruncated` */
+  function page(entries: Entry[], truncated: boolean | string | null = false, count: number = entries.length, extra = ''): string {
+    const contents = entries.map((e) => `<Contents><Key>${e.key}</Key>${e.modified === undefined ? '' : `<LastModified>${e.modified}</LastModified>`}<Size>10</Size></Contents>`).join('')
+    const flag = truncated === null ? '' : `<IsTruncated>${truncated}</IsTruncated>`
+    return `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>${ENV.R2_MAIL_BUCKET_NAME}</Name><Prefix>mail/</Prefix><KeyCount>${count}</KeyCount><MaxKeys>1000</MaxKeys>${flag}${contents}${extra}</ListBucketResult>`
+  }
+  const entry = (folder: number, file: number, day: number): Entry => ({ key: key(folder, file), modified: DATE(day) })
+
+  /** the bucket answers the listed pages one after another and records every request */
+  function pages(bodies: string[], status = 200) {
+    const calls: Request[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: Request) => {
+      calls.push(input)
+      return new Response(bodies[Math.min(calls.length - 1, bodies.length - 1)], { status })
+    }))
+    return calls
+  }
+  function answers(handler: () => Response) {
+    const calls: Request[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: Request) => { calls.push(input); return handler() }))
+    return calls
+  }
+
+  it('[SEC-1049-R2-LIST] asks the mail bucket with the mail key id, the prefix mail/ and 1000 keys, and groups the keys by folder with the newest date', async () => {
+    const calls = pages([page([entry(1, 1, 3), entry(1, 2, 9), entry(2, 1, 5)])])
+    const result = await listMailFolders()
+    expect(result).toEqual({ folders: [{ id: uid(1), newest: MS(9) }, { id: uid(2), newest: MS(5) }], complete: true })
+    expect(calls).toHaveLength(1)
+    const url = new URL(calls[0].url)
+    expect(calls[0].method).toBe('GET')
+    expect(url.origin).toBe(ENV.R2_ENDPOINT)
+    expect(url.pathname).toBe(`/${ENV.R2_MAIL_BUCKET_NAME}`)
+    expect(url.searchParams.get('list-type')).toBe('2')
+    expect(url.searchParams.get('max-keys')).toBe('1000')
+    expect(url.searchParams.get('prefix')).toBe('mail/')
+    expect(url.searchParams.has('start-after')).toBe(false)
+    expect(calls[0].headers.get('authorization')).toContain(`Credential=${ENV.R2_MAIL_ACCESS_KEY_ID}/`)
+    expect(calls[0].headers.get('authorization')).not.toContain(ENV.R2_ACCESS_KEY_ID)
+  })
+
+  it('[SEC-1049-R2-LIST] three pages are read by start-after, the last key of the page before; newest holds over two pages too', async () => {
+    const calls = pages([
+      page([entry(1, 1, 3), entry(1, 2, 4)], true),
+      page([entry(1, 3, 12), entry(2, 1, 6)], 'true'),
+      page([entry(3, 1, 7)], false),
+    ])
+    const result = await listMailFolders()
+    expect(result).toEqual({ folders: [{ id: uid(1), newest: MS(12) }, { id: uid(2), newest: MS(6) }, { id: uid(3), newest: MS(7) }], complete: true })
+    expect(calls).toHaveLength(3)
+    expect(new URL(calls[1].url).searchParams.get('start-after')).toBe(key(1, 2))
+    expect(new URL(calls[2].url).searchParams.get('start-after')).toBe(key(2, 1))
+    for (const call of calls) expect(new URL(call.url).searchParams.get('prefix')).toBe('mail/')
+  })
+
+  it('[SEC-1049-R2-LIST] an empty bucket gives no folder and complete true', async () => {
+    const calls = pages([page([])])
+    await expect(listMailFolders()).resolves.toEqual({ folders: [], complete: true })
+    expect(calls).toHaveLength(1)
+  })
+
+  it.each([
+    ['an upper-case folder id', 'mail/AAAAAAAA-0000-4000-8000-000000000001/file'],
+    ['a folder name that is not an id', 'mail/not-a-folder/file'],
+    ['a key directly under mail/', 'mail/file'],
+    ['a key with an id and no name', `mail/${uid(1)}`],
+    ['an id that is too short', `mail/${uid(1).slice(1)}/file`],
+  ])('[SEC-1049-R2-LIST] a key with %s is skipped, the folders around it are kept', async (_label, other) => {
+    pages([page([entry(2, 1, 4), { key: other, modified: DATE(20) }, entry(3, 1, 5)])])
+    await expect(listMailFolders()).resolves.toEqual({ folders: [{ id: uid(2), newest: MS(4) }, { id: uid(3), newest: MS(5) }], complete: true })
+  })
+
+  it('[SEC-1049-R2-LIST] the 20th page, when still truncated, gives complete false and leaves out the folder of its last key', async () => {
+    const calls: Request[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: Request) => {
+      calls.push(input)
+      const n = calls.length
+      if (n < 20) return new Response(page([entry(n, 1, 3)], true), { status: 200 })
+      return new Response(page([entry(20, 1, 3), entry(21, 1, 4), entry(21, 2, 5)], true), { status: 200 })
+    }))
+    const result = await listMailFolders()
+    expect(calls).toHaveLength(20)
+    expect(result.complete).toBe(false)
+    expect(result.folders.map((f) => f.id)).toEqual([...Array.from({ length: 20 }, (_, i) => uid(i + 1))])
+    expect(result.folders.some((f) => f.id === uid(21))).toBe(false)
+  })
+
+  it('[SEC-1049-R2-LIST] a folder is also left out when its earlier file was on an earlier page of the 20 and its last file closes the 20th', async () => {
+    const calls: Request[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: Request) => {
+      calls.push(input)
+      const n = calls.length
+      return new Response(page([entry(n === 20 ? 5 : n, 1, 3)], true), { status: 200 })
+    }))
+    const result = await listMailFolders()
+    expect(result.complete).toBe(false)
+    expect(result.folders.some((f) => f.id === uid(5))).toBe(false)
+  })
+
+  it.each([
+    ['a status 403', () => new Response(page([entry(1, 1, 3)]), { status: 403 })],
+    ['a status 500', () => new Response(page([entry(1, 1, 3)]), { status: 500 })],
+    ['an HTML body', () => new Response('<html><body>Service unavailable</body></html>', { status: 200 })],
+    ['an empty body', () => new Response('', { status: 200 })],
+    ['a missing IsTruncated', () => new Response(page([entry(1, 1, 3)], null), { status: 200 })],
+    ['a doubled IsTruncated', () => new Response(page([entry(1, 1, 3)], false, 1, '<IsTruncated>false</IsTruncated>'), { status: 200 })],
+    ['an IsTruncated that is neither true nor false', () => new Response(page([entry(1, 1, 3)], 'maybe'), { status: 200 })],
+    ['a missing date', () => new Response(page([{ key: key(1, 1) }]), { status: 200 })],
+    ['one date short of the keys', () => new Response(page([entry(1, 1, 3), { key: key(1, 2) }]), { status: 200 })],
+    ['a date that is none', () => new Response(page([{ key: key(1, 1), modified: 'yesterday' }]), { status: 200 })],
+    ['an empty date', () => new Response(page([{ key: key(1, 1), modified: '' }]), { status: 200 })],
+    ['a KeyCount that differs from the keys', () => new Response(page([entry(1, 1, 3)], false, 2), { status: 200 })],
+    ['a truncated page without a key', () => new Response(page([], true), { status: 200 })],
+    ['a key outside mail/', () => new Response(page([entry(1, 1, 3), { key: 'inbound/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a2b.eml', modified: DATE(3) }]), { status: 200 })],
+    ['a key that passes no key rule', () => new Response(page([{ key: `mail/${uid(1)}/../x`, modified: DATE(3) }]), { status: 200 })],
+  ])('[SEC-1049-R2-LIST] %s is unreadable: it throws, never an empty or a complete bucket', async (_label, handler) => {
+    answers(handler)
+    await expect(listMailFolders()).rejects.toThrow()
+  })
+
+  it('[SEC-1049-R2-LIST] an unreadable second page throws, not the folders of the first page alone', async () => {
+    let n = 0
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      n += 1
+      return n === 1 ? new Response(page([entry(1, 1, 3)], true), { status: 200 }) : new Response('<html></html>', { status: 200 })
+    }))
+    await expect(listMailFolders()).rejects.toThrow()
+  })
+
+  it.each([...MAIL_VARIABLES, 'R2_ENDPOINT'])('[SEC-1049-R2-LIST] without %s it throws R2ConfigError before any call', async (name) => {
+    delete process.env[name]
+    const calls = answers(() => new Response(page([]), { status: 200 }))
+    await expect(listMailFolders()).rejects.toBeInstanceOf(R2ConfigError)
+    expect(calls).toHaveLength(0)
+  })
+
+  it('[SEC-1049-R2-LIST] no listing variable is read: it works without them', async () => {
+    for (const name of LISTING_VARIABLES) delete process.env[name]
+    pages([page([entry(1, 1, 3)])])
+    await expect(listMailFolders()).resolves.toMatchObject({ complete: true })
+  })
+
+  it('[SEC-1049-R2-LIST] an error text holds neither a key nor an id', async () => {
+    const reasons: string[] = []
+    for (const handler of [
+      () => new Response(page([{ key: key(1, 1), modified: 'yesterday' }]), { status: 200 }),
+      () => new Response(page([entry(1, 1, 3), { key: 'inbound/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a2b.eml', modified: DATE(3) }]), { status: 200 }),
+      () => new Response(page([entry(1, 1, 3)], false, 2), { status: 200 }),
+      () => new Response(page([], true), { status: 200 }),
+      () => new Response(page([entry(1, 1, 3)]), { status: 403 }),
+    ]) {
+      answers(handler)
+      const error = await listMailFolders().catch((e: unknown) => e)
+      reasons.push(String(error instanceof Error ? error.message : error))
+    }
+    for (const text of reasons) {
+      expect(text).not.toContain('00000000-0000-4000')
+      expect(text).not.toContain('11111111')
+      expect(text).not.toContain('0f8e4c1a')
+      expect(text).not.toContain(ENV.R2_MAIL_SECRET_ACCESS_KEY)
+    }
   })
 })

@@ -6679,7 +6679,7 @@
       "portals": 1,
       "focus": "trap",
       "dismiss": [],
-      "reason": "the Story harness leaves onClose a no-op: Escape closes nothing in the built Storybook (observed by the registry probe), so no dismissal gesture can be exercised"
+      "reason": "Escape closes the confirmation only: the conversation's dialog under it stays open, so the number of open portals does not change and no dismissal gesture can be exercised"
     },
     {
       "id": "patterns-mantine-inquirydetaildialogview--email-thread",

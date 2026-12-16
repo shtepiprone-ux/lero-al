@@ -36,6 +36,7 @@ vi.mock('@/lib/media/r2', () => ({
   },
 }))
 
+import { checkStaff } from '@/lib/auth/staff'
 import { deleteInquiry } from '../index'
 
 const ID = '3f1c2a54-9d0e-4c43-8d7a-0e5b1a6c7d21'
@@ -50,7 +51,6 @@ beforeEach(() => {
       { id: 'adm', role: 'admin', status: 'active' },
       { id: 'adm-blocked', role: 'admin', status: 'blocked', suspended_until: null },
       { id: 'mod', role: 'moderator', status: 'active' },
-      { id: 'mod-key', role: 'moderator', status: 'active' },
       { id: 'usr', role: 'user', status: 'active' },
       { id: 'agt', role: 'agent', status: 'active' },
     ],
@@ -59,7 +59,7 @@ beforeEach(() => {
       { id: OTHER, email: 'beni@example.com', name: 'Beni', message: 'Another conversation', topic: 'sales', target_mailbox: 'sales@lero.al', status: 'new', reply_count: 0 },
     ],
     contact_inquiry_replies: [{ id: 'rep-1', inquiry_id: ID, body: 'a reply' }],
-    // a moderator holds the key of the status and the reply tools: the delete still needs an administrator
+    // a moderator's key is a row of the role, not of the account: the seed holds the key of the status and the reply tools, and the delete still needs an administrator
     role_permissions: [{ role: 'moderator', permission_key: 'inquiries.manage', allowed: true }],
   })
   currentUser = null
@@ -81,8 +81,6 @@ describe('[SEC-1048-DELETE-DENY] only an active administrator deletes', () => {
     ['an anonymous visitor', null],
     ['a plain user', { id: 'usr' }],
     ['an agent', { id: 'agt' }],
-    ['a moderator without the key', { id: 'mod' }],
-    ['a moderator with inquiries.manage', { id: 'mod-key' }],
     ['a blocked administrator', { id: 'adm-blocked' }],
     ['a user with no profile row', { id: 'ghost' }],
     ['a session lookup that fails', { id: 'boom' }],
@@ -97,8 +95,25 @@ describe('[SEC-1048-DELETE-DENY] only an active administrator deletes', () => {
     expect(error).not.toHaveBeenCalled()
   })
 
+  // the one moderator of the seed; each case first proves its own state by the guard of the permission itself, then the delete is refused all the same
+  it.each([
+    ['a moderator without the key', false],
+    ['a moderator with inquiries.manage', true],
+  ])('%s gets forbidden: no storage call, no write, no log, nothing revalidated', async (_label, withKey) => {
+    if (!withKey) db.tables.role_permissions = []
+    currentUser = { id: 'mod' }
+    expect((await checkStaff({ permission: 'inquiries.manage' })).ok).toBe(withKey)
+    expect(await deleteInquiry(ID)).toEqual({ error: 'forbidden' })
+    expect(events).toEqual([])
+    expect(writes()).toEqual([])
+    expect(db.tables.contact_inquiries).toHaveLength(2)
+    expect(db.tables.contact_inquiry_replies).toHaveLength(1)
+    expect(info).not.toHaveBeenCalled()
+    expect(error).not.toHaveBeenCalled()
+  })
+
   it('the role is checked before the id: a moderator who sends a bad id is forbidden, not told about the id', async () => {
-    currentUser = { id: 'mod-key' }
+    currentUser = { id: 'mod' }
     expect(await deleteInquiry('')).toEqual({ error: 'forbidden' })
     expect(await deleteInquiry(undefined as never)).toEqual({ error: 'forbidden' })
   })

@@ -140,3 +140,65 @@ describe('the modules of src/modules depend on each other in one direction (Task
     expect([...named].sort()).toEqual([...MODULE_FOLDERS].sort())
   })
 })
+
+/**
+ * Task 1219 (owner decision O1219-1, 2026-12-16): CodeQL `js/regex/missing-regexp-anchor` ("Misleading operator precedence") stopped pull request #36 after the push.
+ * `lero/anchor-precedence` (scripts/lib/eslint-anchor-precedence.mjs) holds its conditions, so the pre-commit hook refuses the pattern before the push.
+ * Asked of ESLint itself (`calculateConfigForFile`, `lintText`, `isPathIgnored`). The patterns below are strings to lint, not regular expressions of this file.
+ */
+const ANCHOR_RULE = 'lero/anchor-precedence'
+const ANCHOR_FILES = ['src/__tests__/anchorProbe.ts', 'scripts/anchorProbe.mjs']
+
+async function anchorMessages(pattern: string, filePath: string): Promise<string[]> {
+  const [result] = await new ESLint().lintText(`export const probe = ${pattern}\n`, { filePath })
+  return result.messages.filter((m) => m.ruleId === ANCHOR_RULE).map((m) => `${m.severity}:${m.message}`)
+}
+
+describe('lero/anchor-precedence refuses a pattern whose anchor binds to one alternative only (Task 1219)', () => {
+  it('[1219-AC1] it is an error (severity 2) for a file under src and a file under scripts, and neither file is ignored', async () => {
+    const eslint = new ESLint()
+    for (const file of ANCHOR_FILES) {
+      expect(await eslint.isPathIgnored(file), `${file}: ignored`).toBe(false)
+      const config = await eslint.calculateConfigForFile(file) as { rules: Record<string, unknown> }
+      expect(severity(config.rules[ANCHOR_RULE]), `${file}: ${ANCHOR_RULE}`).toBe(2)
+    }
+  })
+
+  it('[1219-AC1] each misleading pattern is reported as an error in both files', async () => {
+    const misleading = ['/\\.(test|spec)\\.|\\.d\\.ts$/', '/^a|b|c/', '/a|b|c$/', '/\\bfoo|bar$/']
+    for (const file of ANCHOR_FILES) {
+      for (const pattern of misleading) {
+        const found = await anchorMessages(pattern, file)
+        expect(found.length, `${file}: ${pattern}`).toBeGreaterThan(0)
+        expect(found.every((m) => m.startsWith('2:Misleading operator precedence')), `${file}: ${pattern}: ${found.join(' ')}`).toBe(true)
+      }
+    }
+  })
+
+  it('[1219-AC1] a pattern CodeQL accepts is not reported in either file', async () => {
+    const accepted = ['/^(?:a|b)$/', '/^a$|^b$/', '/^\\/+|\\/+$/', '/^(foo|bar)|baz/', '/foo\\b|bar$/', '/^foo|\\bbar/', '/a|b/', '/^a/']
+    for (const file of ANCHOR_FILES) {
+      for (const pattern of accepted) expect(await anchorMessages(pattern, file), `${file}: ${pattern}`).toEqual([])
+    }
+  })
+
+  it('[1219-AC1] an empty file, a file with no pattern and a string that looks like one report nothing', async () => {
+    const eslint = new ESLint()
+    for (const text of ['', 'export const probe = 1\n', "export const probe = 'a|b$'\n"]) {
+      const [result] = await eslint.lintText(text, { filePath: ANCHOR_FILES[0] })
+      expect(result.messages.filter((m) => m.ruleId === ANCHOR_RULE), JSON.stringify(text)).toEqual([])
+    }
+  })
+
+  it('[1219-AC1] a pattern the parser refuses is reported, never skipped', async () => {
+    const { default: rule } = await import('../../scripts/lib/eslint-anchor-precedence.mjs') as unknown as {
+      default: { create: (context: { report: (d: { node: unknown; messageId: string; data?: unknown }) => void }) => { Literal: (node: unknown) => void } }
+    }
+    const reports: { messageId: string }[] = []
+    const visitor = rule.create({ report: (d) => reports.push(d) })
+    visitor.Literal({ type: 'Literal', regex: { pattern: '(', flags: '' } })
+    expect(reports.map((r) => r.messageId)).toEqual(['unparsable'])
+    visitor.Literal({ type: 'Literal', value: 'a|b$' })
+    expect(reports.length).toBe(1)
+  })
+})

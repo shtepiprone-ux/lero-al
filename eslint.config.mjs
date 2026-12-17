@@ -5,6 +5,8 @@ import { defineConfig, globalIgnores } from "eslint/config";
 // Task 952: eslint-config-next 16 ships native flat configs; FlatCompat (`compat.extends("next/...")`) no longer loads them.
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+// Task 1219: CodeQL's "Misleading operator precedence" (js/regex/missing-regexp-anchor) found before the push, not after it.
+import anchorPrecedence from "./scripts/lib/eslint-anchor-precedence.mjs";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FLAT CONFIG OVERRIDE WARNING
@@ -590,7 +592,9 @@ const eslintConfig = defineConfig([
   {
     // Every authored JavaScript/TypeScript file: product code, scripts, Storybook and root configuration.
     files: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
+    plugins: { lero: { rules: { "anchor-precedence": anchorPrecedence } } },
     rules: {
+      "lero/anchor-precedence": "error",
       "no-eval": "error",
       "no-implied-eval": "error",
       "no-new-func": "error",

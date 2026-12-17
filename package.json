@@ -215,6 +215,7 @@
     "cross-spawn": "7.1.2"
   },
   "devDependencies": {
+    "@eslint-community/regexpp": "4.12.2",
     "@storybook/addon-docs": "10.6.7",
     "@storybook/nextjs-vite": "10.6.7",
     "@tailwindcss/postcss": "^4",

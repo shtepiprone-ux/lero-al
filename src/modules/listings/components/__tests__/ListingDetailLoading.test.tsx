@@ -2,6 +2,7 @@
  * Task 1004 — the listing page's loading shell is the page's own layout, on Mantine.
  * AC1: the shell and `MantineListingDetailPattern sidebarFrom="lg"` get the same column rules and the same gallery height rules.
  * AC2: the shell is the canonical frame with no text and nothing to focus; the route renders it and no file holds a `className`.
+ * AC5 (Revision 1): the shell's lines, back place and contact card have the page's line heights, corner and parts.
  */
 import React from 'react'
 import type { ReactElement } from 'react'
@@ -12,6 +13,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { theme } from '@/design-system/mantine/theme'
 import { MantineListingDetailPattern } from '@/design-system/mantine/patterns/MantineListingDetailPattern'
+import { MantineListingContactPattern } from '@/design-system/mantine/patterns/MantineListingContactPattern'
 import ListingLoading from '@/app/[locale]/(site)/listings/[slug]/loading'
 import { ListingDetailLoading } from '../ListingDetailLoading'
 
@@ -74,6 +76,122 @@ function renderPattern() {
     ),
   )
 }
+
+/** The page's detail pattern with a description and one amenity, so it renders the title and both card titles. */
+function renderPatternWithTextCards() {
+  return render(
+    inTheme(
+      <MantineListingDetailPattern
+        sidebarFrom="lg"
+        data={{ title: 't', price: 'p', views: 0, viewsLabel: 'v', date: 'd', publicId: '1', description: 'text' }}
+        images={[]}
+        galleryLabels={{ close: 'c', prev: 'p', next: 'n', counter: () => '' }}
+        features={[]}
+        descriptionTitle="d"
+        amenitiesTitle="a"
+        amenities={[{ label: 'l', value: 'v' }]}
+        contactSlot={<div />}
+      />,
+    ),
+  )
+}
+
+/** The page's own contact card (the guest card, as `ListingContact` renders it from `lg`). */
+function renderContactPattern() {
+  return render(
+    inTheme(
+      <MantineListingContactPattern
+        agent={{ name: 'a' }}
+        price={{ price: 'p' }}
+        labels={{
+          verified: 'v', call: 'c', whatsapp: 'w', inquiry: 'i', report: 'r', loginCta: 'l',
+          guestTitle: 'g', guestDesc: 'g', deletedTitle: 'd', deletedDesc: 'd', unavailableDesc: 'u', closedLabel: 'c',
+        }}
+      />,
+    ),
+  )
+}
+
+/** The `Skeleton` roots of the shell's body that wrap a title line: a `Text` with an inline heading line height (`lh="h2"`, `lh="h4"`). */
+function shellTitleLineHeights(container: HTMLElement): string[] {
+  return Array.from(container.querySelectorAll<HTMLElement>('.mantine-Skeleton-root .mantine-Text-root'))
+    .map((text) => text.style.lineHeight)
+    .filter((lineHeight) => lineHeight.startsWith('var(--mantine-h'))
+}
+
+describe('ListingDetailLoading — AC5: the page\'s line heights, corner and parts', () => {
+  it('the title and the two card titles have the line height of the page\'s titles', () => {
+    const page = renderPatternWithTextCards()
+    const pageTitles = Array.from(page.container.querySelectorAll<HTMLElement>('.mantine-Title-root'))
+    const pageLineHeights = pageTitles.map((title) => title.style.getPropertyValue('--title-lh'))
+    cleanup()
+
+    const shell = render(inTheme(<ListingDetailLoading />))
+    const shellLineHeights = shellTitleLineHeights(shell.container)
+
+    // the case fails when a list is empty: an empty list on both sides would compare equal and prove nothing
+    expect(pageTitles).toHaveLength(3)
+    expect(pageLineHeights.every((lineHeight) => lineHeight.length > 0)).toBe(true)
+    expect(shellLineHeights.length).toBeGreaterThan(0)
+    expect(shellLineHeights).toEqual(pageLineHeights)
+  })
+
+  it('the band\'s line has the line height 1 of the page\'s breadcrumbs', () => {
+    const { container } = render(inTheme(<ListingDetailLoading />))
+    const bandText = container.querySelector<HTMLElement>('.mantine-Skeleton-root .mantine-Text-root')
+    expect(bandText).not.toBeNull()
+    expect(bandText!.style.lineHeight).toBe('1')
+  })
+
+  it('the back button\'s place has the height of the touch target', () => {
+    const { container } = render(inTheme(<ListingDetailLoading />))
+    const grid = container.querySelector('.mantine-Grid-root')
+    expect(grid).not.toBeNull()
+    // the body's first child is the back button's place; Mantine writes a `<style>` tag before the grid, so the grid's previous sibling is not it
+    const back = grid!.parentElement!.firstElementChild!.querySelector<HTMLElement>('.mantine-Skeleton-root')
+    expect(back).not.toBeNull()
+    // the token must exist: an undefined token would compare equal to an empty height and prove nothing
+    const touchTarget = theme.other!.touchTarget
+    expect(touchTarget).toBeTruthy()
+    expect(back!.style.height).toBe(touchTarget)
+  })
+
+  it('the contact card has the corner of the page\'s contact card', () => {
+    const page = renderContactPattern()
+    const pageCard = page.container.querySelector<HTMLElement>('[data-testid="listing-contact-card"]')
+    expect(pageCard).not.toBeNull()
+    const pageRadius = pageCard!.style.getPropertyValue('--paper-radius')
+    cleanup()
+
+    const shell = render(inTheme(<ListingDetailLoading />))
+    const shellCols = shell.container.querySelectorAll('.mantine-Grid-col')
+    const shellCard = shellCols[1]?.querySelector<HTMLElement>('.mantine-Paper-root') ?? null
+    expect(shellCard).not.toBeNull()
+
+    expect(pageRadius.length).toBeGreaterThan(0)
+    expect(shellCard!.style.getPropertyValue('--paper-radius')).toBe(pageRadius)
+  })
+
+  it('the contact card holds the page\'s avatar and dividers and three span buttons of the variant default', () => {
+    const page = renderContactPattern()
+    const pageAvatars = page.container.querySelectorAll('.mantine-Avatar-root').length
+    const pageDividers = page.container.querySelectorAll('.mantine-Divider-root').length
+    cleanup()
+
+    const shell = render(inTheme(<ListingDetailLoading />))
+    const card = shell.container.querySelectorAll('.mantine-Grid-col')[1]?.querySelector('.mantine-Paper-root') ?? null
+    expect(card).not.toBeNull()
+    const buttons = Array.from(card!.querySelectorAll('.mantine-Button-root'))
+
+    expect(pageAvatars).toBe(1)
+    expect(pageDividers).toBe(2)
+    expect(card!.querySelectorAll('.mantine-Avatar-root')).toHaveLength(pageAvatars)
+    expect(card!.querySelectorAll('.mantine-Divider-root')).toHaveLength(pageDividers)
+    expect(buttons).toHaveLength(3)
+    expect(buttons.map((button) => button.tagName)).toEqual(['SPAN', 'SPAN', 'SPAN'])
+    expect(buttons.map((button) => button.getAttribute('data-variant'))).toEqual(['default', 'default', 'default'])
+  })
+})
 
 describe('ListingDetailLoading — AC1: the page\'s columns and gallery height', () => {
   it('the first and the second Grid.Col get the rules the pattern gives its columns', () => {

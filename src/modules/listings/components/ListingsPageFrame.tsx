@@ -65,7 +65,7 @@ export function ListingsPageFrame(props: ListingsPageFrameProps) {
             // The link height of `ListingsPageFrame.module.css` below 640px (`.breadcrumbBand a`), so the band is as tall as the page's.
             <Flex align="center" mih={{ base: theme.other!.touchTarget, sm: 0 }} aria-hidden="true">
               <Skeleton w="40%">
-                <Text size="sm">&nbsp;</Text>
+                <Text size="sm" lh={1}>&nbsp;</Text>
               </Skeleton>
             </Flex>
           ) : (

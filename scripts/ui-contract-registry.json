@@ -984,6 +984,26 @@
           ]
         }
       ]
+    },
+    {
+      "id": "listing-detail-loading",
+      "component": "src/modules/listings/components/ListingDetailLoading.tsx",
+      "stories": [
+        "src/stories/patterns/mantine/ListingDetailLoading.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts",
+        "src/design-system/mantine/patterns/listingDetailGeometry.ts",
+        "src/modules/listings/components/ListingsPageFrame.tsx"
+      ],
+      "parity": [
+        {
+          "element": "the listing page's loading shell (the page frame's loading band, the back button's place, the gallery, the title block, three cards and the contact card, laid out as the page)",
+          "storyExports": [
+            "Default"
+          ]
+        }
+      ]
     }
   ]
 }

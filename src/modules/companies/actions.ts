@@ -1,5 +1,6 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { checkStaff } from '@/lib/auth/staff'
 import { escapeLike } from '@/lib/postgrest/escape'
@@ -60,6 +61,7 @@ export async function createCompanyAction(
     return { error: 'save_failed' }
   }
 
+  revalidatePath('/[locale]/admin/companies', 'page')
   return { id: data.id }
 }
 
@@ -87,5 +89,6 @@ export async function deleteCompanyAction(id: string): Promise<{ error?: string 
   const db = createAdminClient()
   const { error } = await db.from('companies').delete().eq('id', id)
   if (error) return { error: 'delete_failed' }
+  revalidatePath('/[locale]/admin/companies', 'page')
   return {}
 }

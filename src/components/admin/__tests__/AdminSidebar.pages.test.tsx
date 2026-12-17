@@ -30,7 +30,7 @@ vi.mock('next/navigation', () => ({
   notFound: () => { throw new Error('NEXT_NOT_FOUND') },
 }))
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => undefined }) }))
-vi.mock('next-intl/server', () => ({ setRequestLocale: () => undefined }))
+vi.mock('next-intl/server', () => ({ setRequestLocale: () => undefined, getMessages: async () => ({}) }))
 vi.mock('@/lib/auth/browser', () => ({ signOut: async () => undefined }))
 vi.mock('@/components/admin/AdminLocaleSwitcher', () => ({ AdminLocaleSwitcher: () => null }))
 vi.mock('@/modules/admin/lib/settings', () => ({ getAllSettings: async () => ({ site_name: 'Lero.al' }) }))
@@ -126,8 +126,9 @@ describe('AdminSidebar — allowedPaths (Task 1007)', () => {
 describe('AdminLayout — the list it passes to the shell (Task 1007)', () => {
   async function layoutPaths(): Promise<readonly string[]> {
     const { default: AdminLayout } = await import('@/app/[locale]/admin/layout')
-    // Task 988: the layout takes its language from the [locale] segment and renders the shell itself (the message provider is the [locale] layout's)
-    const shell = (await AdminLayout({ children: null, params: Promise.resolve({ locale: 'en' }) })) as React.ReactElement<{ allowedPaths?: readonly string[] }>
+    // Task 988: the layout takes its language from the [locale] segment and renders the shell itself; Task 1002: the shell sits inside the admin's message provider
+    const provider = (await AdminLayout({ children: null, params: Promise.resolve({ locale: 'en' }) })) as React.ReactElement<{ children: React.ReactElement<{ allowedPaths?: readonly string[] }> }>
+    const shell = provider.props.children
     expect(shell.props.allowedPaths, 'the layout always passes a list').toBeDefined()
     return shell.props.allowedPaths as readonly string[]
   }

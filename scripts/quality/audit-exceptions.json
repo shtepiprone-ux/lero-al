@@ -1,15 +1,4 @@
 {
- "about": "Advisories the owner accepted by a numbered decision while no fixed version exists; read by scripts/quality/audit-gate.mjs. An entry stops matching when the range or the package's latest version changes, or on its expiry date.",
- "exceptions": [
-  {
-   "advisory": "GHSA-fc5q-39xc-vjpf",
-   "package": "picomatch",
-   "range": "<=4.0.7",
-   "latest": "4.0.7",
-   "decision": "O972-3",
-   "decidedOn": "2026-11-17",
-   "expires": "2026-12-17",
-   "why": "ReDoS through attacker-supplied extglob patterns; no fixed version (gh api advisories/GHSA-fc5q-39xc-vjpf: first_patched_version null). Production paths are build tools (@sentry/nextjs > @rollup/plugin-commonjs, next-intl > @parcel/watcher); no product file imports picomatch. Task 972 Review 1."
-  }
- ]
+ "about": "Advisories the owner accepted by a numbered decision while no fixed version exists, including an advisory of the CISA Known Exploited Vulnerabilities catalog; read by scripts/quality/audit-gate.mjs. Each entry lists its importers, the repository paths under src and scripts that import the package (an empty array when none does). An entry stops matching when the range or the package's latest version changes, when the files in importers differ from the files that import the package now, when GitHub withdraws the advisory, or on its expiry date. The entry of O972-3 (picomatch, GHSA-fc5q-39xc-vjpf) was removed by O1197-2: the advisory was withdrawn on 2026-11-18.",
+ "exceptions": []
 }

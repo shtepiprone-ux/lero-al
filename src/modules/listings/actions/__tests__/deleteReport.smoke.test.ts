@@ -21,6 +21,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
+// `vitest.config.ts` replaces `next/cache` with a stub, so a test that counts the calls mocks it (Task 1000)
+const mockRevalidatePath = vi.fn()
+vi.mock('next/cache', () => ({
+  revalidatePath: (...args: unknown[]) => mockRevalidatePath(...args),
+}))
+
 const mockGetUser = vi.fn()
 vi.mock('@/lib/auth/server', () => ({
   getUser: (...args: unknown[]) => mockGetUser(...args),
@@ -112,14 +118,18 @@ describe('deleteReportAction — Task 463', () => {
     const result = await deleteReportAction('r-1')
     expect(result).toEqual({})
     expect(mockDelete).toHaveBeenCalledOnce()
+    // Task 1000 AC1: the count under the heading follows the delete, so the reports page asks for one new render
+    expect(mockRevalidatePath).toHaveBeenCalledOnce()
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/[locale]/admin/reports', 'page')
   })
 
-  it('reports.manage-only moderator → forbidden, delete NOT called', async () => {
+  it('reports.manage-only moderator → forbidden, delete NOT called, no new render', async () => {
     setupPermission({ 'reports.manage': true, 'reports.delete': false })
     const { deleteReportAction } = await import('../reportListing')
     const result = await deleteReportAction('r-1')
     expect(result).toEqual({ error: 'forbidden' })
     expect(mockDelete).not.toHaveBeenCalled()
+    expect(mockRevalidatePath).not.toHaveBeenCalled()
   })
 
   it('moderator WITH reports.delete granted → delete invoked (delegation)', async () => {
@@ -136,14 +146,16 @@ describe('deleteReportAction — Task 463', () => {
     const result = await deleteReportAction('r-1')
     expect(result).toEqual({ error: 'unauthorized' })
     expect(mockDelete).not.toHaveBeenCalled()
+    expect(mockRevalidatePath).not.toHaveBeenCalled()
   })
 
-  it('missing row → not_found', async () => {
+  it('missing row → not_found, no new render', async () => {
     setupPermission({ 'reports.delete': true })
     mockDeleteSelect.mockResolvedValue({ data: [], error: null })
     const { deleteReportAction } = await import('../reportListing')
     const result = await deleteReportAction('r-1')
     expect(result).toEqual({ error: 'not_found' })
+    expect(mockRevalidatePath).not.toHaveBeenCalled()
   })
 
   it('DB error → console.error + save_failed', async () => {
@@ -157,6 +169,7 @@ describe('deleteReportAction — Task 463', () => {
 
     expect(result).toEqual({ error: 'save_failed' })
     expect(consoleSpy).toHaveBeenCalledWith('[deleteReport] delete failed', expect.objectContaining({ message: 'FK violation' }))
+    expect(mockRevalidatePath).not.toHaveBeenCalled()
     consoleSpy.mockRestore()
   })
 })

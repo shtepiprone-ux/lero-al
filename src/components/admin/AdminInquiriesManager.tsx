@@ -7,7 +7,7 @@ import { toast } from '@/lib/toast'
 import { AdminInquiriesView, type InquiryMailboxFilter, type InquiryStatusFilter } from '@/components/admin/AdminInquiriesView'
 import { InquiryDetailDialogView } from '@/components/admin/InquiryDetailDialogView'
 import type { StatusSelectOption } from '@/components/admin/StatusChangeSelect'
-import { updateInquiryStatus, sendInquiryReply } from '@/modules/contacts/actions'
+import { updateInquiryStatus, sendInquiryReply, deleteInquiry } from '@/modules/contacts/actions'
 import type { ContactInquirySource, ContactReplyDirection, ContactStatus, InquiryAttachment } from '@/types/database'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -57,9 +57,11 @@ interface Props {
   replies: ReplyRow[]
   /** When set, the route IS the filter — hides the mailbox filter bar (Note 21 relocation). */
   mailboxScope?: 'support' | 'sales'
+  /** Task 1048: an administrator sees Delete in the dialog; the action checks the role itself, this only shows the control. */
+  canDelete: boolean
 }
 
-export function AdminInquiriesManager({ inquiries: initialInquiries, replies: initialReplies, mailboxScope }: Props) {
+export function AdminInquiriesManager({ inquiries: initialInquiries, replies: initialReplies, mailboxScope, canDelete }: Props) {
   const t = useTranslations('admin.inquiries')
   const tc = useTranslations('contact.topics')
 
@@ -71,6 +73,8 @@ export function AdminInquiriesManager({ inquiries: initialInquiries, replies: in
   const [mailboxFilter, setMailboxFilter] = useState<InquiryMailboxFilter>('all')
   const [replyBody, setReplyBody] = useState('')
   const [isPending, startTransition] = useTransition()
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  const [isDeleting, startDeleteTransition] = useTransition()
 
   const filtered = inquiries.filter(i => {
     if (statusFilter !== 'all' && i.status !== statusFilter) return false
@@ -93,8 +97,39 @@ export function AdminInquiriesManager({ inquiries: initialInquiries, replies: in
   }
 
   function closeDetail() {
+    // Task 1048: Mantine calls `onClose` of every open modal on Escape (`ModalBase/use-modal`), so while the confirmation is open the dialog under it ignores the call
+    // and only the confirmation closes; while the delete call runs the confirmation ignores it too
+    if (showDeleteConfirm) return
     setSelected(null)
     setReplyBody('')
+  }
+
+  // Task 1048: the confirmation does not close while the call runs (Cancel, Esc and the backdrop do nothing then)
+  function cancelDelete() {
+    if (!isDeleting) setShowDeleteConfirm(false)
+  }
+
+  function handleDelete() {
+    if (!selected) return
+    const id = selected.id
+    startDeleteTransition(async () => {
+      let deleted = false
+      try {
+        const result = await deleteInquiry(id)
+        deleted = !result.error || result.error === 'not_found'
+      } catch {
+        deleted = false
+      }
+      setShowDeleteConfirm(false)
+      if (!deleted) {
+        toast.error(t('delete_error'))
+        return
+      }
+      // the row leaves the list; its dialog closes, a conversation opened meanwhile stays open
+      setInquiries(prev => prev.filter(i => i.id !== id))
+      setSelected(prev => (prev && prev.id === id ? null : prev))
+      toast.success(t('delete_success'))
+    })
   }
 
   function displaySubject(inq: InquiryRow): string {
@@ -198,6 +233,12 @@ export function AdminInquiriesManager({ inquiries: initialInquiries, replies: in
           onStatusSubmit={handleStatusChange}
           onSendReply={handleSendReply}
           onClose={closeDetail}
+          canDelete={canDelete}
+          showDeleteConfirm={showDeleteConfirm}
+          deleting={isDeleting}
+          onRequestDelete={() => setShowDeleteConfirm(true)}
+          onCancelDelete={cancelDelete}
+          onConfirmDelete={handleDelete}
         />
       )}
     </>

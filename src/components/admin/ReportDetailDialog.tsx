@@ -91,7 +91,8 @@ export function ReportDetailDialog({
       showDeleteConfirm={showDeleteConfirm}
       onAction={handleAction}
       onRequestDelete={() => setShowDeleteConfirm(true)}
-      onCancelDelete={() => setShowDeleteConfirm(false)}
+      // Task 1217: while the delete runs the confirmation stays open (Escape, Cancel and the backdrop do nothing), or the dialog under it would become usable mid-call
+      onCancelDelete={() => { if (!isPending) setShowDeleteConfirm(false) }}
       onConfirmDelete={handleDelete}
       onClose={onClose}
     />

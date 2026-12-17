@@ -1,5 +1,6 @@
 'use server'
 
+import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { checkStaff } from '@/lib/auth/staff'
 import type { EmailTemplate } from '@/types/database'
@@ -69,6 +70,7 @@ export async function upsertEmailTemplateAction(data: {
     console.error('[emailTemplates] upsert error', error)
     return { error: 'save_failed' }
   }
+  revalidatePath('/[locale]/admin/email-templates', 'page')
   return { template: row as EmailTemplate }
 }
 
@@ -89,6 +91,7 @@ export async function deleteEmailTemplateGroupAction(
     console.error('[emailTemplates] delete error', error)
     return { error: 'delete_failed' }
   }
+  revalidatePath('/[locale]/admin/email-templates', 'page')
   return {}
 }
 

@@ -52,8 +52,11 @@ function DialogDemo({
   replies = [],
   isPending = false,
   initialBody = '',
-}: { inquiry: InquiryRow; replies?: ReplyRow[]; isPending?: boolean; initialBody?: string }) {
+  canDelete = false,
+  initialDeleteConfirm = false,
+}: { inquiry: InquiryRow; replies?: ReplyRow[]; isPending?: boolean; initialBody?: string; canDelete?: boolean; initialDeleteConfirm?: boolean }) {
   const [body, setBody] = useState(initialBody)
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(initialDeleteConfirm)
   return (
     <InquiryDetailDialogView
       inquiry={inquiry}
@@ -66,11 +69,27 @@ function DialogDemo({
       onStatusSubmit={() => {}}
       onSendReply={() => {}}
       onClose={() => {}}
+      canDelete={canDelete}
+      showDeleteConfirm={showDeleteConfirm}
+      deleting={false}
+      onRequestDelete={() => setShowDeleteConfirm(true)}
+      onCancelDelete={() => setShowDeleteConfirm(false)}
+      onConfirmDelete={() => setShowDeleteConfirm(false)}
     />
   )
 }
 
 export const New: Story = { render: () => <DialogDemo inquiry={FIXTURE_INQUIRIES[0]} /> }
+
+// Task 1048 (O1048-2, O1048-3): an administrator's footer is Delete (resting, red label) and Send reply; every other Story keeps the moderator's footer, Close and Send reply.
+export const Administrator: Story = {
+  render: () => <DialogDemo inquiry={FIXTURE_INQUIRIES[1]} replies={FIXTURE_INQUIRY_REPLIES} canDelete />,
+}
+
+// Task 1048: Delete asks first. The confirmation names what goes and that it is final; while it is open it is the only exposed dialog.
+export const DeleteConfirm: Story = {
+  render: () => <DialogDemo inquiry={FIXTURE_INQUIRIES[1]} replies={FIXTURE_INQUIRY_REPLIES} canDelete initialDeleteConfirm />,
+}
 
 export const WithReplies: Story = {
   render: () => <DialogDemo inquiry={FIXTURE_INQUIRIES[1]} replies={FIXTURE_INQUIRY_REPLIES} />,

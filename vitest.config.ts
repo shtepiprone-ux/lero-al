@@ -20,8 +20,9 @@ export default defineConfig({
     // evidence records, not regression tests. They stay on disk as evidence but are not collected.
     // Real-boundary security suites (real Supabase Auth and database of the approved development project) are a separate project, vitest.integration.config.ts:
     // this run needs no network and no credential and must never collect them.
-    // scripts/quality tests use node:test and run with node --test (CI quality job), not under Vitest.
-    exclude: [...configDefaults.exclude, 'docs/**', '**/*.integration.test.ts', 'scripts/quality/**'],
+    // scripts/quality tests use node:test and run with node --test (CI quality job), not under Vitest. The same holds for the local node:test files under .claude and .githooks
+    // (the pre-commit hook runs them with node --test): Vitest's default include matches dot folders and fails on each with "Cannot bundle built-in module node:test" (Task 1208).
+    exclude: [...configDefaults.exclude, 'docs/**', '**/*.integration.test.ts', 'scripts/quality/**', '.claude/**', '.githooks/**'],
     // Coverage is collected only with --coverage (CI unit job); scripts/quality/changed-lines-coverage.mjs reads the JSON
     // report and requires every changed executable line under src/ to run in a test (owner, 2026-11-06).
     coverage: {

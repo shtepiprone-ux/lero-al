@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { findMojibake, loadAllowlist, isAllowlisted } from '../check-mojibake.mjs';
 import { checkKickoff, checkReview, loadJson, readReviewRecord, REGISTRY, CONTROLS, OWASP_GRANDFATHERED, REVIEW_FILE, REVIEW_LINK, reviewLinks, verdictsOf } from './owasp.mjs';
+import { recordProblems } from './source-lines.mjs';
 import { scan as sinkScan, PRODUCT as SINK_PRODUCT } from './client-sinks.mjs';
 import { check as localeCheck, LOCALES, loadParser } from './locale-safety.mjs';
 import { isEntryPoint } from '../lib/entry-point.mjs';
@@ -77,6 +78,8 @@ const KICKOFF = /^tasks\/Sprints\/Sprint_(\d+)_kickoff_prompt_Task_\d+_.+\.md$/;
 export const KICKOFF_SECTIONS = ['## Goal', '## Cause', '## Scope', '## Attack surface', '## OWASP', '## UI', '## Mobile adaptation record', '## Acceptance criteria', '## Route', '## Review'];
 const KICKOFF_FIRST_SPRINT = 93;
 const KICKOFF_MAX_LINES = 200;
+// The first task written after the rule of source lines (owner, 2026-12-17); an older one is held to it by name, with source-lines.mjs.
+const SOURCE_LINES_FIRST_TASK = 1220;
 // Owner, 2026-11-16 (translated): "a kickoff always states the cause of the problem, by fact, and how to solve it".
 // "## Cause" holds the fact with its sources and a "Fix:" line; every source is checked on every run, not only at design
 // (Task 956 Review 6, F21).
@@ -228,6 +231,8 @@ export function checkFile(rel, buf, { exists = inRepository } = {}) {
     out.push(...ledgerFindings(rel, body, exists));
     out.push(...reviewFileFindings(rel, body));
     const k = KICKOFF.exec(rel);
+    // Every choice and finding stands on a quoted sentence of its source (checklist A3); the quotes are looked up by source-lines.mjs.
+    if ((k || REVIEW_FILE.test(rel)) && Number(/Task_(\d+)_/.exec(rel)?.[1]) >= SOURCE_LINES_FIRST_TASK) out.push(...recordProblems(body));
     if (k && Number(k[1]) >= KICKOFF_FIRST_SPRINT) {
       const task = /_Task_(\d+)_/.exec(rel)?.[1];
       out.push(...kickoffFindings(body, { task }), ...reviewSectionFindings(body, task), ...owaspFindings(rel, body));

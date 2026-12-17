@@ -1,7 +1,4 @@
-import enMessages from '../../messages/en.json'
-import ukMessages from '../../messages/uk.json'
-import sqMessages from '../../messages/sq.json'
-import itMessages from '../../messages/it.json'
+import { CALENDAR_NAMES, type CalendarNames } from './calendarNames'
 
 /**
  * Returns a currency code for display as-is.
@@ -219,17 +216,13 @@ export function formatDateTimeInZone(
   }
 }
 
-/** `common.calendar_*` data (Task 562) reused here — do not duplicate; keyed by locale. */
-const CALENDAR_MESSAGES: Record<string, {
-  common: {
-    calendar_months: string[]
-    calendar_months_short: string[]
-    calendar_months_formatting: string[]
-    calendar_month_year_suffix: string
-    calendar_summary_order: string
-    calendar_weekdays_short: string[]
-  }
-}> = { en: enMessages, uk: ukMessages, sq: sqMessages, it: itMessages } as never
+/** `common.calendar_*` data (Task 562), read from `calendarNames.ts` (Task 1002) so the browser's bundle holds no text catalogue; keyed by locale. */
+const CALENDAR_MESSAGES: Record<string, { common: CalendarNames }> = {
+  en: { common: CALENDAR_NAMES.en },
+  uk: { common: CALENDAR_NAMES.uk },
+  sq: { common: CALENDAR_NAMES.sq },
+  it: { common: CALENDAR_NAMES.it },
+}
 
 /**
  * Compact localized listing-card date that always includes the year.

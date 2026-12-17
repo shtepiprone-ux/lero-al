@@ -33,7 +33,8 @@ function getRedis(): Redis | null {
   const key = `${url}\n${token}`
   if (client?.key !== key) {
     // owner decision O1157-6: the SDK telemetry is off; no retry and a fresh 300 ms timeout per command, then the database answers (T4)
-    client = { key, redis: new Redis({ url, token, enableTelemetry: false, retry: false, signal: () => AbortSignal.timeout(TIMEOUT_MS) }) }
+    // Task 1211: `cache: 'default'` is "no cache setting" for Next.js (the docs of `fetch` `options.cache`: `auto no cache`): the SDK's own default `no-store` marks a page kept by ISR as dynamic (500)
+    client = { key, redis: new Redis({ url, token, cache: 'default', enableTelemetry: false, retry: false, signal: () => AbortSignal.timeout(TIMEOUT_MS) }) }
     sent = false
     succeeded = false
   }

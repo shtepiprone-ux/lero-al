@@ -58,12 +58,29 @@ export function ListingPreviewDialog({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
+  // Task 1217: the answer of the action is read. A refused call (`{ error }`) and a rejected one (no permission) both leave the listing on the screen with one error toast.
   async function handleDelete() {
     setDeleting(true)
-    await deleteListing(listing.id)
+    let deleted = false
+    try {
+      const result = await deleteListing(listing.id)
+      deleted = !result.error
+    } catch {
+      deleted = false
+    }
     setDeleting(false)
+    if (!deleted) {
+      setShowDeleteConfirm(false)
+      toast.error(t('delete_error'))
+      return
+    }
     toast.success(t('delete_success'))
     onDeleted(listing.id)
+  }
+
+  // Task 1217: while the delete runs the confirmation stays open (Escape, Cancel and the backdrop do nothing), or the dialog under it would become usable mid-call
+  function handleShowDeleteConfirm(show: boolean) {
+    if (!deleting) setShowDeleteConfirm(show)
   }
 
   async function handleStatusChange({ toStatus }: { toStatus: ListingStatus }) {
@@ -82,7 +99,7 @@ export function ListingPreviewDialog({
       showDeleteConfirm={showDeleteConfirm}
       deleting={deleting}
       onStatusChange={handleStatusChange}
-      onShowDeleteConfirm={setShowDeleteConfirm}
+      onShowDeleteConfirm={handleShowDeleteConfirm}
       onDelete={handleDelete}
       onPremium={onPremium}
       onClose={onClose}

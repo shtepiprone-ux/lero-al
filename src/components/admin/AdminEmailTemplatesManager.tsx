@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useTransition, useMemo } from 'react'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import { Mail, Plus, Pencil, Trash2, Loader2, Eye, EyeOff, Search } from 'lucide-react'
 import { toast } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
@@ -16,6 +16,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { formatDateOnly } from '@/lib/formatters'
 import { normalizeSearch } from '@/lib/utils'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -328,6 +329,7 @@ function DeleteConfirmDialog({
 
 export function AdminEmailTemplatesManager({ templates: initial, isAdmin }: { templates: EmailTemplate[]; isAdmin: boolean }) {
   const t = useTranslations('admin.email_templates')
+  const locale = useLocale()
   const [templates, setTemplates] = useState(initial)
   const [search, setSearch] = useState('')
   const [editorKey, setEditorKey] = useState<string | null>(null)   // null = closed, '' = create new
@@ -436,7 +438,8 @@ export function AdminEmailTemplatesManager({ templates: initial, isAdmin }: { te
                     </span>
                     {latestUpdated && (
                       <span className="text-xs text-muted-foreground">
-                        {new Date(latestUpdated).toLocaleDateString()}
+                        {/* the UTC day in the page's language: the runtime's own language or time zone would differ between the server and the browser */}
+                        {formatDateOnly(latestUpdated.slice(0, 10), locale)}
                       </span>
                     )}
                   </div>

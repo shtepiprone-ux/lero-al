@@ -3,7 +3,8 @@
  * Task 988 AC7 (owner decision O988-4; first written as AC3 of the reviewed tree): every admin page renders in the language of its slug.
  *  1. A scan of every `page.tsx` and `layout.tsx` under `src/app/[locale]/admin`: in the page function and in `generateMetadata`, a call of `getTranslations`, `getLocale`
  *     or `getMessages` comes after `await getAdminLocale()` (the request locale), and `requireStaffPage()` stays the first await of each page and `generateMetadata`
- *     (Task 923 R68 (a)); no `page.tsx` keeps a static `export const metadata` with a literal `title`.
+ *     (Task 923 R68 (a)); no `page.tsx` keeps a static `export const metadata` with a literal `title`. One exception (Task 1002): the layout function itself (not its
+ *     `generateMetadata`) takes the language from the slug, so it needs `setRequestLocale(locale)` and `await requireViewer()` before its first such call.
  *  2. Each page's `generateMetadata` really runs with the request locale of each of the four slugs and returns the key its heading renders, in that language, with
  *     " — Admin"; the profile title falls back to `admin.user_profile.header.title_fallback`. An `admin-locale` cookie of another language changes nothing.
  * The real `getAdminLocale` runs; the cookie jar, next-intl's server lookups (the request locale is the slug of the address), the staff guard and the database are
@@ -121,7 +122,14 @@ describe('adminLanguage', () => {
         const body = functionText(text, signature)
         if (!body) continue
         const translates = body.search(TRANSLATES)
-        if (translates >= 0) {
+        if (translates >= 0 && name === 'page' && file.endsWith('layout.tsx')) {
+          // Task 1002 (owner decision 2026-12-16): the layout function takes its language from the slug (`setRequestLocale(locale)`) and reads the messages for its provider only after the viewer check;
+          // the layout's `generateMetadata` keeps the rule of the pages below
+          const slug = body.indexOf('setRequestLocale(locale)')
+          if (slug < 0 || slug > translates) offenders.push(`${relative(file)} ${name}: translates before setRequestLocale(locale)`)
+          const viewer = body.indexOf('await requireViewer()')
+          if (viewer < 0 || viewer > translates) offenders.push(`${relative(file)} ${name}: reads the messages before await requireViewer()`)
+        } else if (translates >= 0) {
           const locale = body.indexOf('await getAdminLocale()')
           if (locale < 0 || locale > translates) offenders.push(`${relative(file)} ${name}: translates before await getAdminLocale()`)
         }

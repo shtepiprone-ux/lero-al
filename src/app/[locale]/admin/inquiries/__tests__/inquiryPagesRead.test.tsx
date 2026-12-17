@@ -19,9 +19,10 @@ const state = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
   replies: [] as Record<string, unknown>[],
   loaded: [] as string[][],
+  role: 'admin' as 'admin' | 'moderator',
 }))
 
-vi.mock('@/lib/auth/staff', () => ({ requireStaffPage: async () => ({ userId: 'u-admin', role: 'admin' }) }))
+vi.mock('@/lib/auth/staff', () => ({ requireStaffPage: async () => ({ userId: 'u-viewer', role: state.role }) }))
 vi.mock('@/lib/admin/getAdminLocale', () => ({ getAdminLocale: async () => 'en' }))
 vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key }))
 vi.mock('@/modules/contacts/lib/inquiryReplies', () => ({
@@ -47,12 +48,13 @@ vi.mock('@/lib/supabase/admin', () => ({
 const COLUMNS = 'id, created_at, topic, custom_subject, name, email, message, target_mailbox, status, reply_count, handled_at, source, attachments'
 
 /** the `AdminInquiriesManager` element of the page's tree */
-function manager(tree: ReactElement): { inquiries: unknown; replies: unknown; mailboxScope: string } {
+function manager(tree: ReactElement): { inquiries: unknown; replies: unknown; mailboxScope: string; canDelete: boolean } {
   const children = (tree.props as { children: ReactElement[] }).children
-  return children[1].props as { inquiries: unknown; replies: unknown; mailboxScope: string }
+  return children[1].props as { inquiries: unknown; replies: unknown; mailboxScope: string; canDelete: boolean }
 }
 
 beforeEach(() => {
+  state.role = 'admin'
   state.tables = []
   state.selects = []
   state.filters = []
@@ -84,4 +86,17 @@ describe('the inquiry pages read the received mail columns (Task 1044)', () => {
     expect(state.loaded).toEqual([['inq-1', 'inq-2']])
     expect(manager(tree)).toMatchObject({ inquiries: state.rows, replies: state.replies, mailboxScope: 'sales' })
   })
+})
+
+// Task 1048 AC5: the page only shows the Delete control; the action decides. An administrator gets `canDelete` true, a moderator false.
+describe('the inquiry pages hand canDelete to the manager by the viewer\'s role (Task 1048)', () => {
+  it.each([['support', 'admin', true], ['support', 'moderator', false], ['sales', 'admin', true], ['sales', 'moderator', false]] as const)(
+    '%s page, %s: canDelete is %s', async (page, role, expected) => {
+      state.role = role
+      const { default: Page } = page === 'support' ? await import('../support/page') : await import('../sales/page')
+      const tree = await Page()
+      expect(manager(tree).canDelete).toBe(expected)
+      expect(manager(tree).mailboxScope).toBe(page)
+    },
+  )
 })

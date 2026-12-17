@@ -20,7 +20,7 @@ export async function generateMetadata() {
 
 export default async function AdminInquiriesSalesPage() {
   // Task 923 R68 (a): the viewer is checked before the first read of any kind: the layout is not a guard for the page below it
-  await requireStaffPage({ page: 'page.inquiries_sales' })
+  const { role } = await requireStaffPage({ page: 'page.inquiries_sales' })
   await getAdminLocale()
   const t = await getTranslations('admin.pages')
   const db = createAdminClient()
@@ -47,7 +47,7 @@ export default async function AdminInquiriesSalesPage() {
         title={t('inquiries_sales_title')}
         subtitle={t('inquiries_subtitle', { count: count ?? 0 })}
       />
-      <AdminInquiriesManager inquiries={inquiries} replies={replies} mailboxScope="sales" />
+      <AdminInquiriesManager inquiries={inquiries} replies={replies} mailboxScope="sales" canDelete={role === 'admin'} />
     </AdminPageFrame>
   )
 }

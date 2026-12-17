@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync 
 import { EventEmitter } from 'node:events';
 import os from 'node:os';
 import path from 'node:path';
+import https from 'node:https';
 import { Readable } from 'node:stream';
 import * as gate from './source-lines.mjs';
 import { DOC_SITES, allowedPage, citedText, fileProblems, pageText, quoteProblem, recordProblems, sourceLines } from './source-lines.mjs';
@@ -90,6 +91,47 @@ test('a Fix that wraps onto unindented lines is read to its empty line or headin
   assert.match(messages(recordProblems(kickoff({ fix: 'Fix: refuse the redirect\n## Scope\nsays so (S1).' }))), /Fix names no source line/, 'a heading ends the Fix');
 });
 
+test('a finding in the template of secure-code-review.md §4 names its source line as (S<n>), like the bulleted form', () => {
+  const template = (references, status = 'Status: open') => ['F1 — the page check is skipped', 'Severity: High      Category: Requests      CWE: —', 'Location: `a.mjs:1`', 'Description: x', `References: ${references}`, status];
+  const refused = recordProblems(review({ findings: template('none') }));
+  assert.equal(refused.length, 1, messages(refused));
+  assert.match(refused[0].message, /^F1 names no source line: add \(S<n>\)$/);
+  assert.equal(refused[0].line, 5, 'at the `F1 — ` line');
+  assert.deepEqual(recordProblems(review({ findings: template('OWASP SSRF sheet: "then ensure the HTTP client connects only to validated addresses" (S1)') })), []);
+  assert.match(messages(recordProblems(review({ findings: template('the sheet (S7)') }))), /F1 names S7, which is no source line/);
+  assert.match(messages(recordProblems(review({ findings: template('the sheet S1, a token in the text') }))), /^F1 names no source line/, 'a bare token names nothing');
+  const two = recordProblems(review({ findings: [...template('(S1)'), '', 'F2 — the second', 'Severity: Low', 'References: none'] }));
+  assert.deepEqual(two.map((f) => [f.message.split(' ')[0], f.line]), [['F2', 12]], 'an empty line ends a finding: only F2 is refused, at its own line');
+  assert.deepEqual(recordProblems(review({ findings: ['F1 — x', 'Severity: Low', '', 'the source is (S1)'] })).map((f) => f.line), [5], 'a sentence after the empty line is no part of the finding');
+  const heading = (body) => review({ findings: ['### F1 — Low — the catalog is not re-saved', '', ...body] });
+  assert.match(messages(recordProblems(heading(['- Where: `a.json`', '- Recommendation: R2-1']))), /^F1 names no source line/, 'the `### F<n> — ` form, whose lines follow the empty line under the heading');
+  assert.deepEqual(recordProblems(heading(['- Where: `a.json`', '', '- Recommendation: R2-1 (S1)'])), []);
+  assert.deepEqual(recordProblems(review({ findings: ['### F1 — Low — x (S1)', '', '- Where: a', '', '### F2 — Low — y', '', '- Source: (S1)'] })), [], 'a heading ends the section');
+  assert.match(messages(recordProblems(review({ findings: ['### F1 — Low — x (S1)', '', '### F2 — Low — y', '', '- Where: a'] }))), /^F2 names no source line/);
+  const rules = (rel, body) => checkFile(rel, Buffer.from(body, 'utf8'), { exists: () => true }).filter((f) => f.rule === 'source-line').map((f) => f.message).join('\n');
+  assert.match(rules('docs/reviews/Task_1220_Review_1.md', review({ findings: template('none') })), /F1 names no source line/);
+  assert.equal(rules('docs/reviews/Task_1220_Review_1.md', review({ findings: template('(S1)') })), '');
+  assert.equal(rules('docs/reviews/Task_1000_Review_1.md', review({ findings: template('none') })), '', 'a review of Task 1000, before Task 1220, is left as it is');
+});
+
+test('a source line counts only under the item of its record, up to the next item of that record, and a choice cannot name another', () => {
+  const file = ({ findings = ['- **F1 (Low)** — x (S1)'], before = [], after = [] } = {}) => ['# Task 1220 — Review 1', '', '## Findings', '', ...findings, '', ...before, '## Checklist V', '', '- V0 done — 1 source line', line(1), '- V1 done — `x`', ...after, ''].join('\n');
+  const lines = (body) => recordProblems(body).map((f) => `${f.line}: ${f.message}`);
+  assert.deepEqual(lines(file()), []);
+  const stray = lines(file({ findings: ['- **F1 (Low)** — x (S1)', '- **F2 (Low)** — y (S2)'], after: ['- V3 done — `y`', line(2), '- V4 done — `z`'] }));
+  assert.equal(stray.length, 2, stray.join('\n'));
+  assert.ok(stray.some((m) => /^14: S2 stands outside the source lines of its record: put it under V0 \(checklist A3\)$/.test(m)), `refused at the line of S2: ${stray.join('\n')}`);
+  assert.ok(stray.some((m) => /^6: F2 names S2, which is no source line of this file/.test(m)), `and the finding cannot name it: ${stray.join('\n')}`);
+  assert.match(lines(file({ before: [line(2)] })).join('\n'), /^7: S2 stands outside/m, 'a source line before its record, under "## Findings"');
+  assert.match(lines(['# R', '', '## Checklist I', '', '- I1 done — `x`', line(1), '- I0 done — 1 source line'].join('\n')).join('\n'), /^6: S1 stands outside the source lines of its record: put it under I0/m, 'before its item');
+  const handoff = (...body) => ['# Handoff', '', '## Checklist H', '', '- H1 done — `x`', ...body, '- H3 done — one block', line(1), '- H4, H5 done — `y`', ''].join('\n');
+  assert.deepEqual(recordProblems(handoff()), []);
+  assert.match(lines(handoff(line(2))).join('\n'), /^6: S2 stands outside the source lines of its record: put it under H3/m, 'under H1');
+  const report = ['# Report', '', '## Checklist I', '', '- I0 done — 1 source line', line(1), '- I1 done — `x`', '', '## Revision 1', '', '## Checklist I', '', '- I0 done — 1 source line', line(2), '- I1 done — `y`', ''].join('\n');
+  assert.deepEqual(recordProblems(report), [], 'each record of a report holds its own');
+  assert.match(lines(`${report}\n${line(3)}\n`).join('\n'), /S3 stands outside/, 'after the last record');
+});
+
 test('a quote of fewer than six words and a line not in the form are refused', () => {
   assert.match(messages(recordProblems(review({ lines: [line(1, 'follow redirects')] }))), /fewer than 6 words/);
   assert.match(messages(recordProblems(review({ lines: [line(), '  - S2 — read the Node documentation'] }))), /S2 is not in the form/);
@@ -128,7 +170,7 @@ const answer = (...list) => (_host, _options, callback) => callback(null, list.m
 const lookedUp = (resolver, options = { all: true }) => new Promise((resolve) => gate.safeLookup(resolver)('nodejs.org', options, (...args) => resolve(args)));
 
 test('the lookup of a page refuses a name that resolves to any special-purpose address of the SSRF sheet', async () => {
-  const special = ['127.0.0.1', '0.1.2.3', '10.0.0.1', '172.16.5.5', '172.31.255.255', '192.168.1.1', '169.254.169.254', '169.254.170.2', '224.0.0.1', '::1', 'fc00::1', 'fd00:ec2::254', 'fe80::1', 'ff02::1', '::ffff:127.0.0.1', '::ffff:169.254.169.254', '64:ff9b::a9fe:a9fe', '64:ff9b:1::1'];
+  const special = ['127.0.0.1', '0.1.2.3', '10.0.0.1', '172.16.5.5', '172.31.255.255', '192.168.1.1', '169.254.169.254', '169.254.170.2', '224.0.0.1', '::1', 'fc00::1', 'fd00:ec2::254', 'fe80::1', 'ff02::1', '::', '::ffff:127.0.0.1', '::ffff:169.254.169.254', '64:ff9b::a9fe:a9fe', '64:ff9b:1::1'];
   for (const address of special) for (const options of [{ all: true }, { all: false }, {}]) {
     const [err, ...rest] = await lookedUp(answer(address), options);
     assert.match(err?.message ?? '', /nodejs\.org resolves to .+, a special-purpose address/, `${address} ${JSON.stringify(options)}`);
@@ -182,6 +224,39 @@ test('a page whose host resolves to a special-purpose address is refused before 
     await assert.rejects(pageText('https://nodejs.org/api/fs.html', gate.secureGet(gate.safeLookup(resolver))), /special-purpose address/, address);
     assert.equal(asked, 1, `${address}: one lookup, no second one`);
   }
+});
+
+// The default client of the gate is the checking one. `t.mock.method` replaces `globalThis.fetch` and the `request` of the
+// default export of `node:https` (the object `secureGet` reads at each call) and restores both when the test ends
+// (https://nodejs.org/docs/latest-v22.x/api/test.html, `context.mock`), so no test reaches the network.
+const noFetch = (t) => t.mock.method(globalThis, 'fetch', () => { throw new Error('the gate must not read a page with fetch'); });
+const answering = (t, body) => {
+  const seen = [];
+  t.mock.method(https, 'request', (url, options, callback) => {
+    seen.push({ url, options });
+    return Object.assign(new EventEmitter(), { end: () => callback(Object.assign(Readable.from([Buffer.from(body)]), { statusCode: 200, headers: { 'content-type': 'text/html' } })) });
+  });
+  return seen;
+};
+
+test('with no `get`, a quote is looked up through the checking request, never fetch: the default of quoteProblem', async (t) => {
+  const fetched = noFetch(t);
+  const seen = answering(t, `<p>${SENTENCE}</p>`);
+  assert.deepEqual((await fileProblems(review())).findings, [], 'the path of the command line and of check-files');
+  assert.equal(await quoteProblem({ id: 'S1', quote: SENTENCE, source: 'https://nodejs.org/api/globals.html' }), null);
+  assert.equal(fetched.mock.callCount(), 0, 'fetch connects to an address nobody checked');
+  assert.equal(seen.length, 2, 'both lookups went through https.request');
+  assert.equal(seen[0].url, 'https://nodejs.org/api/globals.html');
+  assert.equal(typeof seen[0].options.lookup, 'function', 'with the checking lookup');
+});
+
+test('with no `get`, pageText uses the checking request, never fetch', async (t) => {
+  const fetched = noFetch(t);
+  const seen = answering(t, `<p>${SENTENCE}</p>`);
+  assert.equal(await pageText('https://nodejs.org/api/globals.html'), SENTENCE);
+  assert.equal(fetched.mock.callCount(), 0);
+  assert.equal(seen.length, 1);
+  assert.equal(typeof seen[0].options.lookup, 'function');
 });
 
 test('a page cited twice is read once', async () => {

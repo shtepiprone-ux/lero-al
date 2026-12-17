@@ -6,8 +6,9 @@
 //   - S<n> — <the choice or finding> — "<the sentence, word for word>" — <path:line, path:from-to or https URL>
 //
 // Held by the form (recordProblems, also run by check-files.mjs): every record "## Checklist D", "## Checklist I" or
-// "## Checklist V" has source lines under its item 0, a handoff's "## Checklist H" under its item H3; the "Fix:" line of
-// a kickoff, each revision item `R<k>-<n>` and each finding `F<n>` names its source as (S<n>). Held by the lookup (quoteProblem, only here, because it reads the network):
+// "## Checklist V" has source lines under its item 0, a handoff's "## Checklist H" under its item H3, and a source line
+// counts only there; the "Fix:" line of a kickoff, each revision item `R<k>-<n>` and each finding (`- **F<n>`, or `F<n> — `
+// in the template of secure-code-review.md §4) names its source as (S<n>). Held by the lookup (quoteProblem, only here, because it reads the network):
 // the quote stands in the cited lines of the file or in the page. Not held: whether the sentence supports the choice; the
 // reviewer reads that. Exit 0: every quote found. Exit 1: a finding, a page that could not be read included. Exit 2: no file.
 import { lookup as dnsLookup } from 'node:dns';
@@ -68,7 +69,7 @@ function blocks(lines, start, continues) {
     if (m) {
       open = { id: m[1], line: i + 1, text };
       out.push(open);
-    } else if (open && continues(text)) open.text += ` ${text.trim()}`;
+    } else if (open && continues(text, open)) open.text += ` ${text.trim()}`;
     else open = null;
   });
   return out;
@@ -78,6 +79,9 @@ function blocks(lines, start, continues) {
 const fixLines = (text) => text.trim() !== '' && !/^#{1,6}\s/.test(text);
 /** A finding and a revision item wrap onto indented lines and end at the next line that is not one. */
 const indentedLines = (text) => /^\s+\S/.test(text);
+/** A finding in the template of `.claude/rules/secure-code-review.md` §4 (`F<n> — <title>`, then its fields) runs to the next
+ *  empty line or heading; one under a `### F<n> — ` heading is a section, and runs to the next heading. */
+const findingLines = (text, open) => (/^#{1,6}\s/.test(open.text) ? !/^#{1,6}\s/.test(text) : fixLines(text));
 
 /** What the form of a record lacks: its source lines, a line not in the form, a choice or finding that names no source. */
 export function recordProblems(body) {
@@ -87,23 +91,30 @@ export function recordProblems(body) {
   const records = lines.flatMap((l, start) => Object.entries(RECORDS).filter(([, r]) => l.trim().startsWith(r.heading)).map(([letter, r]) => ({ letter, ...r, start })));
   if (!records.length) out.push(finding('holds no "## Checklist D", "## Checklist I", "## Checklist V" or "## Checklist H" record (checklist A16)'));
   const cited = sourceLines(body);
+  // A source line counts only where it stands: under the item of a record, up to that record's next item (CLAUDE.md A3.2).
+  const ranges = [];
   for (const { letter, heading, item: id, start } of records) {
     const next = lines.findIndex((l, i) => i > start && /^#{1,2} /.test(l));
     const end = next < 0 ? lines.length : next;
     const item = lines.findIndex((l, i) => i > start && i < end && new RegExp(`^- ${id}\\b`).test(l));
     const after = lines.findIndex((l, i) => i > item && i < end && new RegExp(`^- ${letter}\\d`).test(l));
     const stop = after < 0 ? end : after;
+    if (item >= 0) ranges.push([item + 1, stop]);
     if (item < 0 || !cited.some((s) => s.line > item + 1 && s.line <= stop)) out.push(finding(`"${heading}" has no source line under ${id}: "- S1 — <the choice> — "<the sentence, word for word>" — <path:line or URL>" (checklist A3)`, (item < 0 ? start : item) + 1));
   }
+  const standing = cited.filter((s) => ranges.some(([from, to]) => s.line > from && s.line <= to));
+  const items = [...new Set(records.map((r) => r.item))].join(', ') || 'D0, I0, V0 or H3';
   for (const s of cited) {
+    if (!standing.includes(s)) out.push(finding(`${s.id} stands outside the source lines of its record: put it under ${items} (checklist A3)`, s.line));
     if (s.broken) out.push(finding(`${s.id} is not in the form "- ${s.id} — <the choice> — "<the sentence, word for word>" — <path:line or URL>"`, s.line));
     else if (s.quote.trim().split(/\s+/).length < MIN_QUOTE_WORDS) out.push(finding(`${s.id} quotes fewer than ${MIN_QUOTE_WORDS} words: copy the whole sentence`, s.line));
   }
-  const ids = new Set(cited.map((s) => s.id));
+  const ids = new Set(standing.map((s) => s.id));
   const choices = [
     ...blocks(lines, /^(Fix): /, fixLines),
     ...blocks(lines, /^- (R\d+-\d+)\b/, indentedLines),
     ...blocks(lines, /^- \*\*(F\d+)\b/, indentedLines),
+    ...blocks(lines, /^(?:#{1,6} )?(F\d+) — /, findingLines),
   ];
   for (const c of choices) {
     // The rule asks for "(S<n>)": only a parenthesis that starts with the ids names them (CLAUDE.md, A3 gate).
@@ -129,7 +140,7 @@ export function allowedPage(source) {
 const SPECIAL_V4 = new BlockList();
 const SPECIAL_V6 = new BlockList();
 for (const [network, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16], ['224.0.0.0', 4]]) SPECIAL_V4.addSubnet(network, prefix, 'ipv4');
-for (const [network, prefix] of [['::1', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['::ffff:0:0', 96], ['64:ff9b::', 96], ['64:ff9b:1::', 48]]) SPECIAL_V6.addSubnet(network, prefix, 'ipv6');
+for (const [network, prefix] of [['::1', 128], ['::', 128], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['::ffff:0:0', 96], ['64:ff9b::', 96], ['64:ff9b:1::', 48]]) SPECIAL_V6.addSubnet(network, prefix, 'ipv6');
 const isSpecial = ({ address }) => (isIP(address) === 6 ? SPECIAL_V6.check(address, 'ipv6') : isIP(address) !== 4 || SPECIAL_V4.check(address, 'ipv4'));
 
 /** The `lookup` of a request: it asks `resolve` (dns.lookup) for every address of the host and refuses the name when any of
@@ -205,7 +216,7 @@ export function citedText(source, root = ROOT) {
 }
 
 /** Why the quote of a source line does not stand in its source, or null when it does. */
-export async function quoteProblem(s, { root = ROOT, get = fetch, pages = new Map() } = {}) {
+export async function quoteProblem(s, { root = ROOT, get, pages = new Map() } = {}) {
   let text;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s.source)) {
     if (!allowedPage(s.source)) return `${s.id}: ${s.source} is not an https page of the documentation sites in scripts/quality/source-lines.mjs (DOC_SITES)`;

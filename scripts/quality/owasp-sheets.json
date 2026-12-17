@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "736c740f1bd2db1104f89df7a37c81a8072cc668",
- "fetchedOn": "2026-12-15T06:53:18.846Z",
+ "commit": "6cd86047a32bb846a14979906475462cecd7cb7e",
+ "fetchedOn": "2026-12-17T15:10:31.094Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -267,7 +267,7 @@
    "name": "Docker_Security",
    "file": "Docker_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html",
-   "sha": "110bc398cd62a7a205b8a64d3af6962cc602f438",
+   "sha": "780142987580dffaa6f4cabd733ff450478caeb0",
    "title": "Docker Security Cheat Sheet"
   },
   {
@@ -589,7 +589,7 @@
    "name": "Nodejs_Security",
    "file": "Nodejs_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html",
-   "sha": "75c6f02f08ebeb09712bc6d024e1dc7489f43985",
+   "sha": "3178de1d202388dcc73155236fe9172cfbe1a178",
    "title": "NodeJS Security Cheat Sheet"
   },
   {
@@ -631,7 +631,7 @@
    "name": "Password_Storage",
    "file": "Password_Storage_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html",
-   "sha": "797e89a92d99fb67497cd705a2643d7ea1e59143",
+   "sha": "1f94803c86408b13d979f780af921a7c791446a4",
    "title": "Password Storage Cheat Sheet"
   },
   {
@@ -911,7 +911,7 @@
    "name": "Virtual_Patching",
    "file": "Virtual_Patching_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Virtual_Patching_Cheat_Sheet.html",
-   "sha": "dc342e4db8de0ce32780fdccbf4fabf72ae71340",
+   "sha": "167c6384c25d61268c34d663b3690fd5588d5ab7",
    "title": "Virtual Patching Cheat Sheet"
   },
   {

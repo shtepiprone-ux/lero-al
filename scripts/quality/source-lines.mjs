@@ -116,6 +116,8 @@ export function recordProblems(body) {
     ...blocks(lines, /^- \*\*(F\d+)\b/, indentedLines),
     // `- F<n> (High, …` is a list item with the severity of the §4 template right after the id; `- F1 is fixed: …` is a fact.
     ...blocks(lines, /^- (F\d+) \((?:Critical|High|Medium|Low)\b/, indentedLines),
+    // `- F<n> Medium — …` is the same item with the severity and no parentheses; the dash after the severity is what makes it one.
+    ...blocks(lines, /^- (F\d+) (?:Critical|High|Medium|Low) — /, indentedLines),
     ...blocks(lines, /^(?:#{1,6} )?(F\d+) — /, findingLines),
   ];
   for (const c of choices) {

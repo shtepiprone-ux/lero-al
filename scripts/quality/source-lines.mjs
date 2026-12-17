@@ -114,6 +114,8 @@ export function recordProblems(body) {
     ...blocks(lines, /^(Fix): /, fixLines),
     ...blocks(lines, /^- (R\d+-\d+)\b/, indentedLines),
     ...blocks(lines, /^- \*\*(F\d+)\b/, indentedLines),
+    // `- F<n> (High, …` is a list item with the severity of the §4 template right after the id; `- F1 is fixed: …` is a fact.
+    ...blocks(lines, /^- (F\d+) \((?:Critical|High|Medium|Low)\b/, indentedLines),
     ...blocks(lines, /^(?:#{1,6} )?(F\d+) — /, findingLines),
   ];
   for (const c of choices) {

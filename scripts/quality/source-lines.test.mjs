@@ -114,6 +114,26 @@ test('a finding in the template of secure-code-review.md §4 names its source li
   assert.equal(rules('docs/reviews/Task_1000_Review_1.md', review({ findings: template('none') })), '', 'a review of Task 1000, before Task 1220, is left as it is');
 });
 
+test('a finding written as a list item with its severity, `- F<n> (High, …`, names its source line as (S<n>); `- F1 is fixed: …` is a fact', () => {
+  const F11 = '- F1 (High, CodeQL alert 19) `a.mjs:49` mixes an unanchored and an anchored alternative. Fix: two checks.';
+  const refused = recordProblems(review({ findings: [F11] }));
+  assert.equal(refused.length, 1, messages(refused));
+  assert.match(refused[0].message, /^F1 names no source line: add \(S<n>\)$/);
+  assert.equal(refused[0].line, 5, 'at the line of the finding');
+  assert.deepEqual(recordProblems(review({ findings: [`${F11} (S1)`] })), []);
+  for (const severity of ['Critical', 'High', 'Medium', 'Low']) assert.match(messages(recordProblems(review({ findings: [`- F1 (${severity}) x`] }))), /^F1 names no source line/, severity);
+  assert.deepEqual(recordProblems(review({ findings: [F11, '  names the page it rests on (S1).'] })), [], 'its indented lines are part of the finding');
+  assert.match(messages(recordProblems(review({ findings: [F11, '  and says more.'] }))), /^F1 names no source line/);
+  assert.match(messages(recordProblems(review({ findings: [`${F11} (S7)`] }))), /F1 names S7, which is no source line/);
+  assert.deepEqual(recordProblems(review({ findings: ['- F1 (High, x) y (S1)', '- F2 (Low, x) z (S1)'] })), []);
+  assert.deepEqual(recordProblems(review({ findings: ['- F1 (High, x) y (S1)', '- F2 (Low, x) z'] })).map((f) => [f.message.split(' ')[0], f.line]), [['F2', 6]], 'each finding is read by itself');
+  for (const fact of ['- F1 is fixed: the real page shows four templates over four cards.', '- F1 (fixed) the page shows four cards.', '- F1 (Highly visible) x', '- F1 (high) x', '- F1 (Lowest) x']) assert.deepEqual(recordProblems(review({ findings: [fact] })), [], fact);
+  const rules = (rel, body) => checkFile(rel, Buffer.from(body, 'utf8'), { exists: () => true }).filter((f) => f.rule === 'source-line').map((f) => f.message).join('\n');
+  assert.match(rules('docs/reviews/Task_1220_Review_1.md', review({ findings: [F11] })), /F1 names no source line/);
+  assert.equal(rules('docs/reviews/Task_1220_Review_1.md', review({ findings: [`${F11} (S1)`] })), '');
+  assert.equal(rules('docs/reviews/Task_1002_Review_3.md', review({ findings: [F11] })), '', 'a review of Task 1002, before Task 1220, is left as it is');
+});
+
 test('a source line counts only under the item of its record, up to the next item of that record, and a choice cannot name another', () => {
   const file = ({ findings = ['- **F1 (Low)** — x (S1)'], before = [], after = [] } = {}) => ['# Task 1220 — Review 1', '', '## Findings', '', ...findings, '', ...before, '## Checklist V', '', '- V0 done — 1 source line', line(1), '- V1 done — `x`', ...after, ''].join('\n');
   const lines = (body) => recordProblems(body).map((f) => `${f.line}: ${f.message}`);

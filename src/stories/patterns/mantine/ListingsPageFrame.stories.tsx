@@ -60,3 +60,12 @@ export const Default: Story = {
     );
   },
 };
+
+// Task 1004 — the frame of a loading shell: the band holds one hidden placeholder line in place of the breadcrumbs.
+export const Loading: Story = {
+  render: () => (
+    <ListingsPageFrame loading>
+      <Text>&nbsp;</Text>
+    </ListingsPageFrame>
+  ),
+};

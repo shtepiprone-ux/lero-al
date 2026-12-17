@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ClientLink } from '@/lib/navigation/ClientLink'
-import { Box, Breadcrumbs, Anchor, Text } from '@mantine/core'
+import { Box, Breadcrumbs, Anchor, Text, Flex, Skeleton } from '@mantine/core'
+import { theme } from '@/design-system/mantine/theme'
 import styles from './ListingsPageFrame.module.css'
 
 export interface ListingsPageFrameIntermediateCrumb {
@@ -8,7 +9,8 @@ export interface ListingsPageFrameIntermediateCrumb {
   href: string
 }
 
-export interface ListingsPageFrameProps {
+export interface ListingsPageFrameContentProps {
+  loading?: false
   homeHref: string
   homeLabel: string
   /** Task 791 E6 — rendered as links between the home anchor and `currentLabel`. Default `[]`
@@ -18,6 +20,15 @@ export interface ListingsPageFrameProps {
   breadcrumbAriaLabel: string
   children: ReactNode
 }
+
+/** Task 1004 — the frame of a loading shell: the band holds one hidden placeholder line in place of the breadcrumbs. A
+ * shell gets no locale from Next.js and reads no request, so it has no label to give. */
+export interface ListingsPageFrameLoadingProps {
+  loading: true
+  children: ReactNode
+}
+
+export type ListingsPageFrameProps = ListingsPageFrameContentProps | ListingsPageFrameLoadingProps
 
 /**
  * Task 775 — `/listings` route chrome. Server component: no `'use client'`, no function props,
@@ -30,14 +41,8 @@ export interface ListingsPageFrameProps {
  * (:154-:156) and the measured row (:453) — 14px, links gray.5, current gray.8, separator gray.4,
  * gap 6px via Mantine's own `separatorMargin` prop (no CSS-module length needed for the gap).
  */
-export function ListingsPageFrame({
-  homeHref,
-  homeLabel,
-  intermediate = [],
-  currentLabel,
-  breadcrumbAriaLabel,
-  children,
-}: ListingsPageFrameProps) {
+export function ListingsPageFrame(props: ListingsPageFrameProps) {
+  const { children } = props
   return (
     <Box mih="100vh" bg="var(--background)">
       <Box
@@ -56,33 +61,42 @@ export function ListingsPageFrame({
           px={{ base: 'md', sm: 'xl', lg: '2xl', xxl: '3xl' }}
           className={styles.breadcrumbBand}
         >
-          <Breadcrumbs
-            component="nav"
-            aria-label={breadcrumbAriaLabel}
-            separator="/"
-            separatorMargin="compact"
-            styles={{
-              // Mantine's own `.breadcrumb` slot forces `white-space: nowrap` (compiled
-              // `node_modules/@mantine/core/styles.css` `.m_f678d540`) — fine for the short
-              // production strings, but the longest localized labels (AC9/N2, §11) then overflow
-              // the 320px mobile gate instead of wrapping. Overridden here, component-local, so a
-              // long label wraps onto a second line rather than clipping/overflowing.
-              breadcrumb: { whiteSpace: 'normal', overflowWrap: 'break-word' },
-              separator: { color: 'var(--mantine-color-gray-4)' },
-            }}
-          >
-            <Anchor component={ClientLink} href={homeHref} size="sm" c="gray.5" className={styles.homeLink}>
-              {homeLabel}
-            </Anchor>
-            {intermediate.map((item, i) => (
-              <Anchor key={i} component={ClientLink} href={item.href} size="sm" c="gray.5" className={styles.homeLink}>
-                {item.label}
+          {props.loading ? (
+            // The link height of `ListingsPageFrame.module.css` below 640px (`.breadcrumbBand a`), so the band is as tall as the page's.
+            <Flex align="center" mih={{ base: theme.other!.touchTarget, sm: 0 }} aria-hidden="true">
+              <Skeleton w="40%">
+                <Text size="sm">&nbsp;</Text>
+              </Skeleton>
+            </Flex>
+          ) : (
+            <Breadcrumbs
+              component="nav"
+              aria-label={props.breadcrumbAriaLabel}
+              separator="/"
+              separatorMargin="compact"
+              styles={{
+                // Mantine's own `.breadcrumb` slot forces `white-space: nowrap` (compiled
+                // `node_modules/@mantine/core/styles.css` `.m_f678d540`) — fine for the short
+                // production strings, but the longest localized labels (AC9/N2, §11) then overflow
+                // the 320px mobile gate instead of wrapping. Overridden here, component-local, so a
+                // long label wraps onto a second line rather than clipping/overflowing.
+                breadcrumb: { whiteSpace: 'normal', overflowWrap: 'break-word' },
+                separator: { color: 'var(--mantine-color-gray-4)' },
+              }}
+            >
+              <Anchor component={ClientLink} href={props.homeHref} size="sm" c="gray.5" className={styles.homeLink}>
+                {props.homeLabel}
               </Anchor>
-            ))}
-            <Text size="sm" c="gray.8">
-              {currentLabel}
-            </Text>
-          </Breadcrumbs>
+              {(props.intermediate ?? []).map((item, i) => (
+                <Anchor key={i} component={ClientLink} href={item.href} size="sm" c="gray.5" className={styles.homeLink}>
+                  {item.label}
+                </Anchor>
+              ))}
+              <Text size="sm" c="gray.8">
+                {props.currentLabel}
+              </Text>
+            </Breadcrumbs>
+          )}
         </Box>
       </Box>
 

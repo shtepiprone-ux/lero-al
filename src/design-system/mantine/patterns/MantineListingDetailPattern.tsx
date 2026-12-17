@@ -9,6 +9,7 @@ import { MantineListingPrice } from './MantineListingPrice'
 import { TITLE_FZ } from '@/design-system/mantine/typography'
 import { MantineBadge } from './MantineBadge'
 import { LISTING_DETAIL_BADGE_TONES } from '../badgeTones'
+import { listingDetailColumns, LISTING_FEATURE_COLS, LISTING_AMENITY_COLS } from './listingDetailGeometry'
 
 export interface ListingFeature {
   icon: ReactNode
@@ -147,15 +148,11 @@ export function MantineListingDetailPattern({
   sidebarFrom = 'md',
 }: MantineListingDetailPatternProps) {
   const theme = useMantineTheme()
-  // Task 886 R20 (owner O83-1 return): 7/5 from the sidebar breakpoint so the contact card is wide
-  // enough for its CTAs, widening to the 8/4 split only from xl (1280px).
-  const leftSpan = sidebarFrom === 'lg' ? { base: 12, lg: 7, xl: 8 } : { base: 12, md: 7, xl: 8 }
-  const leftPr = sidebarFrom === 'lg' ? { base: 0, lg: 'lg' } : { base: 0, md: 'lg' }
-  const leftMb = sidebarFrom === 'lg' ? { base: 'lg', lg: 0 } : { base: 'lg', md: 0 }
-  const rightSpan = sidebarFrom === 'lg' ? { base: 12, lg: 5, xl: 4 } : { base: 12, md: 5, xl: 4 }
+  // The columns (Task 886 R20: 7/5 from the sidebar breakpoint, 8/4 from xl) live in `listingDetailGeometry.ts`, which the page's loading shell reads too.
+  const columns = listingDetailColumns(sidebarFrom)
   return (
     <Grid gutter={0}>
-      <Grid.Col span={leftSpan} pr={leftPr} mb={leftMb}>
+      <Grid.Col span={columns.left.span} pr={columns.left.pr} mb={columns.left.mb}>
         <Stack gap="lg">
           {/* `galleryLabels!` — this branch only runs when `gallerySlot` is absent, and every
               consumer that omits `gallerySlot` (this pattern's own story) supplies `galleryLabels`. */}
@@ -249,7 +246,7 @@ export function MantineListingDetailPattern({
 
           {features.length > 0 && (
             <Paper withBorder radius="lg" p="lg">
-              <SimpleGrid cols={{ base: 2, sm: 3, md: 4 }} spacing="md">
+              <SimpleGrid cols={LISTING_FEATURE_COLS} spacing="md">
                 {features.map((f, i) => (
                   <Stack key={i} gap="micro">
                     <Group gap="tight" wrap="nowrap">
@@ -287,7 +284,7 @@ export function MantineListingDetailPattern({
                   {amenitiesTitle}
                 </Title>
                 <Divider />
-                <SimpleGrid cols={{ base: 2, sm: 3 }} spacing="sm">
+                <SimpleGrid cols={LISTING_AMENITY_COLS} spacing="sm">
                   {amenities.map((a, i) => (
                     <Stack key={i} gap="micro">
                       <Text size="xs" c="dimmed">
@@ -307,7 +304,7 @@ export function MantineListingDetailPattern({
         </Stack>
       </Grid.Col>
 
-      <Grid.Col span={rightSpan}>
+      <Grid.Col span={columns.right.span}>
         {contactSlot ?? (contact && <MantineListingContactPattern {...contact} />)}
       </Grid.Col>
     </Grid>

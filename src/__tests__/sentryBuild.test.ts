@@ -36,6 +36,13 @@ describe('usesSentryBuild (AC8)', () => {
   })
 })
 
+describe('Sentry registers its module hooks without withSentryConfig too', () => {
+  it('[SENTRY-HOOKS-EXTERNAL] the package that registers them stays outside the bundle: bundled, it looks for its hook under an invented path and the server records no spans of its libraries', () => {
+    const list = /serverExternalPackages:\s*\[([^\]]*)\]/.exec(NEXT_CONFIG)?.[1] ?? ''
+    expect(list).toContain("'@sentry/server-runtime-injection'")
+  })
+})
+
 describe('next.config.ts leaves no inactive Sentry option (AC10)', () => {
   it('[SEC-F3-NO-WEBPACK-OPTION] has no `webpack:` option and no removeDebugLogging key', () => {
     const code = NEXT_CONFIG.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n')

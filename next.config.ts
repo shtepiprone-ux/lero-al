@@ -11,7 +11,9 @@ const nextConfig = {
   // Task 1116, owner decision O1116-3: AGENTS.md was deleted; without this, `next dev` writes it again when it detects an agent.
   agentRules: false,
   // Task 1204: a received PDF is rebuilt in a Node Worker (src/modules/contacts/lib/pdfDisarm.worker.mjs) that Node loads as it is, so its library is never bundled.
-  serverExternalPackages: ['@cantoo/pdf-lib'],
+  // The second package registers Sentry's module hooks by its own path. `withSentryConfig` keeps it out of the bundle, but only a Vercel build uses that; bundled in `next dev` and a local build,
+  // it looked under `C:\ROOT` and Sentry recorded no spans of the server's libraries (next docs, serverExternalPackages: "use native Node.js `require`").
+  serverExternalPackages: ['@cantoo/pdf-lib', '@sentry/server-runtime-injection'],
   // Task 1204: that Worker is started by path, so no import brings it or its library into the function. Next adds only the files these globs match, never what they
   // import: the list holds the Worker's two files and the packages it loads (pdfDecodeBudget.security.test.ts runs the Worker from a copy of these files alone).
   outputFileTracingIncludes: {

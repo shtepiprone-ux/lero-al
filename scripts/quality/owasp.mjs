@@ -572,11 +572,32 @@ export function isDependencyOnly(files, diffLines, show, base) {
 
 // ── upstream ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-async function getJson(url) {
+const ATTEMPTS = 3;
+const pause = (ms) => new Promise((done) => { setTimeout(done, ms); });
+
+/** The body of one address. Only a lost connection (the request or its body rejects) is asked again, after 1 and 2 seconds;
+ *  an answer of any status is final, so a sheet changed upstream or a refused request fails at once. */
+async function download(url, init, get, wait) {
+  for (let n = 1; ; n++) {
+    let r;
+    let body;
+    try {
+      r = await get(url, init);
+      body = r.ok ? Buffer.from(await r.arrayBuffer()) : null;
+    } catch (e) {
+      if (n === ATTEMPTS) throw new Error(`${url}: ${e.message}${e.cause?.code ? ` (${e.cause.code})` : ''}, ${n} attempts`, { cause: e });
+      await wait(1000 * 2 ** (n - 1));
+      continue;
+    }
+    if (!body) throw new Error(`${url}: HTTP ${r.status}`);
+    return body;
+  }
+}
+
+export async function getJson(url, get = fetch, wait = pause) {
   const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
-  const r = await fetch(url, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'lero-al-owasp-sync', ...(token ? { authorization: `Bearer ${token}` } : {}) } });
-  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-  return r.json();
+  const headers = { accept: 'application/vnd.github+json', 'user-agent': 'lero-al-owasp-sync', ...(token ? { authorization: `Bearer ${token}` } : {}) };
+  return JSON.parse((await download(url, { headers }, get, wait)).toString('utf8'));
 }
 
 async function readUpstream() {
@@ -615,7 +636,7 @@ const SHEET_FILE = /^[A-Za-z0-9_-]+\.md$/;
 /** Task 963 AC10: the cache holds exactly the blobs of the registry's commit. The request URL is built only from a Git
  *  id and a plain file name, checked before any request; a download is written only when its blob id equals the
  *  registry's `sha`; a cached file is kept only while it still is that blob, so a drifted cache is downloaded again. */
-export async function refreshCache(reg, root = ROOT, get = fetch) {
+export async function refreshCache(reg, root = ROOT, get = fetch, wait = pause) {
   if (!GIT_ID.test(String(reg?.commit ?? ''))) throw new Error('registry commit refused: not a 40-hex Git id');
   for (const s of reg.sheets ?? []) {
     if (!SHEET_NAME.test(String(s.name ?? '')) || !SHEET_FILE.test(String(s.file ?? '')) || !GIT_ID.test(String(s.sha ?? ''))) {
@@ -629,9 +650,7 @@ export async function refreshCache(reg, root = ROOT, get = fetch) {
     const target = path.join(dir, `${s.name}.md`);
     const cached = readRegular(target);
     if (cached && gitBlobSha(cached) === s.sha) continue;
-    const r = await get(`https://raw.githubusercontent.com/${UPSTREAM}/${reg.commit}/cheatsheets/${s.file}`);
-    if (!r.ok) throw new Error(`${s.file}: HTTP ${r.status}`);
-    const bytes = Buffer.from(await r.arrayBuffer());
+    const bytes = await download(`https://raw.githubusercontent.com/${UPSTREAM}/${reg.commit}/cheatsheets/${s.file}`, undefined, get, wait);
     if (gitBlobSha(bytes) !== s.sha) throw new Error(`${s.file}: the download does not match the registry's blob ${s.sha}; not written`);
     writeFileSync(target, bytes);
     n++;

@@ -174,12 +174,12 @@ describe('listing SEO metadata (Task 1036 AC2)', () => {
     state.ogImage = SAVED_IMAGE
     for (const locale of ['sq', 'en', 'uk', 'it']) {
       const m = await meta(locale, 'foto-1')
-      const card = `${SITE}/${locale}/listings/foto-1/og.png`
+      const card = `${SITE}/${locale}/listings/foto-1/og.jpg`
       expect(m.openGraph?.images, locale).toEqual([{ url: card, width: 1200, height: 630, alt: AUTHOR_TITLE }])
       expect(m.twitter?.images, locale).toEqual([card])
     }
     // the first photo of the order stands in for a missing cover flag (as the page's gallery does)
-    expect((await meta('en', 'foto-bez-kopertine')).openGraph?.images?.[0].url).toBe(`${SITE}/en/listings/foto-bez-kopertine/og.png`)
+    expect((await meta('en', 'foto-bez-kopertine')).openGraph?.images?.[0].url).toBe(`${SITE}/en/listings/foto-bez-kopertine/og.jpg`)
   })
 
   it('Task 1224 AC2: no cover, or a cover of another site, gives the saved image of the site, with no size', async () => {
@@ -202,7 +202,7 @@ describe('listing SEO metadata (Task 1036 AC2)', () => {
 
   it('Task 1224 AC2: the address of the card carries the slug as one encoded segment', async () => {
     sessionDb = createFakeDb({ listings: [listing('a b?c', { images: [{ url: PHOTO, is_cover: true, order: 0 }] })] })
-    expect((await meta('en', 'a b?c')).openGraph?.images?.[0].url).toBe(`${SITE}/en/listings/a%20b%3Fc/og.png`)
+    expect((await meta('en', 'a b?c')).openGraph?.images?.[0].url).toBe(`${SITE}/en/listings/a%20b%3Fc/og.jpg`)
   })
 
   it('a hidden, a non-public, a closed-past-limit and a synthetic listing keep their noindex metadata and carry no alternates', async () => {

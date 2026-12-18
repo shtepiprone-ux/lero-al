@@ -145,10 +145,10 @@ export async function listingMetadata(slug: string, locale: string, guest: boole
   const images = Array.isArray(data.images) ? (data.images as { url: string; is_cover: boolean; order: number }[]) : []
   const coverImage = images.find(img => img.is_cover) ?? images.sort((a, b) => a.order - b.order)[0]
   const rawImageUrl = coverImage?.url ?? ''
-  // Task 1224: a listing with a trusted photo points at the card the server draws from it (`og.png/route.tsx`, 1200×630); any other listing shows the site's image (a saved
+  // Task 1224: a listing with a trusted photo points at the card the server draws from it (`og.jpg/route.tsx`, 1200×630); any other listing shows the site's image (a saved
   // `og_image` that is an absolute `https:` address, else `og-default.png`), whose size is not known
   const hasCard = isTrustedImageUrl(rawImageUrl)
-  const ogImageUrl = hasCard ? `${siteUrl}/${locale}/listings/${encodeURIComponent(slug)}/og.png` : siteOgImage(fallbackOgImage, siteUrl)
+  const ogImageUrl = hasCard ? `${siteUrl}/${locale}/listings/${encodeURIComponent(slug)}/og.jpg` : siteOgImage(fallbackOgImage, siteUrl)
 
   const canonicalUrl = `${siteUrl}/${locale}/listings/${slug}`
   const ogLocale = OG_LOCALE[locale] ?? 'sq_AL'

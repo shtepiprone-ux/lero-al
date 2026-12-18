@@ -2,15 +2,16 @@
 /**
  * Task 1224 AC3: the card of a listing is drawn only for an open listing, from its content, and is cached.
  *
- * `GET /<locale>/listings/<slug>/og.png` reads one row through the anon client (no session), answers 404 for anything a visitor may not open, fetches the cover and the logo
+ * `GET /<locale>/listings/<slug>/og.jpg` reads one row through the anon client (no session), answers 404 for anything a visitor may not open, fetches the cover and the logo
  * only from an address `isTrustedImageUrl` / `isBrandImageUrl` accepts (no redirect, 3 s) and passes them as `ArrayBuffer` sources, and draws the card with `ImageResponse`.
  * `next/og` is mocked to capture the element and the options; the element tree of plain host elements is read, nothing is rendered.
  * Threats of the kickoff: T1 (a closed listing), T2 (SSRF), T3 (denial of service), T4 (injection into the card), T5 (a personal answer in a shared cache).
  */
+import { randomBytes } from 'node:crypto'
 import sharp from 'sharp'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const og = vi.hoisted(() => ({ calls: [] as { element: unknown; options: { width: number; height: number; headers: Record<string, string> } }[] }))
+const og = vi.hoisted(() => ({ calls: [] as { element: unknown; options: { width: number; height: number } }[], png: new Uint8Array() }))
 const db = vi.hoisted(() => ({
   created: 0,
   calls: [] as { method: string; args: unknown[] }[],
@@ -21,9 +22,10 @@ const forbidden = vi.hoisted(() => ({ cookies: vi.fn(), headers: vi.fn(), create
 
 vi.mock('next/og', () => ({
   ImageResponse: class {
-    constructor(element: unknown, options: { width: number; height: number; headers: Record<string, string> }) {
+    constructor(element: unknown, options: { width: number; height: number }) {
       og.calls.push({ element, options })
-      return new Response('png', { status: 200, headers: options.headers }) as unknown as object
+      // Task 1224 Revision 1: `ImageResponse` is a `Response` whose body is the PNG of the card (S16)
+      return new Response(og.png, { status: 200, headers: { 'Content-Type': 'image/png' } }) as unknown as object
     }
   },
 }))
@@ -81,7 +83,10 @@ beforeAll(async () => {
   picture.webp = new Uint8Array(await base().webp().toBuffer())
   picture.jpeg = new Uint8Array(await base().jpeg().toBuffer())
   picture.png = new Uint8Array(await base().png().toBuffer())
+  // Task 1224 Revision 1 (R1-1): the PNG `ImageResponse` answers, a 1200 × 630 image of random pixels, a photo-like worst case for a PNG
+  cardPng = new Uint8Array(await sharp(randomBytes(1200 * 630 * 3), { raw: { width: 1200, height: 630, channels: 3 } }).png().toBuffer())
 })
+let cardPng = new Uint8Array()
 const JPEG_HEAD = [0xff, 0xd8, 0xff]
 const headOf = (value: unknown) => Array.from(new Uint8Array(value as ArrayBuffer).slice(0, 3))
 
@@ -114,7 +119,7 @@ function texts(node: unknown): string[] {
 const isArrayBuffer = (value: unknown) => Object.prototype.toString.call(value) === '[object ArrayBuffer]'
 
 async function draw(locale = 'en', slug = 'apartament-1') {
-  const response = await GET(new Request(`https://lero.test/${locale}/listings/${slug}/og.png`), { params: Promise.resolve({ locale, slug }) })
+  const response = await GET(new Request(`https://lero.test/${locale}/listings/${slug}/og.jpg`), { params: Promise.resolve({ locale, slug }) })
   const element = og.calls.at(-1)?.element
   return { response, element, texts: texts(element), images: elements(element).filter((e) => e.type === 'img'), all: elements(element) }
 }
@@ -123,6 +128,7 @@ const fetchedUrls = () => fetchMock.mock.calls.map((call) => String(call[0]))
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME', CLOUD)
   og.calls.length = 0
+  og.png = cardPng
   db.created = 0
   db.calls.length = 0
   db.result = { data: listing(), error: null }
@@ -153,7 +159,7 @@ describe('Task 1224 AC3 — an open listing is drawn from its content and cached
     expect(response.status).toBe(200)
     expect(response.headers.get('Cache-Control')).toBe(CACHE_CARD)
     expect(og.calls).toHaveLength(1)
-    expect(og.calls[0].options).toMatchObject({ width: 1200, height: 630, headers: { 'Cache-Control': CACHE_CARD } })
+    expect(og.calls[0].options).toMatchObject({ width: 1200, height: 630 })
     expect(shown).toContain(TITLE)
     expect(shown).toContain(formatPrice(65000, 'EUR', locale))
     expect(shown).toContain(messages.listing.sale)
@@ -232,11 +238,37 @@ describe('Task 1224 AC3 — an open listing is drawn from its content and cached
     expect(response.status).toBe(200)
     expect(fetchedUrls()).toEqual([PHOTO])
   })
+
+  it('[R1-1] the answer is a JPEG under 600 000 bytes (WhatsApp), made from a PNG that is larger than that', async () => {
+    // the premise: the PNG the renderer answers is over the limit, so only the encode can bring the answer under it
+    expect(og.png.byteLength).toBeGreaterThan(600_000)
+    const { response } = await draw('en')
+    const body = new Uint8Array(await response.arrayBuffer())
+    expect(response.status).toBe(200)
+    expect(Array.from(body.slice(0, 3))).toEqual(JPEG_HEAD)
+    expect(response.headers.get('Content-Type')).toBe('image/jpeg')
+    expect(body.byteLength).toBeLessThan(600_000)
+    expect(response.headers.get('Cache-Control')).toBe(CACHE_CARD)
+    const meta = await sharp(Buffer.from(body)).metadata()
+    expect({ format: meta.format, width: meta.width, height: meta.height }).toEqual({ format: 'jpeg', width: 1200, height: 630 })
+  })
+
+  it.each([
+    ['an empty body', new Uint8Array()],
+    ['the head of a PNG and nothing after it', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])],
+  ])('[R1-1] a PNG that cannot be encoded (%s) is a 404 with the short cache, never the PNG', async (_name, bytes) => {
+    og.png = bytes
+    const { response } = await draw('en')
+    expect(response.status).toBe(404)
+    expect(response.headers.get('Cache-Control')).toBe(CACHE_404)
+    expect(response.headers.get('Content-Type')).not.toBe('image/png')
+    expect((await response.arrayBuffer()).byteLength).toBe(0)
+  })
 })
 
 describe('Task 1224 AC3 — a listing a visitor may not open is a 404', () => {
   async function expectNotFound(locale: string, slug: string) {
-    const response = await GET(new Request('https://lero.test/x/og.png'), { params: Promise.resolve({ locale, slug }) })
+    const response = await GET(new Request('https://lero.test/x/og.jpg'), { params: Promise.resolve({ locale, slug }) })
     expect(response.status).toBe(404)
     expect(response.headers.get('Cache-Control')).toBe(CACHE_404)
     expect(og.calls).toHaveLength(0)
@@ -244,6 +276,15 @@ describe('Task 1224 AC3 — a listing a visitor may not open is a 404', () => {
 
   it.each(['xx', '', 'SQ', 'sq/..', 'default'])('[T3] the language %j is not one of the site\'s: 404 before any read or fetch', async (locale) => {
     await expectNotFound(locale, 'apartament-1')
+    expect(db.created).toBe(0)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it.each(['?x=1', '?v=2&x=3'])('[R1-2] an address with the query string %j is 404 before any read or fetch, so a changed query is not a new cache key that draws a card', async (query) => {
+    const response = await GET(new Request(`https://lero.test/en/listings/apartament-1/og.jpg${query}`), { params: Promise.resolve({ locale: 'en', slug: 'apartament-1' }) })
+    expect(response.status).toBe(404)
+    expect(response.headers.get('Cache-Control')).toBe(CACHE_404)
+    expect(og.calls).toHaveLength(0)
     expect(db.created).toBe(0)
     expect(fetchMock).not.toHaveBeenCalled()
   })

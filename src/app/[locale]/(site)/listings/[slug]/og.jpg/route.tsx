@@ -13,10 +13,10 @@ import type { ListingStatus } from '@/types/database'
 import { toOgImageUrl } from '../../../../siteMetadata'
 
 // Task 1224: the card a messenger shows for a link to a listing, drawn from the listing (the cover photo, the deal type, the title, the price, the rooms, the area, the location and the
-// logo), 1200×630. `GET /<locale>/listings/<slug>/og.png` is public and reads no session: one read through the anon client of the public statuses, `isListingOpenableByAddress`
+// logo), 1200×630. `GET /<locale>/listings/<slug>/og.jpg` is public and reads no session: one read through the anon client of the public statuses, `isListingOpenableByAddress`
 // judges the expiry again, and anything else is a 404. The cover and the logo are fetched here, only from an address `isTrustedImageUrl` / `isBrandImageUrl` accepts, with no
-// redirect and a time limit, and handed to the renderer as bytes, so the renderer fetches nothing itself (S4). `src/proxy.ts` skips every path ending in `.png`: no session
-// refresh and no cookie reach this answer, so a shared cache may keep it (Web_Cache_Security).
+// redirect and a time limit, and handed to the renderer as bytes, so the renderer fetches nothing itself (S4). `src/proxy.ts` skips every path ending in `.jpg` (as `.png`, S19): no
+// session refresh and no cookie reach this answer, so a shared cache may keep it (Web_Cache_Security). The answer is a JPEG made from the renderer's PNG (R1-1, below).
 
 const PUBLIC_LISTING_STATUSES = ['active', 'sold', 'rented']
 const SELECT = 'title, status, expires_at, price, currency, listing_type, rooms, area_gross, area_net, location:locations(name_al, name_en), images:listing_images(url, is_cover, "order")'
@@ -81,10 +81,11 @@ async function coverAsJpeg(bytes: ArrayBuffer | null): Promise<ArrayBuffer | nul
 /** the renderer takes the bytes of a picture as `src` (S4); the element's type says a string */
 const asSrc = (bytes: ArrayBuffer) => bytes as unknown as string
 
-export async function GET(_request: Request, { params }: { params: Promise<{ locale: string; slug: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ locale: string; slug: string }> }) {
   const { locale, slug } = await params
-  // cheap checks first, before any read or fetch (Denial_of_Service)
-  if (!(SITE_LOCALES as readonly string[]).includes(locale) || slug.length > MAX_SLUG_LENGTH) return notFound()
+  // cheap checks first, before any read or fetch (Denial_of_Service). Task 1224 Revision 1 (R1-2): a query string is part of the CDN cache key (S20), so `?x=<n>` would draw a card for
+  // every value; the address of the card has none (`search` is the query string with its `?`, S22)
+  if (!(SITE_LOCALES as readonly string[]).includes(locale) || slug.length > MAX_SLUG_LENGTH || new URL(request.url).search !== '') return notFound()
 
   const { data, error } = await createAnonClient().from('listings').select(SELECT).eq('slug', slug).in('status', PUBLIC_LISTING_STATUSES).maybeSingle()
   const row = data as unknown as CardRow | null
@@ -107,7 +108,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ loc
     place ? (locale === 'sq' ? place.name_al : (place.name_en ?? place.name_al)) : null,
   ].filter((part): part is string => !!part)
 
-  return new ImageResponse(
+  const image = new ImageResponse(
     (
       <div
         style={{
@@ -226,7 +227,16 @@ export async function GET(_request: Request, { params }: { params: Promise<{ loc
     {
       width: 1200, // design-tokens-allow: width: 1200 — Open Graph image size, the pixel size of the image asset, not a style value
       height: 630, // design-tokens-allow: height: 630 — Open Graph image size, the pixel size of the image asset, not a style value
-      headers: { 'Cache-Control': CACHE_CARD },
     },
   )
+
+  // Task 1224 Revision 1 (R1-1): WhatsApp asks for a preview image "under 600KB", and the PNG with a photo inside is 0.66 to 1.15 MB. `ImageResponse` is a `Response` (S16): its PNG is read
+  // whole (S17) and encoded as a JPEG (S18). An encode (or render) error is the 404 of `notFound()`, never the PNG.
+  try {
+    const png = await image.arrayBuffer()
+    const jpeg = await sharp(Buffer.from(png)).jpeg({ quality: 80, mozjpeg: true }).toBuffer()
+    return new Response(new Uint8Array(jpeg), { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': CACHE_CARD } })
+  } catch {
+    return notFound()
+  }
 }

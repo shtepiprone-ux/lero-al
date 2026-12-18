@@ -65,8 +65,25 @@ function failingUsersRead(error: { code: string }) {
   failing.maybeSingle = async () => ({ data: null, error })
   return failing
 }
+/** Task 949 Revision 1 (R1-2): the service-role read of `companies` while the database reports an error */
+let companiesReadError: { code: string } | null = null
+function failingCompaniesRead(error: { code: string }) {
+  const failing: Record<string, unknown> = {}
+  for (const method of ['select', 'eq', 'in']) failing[method] = () => failing
+  // the answer carries a row beside the error: an error of the read must still write nothing
+  failing.maybeSingle = async () => ({ data: { id: 'c-7' }, error })
+  return failing
+}
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => serverClient() }))
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: (t: string) => (lookupError && t === 'users' ? failingUsersRead(lookupError) : db.client.from(t)) }) }))
+vi.mock('@/lib/supabase/admin', () => ({
+  createAdminClient: () => ({
+    from: (t: string) => {
+      if (lookupError && t === 'users') return failingUsersRead(lookupError)
+      if (companiesReadError && t === 'companies') return failingCompaniesRead(companiesReadError)
+      return db.client.from(t)
+    },
+  }),
+}))
 
 import { getBlockedError } from '../blockCheck'
 import { getStaffRole } from '../staff'
@@ -91,8 +108,14 @@ beforeEach(() => {
       { id: 'adm', role: 'admin', status: 'active' }, { id: 'mod', role: 'moderator', status: 'active' }, { id: 'agt', role: 'agent', status: 'active' },
       { id: 'usr', role: 'user', status: 'active' }, { id: 'ADM', role: 'Admin', status: 'active' }, { id: 'nul', role: null, status: 'active' },
     ],
+    // Task 949: a company is listed (Active, Verified) or hidden (Pending, Rejected, Suspended, Archived)
+    companies: [
+      { id: 'c-3', status: 'active' }, { id: 'c-7', status: 'verified' }, { id: 'c-9', status: 'active' },
+      { id: 'c-pending', status: 'pending' }, { id: 'c-rejected', status: 'rejected' }, { id: 'c-suspended', status: 'suspended' }, { id: 'c-archived', status: 'archived' },
+    ],
   })
   lookupError = null
+  companiesReadError = null
   sessionUser = null
   authThrows = false
   sessionInserts.length = 0
@@ -256,12 +279,47 @@ describe('ensureUserProfile', () => {
     sessionUser = { id: 'agent-2', user_metadata: { company_id: 'c-9' } }
     await ensureUserProfile()
     expect(db.tables.users.find((u) => u.id === 'agent-2')?.company_id).toBe('c-1')
+    expect(db.log.filter((l) => l.op === 'update').map((l) => l.filters), 'the update ran and its own filter kept the person where they were').toEqual([[['id', 'eq', 'agent-2'], ['company_id', 'is', null]]])
   })
 
   it('without a company in the metadata there is no update at all', async () => {
     sessionUser = { id: 'new-4', user_metadata: {} }
     await ensureUserProfile()
     expect(db.log.filter((l) => l.op === 'update')).toEqual([])
+    expect(db.log.filter((l) => l.table === 'companies'), 'and no read of a company').toEqual([])
+  })
+
+  // Task 949 Revision 1 (R1-2, AC6): the browser chooses `company_id` in the sign-up call, so a hidden company's id must not link a person to it
+  describe('[SEC-949-JOIN-DENY] the company of a sign-up is linked only when it is listed', () => {
+    const join = async (id: string, companyId: string) => {
+      db.tables.users.push({ id, company_id: null, role: 'user' })
+      sessionUser = { id, user_metadata: { company_id: companyId } }
+      await ensureUserProfile()
+      return db.tables.users.find((u) => u.id === id)?.company_id
+    }
+
+    it('the read asks for the id of the named company with the status in active and verified', async () => {
+      await join('j-1', 'c-7')
+      expect(db.log.filter((l) => l.table === 'companies')).toEqual([
+        expect.objectContaining({ op: 'select', filters: [['id', 'eq', 'c-7'], ['status', 'in', ['active', 'verified']]] }),
+      ])
+    })
+
+    it.each([['c-7', 'verified'], ['c-3', 'active']])('a row of the read (%s, %s): the person joins, the update as before', async (companyId) => {
+      expect(await join('j-2', companyId)).toBe(companyId)
+      expect(db.log.filter((l) => l.op === 'update').map((l) => l.filters)).toEqual([[['id', 'eq', 'j-2'], ['company_id', 'is', null]]])
+    })
+
+    it.each([['c-pending'], ['c-rejected'], ['c-suspended'], ['c-archived'], ['c-unknown']])('no row (%s is hidden or unknown): nothing is written', async (companyId) => {
+      expect(await join('j-3', companyId)).toBeNull()
+      expect(db.log.filter((l) => l.op !== 'select')).toEqual([])
+    })
+
+    it('an error of the read: nothing is written', async () => {
+      companiesReadError = { code: 'XX000' }
+      expect(await join('j-4', 'c-7')).toBeNull()
+      expect(db.log.filter((l) => l.op !== 'select')).toEqual([])
+    })
   })
 
   it('never throws', async () => {

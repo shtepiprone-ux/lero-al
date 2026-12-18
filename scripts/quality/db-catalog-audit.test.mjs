@@ -93,6 +93,35 @@ test('I3 (Task 1189 AC4): site_default_locale is allow-listed for anon; a lookal
   assert.deepEqual(checkCatalog(others).map((f) => `${f.id} ${f.object}`), ['I3 public.site_default_locales()', 'I3 public.site_settings_value(p_key text)']);
 });
 
+// Task 980 AC3: the listing page reads the owner's profile through public.listing_owner_profile(p_listing_id), which a signed-in session executes; it is allowed by name only.
+test('I3 (Task 980 AC3): listing_owner_profile is allow-listed for authenticated, by name only; without the entry, or as a lookalike, it is a finding', () => {
+  const fn = { name: 'listing_owner_profile', args: 'p_listing_id uuid', definer: true, config: ['search_path=""'], anon_exec: false, auth_exec: true };
+  assert.ok(Object.hasOwn(DEFINER_EXECUTE_ALLOWED, 'listing_owner_profile'));
+  const cat = clean();
+  cat.functions.push({ ...fn });
+  assert.deepEqual(checkCatalog(cat), [], 'definer, authenticated, search_path pinned: no finding');
+  // the same catalog without the entry: the finding names the function
+  const entry = DEFINER_EXECUTE_ALLOWED.listing_owner_profile;
+  try {
+    delete DEFINER_EXECUTE_ALLOWED.listing_owner_profile;
+    assert.deepEqual(checkCatalog(cat).map((f) => `${f.id} ${f.object}`), ['I3 public.listing_owner_profile(p_listing_id uuid)']);
+  } finally {
+    DEFINER_EXECUTE_ALLOWED.listing_owner_profile = entry;
+  }
+  // a lookalike name is not allowed
+  const lookalike = clean();
+  lookalike.functions.push({ ...fn, name: 'listing_owner_profiles' });
+  assert.deepEqual(checkCatalog(lookalike).map((f) => `${f.id} ${f.object}`), ['I3 public.listing_owner_profiles(p_listing_id uuid)']);
+  // an unpinned search path is a finding even for the allowed name
+  const unpinned = clean();
+  unpinned.functions.push({ ...fn, config: null });
+  assert.deepEqual(checkCatalog(unpinned).map((f) => `${f.id} ${f.object}`), ['I3 public.listing_owner_profile(p_listing_id uuid)']);
+  // anon_exec does not make the allowed name a finding: the allow-list is by name, so the verify's row "none for anon" holds it on the live catalog
+  const anon = clean();
+  anon.functions.push({ ...fn, anon_exec: true });
+  assert.deepEqual(checkCatalog(anon), []);
+});
+
 test('I5 (AC9): a moderator write policy calling caller_has_permission with a literal key passes, in every form Postgres prints', () => {
   for (const call of ["caller_has_permission('listings.moderate'::text)", "( SELECT caller_has_permission('listings.moderate'::text) AS caller_has_permission)",
     "public.caller_has_permission('email_templates.manage'::text)", "caller_has_permission( 'reports.delete' )"]) {

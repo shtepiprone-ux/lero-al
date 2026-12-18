@@ -269,9 +269,9 @@ export async function listingPage(slug: string, locale: string, guest: boolean) 
     )
   }
 
-  // Parallel: owner profile (via view) + favorites + preferred currency — all need authUser.
+  // Parallel: owner profile (via public.listing_owner_profile, which answers only for a listing the session may read) + favorites + preferred currency — all need authUser.
   // Guests get ownerRaw = null → showGuestCTA branch fires in ListingContact (unchanged).
-  // public_user_profiles view is granted to authenticated only; anon returns null.
+  // The function is granted to authenticated only; anon is never asked.
   let isInitiallyFavorited = false
   let preferredCurrency: PreferredCurrency = 'ALL'
   let hasValidProfile = false
@@ -281,11 +281,7 @@ export async function listingPage(slug: string, locale: string, guest: boolean) 
     const [favResult, profileResult, ownerResult] = await Promise.all([
       supabase.from('favorites').select('id').eq('user_id', authUser.id).eq('listing_id', listing.id).maybeSingle(),
       supabase.from('users').select('preferred_currency, name').eq('id', authUser.id).single(),
-      supabase
-        .from('public_user_profiles')
-        .select('id, name, avatar_url, user_type, is_verified, company_name, deleted_at, has_phone, has_whatsapp')
-        .eq('id', listing.user_id)
-        .maybeSingle(),
+      supabase.rpc('listing_owner_profile', { p_listing_id: listing.id }).maybeSingle(),
     ])
     isInitiallyFavorited = !!favResult.data
     preferredCurrency = (profileResult.data?.preferred_currency as PreferredCurrency) ?? 'ALL'

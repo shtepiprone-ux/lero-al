@@ -64,6 +64,7 @@ export const DEFINER_EXECUTE_ALLOWED = {
   caller_has_permission: 'answers a yes/no about the caller only (an active admin, or an active moderator whose role_permissions key is allowed); used inside policies (Task 956)',
   record_recently_viewed: 'writes only the caller\'s own history row, checks caller_is_active, bounds the cap',
   site_default_locale: 'returns the one public value site_settings.default_locale to anon for the request gate; no argument, a fixed key, an empty search path (Task 1189)',
+  listing_owner_profile: 'returns the one profile row of a listing\'s owner to a signed-in session, only for a listing that session may read (active account, the listings read rule); an empty search path (Task 980)',
 };
 
 /** `users` columns a session must never write directly: set by the server, by Auth or by an administrator only. */

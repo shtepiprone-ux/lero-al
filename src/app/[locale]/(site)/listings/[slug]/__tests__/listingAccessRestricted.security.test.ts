@@ -21,7 +21,8 @@ const state = vi.hoisted(() => ({
 let db = createFakeDb()
 // a client that sees every row; the admin client and the session client are separate recordings of the same rows
 let adminDb = createFakeDb()
-vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ from: (t: string) => db.from(t) }) }))
+// `rpc`: the owner's profile of a listing (Task 980, `listing_owner_profile`); these cases read no owner row, so it answers none
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ from: (t: string) => db.from(t), rpc: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: (t: string) => adminDb.from(t) }) }))
 vi.mock('@/lib/auth/server', () => ({ getUser: async () => state.user }))
 vi.mock('@/lib/auth/requireViewer', () => ({ requireViewer: async () => { state.viewerReads += 1; return state.viewer } }))

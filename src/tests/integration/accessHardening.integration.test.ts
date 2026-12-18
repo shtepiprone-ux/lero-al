@@ -722,6 +722,79 @@ describe('accessHardening', () => {
     expect(guest.error?.code, 'a guest does not read the view').toBe('42501')
   })
 
+  // Task 980 AC1 (expand step): a session gets a listing owner's profile only for a listing it may read. Needs supabase/migrations/<UTC>_task980.sql applied by the owner:
+  // before it, `public.listing_owner_profile` does not exist, so every call answers PGRST202 and this case FAILS.
+  it('[SEC-X-INT-LISTING-OWNER-PROFILE] listing_owner_profile answers one row exactly when the same session may read the listing', async () => {
+    const NINE = ['avatar_url', 'company_name', 'deleted_at', 'has_phone', 'has_whatsapp', 'id', 'is_verified', 'name', 'user_type']
+    const owner = await run.makeUser('lop-owner', { role: 'user' })
+    const moderator = await run.makeUser('lop-moderator', { role: 'moderator' })
+    const blocked = await run.makeUser('lop-blocked', { role: 'user', status: 'blocked' })
+    const active = await run.makeListing(owner.id, 'active', 'lop-active')
+    const expired = await run.makeListing(owner.id, 'active', 'lop-expired')
+    const archived = await run.makeListing(owner.id, 'archived', 'lop-archived')
+    const sold = await run.makeListing(owner.id, 'sold', 'lop-sold')
+    const callersArchived = await run.makeListing(person.id, 'archived', 'lop-own-archived')
+    const prepared = [
+      await run.admin.from('listings').update({ expires_at: inDays(30) }).eq('id', active.id),
+      await run.admin.from('listings').update({ expires_at: inDays(-2) }).eq('id', expired.id),
+    ]
+    expect(prepared.map((p) => p.error), 'the two expiry dates are set').toEqual([null, null])
+    const stored = await run.admin.from('listings').select('id, status, expires_at').in('id', [active.id, expired.id])
+    const expiry = new Map((stored.data ?? []).map((r) => [r.id as string, new Date(r.expires_at as string).getTime()]))
+    expect(expiry.get(active.id), 'the active listing has not expired').toBeGreaterThan(Date.now())
+    expect(expiry.get(expired.id), 'the other active listing has expired').toBeLessThan(Date.now())
+
+    const profileOf = (client: SupabaseClient, listingId: string) => client.rpc('listing_owner_profile', { p_listing_id: listingId })
+    const mayRead = async (client: SupabaseClient, listingId: string) => ((await client.from('listings').select('id').eq('id', listingId)).data ?? []).length === 1
+
+    // the matrix: the owner of the first four listings is another account; the fifth is the caller's own
+    const cases: [label: string, listingId: string, ownerId: string][] = [
+      ['an active listing of another account', active.id, owner.id], ['an expired active listing of another account', expired.id, owner.id],
+      ['an archived listing of another account', archived.id, owner.id], ['a sold listing of another account', sold.id, owner.id],
+      ['an archived listing of the caller', callersArchived.id, person.id],
+    ]
+    for (const [label, listingId, ownerId] of cases) {
+      const answer = await profileOf(person.client, listingId)
+      expect(answer.error, `${label}: the call is not refused`).toBeNull()
+      const rows = answer.data ?? []
+      expect(rows.length === 1, `${label}: one row exactly when the same session reads the listing`).toBe(await mayRead(person.client, listingId))
+      if (rows.length === 1) {
+        expect(rows[0].id, `${label}: the row is the listing owner's`).toBe(ownerId)
+        expect(Object.keys(rows[0]).sort(), `${label}: exactly the nine columns of the view`).toEqual(NINE)
+        expect(JSON.stringify(rows[0]), `${label}: no phone digits`).not.toMatch(/\+\d{7,}/)
+      }
+    }
+    // the four listings the matrix expects: the row for the active, the sold and the caller's own archived listing; none for the expired active and another account's archived one
+    expect((await profileOf(person.client, active.id)).data?.length, 'active: the row').toBe(1)
+    expect((await profileOf(person.client, sold.id)).data?.length, 'sold: the row').toBe(1)
+    expect((await profileOf(person.client, callersArchived.id)).data?.length, 'own archived: the row').toBe(1)
+    expect((await profileOf(person.client, expired.id)).data ?? [], 'expired active: none').toEqual([])
+    expect((await profileOf(person.client, archived.id)).data ?? [], 'archived of another account: none').toEqual([])
+
+    // a moderator session gets the row for each listing, and its own listings read agrees
+    for (const [label, listingId] of cases) {
+      const answer = await profileOf(moderator.client, listingId)
+      expect(answer.error, `moderator, ${label}: the call is not refused`).toBeNull()
+      expect(answer.data?.length, `moderator, ${label}: one row`).toBe(1)
+      expect(await mayRead(moderator.client, listingId), `moderator, ${label}: the session reads the listing`).toBe(true)
+    }
+
+    // anon holds no EXECUTE
+    const guest = await profileOf(run.anonymousClient(), active.id)
+    expect(guest.error?.code, 'anon: refused with 42501').toBe('42501')
+    expect(guest.data, 'anon: no row').toBeNull()
+
+    // a blocked session gets none, also for a listing everyone reads
+    const refused = await profileOf(blocked.client, active.id)
+    expect(refused.error, 'blocked: the call itself is not an error').toBeNull()
+    expect(refused.data ?? [], 'blocked: none').toEqual([])
+
+    // an unknown listing id gives none
+    const unknown = await profileOf(person.client, '00000000-0000-4000-8000-000000000980')
+    expect(unknown.error, 'unknown id: not an error').toBeNull()
+    expect(unknown.data ?? [], 'unknown id: none').toEqual([])
+  })
+
   it('[SEC-X-INT-AVATARS-BUCKET-BOUNDS] the avatars bucket refuses a file over 2 MB and a type that is not jpeg, png or webp, and keeps a small png', async () => {
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
     const upload = async (name: string, bytes: Uint8Array, contentType: string) => {

@@ -56,3 +56,24 @@ test('fails when vercel.json names another build command or none', () => {
   assert.deepEqual(vercelBuildProblems({ crons: [] }), problem);
   assert.deepEqual(vercelBuildProblems({ buildCommand: 'npm run build' }), []);
 });
+
+/** Task 1212: the functions run in London (`lhr1`), the region of the database; one region, the least any plan allows. */
+export function vercelRegionProblems(config) {
+  const regions = config?.regions;
+  const inLondonOnly = Array.isArray(regions) && regions.length === 1 && regions[0] === 'lhr1';
+  return inLondonOnly ? [] : ['vercel.json does not run the functions in lhr1, the database\'s region'];
+}
+
+test('the repository: vercel.json runs the functions in lhr1 only', () => {
+  assert.deepEqual(vercelRegionProblems(JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'))), []);
+});
+
+test('fails when vercel.json names no region, another region, several regions, none or a string', () => {
+  const problem = ['vercel.json does not run the functions in lhr1, the database\'s region'];
+  assert.deepEqual(vercelRegionProblems({ buildCommand: 'npm run build' }), problem);
+  assert.deepEqual(vercelRegionProblems({ regions: ['fra1'] }), problem);
+  assert.deepEqual(vercelRegionProblems({ regions: ['lhr1', 'fra1'] }), problem);
+  assert.deepEqual(vercelRegionProblems({ regions: [] }), problem);
+  assert.deepEqual(vercelRegionProblems({ regions: 'lhr1' }), problem);
+  assert.deepEqual(vercelRegionProblems({ regions: ['lhr1'] }), []);
+});

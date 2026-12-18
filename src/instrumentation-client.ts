@@ -4,6 +4,7 @@
 
 import * as Sentry from "@sentry/nextjs";
 import { GOOGLE_IDENTITY_SCRIPT_URL } from "@/lib/auth/googleIdentity";
+import { NAVIGATION_START_EVENT } from "@/lib/navigation/navigationStart";
 import { SENTRY_DATA_COLLECTION, scrubSentryEvent, scrubSentryLog, scrubSentrySpan } from "@/lib/security/sentryScrub";
 
 // Task 987 R1-6 (Sentry issue LERO-AL-2J): an error thrown inside Google's One Tap script (`GOOGLE_IDENTITY_SCRIPT_URL`) is Google's, not ours. The Next.js client rewrites every frame
@@ -36,4 +37,9 @@ Sentry.init({
 });
 
 
-export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;
+// Task 1213: the router calls this inside its own transition; the navigation progress line (`MantineNavigationProgress`) hears the event, so the state it sets is part of that transition.
+// The event carries no address; Sentry gets the same two arguments as before.
+export const onRouterTransitionStart = (href: string, navigationType: string) => {
+  window.dispatchEvent(new Event(NAVIGATION_START_EVENT));
+  Sentry.captureRouterTransitionStart(href, navigationType);
+};

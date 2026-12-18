@@ -787,6 +787,24 @@
       ]
     },
     {
+      "id": "navigation-progress",
+      "component": "src/design-system/mantine/patterns/MantineNavigationProgress.tsx",
+      "stories": [
+        "src/stories/mantine/primitives/NavigationProgress.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "navigation progress line (4px striped line over the top edge while the next page is on its way)",
+          "storyExports": [
+            "Default"
+          ]
+        }
+      ]
+    },
+    {
       "id": "admin-footer-manager",
       "component": "src/components/admin/AdminFooterManager.tsx",
       "stories": [

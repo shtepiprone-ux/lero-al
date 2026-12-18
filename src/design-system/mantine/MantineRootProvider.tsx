@@ -6,6 +6,7 @@ import '@mantine/tiptap/styles.css'
 import { Notifications } from '@mantine/notifications'
 import { ModalsProvider } from '@mantine/modals'
 import { theme } from './theme'
+import { MantineNavigationProgress } from './patterns/MantineNavigationProgress'
 
 interface MantineRootProviderProps {
   children: React.ReactNode
@@ -39,6 +40,8 @@ export function MantineRootProvider({ children }: MantineRootProviderProps) {
             click-shield over the page (P0, live on lero.al). See notification-chrome.css for the
             scoped replacement and the R2 pointer-events shield. */}
         <Notifications position="top-right" />
+        {/* Task 1213: the line over every page while the next one is on its way; imported from its own file, not the barrel */}
+        <MantineNavigationProgress />
         {children}
       </ModalsProvider>
     </MantineProvider>

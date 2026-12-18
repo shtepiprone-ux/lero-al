@@ -63,6 +63,7 @@
   "src/design-system/mantine/patterns/MantineFormSectionStack.tsx",
   "src/design-system/mantine/patterns/MantineListingGalleryPattern.tsx",
   "src/design-system/mantine/patterns/MantineNavigationMenu.tsx",
+  "src/design-system/mantine/patterns/MantineNavigationProgress.tsx",
   "src/design-system/mantine/patterns/MantineNotificationPattern.tsx",
   "src/design-system/mantine/patterns/MantinePageHeaderWithActions.tsx",
   "src/design-system/mantine/patterns/MantinePopover.tsx",

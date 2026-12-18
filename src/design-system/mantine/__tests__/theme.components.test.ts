@@ -37,7 +37,8 @@ describe('Badge', () => {
 })
 
 describe('Progress', () => {
-  it.each([['sm', '0.5rem'], ['md', '0.75rem'], ['lg', '1rem'], ['xl', '1.25rem']])('the size %s is %s tall', (size, height) => {
+  // Task 1213 (AC7): `xs` is the 4px line of the navigation progress; the other sizes stay as they were
+  it.each([['xs', '0.25rem'], ['sm', '0.5rem'], ['md', '0.75rem'], ['lg', '1rem'], ['xl', '1.25rem']])('the size %s is %s tall', (size, height) => {
     expect(vars('Progress', { size }).root['--progress-size']).toBe(height)
   })
 

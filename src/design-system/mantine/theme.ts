@@ -1490,6 +1490,7 @@ export const theme = createTheme({
       defaultProps: { radius: 'pill' },
       vars: (_theme: MantineTheme, props: ProgressProps) => {
         const SIZE_PX: Record<string, string> = {
+          xs: '0.25rem', // 4px — the navigation progress line (Task 1213)
           sm: '0.5rem',  // §6 8px
           md: '0.75rem', // §6 12px
           lg: '1rem',    // §6 16px

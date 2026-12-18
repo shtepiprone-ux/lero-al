@@ -183,6 +183,7 @@
         "src/design-system/mantine/patterns/MantineCopyIdButton.tsx",
         "src/design-system/mantine/patterns/MantineCountButton.tsx",
         "src/design-system/mantine/patterns/MantineDeleteIconButton.tsx",
+        "src/design-system/mantine/patterns/MantineNavigationProgress.tsx",
         "src/design-system/mantine/patterns/MantineProgress.tsx"
       ]
     }

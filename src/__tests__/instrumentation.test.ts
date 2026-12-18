@@ -217,9 +217,25 @@ describe.each([
 })
 
 describe('instrumentation-client', () => {
-  it('hands router transitions to Sentry', async () => {
-    const mod = await import('../instrumentation-client')
-    expect(mod.onRouterTransitionStart).toBe(captureRouterTransitionStart)
+  // Task 1213 (AC5): the hook still reports to Sentry with the same two arguments, and now also tells the page, by one event on `window` that carries no address
+  it('hands router transitions to Sentry and tells the page', async () => {
+    captureRouterTransitionStart.mockClear()
+    const heard: Event[] = []
+    const listen = (event: Event) => { heard.push(event) }
+    window.addEventListener('lero:navigation-start', listen)
+    try {
+      const mod = await import('../instrumentation-client')
+      mod.onRouterTransitionStart('/uk/listings?city=tirana', 'push')
+    } finally {
+      window.removeEventListener('lero:navigation-start', listen)
+    }
+    expect(captureRouterTransitionStart).toHaveBeenCalledTimes(1)
+    expect(captureRouterTransitionStart).toHaveBeenCalledWith('/uk/listings?city=tirana', 'push')
+    expect(captureRouterTransitionStart.mock.calls[0]).toHaveLength(2)
+    expect(heard).toHaveLength(1)
+    expect(heard[0].type).toBe('lero:navigation-start')
+    expect(heard[0]).not.toHaveProperty('detail')
+    expect(JSON.stringify(heard[0])).not.toContain('tirana')
   })
 })
 

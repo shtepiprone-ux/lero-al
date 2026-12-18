@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "6cd86047a32bb846a14979906475462cecd7cb7e",
- "fetchedOn": "2026-12-17T15:10:31.094Z",
+ "commit": "8d7da8286b98b3f3b4a7fa4f83ec1e00196463ae",
+ "fetchedOn": "2026-12-18T11:18:42.182Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -22,7 +22,7 @@
    "name": "AI_Agent_Security",
    "file": "AI_Agent_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html",
-   "sha": "ad26551509d0dbd32e70541f00fe7e7723970193",
+   "sha": "1521ec4787b223e7bffb5344fbc92f70eccc044c",
    "title": "AI Agent Security Cheat Sheet"
   },
   {
@@ -120,7 +120,7 @@
    "name": "Bot_Management_and_Anti-Automation",
    "file": "Bot_Management_and_Anti-Automation_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Bot_Management_and_Anti-Automation_Cheat_Sheet.html",
-   "sha": "db57bb4ab36f740aa1ca92329e7b92b1ba8dcc1e",
+   "sha": "1c4542fcdc60e4085340e5be630b890390bd1d15",
    "title": "Bot Management and Anti-Automation Cheat Sheet"
   },
   {
@@ -519,7 +519,7 @@
    "name": "MCP_Security",
    "file": "MCP_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html",
-   "sha": "bc5e6e00aad6bea02433f849b8723948775fb720",
+   "sha": "e6f1d0c3f6aa781f35014d99c835c61023e359d9",
    "title": "MCP (Model Context Protocol) Security Cheat Sheet"
   },
   {

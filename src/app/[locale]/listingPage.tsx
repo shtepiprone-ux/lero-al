@@ -25,6 +25,8 @@ import { ListingAccessRestrictedView } from '@/modules/listings/components/Listi
 import { getListingAccessState } from '@/modules/listings/lib/listingAccessState'
 import { isListingIndexable } from '@/modules/listings/lib/indexing'
 import { localeAlternates } from '@/lib/seo/alternates'
+import { isTrustedImageUrl } from '@/lib/uploads/imageUrl'
+import { OG_LOCALE, siteOgImage } from './siteMetadata'
 
 // Task 1201: the body of the listing page, shared by two route files: `(site)/listings/[slug]/page.tsx` (every request, `guest` false: the code of `main`) and
 // `guest/listings/[slug]/page.tsx` (the page a guest gets from the ISR cache, `guest` true; as `homeContent.tsx` is shared by the two homes). With `guest` the page reads nothing of the
@@ -54,11 +56,6 @@ const PUBLIC_LISTING_STATUSES = ['active', 'sold', 'rented']
 const NON_PUBLIC_LISTING_STATUSES = ['inactive', 'archived', 'pending', 'expired']
 const LISTING_PAGE_SELECT = `*, location:locations(id, name_al, slug, type), images:listing_images(url, is_cover, "order")`
 
-// OG locale map: next-intl locale → Facebook/OG locale code
-const OG_LOCALE: Record<string, string> = {
-  sq: 'sq_AL', en: 'en_US', uk: 'uk_UA', it: 'it_IT',
-}
-
 // Task 1157: a guest's metadata and page read the listing from Redis, filled by the anon client (a guest's row-level security view). A row is served only while it may
 // still be opened by its address (an expiry passed within the hour hides it); anything else (a signed-in request, no Redis, no row, a row no longer open) reads as before.
 const LISTING_META_GUEST_SELECT = `
@@ -84,11 +81,6 @@ async function readGuestPageRow<T extends { status: ListingStatus; expires_at: s
 }
 
 const listingReadFailed = (error: { code?: string }) => new Error(`listing read failed: ${error.code ?? 'unknown'}`)
-
-/** Apply Cloudinary transform for optimal OG image (1200×630, center crop). */
-function toOgImageUrl(url: string): string {
-  return url.replace('/upload/', '/upload/w_1200,h_630,c_fill,g_auto,q_80,f_jpg/')
-}
 
 /** Strip HTML tags and collapse whitespace for safe metadata text. */
 function safeText(raw: string | null | undefined, maxLen: number): string {
@@ -153,9 +145,10 @@ export async function listingMetadata(slug: string, locale: string, guest: boole
   const images = Array.isArray(data.images) ? (data.images as { url: string; is_cover: boolean; order: number }[]) : []
   const coverImage = images.find(img => img.is_cover) ?? images.sort((a, b) => a.order - b.order)[0]
   const rawImageUrl = coverImage?.url ?? ''
-  const ogImageUrl = rawImageUrl
-    ? toOgImageUrl(rawImageUrl)
-    : (fallbackOgImage || `${siteUrl}/og-default.png`)
+  // Task 1224: a listing with a trusted photo points at the card the server draws from it (`og.png/route.tsx`, 1200×630); any other listing shows the site's image (a saved
+  // `og_image` that is an absolute `https:` address, else `og-default.png`), whose size is not known
+  const hasCard = isTrustedImageUrl(rawImageUrl)
+  const ogImageUrl = hasCard ? `${siteUrl}/${locale}/listings/${encodeURIComponent(slug)}/og.png` : siteOgImage(fallbackOgImage, siteUrl)
 
   const canonicalUrl = `${siteUrl}/${locale}/listings/${slug}`
   const ogLocale = OG_LOCALE[locale] ?? 'sq_AL'
@@ -189,8 +182,10 @@ export async function listingMetadata(slug: string, locale: string, guest: boole
       images: [
         {
           url: ogImageUrl,
-          width: 1200, // design-tokens-allow: width: 1200 — Next.js OG image metadata, the pixel size of the image asset, not a style value
-          height: 630, // design-tokens-allow: height: 630 — Next.js OG image metadata, the pixel size of the image asset, not a style value
+          ...(hasCard ? {
+            width: 1200, // design-tokens-allow: width: 1200 — Next.js OG image metadata, the pixel size of the image asset, not a style value
+            height: 630, // design-tokens-allow: height: 630 — Next.js OG image metadata, the pixel size of the image asset, not a style value
+          } : {}),
           alt: safeText(data.title, 100),
         },
       ],

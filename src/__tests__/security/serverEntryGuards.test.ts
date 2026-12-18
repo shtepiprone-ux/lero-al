@@ -94,6 +94,7 @@ const PUBLIC_BY_DESIGN: Record<string, string> = {
   'src/app/api/locations/route.ts#GET': 'public read of the searchable location list (no user data), Task 1182: a guest\'s from the cache the cookie-less anon client fills, a signed-in visitor\'s under their own session',
   'src/app/api/currencies/route.ts#GET': 'public read of the active currency catalogue (no user data), Task 1183: a guest\'s from the cache the cookie-less anon client fills, a signed-in visitor\'s under their own session',
   'src/app/api/health/route.ts#GET': 'uptime check (Task 1101): a constant {"status":"ok"}, Cache-Control no-store; reads no request, session, database, settings or environment',
+  'src/app/[locale]/(site)/listings/[slug]/og.png/route.tsx#GET': 'public card image of a listing a visitor may open (Task 1224): one anon-client read of the public statuses, 404 unless isListingOpenableByAddress, no session, cookie or header read, pictures fetched only from isTrustedImageUrl/isBrandImageUrl addresses with no redirect and a 3 s limit, cached by the CDN for an hour',
   'src/app/api/listings/[slug]/view/route.ts#POST': 'anonymous view counter for a publicly visible listing; deduplicated by a one-way hash; bots filtered',
   'src/app/api/auth/me/route.ts#GET': 'returns the caller\'s own session profile or null (resolveSession is the check)',
   'src/modules/auth/actions/recovery.ts#logPasswordRecoveryRequest': 'writes one structured log line (hashed e-mail) when someone asks for a recovery e-mail; no data is read or sent',

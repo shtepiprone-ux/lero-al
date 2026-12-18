@@ -9,16 +9,17 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeDb, type Row } from '@/tests/fakeSupabase'
 
-const state = vi.hoisted(() => ({ noindexDays: 30, access: 'not_found' as string }))
+const state = vi.hoisted(() => ({ noindexDays: 30, access: 'not_found' as string, ogImage: null as string | null }))
 
 let sessionDb = createFakeDb()
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ from: (t: string) => sessionDb.from(t) }) }))
 vi.mock('@/modules/admin/lib/settings', () => ({
   getArchivedNoindexDays: async () => state.noindexDays,
-  getSetting: async (_key: string, fallback: string) => fallback,
+  // Task 1224 AC2: `og_image` is the saved site image when `ogImage` is set; every other key (and an unset `ogImage`) gives the fallback the caller passes
+  getSetting: async (key: string, fallback: string) => (key === 'og_image' && state.ogImage !== null ? state.ogImage : fallback),
 }))
 vi.mock('@/modules/listings/lib/listingAccessState', () => ({ getListingAccessState: async () => state.access }))
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NEXT_NOT_FOUND') } }))
@@ -56,8 +57,8 @@ type Meta = {
   description?: string
   robots?: { index: boolean; follow: boolean }
   alternates?: unknown
-  openGraph?: { title?: string; description?: string }
-  twitter?: { title?: string }
+  openGraph?: { title?: string; description?: string; images?: { url: string; width?: number; height?: number; alt?: string }[] }
+  twitter?: { title?: string; images?: string[] }
 }
 const meta = async (locale: string, slug: string) => (await generateMetadata({ params: Promise.resolve({ locale, slug }) })) as Meta
 
@@ -65,12 +66,21 @@ function messagesOf(locale: string) {
   return JSON.parse(readFileSync(join(process.cwd(), 'messages', `${locale}.json`), 'utf-8'))
 }
 
+const SITE = 'https://site.test'
+const PHOTO = 'https://media.lero.al/0b6f5c8e-1c2d-4e3f-8a9b-0c1d2e3f4a5b/listings/1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d/full.webp'
+const SAVED_IMAGE = 'https://res.cloudinary.com/lero/image/upload/v1/Lero/OG_Image_en.png'
+
 beforeEach(() => {
+  vi.stubEnv('NEXT_PUBLIC_SITE_URL', SITE)
   state.noindexDays = 30
   state.access = 'not_found'
+  state.ogImage = null
   sessionDb = createFakeDb({
     listings: [
       listing('apartament-1'),
+      listing('foto-1', { images: [{ url: 'https://media.lero.al/other.webp', is_cover: false, order: 1 }, { url: PHOTO, is_cover: true, order: 0 }] }),
+      listing('foto-bez-kopertine', { images: [{ url: PHOTO, is_cover: false, order: 0 }] }),
+      listing('foto-e-huaj', { images: [{ url: 'https://evil.example/x.png', is_cover: true, order: 0 }] }),
       listing('toke-1', { listing_type: 'rent', property_type: 'land', rooms: null, area_gross: null, area_net: null, location: null, price: 300 }),
       listing('net-only', { area_gross: null, area_net: 58 }),
       listing('one-room', { rooms: 1 }),
@@ -81,6 +91,8 @@ beforeEach(() => {
     ],
   })
 })
+
+afterEach(() => vi.unstubAllEnvs())
 
 describe('listing SEO metadata (Task 1036 AC2)', () => {
   it('an active listing in en and in uk: the title and description come from that language, without the author\'s text', async () => {
@@ -156,6 +168,41 @@ describe('listing SEO metadata (Task 1036 AC2)', () => {
       expect(description.endsWith(closing[locale]), `${locale}: ends in the approved closing sentence`).toBe(true)
       expect(description, `${locale}: no author's text`).not.toContain('AUTHOR')
     }
+  })
+
+  it('Task 1224 AC2: a listing with a trusted cover points at its own card, 1200×630, in Open Graph and Twitter', async () => {
+    state.ogImage = SAVED_IMAGE
+    for (const locale of ['sq', 'en', 'uk', 'it']) {
+      const m = await meta(locale, 'foto-1')
+      const card = `${SITE}/${locale}/listings/foto-1/og.png`
+      expect(m.openGraph?.images, locale).toEqual([{ url: card, width: 1200, height: 630, alt: AUTHOR_TITLE }])
+      expect(m.twitter?.images, locale).toEqual([card])
+    }
+    // the first photo of the order stands in for a missing cover flag (as the page's gallery does)
+    expect((await meta('en', 'foto-bez-kopertine')).openGraph?.images?.[0].url).toBe(`${SITE}/en/listings/foto-bez-kopertine/og.png`)
+  })
+
+  it('Task 1224 AC2: no cover, or a cover of another site, gives the saved image of the site, with no size', async () => {
+    state.ogImage = SAVED_IMAGE
+    for (const slug of ['apartament-1', 'foto-e-huaj']) {
+      const m = await meta('en', slug)
+      expect(m.openGraph?.images, slug).toEqual([{ url: SAVED_IMAGE, alt: AUTHOR_TITLE }])
+      expect(m.twitter?.images, slug).toEqual([SAVED_IMAGE])
+    }
+  })
+
+  it('Task 1224 AC2: no cover and no saved image gives og-default.png; a saved address that is not https gives it too', async () => {
+    for (const saved of [null, '', 'http://x/a.png', '/a.png']) {
+      state.ogImage = saved
+      const m = await meta('en', 'apartament-1')
+      expect(m.openGraph?.images?.[0].url, JSON.stringify(saved)).toBe(`${SITE}/og-default.png`)
+      expect(m.twitter?.images, JSON.stringify(saved)).toEqual([`${SITE}/og-default.png`])
+    }
+  })
+
+  it('Task 1224 AC2: the address of the card carries the slug as one encoded segment', async () => {
+    sessionDb = createFakeDb({ listings: [listing('a b?c', { images: [{ url: PHOTO, is_cover: true, order: 0 }] })] })
+    expect((await meta('en', 'a b?c')).openGraph?.images?.[0].url).toBe(`${SITE}/en/listings/a%20b%3Fc/og.png`)
   })
 
   it('a hidden, a non-public, a closed-past-limit and a synthetic listing keep their noindex metadata and carry no alternates', async () => {

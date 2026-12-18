@@ -212,6 +212,47 @@ test('I9 (DB-06): a bucket without a size or type limit', () => {
   assert.deepEqual(ids(cat), ['I9', 'I9']);
 });
 
+// Task 1223 AC2: a view of `public` that runs with its owner's rights skips the caller's row level security (the Supabase linter's
+// "Security Definer View"); the audit reads every view's options and reports one whose security_invoker is not a true Boolean value.
+const viewFinding = (options, name = 'public_user_profiles') => findings({ ...clean(), views: [{ name, options }] });
+
+test('I16 (Task 1223 AC2): a view that runs with its owner\'s rights is a finding that names it', () => {
+  const expected = ['I16 public.public_user_profiles: a view that runs with its owner\'s rights (security_invoker is not true): it skips the caller\'s row level security'];
+  assert.deepEqual(viewFinding(['security_invoker=false']), expected, 'security_invoker=false');
+  assert.deepEqual(viewFinding(null), expected, 'no options');
+  assert.deepEqual(viewFinding(['check_option=local']), expected, 'another option only');
+  assert.deepEqual(viewFinding(['security_barrier=true']), expected, 'security_barrier is not security_invoker');
+  assert.deepEqual(viewFinding('{check_option=local}'), expected, 'the array text form, another option only');
+  assert.deepEqual(viewFinding(['security_invoker=off']), expected, 'off');
+  assert.deepEqual(viewFinding(['security_invoker=o']), expected, 'o is ambiguous between on and off');
+  assert.deepEqual(viewFinding(['security_invoker=']), expected, 'an empty value');
+  assert.deepEqual(viewFinding(['security_invoker=truex']), expected, 'not a prefix of true');
+  assert.deepEqual(viewFinding(['xsecurity_invoker=true']), expected, 'the option name is anchored at its start');
+  assert.deepEqual(viewFinding(['security_invokers=true']), expected, 'the option name is whole');
+});
+
+test('I16 (Task 1223 AC2): security_invoker in every true spelling Postgres accepts is no finding', () => {
+  for (const value of ['true', 'on', 'TRUE', 'On', 'yes', 'YES', '1', 't', 'tr', 'tru', 'y', 'ye']) {
+    assert.deepEqual(viewFinding([`security_invoker=${value}`]), [], value);
+  }
+  assert.deepEqual(viewFinding(['check_option=local', 'security_invoker=true']), [], 'among other options');
+  assert.deepEqual(viewFinding('{security_invoker=true}'), [], 'the array text form');
+});
+
+test('I16 (Task 1223 AC2): an empty or missing views list is no finding; each definer view among several is named', () => {
+  assert.deepEqual(findings({ ...clean(), views: [] }), []);
+  assert.deepEqual(findings(clean()), [], 'a snapshot saved before the views query has no views key');
+  const cat = { ...clean(), views: [{ name: 'a', options: ['security_invoker=true'] }, { name: 'b', options: ['security_invoker=false'] }, { name: 'c', options: null }] };
+  assert.deepEqual(checkCatalog(cat).map((f) => `${f.id} ${f.object}`), ['I16 public.b', 'I16 public.c']);
+});
+
+test('Task 1223: the views query reads the name and options of every view of public', () => {
+  assert.match(QUERIES.views, /c\.relname as name/);
+  assert.match(QUERIES.views, /c\.reloptions as options/);
+  assert.match(QUERIES.views, /n\.nspname = 'public'/);
+  assert.match(QUERIES.views, /c\.relkind = 'v'/);
+});
+
 test('the connection string, host, user and password never reach a printed error', () => {
   const cs = 'postgresql://postgres.abcdefghij:S3cret-Pass@aws-0-eu.pooler.supabase.com:6543/postgres';
   const shown = scrub(`connect failed for ${cs} at aws-0-eu.pooler.supabase.com as postgres.abcdefghij with S3cret-Pass`, secretParts(cs));

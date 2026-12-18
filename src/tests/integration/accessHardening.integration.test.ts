@@ -712,14 +712,20 @@ describe('accessHardening', () => {
     }
   })
 
-  it('[SEC-X-INT-PROFILE-VIEW-COLUMNS] public_user_profiles lists exactly the columns the pages read, and no phone number or address', async () => {
-    const row = await person.client.from('public_user_profiles').select('*').eq('id', person.id).single()
-    expect(row.error, 'a signed-in session reads the view').toBeNull()
-    // the listing page (id ... has_whatsapp), the staff preview and the contact card read these nine columns; nothing else of an account is in the view
-    expect(Object.keys(row.data ?? {}).sort()).toEqual(['avatar_url', 'company_name', 'deleted_at', 'has_phone', 'has_whatsapp', 'id', 'is_verified', 'name', 'user_type'])
-    expect(JSON.stringify(row.data), 'the view carries no phone digits').not.toMatch(/\+\d{7,}/)
+  // Task 1223 AC1 (contract step): no session reads the view; the staff preview reads it with the service role. Needs supabase/migrations/<UTC>_task1223.sql applied by the owner:
+  // before it, `authenticated` holds SELECT on the view and the session's read answers rows, so this case FAILS.
+  it('[SEC-X-INT-PROFILE-VIEW-COLUMNS] public_user_profiles is refused to a session and to a guest; the service role reads exactly the columns the pages read, and no phone number or address', async () => {
+    const session = await person.client.from('public_user_profiles').select('*').eq('id', person.id)
+    expect(session.error?.code, 'a signed-in session does not read the view').toBe('42501')
+    expect(session.data ?? [], 'a signed-in session gets no row').toEqual([])
     const guest = await run.anonymousClient().from('public_user_profiles').select('*').eq('id', person.id)
     expect(guest.error?.code, 'a guest does not read the view').toBe('42501')
+    expect(guest.data ?? [], 'a guest gets no row').toEqual([])
+    // the staff preview (the service role) reads these nine columns; the listing page and the contact card get them through public.listing_owner_profile; nothing else of an account is in the view
+    const row = await run.admin.from('public_user_profiles').select('*').eq('id', person.id).single()
+    expect(row.error, 'the service role reads the view').toBeNull()
+    expect(Object.keys(row.data ?? {}).sort()).toEqual(['avatar_url', 'company_name', 'deleted_at', 'has_phone', 'has_whatsapp', 'id', 'is_verified', 'name', 'user_type'])
+    expect(JSON.stringify(row.data), 'the view carries no phone digits').not.toMatch(/\+\d{7,}/)
   })
 
   // Task 980 AC1 (expand step): a session gets a listing owner's profile only for a listing it may read. Needs supabase/migrations/<UTC>_task980.sql applied by the owner:

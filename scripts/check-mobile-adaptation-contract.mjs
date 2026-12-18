@@ -43,6 +43,7 @@ function git(args) {
 
 function normalize(path) { return path.replace(/\\/g, '/') }
 function isUiPath(path) { return UI_PATH.test(path) && !TEST_PATH.test(path) }
+function scansClipping(rel) { return isUiPath(rel) && !isOgImageRoute(rel) }
 function arg(name) {
   const i = process.argv.indexOf(name)
   return i >= 0 ? process.argv[i + 1] ?? null : null
@@ -209,7 +210,7 @@ function runGate(base, head) {
   const clipping = []
   for (const rel of files) {
     // Task 1225: a route that next/og draws into an image is no page UI (the renderer clamps its card), so it is not scanned.
-    if (isUiPath(rel) && !isOgImageRoute(rel)) clipping.push(...clippingProblems(rel, addedLines(base, head, rel)))
+    if (scansClipping(rel)) clipping.push(...clippingProblems(rel, addedLines(base, head, rel)))
   }
   // Every active kickoff, not only the changed ones, and as it is on disk: a record that is missing from an unchanged
   // kickoff, or from work not yet committed, is found by the same run locally and in CI.
@@ -246,11 +247,11 @@ function verify() {
   console.log(`${testPass ? 'GREEN' : 'FAIL '} component tests are outside the UI source diff scan`)
   ok &&= testPass
   const ogRoute = 'src/app/[locale]/(site)/listings/[slug]/og.png/route.tsx'
-  const ogPass = isUiPath(ogRoute) && !(isUiPath(ogRoute) && !isOgImageRoute(ogRoute))
+  const ogPass = isUiPath(ogRoute) && !scansClipping(ogRoute)
   console.log(`${ogPass ? 'GREEN' : 'FAIL '} an Open Graph image route is outside the clipping scan`)
   ok &&= ogPass
   const pagePath = 'src/app/[locale]/page.tsx'
-  const pagePass = isUiPath(pagePath) && !isOgImageRoute(pagePath) && clippingProblems(pagePath, ['<Text lineClamp={2}>Name</Text>']).some((p) => p.rule === 'line-clamp')
+  const pagePass = scansClipping(pagePath) && clippingProblems(pagePath, ['<Text lineClamp={2}>Name</Text>']).some((p) => p.rule === 'line-clamp')
   console.log(`${pagePass ? 'GREEN' : 'FAIL '} a page with lineClamp beside an Open Graph image route is still scanned and rejected`)
   ok &&= pagePass
   const registry = readRegistry()

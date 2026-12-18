@@ -22,8 +22,9 @@ type ReadResult = { data: unknown; error: { code?: string } | null }
  *
  * 1. Collect, through the service role, the Cloudinary id of every file of the person. The rows that hold the URLs go with the account, so they are read first, page by page
  *    so that no row is left out; a read that fails refuses the deletion, as the listing deletion does, because without it the files could not be released.
- * 2. `auth.admin.deleteUser` removes the Auth user, the profile and every dependent row (listings, their images, the company the person created ...) in one database
- *    transaction (deletion v4, `proposed-account-deletion.sql`). An error answers `delete_failed` and no file is touched.
+ * 2. `auth.admin.deleteUser` removes the Auth user, the profile and every dependent row (listings, their images ...) in one database transaction (deletion v4,
+ *    `proposed-account-deletion.sql`). A company the person created stays with its logo, `created_by` set to null (Task 949, owner decision O949-1: a company is
+ *    not owned by its creator). An error answers `delete_failed` and no file is touched.
  * 3. Only then the files are released: Cloudinary ids through `deleteAsset` (its reference check now passes; it is a dry run unless `CLOUDINARY_DELETE_MODE=enabled`),
  *    and the person's objects of the `avatars` bucket. A file that is not removed never undoes the deletion; it is counted in `filesNotRemoved`.
  * 4. Then the person's whole Cloudinary folder (`purgeAccountFolder`, Task 957, owner 2026-11-18: "the user's main folder and all files and folders in it"): it proves the account is gone,
@@ -126,10 +127,6 @@ async function collectPublicIds(db: Db, userId: string): Promise<Collected> {
   // the images are read through their listing, so the number of listings the person holds does not grow the request
   failed = await read('listing_images', (from, to) => db.from('listing_images').select('url, listings!inner(user_id)').eq('listings.user_id', userId).order('id').range(from, to),
     (batch) => batch.forEach((row) => { urls.push(row.url); if (parseR2ListingPhotoUrl(row.url) !== null) listingPhotos.push(row.url as string) }))
-  if (failed) return failed
-
-  failed = await read('companies', (from, to) => db.from('companies').select('logo_url').eq('created_by', userId).order('id').range(from, to),
-    (batch) => batch.forEach((row) => urls.push(row.logo_url)))
   if (failed) return failed
 
   failed = await read('verification_requests', (from, to) => db.from('verification_requests').select('document_url').eq('user_id', userId).order('id').range(from, to),

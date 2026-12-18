@@ -228,11 +228,12 @@ it('[SEC-DEL-INT-ALLOW] Deleting an account removes the account, its data, its l
   expect(listed.data ?? [], 'the avatars object is gone').toEqual([])
 
   // the files: each Cloudinary id of the account reached the REAL reference check once and passed it (a dry run, so nothing at Cloudinary was destroyed)
-  // the two listing photos lie in the agent's folder (`<agent id>/listings/<name>`), the two other files in the run's folder
-  for (const publicId of [`${world.agent.id}/listings/listing-one`, `${world.agent.id}/listings/listing-two`, `${run.RUN}/verification`, `${run.RUN}/company-logo`]) {
+  // the two listing photos lie in the agent's folder (`<agent id>/listings/<name>`), the document in the run's folder; the company's logo is not the account's file (Task 949, O949-1)
+  for (const publicId of [`${world.agent.id}/listings/listing-one`, `${world.agent.id}/listings/listing-two`, `${run.RUN}/verification`]) {
     expect(world.fileEntries.filter((entry) => entry.publicId === publicId).length, `${publicId}: exactly one [deleteAsset] entry`).toBe(1)
   }
-  expect(world.fileEntries.length, 'no other id was released').toBe(4)
+  expect(world.fileEntries.filter((entry) => entry.publicId === `${run.RUN}/company-logo`).length, 'the company logo is not released').toBe(0)
+  expect(world.fileEntries.length, 'no other id was released').toBe(3)
   for (const entry of world.fileEntries) {
     expect(entry.outcome, `${entry.publicId}: the reference check passed and the dry run was logged`).toBe('DRY_RUN')
     expect(entry.lookup, `${entry.publicId}: no failed reference read`).toBeUndefined()
@@ -251,9 +252,11 @@ it('[SEC-DEL-INT-ALLOW] Deleting an account removes the account, its data, its l
   expect(report.data, 'the report is kept, without the id and with the name').toEqual({ user_id: null, user_id_name: world.agentName })
   expect(await count('listing_inquiries', 'id', world.inquiryId), 'the inquiry is kept').toBe(1)
 
-  // the company goes with its creator; the second agent stays, outside any company
-  expect(await count('companies', 'id', world.companyId), 'the company is gone').toBe(0)
-  expect((await profileOf(world.second.id))?.company_id, 'the second agent keeps their profile with no company').toBeNull()
+  // the company outlives its creator (Task 949, O949-1): it stays with no creator, and the second agent stays in it
+  const company = await run.admin.from('companies').select('created_by').eq('id', world.companyId)
+  expect(company.error, 'the company is readable').toBeNull()
+  expect(company.data, 'the company is kept, with no creator').toEqual([{ created_by: null }])
+  expect((await profileOf(world.second.id))?.company_id, 'the second agent keeps their company').toBe(world.companyId)
 })
 
 it('[SEC-DEL-INT-OTHERS] Deleting an account removes the account, its data, its listings and their files for every role, in one database transaction', async () => {

@@ -17,6 +17,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { internalFiles } from './lib/internal-paths.mjs'
+import { isOgImageRoute } from './lib/og-image-route.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const REGISTRY_PATH = 'scripts/mobile-adaptation-patterns.json'
@@ -207,7 +208,8 @@ function runGate(base, head) {
   const files = changedFiles(base, head)
   const clipping = []
   for (const rel of files) {
-    if (isUiPath(rel)) clipping.push(...clippingProblems(rel, addedLines(base, head, rel)))
+    // Task 1225: a route that next/og draws into an image is no page UI (the renderer clamps its card), so it is not scanned.
+    if (isUiPath(rel) && !isOgImageRoute(rel)) clipping.push(...clippingProblems(rel, addedLines(base, head, rel)))
   }
   // Every active kickoff, not only the changed ones, and as it is on disk: a record that is missing from an unchanged
   // kickoff, or from work not yet committed, is found by the same run locally and in CI.
@@ -243,6 +245,14 @@ function verify() {
   const testPass = !isUiPath('src/components/admin/__tests__/Mobile.test.tsx')
   console.log(`${testPass ? 'GREEN' : 'FAIL '} component tests are outside the UI source diff scan`)
   ok &&= testPass
+  const ogRoute = 'src/app/[locale]/(site)/listings/[slug]/og.png/route.tsx'
+  const ogPass = isUiPath(ogRoute) && !(isUiPath(ogRoute) && !isOgImageRoute(ogRoute))
+  console.log(`${ogPass ? 'GREEN' : 'FAIL '} an Open Graph image route is outside the clipping scan`)
+  ok &&= ogPass
+  const pagePath = 'src/app/[locale]/page.tsx'
+  const pagePass = isUiPath(pagePath) && !isOgImageRoute(pagePath) && clippingProblems(pagePath, ['<Text lineClamp={2}>Name</Text>']).some((p) => p.rule === 'line-clamp')
+  console.log(`${pagePass ? 'GREEN' : 'FAIL '} a page with lineClamp beside an Open Graph image route is still scanned and rejected`)
+  ok &&= pagePass
   const registry = readRegistry()
   const missing = kickoffProblems('tasks/Sprints/Sprint_90_kickoff_prompt_Task_920.md', '# task', registry)
   const missingPass = missing.some((p) => p.rule === 'missing-record')

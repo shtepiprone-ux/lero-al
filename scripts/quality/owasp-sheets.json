@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "8d7da8286b98b3f3b4a7fa4f83ec1e00196463ae",
- "fetchedOn": "2026-12-18T11:18:42.182Z",
+ "commit": "f18e985f86a53ca88406b45c758af2252c5432bc",
+ "fetchedOn": "2026-12-18T12:49:11.287Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -589,7 +589,7 @@
    "name": "Nodejs_Security",
    "file": "Nodejs_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html",
-   "sha": "3178de1d202388dcc73155236fe9172cfbe1a178",
+   "sha": "96d17728ee137d311cd263aaadad907e324a93eb",
    "title": "NodeJS Security Cheat Sheet"
   },
   {

@@ -28,7 +28,7 @@ const ADMIN_RECORD_TABLES: Record<string, string> = {
   role_permission_events: 'the permission change history, read by the admin permissions screen',
   support_tickets: 'the support desk, created and read by staff',
   support_ticket_events: 'the support desk history, read by the admin support page',
-  user_change_log: 'the user change history, read by the admin user page',
+  // Task 994: `user_change_log` left this list: the cabinet action `upgradeToAgent` writes it too, so it is no longer written only by the admin code
 }
 
 type Files = Record<string, string>

@@ -185,5 +185,11 @@
   "src/components/admin/LocationFormDialogView.tsx",
   "src/modules/listings/components/ListingReportDialog.tsx",
   "src/modules/listings/components/ClearRecentlyViewedButton.tsx",
-  "src/app/[locale]/(site)/auth/verified/VerifiedCard.tsx"
+  "src/app/[locale]/(site)/auth/verified/VerifiedCard.tsx",
+  "src/modules/cabinet/components/ProfileTab.tsx",
+  "src/modules/cabinet/components/AgentUpgradeDialogView.tsx",
+  "src/modules/cabinet/components/CabinetCompanyField.tsx",
+  "src/modules/cabinet/components/AddCompanyModalView.tsx",
+  "src/components/admin/AdminUserAvatarField.tsx",
+  "src/modules/cabinet/components/CabinetPasswordSection.tsx"
 ]

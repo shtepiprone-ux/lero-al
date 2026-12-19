@@ -76,6 +76,12 @@ vi.mock('@/modules/admin/actions', () => ({
   removeUserAvatar: vi.fn(),
 }))
 
+// Task 994: the admin form picks an agent's company from the listed companies
+const LISTED_COMPANIES = [{ id: 'co-001', name: 'Tirana Real Estate Group' }, { id: 'co-002', name: 'Durrës Homes' }]
+vi.mock('@/modules/companies/hooks/useCompanies', () => ({
+  useCompanies: () => ({ companies: LISTED_COMPANIES, loading: false, refetch: vi.fn() }),
+}))
+
 const mockClearRow = vi.fn()
 const mockClearEntity = vi.fn()
 vi.mock('@/modules/admin/actions/clearHistory', () => ({
@@ -136,6 +142,9 @@ function renderProfile({ user = USER, isAdmin = true, canClearHistory = true, ca
 }
 
 /** A Mantine `Select` is labelled twice (input + listbox); the control under test is the input. */
+/** Task 994: the label of an agent's company select (the free-text field of a developer keeps the asterisk) */
+const COMPANY_LABEL = t.fields.company_name.replace(' *', '')
+
 function getSelectInput(label: string): HTMLInputElement {
   const input = screen.getAllByLabelText(label).find(el => el.tagName === 'INPUT')
   if (!input) throw new Error(`no select input labelled "${label}"`)
@@ -391,9 +400,11 @@ describe('AdminUserProfile (T1–T9)', () => {
     renderProfile()
     enterEditMode()
 
-    for (const label of [t.fields.first_name, t.fields.last_name, t.fields.phone, t.fields.city, t.fields.company_name]) {
+    for (const label of [t.fields.first_name, t.fields.last_name, t.fields.phone, t.fields.city]) {
       expect(screen.getByLabelText(label)).toBeTruthy()
     }
+    // Task 994: an agent's company is a pick from the list, and optional (no asterisk)
+    expect(getSelectInput(COMPANY_LABEL)).toBeTruthy()
   })
 
   it('T11 — view mode shows the stored city and its region', () => {
@@ -447,17 +458,17 @@ describe('AdminUserProfile — fields driven by watched values (Task 953)', () =
   it('a business account shows the company fields; switching it to private hides them and saves them empty', async () => {
     renderProfile()
     enterEditMode()
-    expect(screen.getByLabelText(t.fields.company_name)).toBeTruthy()
+    expect(getSelectInput(COMPANY_LABEL)).toBeTruthy()
 
     fireEvent.click(getSelectInput(t.fields.profile_type.replace(' *', '')))
     fireEvent.click(await screen.findByRole('option', { name: t.profile_types.private }))
-    await waitFor(() => expect(screen.queryByLabelText(t.fields.company_name)).toBeNull())
+    await waitFor(() => expect(screen.queryByLabelText(COMPANY_LABEL)).toBeNull())
 
     fireEvent.click(screen.getByRole('button', { name: t.actions.save }))
     await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
     expect(mockUpdate).toHaveBeenCalledWith(
       USER.id,
-      expect.objectContaining({ profileType: 'private', companyName: '', website: '', position: '' }),
+      expect.objectContaining({ profileType: 'private', companyName: undefined, website: '', position: '' }),
     )
   })
 
@@ -550,15 +561,15 @@ describe('AdminUserProfile — every code of the two profile actions is translat
   const literalCodes = (text: string) => [...text.matchAll(/return \{ error: '([A-Za-z_]+)' \}/g)].map((m) => m[1])
 
   /** the codes updateUserProfileFull returns; 'Forbidden' and 'Unauthorized' also come from `{ error: viewer.reason === 'lookup_failed' ? 'Forbidden' : 'Unauthorized' }` */
-  const UPDATE_CODES = ['Forbidden', 'Unauthorized', 'invalid_phone', 'name_too_long', 'invalid_status', 'invalid_suspension', 'invalid_website', 'company_name_too_long', 'position_too_long', 'update_failed', 'access_sync_failed']
+  const UPDATE_CODES = ['Forbidden', 'Unauthorized', 'invalid_phone', 'name_too_long', 'invalid_status', 'invalid_suspension', 'invalid_website', 'company_name_too_long', 'invalid_company', 'position_too_long', 'update_failed', 'access_sync_failed']
   /** the codes createAdminUser returns */
-  const CREATE_CODES = ['invalid_phone', 'name_too_long', 'forbidden', 'invalid_website', 'company_name_too_long', 'position_too_long', 'email_already_exists', 'create_failed', 'create_profile_failed']
+  const CREATE_CODES = ['invalid_phone', 'name_too_long', 'forbidden', 'invalid_website', 'company_name_too_long', 'invalid_company', 'position_too_long', 'email_already_exists', 'create_failed', 'create_profile_failed']
   const sav = t.save_errors
   /** the translated text each code must show */
   const TEXT: Record<string, string> = {
     Forbidden: sav.forbidden, forbidden: sav.forbidden, Unauthorized: sav.unauthorized,
     invalid_phone: sav.invalid_phone, name_too_long: t.validation.name_too_long, invalid_status: sav.invalid_status, invalid_suspension: sav.invalid_suspension,
-    invalid_website: sav.invalid_website, company_name_too_long: t.validation.company_name_too_long, position_too_long: t.validation.position_too_long,
+    invalid_website: sav.invalid_website, company_name_too_long: t.validation.company_name_too_long, invalid_company: sav.invalid_company, position_too_long: t.validation.position_too_long,
     update_failed: sav.update_failed, access_sync_failed: sav.access_sync_failed,
     email_already_exists: sav.email_already_exists, create_failed: sav.create_failed, create_profile_failed: sav.create_profile_failed,
   }
@@ -578,7 +589,7 @@ describe('AdminUserProfile — every code of the two profile actions is translat
     const texts: Record<string, string> = {
       Forbidden: u.save_errors.forbidden, forbidden: u.save_errors.forbidden, Unauthorized: u.save_errors.unauthorized,
       invalid_phone: u.save_errors.invalid_phone, name_too_long: u.validation.name_too_long, invalid_status: u.save_errors.invalid_status, invalid_suspension: u.save_errors.invalid_suspension,
-      invalid_website: u.save_errors.invalid_website, company_name_too_long: u.validation.company_name_too_long, position_too_long: u.validation.position_too_long,
+      invalid_website: u.save_errors.invalid_website, company_name_too_long: u.validation.company_name_too_long, invalid_company: u.save_errors.invalid_company, position_too_long: u.validation.position_too_long,
       update_failed: u.save_errors.update_failed, access_sync_failed: u.save_errors.access_sync_failed,
       email_already_exists: u.save_errors.email_already_exists, create_failed: u.save_errors.create_failed, create_profile_failed: u.save_errors.create_profile_failed,
     }
@@ -852,5 +863,49 @@ describe('AdminUserProfile — the change history names the field (Task 998 AC8)
     const texts = [history.verification, history.verified, history.not_verified]
     for (const text of texts) expect(typeof text === 'string' && text.trim().length > 2).toBe(true)
     expect(new Set(texts).size).toBe(3)
+  })
+})
+
+// Task 994 (AC7): an agent's company is optional and one of the list; a developer still names a company in free text
+describe('AdminUserProfile — the company of an agent is a pick from the list (Task 994)', () => {
+  async function saveWithFirstName() {
+    fireEvent.change(screen.getByLabelText(t.fields.first_name), { target: { value: 'Besnik' } })
+    fireEvent.click(screen.getByRole('button', { name: t.actions.save }))
+  }
+
+  it('an agent without a company saves: no company name is required and none is sent as the company', async () => {
+    renderProfile({ user: { ...USER, company_id: null, company_name: '' } })
+    enterEditMode()
+    await saveWithFirstName()
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+    expect(mockUpdate).toHaveBeenCalledWith(USER.id, expect.objectContaining({ profileType: 'agent', companyId: null }))
+    expect(screen.queryByText(t.validation.company_name_required)).toBeNull()
+  })
+
+  it('an agent saves the listed company that was picked', async () => {
+    renderProfile({ user: { ...USER, company_id: null } })
+    enterEditMode()
+    fireEvent.click(getSelectInput(COMPANY_LABEL))
+    fireEvent.click(await screen.findByRole('option', { name: 'Durrës Homes' }))
+    await saveWithFirstName()
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1))
+    expect(mockUpdate).toHaveBeenCalledWith(USER.id, expect.objectContaining({ profileType: 'agent', companyId: 'co-002' }))
+  })
+
+  it('the select offers the listed companies only (the options are the list the page read)', async () => {
+    renderProfile({ user: { ...USER, company_id: null } })
+    enterEditMode()
+    fireEvent.click(getSelectInput(COMPANY_LABEL))
+    const names = (await screen.findAllByRole('option')).map((o) => o.textContent)
+    expect(names).toEqual(expect.arrayContaining(LISTED_COMPANIES.map((c) => c.name)))
+  })
+
+  it('a developer still names the company in free text: an empty name is refused before anything is sent', async () => {
+    renderProfile({ user: { ...USER, role: 'user', user_type: 'developer', company_id: null, company_name: '' } })
+    enterEditMode()
+    expect(screen.getByLabelText(t.fields.company_name)).toBeTruthy()
+    await saveWithFirstName()
+    expect(await screen.findByText(t.validation.company_name_required)).toBeTruthy()
+    expect(mockUpdate).not.toHaveBeenCalled()
   })
 })

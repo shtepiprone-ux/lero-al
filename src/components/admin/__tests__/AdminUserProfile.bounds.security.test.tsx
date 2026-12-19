@@ -56,7 +56,7 @@ vi.mock('@/lib/auth/browser', () => ({ signInWithGoogleIdToken: vi.fn() }))
 vi.mock('@/modules/currency/hooks/useCurrencies', () => ({ useCurrencies: () => ({ currencies: [] }) }))
 vi.mock('@/components/shared/LocationCombobox', () => ({ LocationCombobox: () => null }))
 vi.mock('@/components/shared/Combobox', () => ({ Combobox: () => null }))
-vi.mock('@/components/admin/AdminUserAvatar', () => ({ AdminUserAvatar: () => null }))
+vi.mock('@/components/admin/AdminUserAvatarField', () => ({ AdminUserAvatarField: () => null }))
 vi.mock('@/modules/cabinet/components/CabinetPasswordSection', () => ({ CabinetPasswordSection: () => null }))
 
 import { AdminUserProfile } from '../AdminUserProfile'
@@ -166,11 +166,12 @@ describe('AdminUserProfile and ProfileTab', () => {
       cleanup()
     }
 
+    // Task 994: the cabinet save no longer writes a company name, so `updateCabinetProfile` never answers `company_name_too_long`; an answer of that code is no longer a field error there
     mocks.updateCabinetProfile.mockResolvedValue({ error: 'company_name_too_long' })
     renderCabinetTab()
     fireEvent.click(screen.getByRole('button', { name: cabinet.save_changes }))
-    expect(await screen.findByText(cabinet.error_company_name_too_long)).toBeTruthy()
-    expect(screen.queryByText(cabinet.error_saving), 'not the generic text').toBeNull()
+    expect(await screen.findByText(cabinet.error_saving), 'the generic text').toBeTruthy()
+    expect(screen.queryByText(cabinet.error_company_name_too_long), 'no company-name error on the cabinet tab').toBeNull()
     expect(screen.queryByText(cabinet.profile_updated), 'not the success text').toBeNull()
   })
 })

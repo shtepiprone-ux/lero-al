@@ -42,6 +42,9 @@ function resolveTitleParams(templateId: string, params: Record<string, unknown>)
   switch (templateId) {
     case 'saved_search_match':
       return { searchName: typeof params.searchName === 'string' ? params.searchName : '' }
+    case 'company_added_active':
+    case 'company_added_pending':
+      return { companyName: typeof params.companyName === 'string' ? params.companyName : '' }
     case 'price_change':
     case 'listing_inquiry':
     case 'listing_inquiry_email_failed':

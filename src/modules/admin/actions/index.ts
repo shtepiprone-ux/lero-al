@@ -15,6 +15,7 @@ import { routing } from '@/i18n/routing'
 import { assertPermission, hasPermission, roleHasPermission } from '@/lib/auth/permissions'
 import type { AccessKey } from '@/lib/auth/adminPages'
 import { createNotification } from '@/modules/notifications/lib/createNotification'
+import { isListedCompanyStatus } from '@/modules/companies/lib/companyStatus'
 import { orContains } from '@/lib/postgrest/escape'
 import { safeExternalUrl } from '@/lib/security/safeUrl'
 import { isCmsBodyEmpty } from '@/modules/cms/lib/isCmsBodyEmpty'
@@ -526,6 +527,22 @@ function normalizeWebsite(raw: string | undefined, isBusiness: boolean): string 
   return safe !== null && safe.length <= MAX_PROFILE_WEBSITE_LENGTH ? safe : 'invalid'
 }
 
+const COMPANY_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Task 994: an agent's company is one of the list. The id comes from the browser, so it is a selector only: it must be an id of the stored form and name a company that is
+ * Active or Verified, or the company the account already holds (a Pending, Suspended or Archived company stays on the account it was linked to until staff change it).
+ * Returns the id to store, `null` for no company, or `'invalid'`.
+ */
+async function agentCompanyChoice(db: ReturnType<typeof createAdminClient>, requested: unknown, storedCompanyId: string | null): Promise<string | null | 'invalid'> {
+  if (requested === undefined || requested === null) return null
+  if (typeof requested !== 'string' || !COMPANY_UUID_RE.test(requested)) return 'invalid'
+  if (requested === storedCompanyId) return requested
+  const { data, error } = await db.from('companies').select('id, status').eq('id', requested).maybeSingle()
+  if (error || !data || !isListedCompanyStatus(data.status)) return 'invalid'
+  return requested
+}
+
 export async function updateUserProfileFull(
   userId: string,
   data: {
@@ -536,6 +553,8 @@ export async function updateUserProfileFull(
     whatsapp?: string
     locationId: number
     companyName?: string
+    /** Task 994: an agent's company, a pick from the list (`companies.id`); ignored for every other profile type */
+    companyId?: string | null
     companyLogoUrl?: string
     website?: string
     position?: string
@@ -590,11 +609,14 @@ export async function updateUserProfileFull(
   if (companyLogoUrl !== null && !isTrustedImageUrl(companyLogoUrl)) return { error: 'update_failed' }
 
   const db = createAdminClient()
-  const { data: oldUser, error: oldUserError } = await db.from('users').select('role, user_type, status').eq('id', userId).single()
+  const { data: oldUser, error: oldUserError } = await db.from('users').select('role, user_type, status, company_id').eq('id', userId).single()
   if (oldUserError || !oldUser) {
     console.error('updateUserProfileFull: the account could not be read', { code: oldUserError?.code, userId })
     return { error: 'update_failed' }
   }
+  // Task 994: an agent's company is one of the list; every other profile type holds none
+  const companyChoice = data.profileType === 'agent' ? await agentCompanyChoice(db, data.companyId, (oldUser.company_id as string | null) ?? null) : null
+  if (companyChoice === 'invalid') return { error: 'invalid_company' }
   // Task 923 R66 (b): deactivating or reactivating an account needs `users.soft_delete` on every path, as deactivateUser / reactivateUser do. This form used to set
   // `inactive` (and lift it) for any moderator, so the permission could be skipped by going through the full profile form.
   // eslint-disable-next-line no-restricted-syntax -- user status, not listing status
@@ -612,6 +634,7 @@ export async function updateUserProfileFull(
     block_reason: data.status === 'blocked' ? (data.blockReason ?? null) : null,
     suspended_until: data.status === 'blocked' ? (data.suspendedUntil ?? null) : null,
     company_name: isBusiness ? (data.companyName ?? null) : null,
+    company_id: companyChoice,
     company_logo_url: companyLogoUrl,
     website,
     position: isBusiness ? (data.position ?? null) : null,
@@ -676,6 +699,8 @@ export async function createAdminUser(data: {
   whatsapp?: string
   locationId: number
   companyName?: string
+  /** Task 994: an agent's company, a pick from the list; ignored for every other profile type */
+  companyId?: string | null
   website?: string
   position?: string
   yearStarted?: number | null
@@ -703,6 +728,9 @@ export async function createAdminUser(data: {
   if (isBusiness && !isProfileCompanyFieldWithinBound(data.position)) return { error: 'position_too_long' }
   const db = createAdminClient()
   const { role, user_type } = profileTypeToDb(data.profileType)
+  // Task 994: an agent's company is one of the list, checked before the Auth account is created
+  const companyChoice = data.profileType === 'agent' ? await agentCompanyChoice(db, data.companyId, null) : null
+  if (companyChoice === 'invalid') return { error: 'invalid_company' }
 
   // Task 923 R159 (R66 (i), owner D93): a staff-made account is created by an invitation. The e-mailed link signs the person in and opens the set-password page; no temporary password exists.
   const { data: authData, error: authError } = await db.auth.admin.inviteUserByEmail(data.email, {
@@ -730,6 +758,7 @@ export async function createAdminUser(data: {
     status: 'active',
     is_verified: false,
     company_name: isBusiness ? (data.companyName ?? null) : null,
+    company_id: companyChoice,
     website,
     position:     isBusiness ? (data.position ?? null) : null,
     year_started: isBusiness ? (data.yearStarted ?? null) : null,

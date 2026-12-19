@@ -49,7 +49,7 @@ export type TicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed'
 export type VerificationStatus = 'pending' | 'approved' | 'rejected'
 export type ReportReason = 'spam' | 'fraud' | 'duplicate' | 'wrong_category' | 'offensive' | 'other'
 export type ReportStatus = 'pending' | 'reviewed' | 'resolved' | 'dismissed'
-export type NotificationType = 'new_message' | 'saved_search_match' | 'listing_status_change' | 'support_reply' | 'listing_expires_soon' | 'agent_verified' | 'marketing' | 'report_outcome' | 'price_change'
+export type NotificationType = 'new_message' | 'saved_search_match' | 'listing_status_change' | 'support_reply' | 'listing_expires_soon' | 'agent_verified' | 'marketing' | 'report_outcome' | 'price_change' | 'company_status'
 export type ContactStatus = 'new' | 'in_progress' | 'closed'
 export type ListingInquiryStatus = 'new' | 'read' | 'archived'
 
@@ -162,7 +162,14 @@ export interface Company {
   name: string
   logo_url: string | null
   created_at: string
+  /** Task 949: pending, active, verified, rejected, suspended or archived (optional: only the reads that select it carry it) */
+  status?: CompanyStatus
+  /** Task 994: the company's phone (E.164) and city; null for the two Verified test companies. `getCompanies` does not select them: a visitor's list needs only the name and the status. */
+  phone?: string | null
+  location_id?: number | null
 }
+
+export type CompanyStatus = 'pending' | 'active' | 'verified' | 'rejected' | 'suspended' | 'archived'
 
 export interface Collection {
   id: string

@@ -68,4 +68,46 @@ jobs:
       # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
       - name: No refused connection
         if: always()
-        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log --run-check-follows
+
+  # Task 1231: this workflow has one audit job, so no other job of this run can explain a drop of Harden-Runner's own API.
+  # The run check judges the drops the job left to it, with the lookups of the latest completed ci.yml run on main as well.
+  # It gates nothing either: a red run is the same mail.
+  required:
+    name: Run check
+    runs-on: ubuntu-24.04
+    if: always()
+    needs: [dependencies]
+    timeout-minutes: 5
+    permissions:
+      actions: read # the jobs of this run and of the latest ci.yml run, and their logs
+      contents: read # the checkout
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+            raw.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
+      - name: Egress block in force
+        run: |
+          [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
+          if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi
+          curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
+          for s in chrony chronyd systemd-timesyncd snapd.socket snapd.service; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
+          if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "22.22.3"
+      - name: No refused connection
+        if: always()
+        env:
+          RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/quality/harden-runner-drops.mjs --run-jobs "$RUN_ID" --agent-log /home/agent/agent.log --lookups-from-workflow ci.yml

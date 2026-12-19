@@ -1,25 +1,22 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { Alert, Button, FileInput, Stack, Text, TextInput } from '@mantine/core'
+import { Alert, Button, FileInput, Input, Stack, TextInput } from '@mantine/core'
 import { MantineModal } from '@/design-system/mantine/patterns/MantineModal'
 import { MantineDialogSections, MantineDialogSection } from '@/design-system/mantine/patterns/MantineDialogSections'
 import { MantineDialogFooter } from '@/design-system/mantine/patterns/MantineDialogFooter'
-import { PhoneField } from '@/components/shared/PhoneField'
-import type { PhoneFieldValue } from '@/components/shared/PhoneField'
 import { LocationCombobox } from '@/components/shared/LocationCombobox'
 import type { LocationOption } from '@/components/shared/LocationCombobox'
 
-/** the four required fields of a new company, in the order the modal shows them (name, logo, phone, city) */
+/** the three required fields of a new company, in the order the modal shows them (name, logo, city) */
 export interface AddCompanyValues {
   name: string
   logo: File | null
-  phone: PhoneFieldValue
   locationId: number | null
 }
 
 /** the error text of each field, already translated; the route's code of the failed request lands under the field it names */
-export type AddCompanyErrors = Partial<Record<'name' | 'logo' | 'phone' | 'locationId', string>>
+export type AddCompanyErrors = Partial<Record<'name' | 'logo' | 'locationId', string>>
 
 export interface AddCompanyModalViewProps {
   opened: boolean
@@ -38,7 +35,7 @@ export interface AddCompanyModalViewProps {
 const LOGO_ACCEPT = 'image/jpeg,image/png,image/webp'
 
 /**
- * Presentational View of the "Add a company" modal (Task 994). One object (the company), one action (Add); the fields in the order name, logo, phone, city, all required,
+ * Presentational View of the "Add a company" modal (Task 994). One object (the company), one action (Add); the fields in the order name, logo, city, all required,
  * each error under its own field. A structured `MantineModal` (centred from 640px, a bottom sheet below) with the canonical two-button footer. It holds no state and calls
  * no action: the container owns the values and the request.
  */
@@ -81,23 +78,19 @@ export function AddCompanyModalView({ opened, values, errors, formError, cities,
               error={errors.logo}
               disabled={submitting}
             />
-            <PhoneField
-              label={`${t('company_add_phone')} *`}
-              value={values.phone.e164}
-              onChange={value => onFieldChange('phone', value)}
-              error={errors.phone}
-            />
-            <Stack gap="tight">
-              <Text component="span" id="add-company-city-label" size="sm" fw={500}>{`${t('company_add_city')} *`}</Text>
+            {/* the theme's label (`InputWrapper`, weight 600, gray-7, no asterisk); the control's accessible name is the same text, passed as the placeholder (`triggerAriaLabel`),
+                as in `ListingFormShellView` */}
+            <Input.Wrapper labelElement="div" label={t('company_add_city')}>
               <LocationCombobox
                 locations={cities}
                 value={values.locationId ? String(values.locationId) : ''}
                 onChange={id => onFieldChange('locationId', id ? Number(id) : null)}
+                placeholder={t('company_add_city')}
                 error={errors.locationId}
                 disabled={submitting}
                 portal
               />
-            </Stack>
+            </Input.Wrapper>
           </Stack>
         </MantineDialogSection>
       </MantineDialogSections>

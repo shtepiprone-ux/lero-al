@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Task 994 (AC3): POST /api/cabinet/companies — an agent adds a company (name, logo, phone, city) and is linked to it at once.
+ * Task 994 (AC3): POST /api/cabinet/companies — an agent adds a company (name, logo, city) and is linked to it at once.
  *  - SEC-994-COMPANY-ALLOW: an agent with a confirmed e-mail adds a company: a unique name is Active, a similar one Pending, the agent is linked, one notification says which;
  *  - SEC-994-COMPANY-DENY: a private person, staff, an unconfirmed e-mail, a signed-out caller and an agent over the limit are refused before anything is uploaded or written.
  * The route is called directly, as the browser can call it: the page's hidden button proves nothing.
@@ -59,17 +59,25 @@ const PNG = pngOf(100, 100)
 const HOUR = 60 * 60 * 1000
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
 
-const GOOD = { name: 'Nova Homes', phone: '+355691234567', locationId: '5' }
+const GOOD = { name: 'Nova Homes', locationId: '5' }
 
-interface Parts { name?: string | null; phone?: string | null; locationId?: string | null; file?: Blob | null; type?: string; contentLength?: string | null }
+interface Parts {
+  name?: string | null
+  locationId?: string | null
+  file?: Blob | null
+  type?: string
+  contentLength?: string | null
+  /** form fields the route never reads (Task 994 Revision 1, R1-1: a company phone sent anyway) */
+  extra?: Record<string, string>
+}
 
 /** the request a browser sends: a multipart body, with the length header a real server request always carries */
 async function request(parts: Parts = {}) {
   const fd = new FormData()
   const p = { ...GOOD, ...parts }
   if (p.name !== null) fd.append('name', p.name)
-  if (p.phone !== null) fd.append('phone', p.phone)
   if (p.locationId !== null) fd.append('locationId', p.locationId)
+  for (const [key, value] of Object.entries(parts.extra ?? {})) fd.append(key, value)
   const file = parts.file === undefined ? new Blob([PNG], { type: 'image/png' }) : parts.file
   if (file) fd.append('logo', new File([file], 'logo.png', { type: parts.type ?? file.type }))
   const wire = new Response(fd)
@@ -123,12 +131,24 @@ describe('[SEC-994-COMPANY-ALLOW] an agent adds a company', () => {
     expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
     expect(uploads).toEqual([{ mime: 'image/png', folder: `companies/${id}` }])
     const row = db.tables.companies.find((c) => c.id === id)!
-    expect(row).toMatchObject({ name: 'Nova Homes', phone: '+355691234567', location_id: 5, created_by: 'agent-1', status: 'active' })
+    expect(row).toMatchObject({ name: 'Nova Homes', location_id: 5, created_by: 'agent-1', status: 'active' })
     expect(row.logo_url).toContain(`companies/${id}`)
-    expect(Object.keys(companyInserts()[0].values as object).sort()).toEqual(['created_by', 'id', 'location_id', 'logo_url', 'name', 'phone', 'status'])
+    expect(Object.keys(companyInserts()[0].values as object).sort()).toEqual(['created_by', 'id', 'location_id', 'logo_url', 'name', 'status'])
     expect(db.tables.users[0].company_id).toBe(id)
     expect(notifications).toHaveLength(1)
     expect(notifications[0]).toMatchObject({ userId: 'agent-1', type: 'company_status', templateId: 'company_added_active', templateParams: { companyName: 'Nova Homes' }, link: '/cabinet' })
+  })
+
+  it.each([
+    ['a valid phone', '+355691234567'],
+    ['a phone that is a link', 'javascript:alert(1)'],
+    ['an empty phone', ''],
+  ])('%s sent in the form is never read: the insert holds no phone key (Revision 1, R1-1)', async (_label, phone) => {
+    const { status, body } = await call({ extra: { phone } })
+    expect(status).toBe(200)
+    const values = companyInserts()[0].values as Record<string, unknown>
+    expect(Object.keys(values)).not.toContain('phone')
+    expect(Object.keys(db.tables.companies.find((c) => c.id === body.id)!)).not.toContain('phone')
   })
 
   it.each([
@@ -249,11 +269,6 @@ describe('each missing or bad field answers its own code, and nothing is uploade
     ['a one-letter name', { name: 'A' }, 'name_too_short'],
     ['a blank name', { name: '    ' }, 'name_too_short'],
     ['a 121-letter name', { name: 'a'.repeat(121) }, 'name_too_long'],
-    ['no phone', { phone: null }, 'invalid_phone'],
-    ['a phone without the plus', { phone: '355691234567' }, 'invalid_phone'],
-    ['a phone with spaces', { phone: '+355 69 123 4567' }, 'invalid_phone'],
-    ['a phone that is a link', { phone: 'javascript:alert(1)' }, 'invalid_phone'],
-    ['a too short phone', { phone: '+3556912' }, 'invalid_phone'],
     ['no city', { locationId: null }, 'invalid_location'],
     ['a city that is no number', { locationId: 'tirana' }, 'invalid_location'],
     ['a city with a sign', { locationId: '-5' }, 'invalid_location'],

@@ -1022,6 +1022,149 @@
           ]
         }
       ]
+    },
+    {
+      "id": "cabinet-profile-tab",
+      "component": "src/modules/cabinet/components/ProfileTab.tsx",
+      "stories": [
+        "src/stories/mantine/ProfileTab.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts",
+        "src/design-system/mantine/input-chrome.css"
+      ],
+      "parity": [
+        {
+          "element": "the labels Full Name, Account Type, Company and City: the theme's InputWrapper label (weight 600, gray-7), starting at the same top as the label beside them",
+          "storyExports": [
+            "PrivatePerson",
+            "AgentWithoutCompany",
+            "AgentWithCompany",
+            "AgentWithPendingCompany"
+          ]
+        },
+        {
+          "element": "the agent status: the private person's Become an agent button, the agent's Agent text with its company field, and nothing for staff and a developer",
+          "storyExports": [
+            "PrivatePerson",
+            "AgentWithoutCompany",
+            "Staff",
+            "Developer"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agent-upgrade-dialog-view",
+      "component": "src/modules/cabinet/components/AgentUpgradeDialogView.tsx",
+      "stories": [
+        "src/stories/mantine/AgentUpgradeDialogView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts",
+        "src/design-system/mantine/patterns/MantineModal.tsx",
+        "src/design-system/mantine/patterns/MantineSelect.tsx"
+      ],
+      "parity": [
+        {
+          "element": "the one-way explanation, the optional company select under the theme's label and the Confirm and Cancel buttons in the canonical dialog footer (a bottom sheet below 640px, a centred modal from 640px)",
+          "storyExports": [
+            "Default",
+            "WithCompany",
+            "LongCompanyName",
+            "NoCompanyListed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cabinet-company-field",
+      "component": "src/modules/cabinet/components/CabinetCompanyField.tsx",
+      "stories": [
+        "src/stories/mantine/CabinetCompanyField.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts",
+        "src/design-system/mantine/patterns/MantineSelect.tsx",
+        "src/design-system/mantine/patterns/MantineBadge.tsx"
+      ],
+      "parity": [
+        {
+          "element": "the company select (searchable, clearable) with its Pending badge, which carries its word and not a colour only, and the Add a company button under it",
+          "storyExports": [
+            "NoCompany",
+            "Linked",
+            "LinkedPending",
+            "LongestName"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "add-company-modal-view",
+      "component": "src/modules/cabinet/components/AddCompanyModalView.tsx",
+      "stories": [
+        "src/stories/mantine/AddCompanyModalView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts",
+        "src/design-system/mantine/input-chrome.css",
+        "src/design-system/mantine/patterns/MantineModal.tsx"
+      ],
+      "parity": [
+        {
+          "element": "the labels Company name, Logo and City: the theme's InputWrapper label (weight 600, gray-7), one left edge, no typed asterisk; the city control's accessible name is its label text",
+          "storyExports": [
+            "Empty",
+            "Filled",
+            "EveryFieldInError"
+          ]
+        },
+        {
+          "element": "the error text under each field (name, logo, city) and the alert of a refusal that belongs to no field",
+          "storyExports": [
+            "EveryFieldInError",
+            "NameTaken",
+            "RateLimited"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "admin-user-avatar-field",
+      "component": "src/components/admin/AdminUserAvatarField.tsx",
+      "stories": [
+        "src/stories/patterns/mantine/AdminUserAvatarFieldContainer.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "the avatar field container renders the same avatar, upload button and hint as its View's own Story",
+          "storyExports": [
+            "Default"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cabinet-password-section",
+      "component": "src/modules/cabinet/components/CabinetPasswordSection.tsx",
+      "stories": [
+        "src/stories/patterns/mantine/CabinetPasswordSectionContainer.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "section title, as the sibling CabinetPasswordSectionView title",
+          "storyExports": [
+            "Default"
+          ]
+        }
+      ]
     }
   ]
 }

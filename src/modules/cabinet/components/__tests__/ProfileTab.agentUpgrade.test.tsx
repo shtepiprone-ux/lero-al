@@ -3,7 +3,7 @@
  *  - a private person (`role = user`, `user_type = private`) sees "Become an agent"; an agent sees "Agent" and the company field; staff and a developer see neither;
  *  - the dialog calls `upgradeToAgent` with no company, or with the listed company that was picked, and a refusal shows its own text;
  *  - the add-company modal shows each error under its own field and sends nothing while one stands.
- * The REAL `ProfileTab`, `AgentUpgradeDialogView`, `CabinetCompanyField`, `AddCompanyModalView`, `PhoneField` and `LocationCombobox` render; the doubles are the cabinet server actions,
+ * The REAL `ProfileTab`, `AgentUpgradeDialogView`, `CabinetCompanyField`, `AddCompanyModalView` and `LocationCombobox` render; the doubles are the cabinet server actions,
  * the list of companies, the identity context, the router and the toast.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -157,19 +157,30 @@ describe('ProfileTab — the add-company modal shows each error under its field 
     return await screen.findByRole('dialog')
   }
 
-  it('an empty form shows the name, logo, phone and city errors and sends nothing', async () => {
+  it('an empty form shows the name, logo and city errors, no phone field or error, and sends nothing (Revision 1, R1-1)', async () => {
     const dialog = await openAdd()
     fireEvent.click(within(dialog).getByRole('button', { name: t.company_add_submit }))
     expect(await within(dialog).findByText(t.company_error_name_too_short)).toBeTruthy()
     expect(within(dialog).getByText(t.company_error_logo_required)).toBeTruthy()
-    expect(within(dialog).getByText(t.company_error_phone)).toBeTruthy()
     expect(within(dialog).getByText(t.company_error_city)).toBeTruthy()
+    expect(within(dialog).queryByText(/phone/i), 'no company phone anywhere in the modal').toBeNull()
+    expect(within(dialog).queryByLabelText(/phone/i)).toBeNull()
     expect(mocks.fetch, 'nothing is sent while a field is in error').not.toHaveBeenCalled()
+  })
+
+  it('the city control is found by the city label, and no label of the modal ends in an asterisk (Revision 1, R1-2)', async () => {
+    const dialog = await openAdd()
+    const city = within(dialog).getByLabelText(t.company_add_city)
+    expect(city.tagName).toBe('INPUT')
+    expect(city.getAttribute('aria-haspopup'), 'the city control is the listbox trigger').toBe('listbox')
+    expect(within(dialog).getByRole('textbox', { name: t.company_add_city }), 'the control accessible name is the label text').toBe(city)
+    const typed = Array.from(dialog.querySelectorAll('*')).filter((el) => el.children.length === 0 && (el.textContent ?? '').trim().endsWith('*'))
+    expect(typed.map((el) => el.textContent), 'the theme owns the required-field policy: no hand-typed asterisk').toEqual([])
   })
 
   it('a name of one character is its own error; the other fields keep theirs', async () => {
     const dialog = await openAdd()
-    fireEvent.change(within(dialog).getByLabelText(new RegExp('^' + t.company_add_name)), { target: { value: 'A' } })
+    fireEvent.change(within(dialog).getByLabelText(t.company_add_name), { target: { value: 'A' } })
     fireEvent.click(within(dialog).getByRole('button', { name: t.company_add_submit }))
     expect(await within(dialog).findByText(t.company_error_name_too_short)).toBeTruthy()
     expect(mocks.fetch).not.toHaveBeenCalled()

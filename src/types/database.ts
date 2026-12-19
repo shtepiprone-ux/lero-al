@@ -164,8 +164,7 @@ export interface Company {
   created_at: string
   /** Task 949: pending, active, verified, rejected, suspended or archived (optional: only the reads that select it carry it) */
   status?: CompanyStatus
-  /** Task 994: the company's phone (E.164) and city; null for the two Verified test companies. `getCompanies` does not select them: a visitor's list needs only the name and the status. */
-  phone?: string | null
+  /** Task 994: the company's city; null for the two Verified test companies. A company has no phone (owner, 2026-12-19). `getCompanies` does not select it: a visitor's list needs only the name and the status. */
   location_id?: number | null
 }
 

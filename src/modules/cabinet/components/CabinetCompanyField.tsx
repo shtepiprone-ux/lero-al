@@ -7,9 +7,7 @@ import { Alert, Button, Group, Stack, Text } from '@mantine/core'
 import { toast } from '@/lib/toast'
 import { MantineSelect } from '@/design-system/mantine/patterns/MantineSelect'
 import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
-import type { PhoneFieldValue } from '@/components/shared/PhoneField'
 import type { LocationOption } from '@/components/shared/LocationCombobox'
-import { validateNationalPhone } from '@/lib/phone'
 import { setCabinetCompany } from '@/modules/cabinet/actions/agent'
 import { useCompanies } from '@/modules/companies/hooks/useCompanies'
 import { isPendingCompanyStatus } from '@/modules/companies/lib/companyStatus'
@@ -67,8 +65,7 @@ export function CabinetCompanyFieldView({ companies, loading, value, saving, err
   )
 }
 
-const EMPTY_PHONE: PhoneFieldValue = { national: '', dialCode: '+355', iso2: 'AL', e164: '' }
-const EMPTY_VALUES: AddCompanyValues = { name: '', logo: null, phone: EMPTY_PHONE, locationId: null }
+const EMPTY_VALUES: AddCompanyValues = { name: '', logo: null, locationId: null }
 const LOGO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_LOGO_BYTES = 2 * 1024 * 1024
 
@@ -118,7 +115,7 @@ export function CabinetCompanyField({ companyId, cities }: Props) {
     setAdding(true)
   }
 
-  function checkValues(): { errors: AddCompanyErrors; phone: string | null } {
+  function checkValues(): AddCompanyErrors {
     const found: AddCompanyErrors = {}
     const name = values.name.trim()
     if (name.length < 2) found.name = t('company_error_name_too_short')
@@ -126,25 +123,19 @@ export function CabinetCompanyField({ companyId, cities }: Props) {
     if (!values.logo) found.logo = t('company_error_logo_required')
     else if (!LOGO_TYPES.includes(values.logo.type)) found.logo = t('company_error_logo_type')
     else if (values.logo.size > MAX_LOGO_BYTES) found.logo = t('company_error_logo_size')
-    let phone: string | null = null
-    if (values.phone.national) {
-      const r = validateNationalPhone({ iso2: values.phone.iso2, dialCode: values.phone.dialCode, rawNational: values.phone.national })
-      if (r.ok) phone = r.e164
-    }
-    if (!phone) found.phone = t('company_error_phone')
     if (!values.locationId) found.locationId = t('company_error_city')
-    return { errors: found, phone }
+    return found
   }
 
   /** the route's code lands under the field it names; a code that names no field is the form's own alert */
   function applyServerError(code: string | undefined) {
     const field: Record<string, keyof AddCompanyErrors> = {
-      name_too_short: 'name', name_too_long: 'name', name_taken: 'name', invalid_phone: 'phone', invalid_location: 'locationId',
+      name_too_short: 'name', name_too_long: 'name', name_taken: 'name', invalid_location: 'locationId',
       no_file: 'logo', invalid_type: 'logo', file_empty: 'logo', file_too_large: 'logo', invalid_dimensions: 'logo',
     }
     const text: Record<string, string> = {
       name_too_short: t('company_error_name_too_short'), name_too_long: t('company_error_name_too_long'), name_taken: t('company_error_name_taken'),
-      invalid_phone: t('company_error_phone'), invalid_location: t('company_error_city'), no_file: t('company_error_logo_required'),
+      invalid_location: t('company_error_city'), no_file: t('company_error_logo_required'),
       invalid_type: t('company_error_logo_type'), file_empty: t('company_error_logo_type'), file_too_large: t('company_error_logo_size'),
       invalid_dimensions: t('company_error_logo_dimensions'), rate_limited: t('company_error_rate_limited'),
       forbidden: t('company_error_forbidden'), email_unconfirmed: t('company_error_forbidden'), unauthenticated: t('company_error_forbidden'),
@@ -158,11 +149,10 @@ export function CabinetCompanyField({ companyId, cities }: Props) {
   async function handleSubmit() {
     setFormError(null)
     const checked = checkValues()
-    setErrors(checked.errors)
-    if (Object.keys(checked.errors).length > 0 || !checked.phone || !values.logo || !values.locationId) return
+    setErrors(checked)
+    if (Object.keys(checked).length > 0 || !values.logo || !values.locationId) return
     const body = new FormData()
     body.append('name', values.name.trim())
-    body.append('phone', checked.phone)
     body.append('locationId', String(values.locationId))
     body.append('logo', values.logo)
     setSubmitting(true)

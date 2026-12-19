@@ -4,7 +4,7 @@ import { useState, useMemo, useTransition, useCallback, useEffect, type ReactNod
 import { useTranslations } from 'next-intl'
 import { toast } from '@/lib/toast'
 import { CheckCircle2, AlertCircle, Trash2, AlertTriangle } from 'lucide-react'
-import { Alert, Box, Button, Flex, Group, Paper, SimpleGrid, Stack, Text, TextInput, useMantineTheme } from '@mantine/core'
+import { Alert, Box, Button, Flex, Group, Input, Paper, SimpleGrid, Stack, Text, TextInput, useMantineTheme } from '@mantine/core'
 import { MantineDeleteConfirmModal, DELETE_CONFIRM_WORD } from '@/design-system/mantine/patterns/MantineDeleteConfirmModal'
 import { MantineDialogSection } from '@/design-system/mantine/patterns/MantineDialogSections'
 import { MantineDialogFooter } from '@/design-system/mantine/patterns/MantineDialogFooter'
@@ -342,19 +342,18 @@ export function ProfileTab({ profile, locale, cities, regions, email, onAvatarCh
                 onChange={e => setName(e.target.value)}
                 placeholder={t('name')}
               />
+              {/* the theme's label (`InputWrapper`, weight 600, gray-7), so it starts at the same y as the label of `Full Name` */}
               {isPrivatePerson && (
-                <Stack gap="compact">
-                  <Text size="sm" fw={500}>{t('user_type_label')}</Text>
+                <Input.Wrapper labelElement="div" label={t('user_type_label')}>
                   <Box>
                     <Button type="button" variant="default" onClick={() => setShowUpgrade(true)}>{t('agent_upgrade_button')}</Button>
                   </Box>
-                </Stack>
+                </Input.Wrapper>
               )}
               {isAgent && (
-                <Stack gap="compact">
-                  <Text size="sm" fw={500}>{t('user_type_label')}</Text>
+                <Input.Wrapper labelElement="div" label={t('user_type_label')}>
                   <Text size="sm">{t('user_type_agent')}</Text>
-                </Stack>
+                </Input.Wrapper>
               )}
             </SimpleGrid>
             {isAgent && <CabinetCompanyField companyId={profile?.company_id ?? null} cities={locationOptions} />}
@@ -376,13 +375,14 @@ export function ProfileTab({ profile, locale, cities, regions, email, onAvatarCh
             onChange={setWhatsapp}
           />
           <Stack gap="compact" style={{ gridColumn: '1 / -1' }}>
-            <Text size="sm" fw={500}>{t('city_label')}</Text>
-            <LocationCombobox
-              locations={locationOptions}
-              value={locationId ? String(locationId) : ''}
-              onChange={id => setLocationId(id ? Number(id) : null)}
-              portal
-            />
+            <Input.Wrapper labelElement="div" label={t('city_label')}>
+              <LocationCombobox
+                locations={locationOptions}
+                value={locationId ? String(locationId) : ''}
+                onChange={id => setLocationId(id ? Number(id) : null)}
+                portal
+              />
+            </Input.Wrapper>
             {region && <Text size="xs" c="dimmed">{region.name_al}</Text>}
           </Stack>
         </SimpleGrid>

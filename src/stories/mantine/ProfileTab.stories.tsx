@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { expect, within } from 'storybook/test'
 import { useLocale } from 'next-intl'
 import { MantineStoryShell } from './_MantineStoryShell'
+import { setStubRows } from '../../../.storybook/stubs/supabase-client'
 import { ProfileTab } from '@/modules/cabinet/components/ProfileTab'
 import type { User } from '@/types/database'
 
@@ -30,9 +31,21 @@ const CITIES = [{ id: 1, name_al: 'Tiranë', region_id: 10 }, { id: 2, name_al: 
 const REGIONS = [{ id: 10, name_al: 'Tiranë' }, { id: 11, name_al: 'Durrës' }]
 const EMAIL = 'alba.krasniqi@example.com'
 
-function Demo({ role, userType }: { role: 'user' | 'agent' | 'admin'; userType: 'private' | 'agent' | 'developer' }) {
+// The company list the container reads (`getCompanies` → the browser client); Storybook's stub answers these rows for `companies` while a Story below seeds them (Task 994 Revision 1, R1-4).
+const COMPANIES = [
+  { id: 'c-1', name: 'Tirana Homes', logo_url: null, created_at: '2026-12-01T00:00:00Z', status: 'active' },
+  { id: 'c-2', name: 'Nova Homes', logo_url: null, created_at: '2026-12-02T00:00:00Z', status: 'pending' },
+]
+const withCompanies = {
+  beforeEach: () => {
+    setStubRows('companies', COMPANIES)
+    return () => setStubRows('companies', null)
+  },
+}
+
+function Demo({ role, userType, companyId = null }: { role: 'user' | 'agent' | 'admin'; userType: 'private' | 'agent' | 'developer'; companyId?: string | null }) {
   const locale = useLocale()
-  const profile = { ...BASE, role, user_type: userType } as unknown as User
+  const profile = { ...BASE, role, user_type: userType, company_id: companyId } as unknown as User
   return (
     <MantineStoryShell>
       <ProfileTab profile={profile} locale={locale} cities={CITIES} regions={REGIONS} email={EMAIL} />
@@ -43,27 +56,44 @@ function Demo({ role, userType }: { role: 'user' | 'agent' | 'admin'; userType: 
 export const PrivatePerson: Story = {
   render: () => <Demo role="user" userType="private" />,
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement).findByText(EMAIL)).toBeVisible()
+    await expect((await within(canvasElement).findAllByText(EMAIL))[0]).toBeVisible()
   },
 }
 
 export const AgentWithoutCompany: Story = {
   render: () => <Demo role="agent" userType="agent" />,
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement).findByText(EMAIL)).toBeVisible()
+    await expect((await within(canvasElement).findAllByText(EMAIL))[0]).toBeVisible()
+  },
+}
+
+export const AgentWithCompany: Story = {
+  ...withCompanies,
+  render: () => <Demo role="agent" userType="agent" companyId="c-1" />,
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByDisplayValue('Tirana Homes')).toBeVisible()
+  },
+}
+
+export const AgentWithPendingCompany: Story = {
+  ...withCompanies,
+  render: () => <Demo role="agent" userType="agent" companyId="c-2" />,
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByDisplayValue('Nova Homes')).toBeVisible()
+    await expect(await within(canvasElement).findByText('Pending')).toBeVisible()
   },
 }
 
 export const Staff: Story = {
   render: () => <Demo role="admin" userType="private" />,
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement).findByText(EMAIL)).toBeVisible()
+    await expect((await within(canvasElement).findAllByText(EMAIL))[0]).toBeVisible()
   },
 }
 
 export const Developer: Story = {
   render: () => <Demo role="user" userType="developer" />,
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement).findByText(EMAIL)).toBeVisible()
+    await expect((await within(canvasElement).findAllByText(EMAIL))[0]).toBeVisible()
   },
 }

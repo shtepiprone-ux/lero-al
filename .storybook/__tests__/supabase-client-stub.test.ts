@@ -5,7 +5,7 @@
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import config from '../main'
-import { createClient } from '../stubs/supabase-client'
+import { createClient, setStubRows } from '../stubs/supabase-client'
 // The product's own auth wrappers, run against the stub exactly as their callers run them against the real client (Vitest swaps only the module they import).
 import * as authBrowser from '@/lib/auth/browser'
 
@@ -42,6 +42,21 @@ describe('Storybook Supabase client stub', () => {
     await expect(client.from('listings').select('*').eq('id', 'x').neq('status', 'archived').maybeSingle()).resolves.toEqual(SETTLED)
     await expect(client.from('favorites').insert({ listing_id: 'x' })).resolves.toEqual(SETTLED)
 
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('answers the rows a Story seeded for one table, only for that table, and settles to null again once they are cleared (Task 994 Revision 1, R1-4)', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const rows = [{ id: 'c-1', name: 'Tirana Homes', status: 'active' }]
+    setStubRows('companies', rows)
+    try {
+      const client = createClient()
+      await expect(client.from('companies').select('id, name, status').order('name')).resolves.toEqual({ data: rows, error: null })
+      await expect(client.from('listings').select('*')).resolves.toEqual(SETTLED)
+    } finally {
+      setStubRows('companies', null)
+    }
+    await expect(createClient().from('companies').select('id')).resolves.toEqual(SETTLED)
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 

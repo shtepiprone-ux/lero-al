@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { AddCompanyModalView, type AddCompanyErrors, type AddCompanyValues } from '@/modules/cabinet/components/AddCompanyModalView'
 
 // Task 994 — presentational View of the "Add a company" modal. GR-3a: CREATE — no canonical Story imported this View. The modal opens on mount: a centred `MantineModal`
-// from 640px, a bottom sheet below. One object (the company), one action (Add); the fields in the order name, logo, phone, city, all required, each error under its field.
+// from 640px, a bottom sheet below. One object (the company), one action (Add); the fields in the order name, logo, city, all required, each error under its field.
 // Callbacks are local state; viewport and locale come from the Storybook toolbar.
 const meta: Meta<typeof AddCompanyModalView> = {
   title: 'Patterns/Mantine/AddCompanyModalView',
@@ -14,7 +14,7 @@ const meta: Meta<typeof AddCompanyModalView> = {
     docs: {
       description: {
         component:
-          'The modal an agent adds a company in: `TextInput` name, `FileInput` logo (JPEG, PNG or WEBP), `PhoneField` phone and `LocationCombobox` city. Fully controlled; the container owns the values and the request to `/api/cabinet/companies`.',
+          'The modal an agent adds a company in: `TextInput` name, `FileInput` logo (JPEG, PNG or WEBP) and `LocationCombobox` city. Fully controlled; the container owns the values and the request to `/api/cabinet/companies`.',
       },
     },
   },
@@ -28,11 +28,10 @@ const CITIES = [
   { id: 3, name_al: 'Shkodër', region_id: 12, type: 'Shkodër' },
 ]
 
-const EMPTY: AddCompanyValues = { name: '', logo: null, phone: { national: '', dialCode: '+355', iso2: 'AL', e164: '' }, locationId: null }
+const EMPTY: AddCompanyValues = { name: '', logo: null, locationId: null }
 const FILLED: AddCompanyValues = {
   name: 'Nova Homes',
   logo: new File(['logo'], 'nova-homes.png', { type: 'image/png' }),
-  phone: { national: '69 123 4567', dialCode: '+355', iso2: 'AL', e164: '+355691234567' },
   locationId: 1,
 }
 const LONGEST_NAME = 'The Adriatic Property Partners & Associates International Group Limited, Albania Branch Office of the Western Balkans Region Division'
@@ -66,7 +65,6 @@ export const EveryFieldInError: Story = {
       errors={{
         name: 'Enter the company name (at least 2 characters).',
         logo: 'Choose a logo.',
-        phone: 'Enter a valid phone number.',
         locationId: 'Pick a city.',
       }}
     />

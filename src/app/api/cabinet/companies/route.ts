@@ -5,7 +5,6 @@ import { requireViewer } from '@/lib/auth/requireViewer'
 import { uploadToCloudinary, readImageSize } from '@/lib/cloudinaryUpload'
 import { deleteAsset } from '@/lib/cloudinaryDelete'
 import { declaredTypeMatchesBytes } from '@/lib/uploads/imageSniff'
-import { isE164 } from '@/lib/security/inputs'
 import { createNotification } from '@/modules/notifications/lib/createNotification'
 import { isSimilarCompanyName } from '@/modules/companies/lib/companyName'
 
@@ -13,10 +12,11 @@ import { isSimilarCompanyName } from '@/modules/companies/lib/companyName'
 //
 // POST /api/cabinet/companies   (Task 994, S1: the logo is up to 2 MB, so this is a route handler and not a Server Action)
 //
-// Body (multipart/form-data): name, phone (E.164), locationId (a city or village), logo (JPEG, PNG or WEBP, at most 2 MB and 256×256)
+// Body (multipart/form-data): name, locationId (a city or village), logo (JPEG, PNG or WEBP, at most 2 MB and 256×256). A company has no phone (owner, 2026-12-19, O994-R1):
+// a `phone` field sent anyway is never read.
 //
 // Who may call it: a signed-in AGENT whose e-mail is confirmed, nobody else. The order is the cheap checks first (OWASP Denial_of_Service): who the caller is, the
-// length header (413 before the body is read), each field, the count of the last 24 hours, and only then the upload. A company is Active when its name is unique and
+// length header (413 before the body is read), each field (name, city, logo), the count of the last 24 hours, and only then the upload. A company is Active when its name is unique and
 // Pending when it is similar to any company of any status (O949-3); the agent who adds it is linked to it at once and told the status by a notification.
 
 const VALID_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -92,9 +92,6 @@ export async function POST(req: NextRequest) {
   if (name.length < 2) return fail('name_too_short', 400)
   if (name.length > 120) return fail('name_too_long', 400)
 
-  const phone = formData.get('phone')
-  if (!isE164(phone)) return fail('invalid_phone', 400)
-
   const rawLocation = formData.get('locationId')
   if (typeof rawLocation !== 'string' || !/^[0-9]{1,9}$/.test(rawLocation)) return fail('invalid_location', 400)
   const locationId = Number(rawLocation)
@@ -148,7 +145,6 @@ export async function POST(req: NextRequest) {
     id: companyId,
     name,
     logo_url: logoUrl,
-    phone,
     location_id: locationId,
     created_by: viewer.userId,
     status,

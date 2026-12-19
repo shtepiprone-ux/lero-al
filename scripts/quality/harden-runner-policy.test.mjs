@@ -62,6 +62,9 @@ export const DROPS_RUN = 'node scripts/quality/harden-runner-drops.mjs --agent-l
 export const DROPS_REQUIRED_RUN = 'node scripts/quality/harden-runner-drops.mjs --run-jobs "$RUN_ID" --agent-log /home/agent/agent.log';
 export const REQUIRED_ENV = { RUN_ID: '${{ github.run_id }}', GH_TOKEN: '${{ github.token }}' };
 export const REQUIRED_PERMISSIONS = { actions: 'read', contents: 'read' };
+// Task 1231 Revision 1 (Review 1 F1): GitHub answers the download of a job's log with a redirect to the results storage, whose
+// host name changes per run; the run form reads every log, so `required` lists the one wildcard the policy keeps for it.
+export const REQUIRED_LOG_HOST = '*.blob.core.windows.net:443';
 // Revision 5 R1 (Review 7 F6): Chromium's QUIC (UDP 443) is dropped by the agent; every launch CI runs turns it off.
 export const LAUNCH_FILES = {
   'scripts/check-locale-leak.mjs': 1,
@@ -169,6 +172,9 @@ export function lastStepProblems(workflow, file = 'ci.yml') {
     const others = ids.filter((other) => other !== id).sort().join(',');
     if (needs !== others) out.push(`${name}: needs [${needs}], not every other job [${others}]`);
     if (checkout && checkout.with?.['persist-credentials'] !== false) out.push(`${name}: the checkout persists the token`);
+    const hardener = steps.find((s) => String(s.uses ?? '').startsWith('step-security/harden-runner@'));
+    const listed = String(hardener?.with?.['allowed-endpoints'] ?? '').split(/\s+/).filter(Boolean);
+    if (!listed.includes(REQUIRED_LOG_HOST)) out.push(`${name}: allowed-endpoints lacks ${REQUIRED_LOG_HOST}, where the log download of a job is redirected`);
   }
   return out;
 }
@@ -248,10 +254,11 @@ test('planted: no telemetry variable, another last step, a launch without the sw
 
   // Task 1231: the job `required` (AC3): the run form with its two variables, exactly the two read scopes, every other job in
   // `needs`, and a checkout that keeps no token.
-  const needsA = { needs: ['a'], permissions: { ...REQUIRED_PERMISSIONS }, steps: [{ ...checkout, with: { 'persist-credentials': false } }, { ...last, run: DROPS_REQUIRED_RUN, env: { ...REQUIRED_ENV } }] };
+  const hardener = (endpoints) => ({ uses: PIN, with: { 'egress-policy': 'block', 'allowed-endpoints': endpoints } });
+  const needsA = { needs: ['a'], permissions: { ...REQUIRED_PERMISSIONS }, steps: [hardener(`api.github.com:443 ${REQUIRED_LOG_HOST}`), { ...checkout, with: { 'persist-credentials': false } }, { ...last, run: DROPS_REQUIRED_RUN, env: { ...REQUIRED_ENV } }] };
   const gate = (change) => lastStepProblems({ jobs: { a: { steps: [checkout, last] }, required: { ...needsA, ...change } } });
   assert.deepEqual(gate({}), []);
-  const lastOf = (change) => [needsA.steps[0], { ...needsA.steps[1], ...change }];
+  const lastOf = (change) => [needsA.steps[0], needsA.steps[1], { ...needsA.steps[2], ...change }];
   assert.equal(gate({ steps: lastOf({ run: DROPS_RUN }) }).length, 1, 'the per-job form in required');
   assert.equal(gate({ steps: lastOf({ run: `${DROPS_REQUIRED_RUN} || true` }) }).length, 1, 'required: a swallowed exit code');
   assert.equal(gate({ steps: lastOf({ env: { RUN_ID: REQUIRED_ENV.RUN_ID } }) }).length, 1, 'required: no GH_TOKEN');
@@ -261,9 +268,19 @@ test('planted: no telemetry variable, another last step, a launch without the sw
   assert.equal(gate({ steps: lastOf({ env: undefined }) }).length, 1, 'required: no env');
   assert.equal(gate({ steps: lastOf({ if: undefined }) }).length, 1, 'required: no if: always()');
   assert.equal(gate({ steps: lastOf({ 'continue-on-error': true }) }).length, 1, 'required: continue-on-error');
-  assert.equal(gate({ steps: [needsA.steps[1]] }).length, 1, 'required: no checkout');
-  assert.equal(gate({ steps: [checkout, needsA.steps[1]] }).length, 1, 'required: the checkout keeps the token');
-  assert.equal(gate({ steps: [{ ...checkout, with: { 'persist-credentials': true } }, needsA.steps[1]] }).length, 1, 'required: persist-credentials true');
+  assert.equal(gate({ steps: [needsA.steps[0], needsA.steps[2]] }).length, 1, 'required: no checkout');
+  assert.equal(gate({ steps: [needsA.steps[0], checkout, needsA.steps[2]] }).length, 1, 'required: the checkout keeps the token');
+  assert.equal(gate({ steps: [needsA.steps[0], { ...checkout, with: { 'persist-credentials': true } }, needsA.steps[2]] }).length, 1, 'required: persist-credentials true');
+  // Task 1231 Revision 1 R1-2 (Review 1 F1): the log download is redirected to the results storage; `required` lists its wildcard.
+  const withList = (endpoints) => gate({ steps: [hardener(endpoints), needsA.steps[1], needsA.steps[2]] });
+  assert.deepEqual(withList(`${REQUIRED_LOG_HOST} api.github.com:443`), [], 'the entry in another place of the list');
+  const lacks = withList('api.github.com:443 github.com:443 raw.githubusercontent.com:443 release-assets.githubusercontent.com:443 results-receiver.actions.githubusercontent.com:443');
+  assert.equal(lacks.length, 1, 'required: the list of the reviewed tree, without the results storage');
+  assert.match(lacks[0], /allowed-endpoints lacks \*\.blob\.core\.windows\.net:443/);
+  assert.equal(withList('api.github.com:443 productionresultssa31.blob.core.windows.net:443').length, 1, 'required: one shard host is not the wildcard');
+  assert.equal(withList('api.github.com:443 *.blob.core.windows.net').length, 1, 'required: the wildcard without its port');
+  assert.equal(withList('').length, 1, 'required: an empty list');
+  assert.equal(gate({ steps: [needsA.steps[1], needsA.steps[2]] }).length, 1, 'required: no Harden-Runner step');
   for (const [why, permissions] of [
     ['no permissions', undefined],
     ['{}', {}],

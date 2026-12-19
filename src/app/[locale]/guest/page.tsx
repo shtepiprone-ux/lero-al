@@ -1,3 +1,4 @@
+import type { Metadata, ResolvingMetadata } from 'next'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { loadGuestHomeListings } from '@/modules/listings/lib/homeListings'
 import { localeAlternates } from '@/lib/seo/alternates'
@@ -13,10 +14,12 @@ export async function generateStaticParams(): Promise<{ locale: string }[]> {
   return []
 }
 
-// the title and description are the layout's; the canonical and the alternates are the home page's, never `/guest`
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
+// the title and description are the layout's; the canonical and the alternates are the home page's, never `/guest`. Task 1233: the Open Graph is the layout's with the home page's own
+// address (`og:url`, its canonical), as `(site)/page.tsx` gives it
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }, parent: ResolvingMetadata): Promise<Metadata> {
   const { locale } = await params
-  return { alternates: localeAlternates(locale, '') }
+  const alternates = localeAlternates(locale, '')
+  return { alternates, openGraph: { ...(await parent).openGraph, url: alternates.canonical } }
 }
 
 export default async function GuestHomePage({ params }: { params: Promise<{ locale: string }> }) {

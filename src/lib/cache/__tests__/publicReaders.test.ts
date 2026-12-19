@@ -60,6 +60,10 @@ import CmsSlugPage, { generateMetadata as cmsMetadata } from '@/app/[locale]/(si
 import ListingsPage from '@/app/[locale]/(site)/listings/page'
 import { SimilarListings } from '@/modules/listings/components/SimilarListings'
 import { PopularLocations } from '@/modules/locations/components/PopularLocations'
+import type { ResolvingMetadata } from 'next'
+
+// Task 1233: the CMS page's `generateMetadata` takes the layout's resolved metadata as its second argument (the parent); these reads do not look at it
+const parent = Promise.resolve({ openGraph: {} }) as unknown as ResolvingMetadata
 
 const DAY = 86_400_000
 const future = () => new Date(Date.now() + 30 * DAY).toISOString()
@@ -152,7 +156,7 @@ describe('Task 1157 AC2: a guest reads the cached rows through the anon client',
   })
 
   it('the CMS page: the metadata and the page share one anon read', async () => {
-    expect(((await cmsMetadata(cmsParams)) as { title?: string }).title).toBe('About us')
+    expect(((await cmsMetadata(cmsParams, parent)) as { title?: string }).title).toBe('About us')
     renderToStaticMarkup((await CmsSlugPage(cmsParams)) as ReactElement)
     expect((h.rendered.CmsPageView as { title: string }).title).toBe('About us')
     expect(reads(anonDb, 'pages')).toBe(1)
@@ -217,7 +221,7 @@ describe('Task 1157 AC2: a miss with no row runs today\'s read', () => {
   it('a CMS page the anon client does not find: today\'s query runs; a missing page is still not found', async () => {
     anonDb = createFakeDb({ ...seed(), pages: [] })
     sessionDb = createFakeDb({ ...seed(), pages: [] })
-    expect(await cmsMetadata(cmsParams)).toEqual({})
+    expect(await cmsMetadata(cmsParams, parent)).toEqual({})
     await expect(CmsSlugPage(cmsParams)).rejects.toThrow('NEXT_NOT_FOUND')
     expect(reads(sessionDb, 'pages')).toBe(2)
   })
@@ -230,7 +234,7 @@ describe('Task 1157 AC2 (T7): a request with a Supabase session cookie neither r
       await listingMetadata(listingParams)
       await renderListingPage()
       await renderSimilar()
-      await cmsMetadata(cmsParams)
+      await cmsMetadata(cmsParams, parent)
       renderToStaticMarkup((await CmsSlugPage(cmsParams)) as ReactElement)
       renderToStaticMarkup((await ListingsPage({ params: Promise.resolve({ locale: 'sq' }), searchParams: Promise.resolve({}) })) as ReactElement)
       renderToStaticMarkup((await PopularLocations()) as ReactElement)
@@ -244,7 +248,7 @@ describe('Task 1157 AC2 (T7): a request with a Supabase session cookie neither r
 
   it('another cookie keeps the request a guest', async () => {
     h.cookies = [{ name: 'NEXT_LOCALE', value: 'sq' }, { name: 'sb-placeholder-code-verifier', value: 'x' }]
-    await cmsMetadata(cmsParams)
+    await cmsMetadata(cmsParams, parent)
     expect(reads(anonDb, 'pages')).toBe(1)
   })
 
@@ -252,7 +256,7 @@ describe('Task 1157 AC2 (T7): a request with a Supabase session cookie neither r
     delete process.env.UPSTASH_REDIS_REST_URL
     delete process.env.UPSTASH_REDIS_REST_TOKEN
     await listingMetadata(listingParams)
-    await cmsMetadata(cmsParams)
+    await cmsMetadata(cmsParams, parent)
     renderToStaticMarkup((await PopularLocations()) as ReactElement)
     expect(anonDb.log).toEqual([])
     expect(redis.commands).toEqual([])

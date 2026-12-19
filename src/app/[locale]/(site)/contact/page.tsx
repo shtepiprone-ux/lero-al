@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, ResolvingMetadata } from 'next'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
 import { ContactForm } from '@/modules/contacts/components/ContactForm'
 import { localeAlternates } from '@/lib/seo/alternates'
@@ -7,13 +7,16 @@ export async function generateMetadata({
   params,
 }: {
   params: Promise<{ locale: string }>
-}): Promise<Metadata> {
+}, parent: ResolvingMetadata): Promise<Metadata> {
   const { locale } = await params
   const t = await getTranslations({ locale, namespace: 'contact' })
+  // Task 1233: the layout's Open Graph with the contact page's own address (`og:url`, its canonical)
+  const alternates = localeAlternates(locale, '/contact')
   return {
     title: `${t('title')} — Lero.al`,
     description: t('subtitle'),
-    alternates: localeAlternates(locale, '/contact'),
+    alternates,
+    openGraph: { ...(await parent).openGraph, url: alternates.canonical },
   }
 }
 

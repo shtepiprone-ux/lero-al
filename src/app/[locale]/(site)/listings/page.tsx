@@ -1,3 +1,4 @@
+import type { Metadata, ResolvingMetadata } from 'next'
 import { getTranslations } from 'next-intl/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAnonClient } from '@/lib/supabase/anon'
@@ -17,14 +18,17 @@ interface Props {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }
 
-export async function generateMetadata({ params }: Props) {
+export async function generateMetadata({ params }: Props, parent: ResolvingMetadata): Promise<Metadata> {
   const { locale } = await params
   const [t, tSeo] = await Promise.all([getTranslations({ locale, namespace: 'listing' }), getTranslations({ locale, namespace: 'seo' })])
   // Task 1036: its own description, and a canonical without the query string, so filtered and paged addresses consolidate to the catalogue
+  // Task 1233: the layout's Open Graph with the catalogue's own address (`og:url`, that canonical)
+  const alternates = localeAlternates(locale, '/listings')
   return {
     title: `${t('listings_page_title')} | Lero.al`,
     description: tSeo('listings_description'),
-    alternates: localeAlternates(locale, '/listings'),
+    alternates,
+    openGraph: { ...(await parent).openGraph, url: alternates.canonical },
   }
 }
 

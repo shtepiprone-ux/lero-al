@@ -30,11 +30,17 @@ vi.mock('next-intl/server', () => ({ setRequestLocale: () => {} }))
 
 import { generateMetadata as siteLayoutMetadata } from '../(site)/layout'
 import { generateMetadata as guestLayoutMetadata } from '../guest/layout'
-import { OG_LOCALE, siteMetadata, siteOgImage } from '../siteMetadata'
+import { OG_LOCALE, siteMetadata, siteOgImage, siteOgImageTag, toOgImageUrl } from '../siteMetadata'
 
 const SITE = 'https://site.test'
 const DEFAULT_IMAGE = `${SITE}/og-default.png`
 const SAVED = 'https://res.cloudinary.com/lero/image/upload/v1/Lero/OG_Image_en.png'
+/** Task 1233 AC1: the saved address of the project's cloud goes out through the project's transform, 1200×630 */
+const SAVED_TRANSFORMED = toOgImageUrl(SAVED)
+/** Task 1233 AC2: the default image's tag, a 1200×630 PNG */
+const defaultTag = (alt: string) => ({ url: DEFAULT_IMAGE, width: 1200, height: 630, type: 'image/png', alt })
+/** Task 1233 AC1: the transformed image's tag, a 1200×630 JPEG */
+const savedTag = (alt: string) => ({ url: SAVED_TRANSFORMED, width: 1200, height: 630, type: 'image/jpeg', alt })
 const LOCALES = ['sq', 'en', 'uk', 'it'] as const
 
 /** Task 1224 AC1: none of these is an absolute `https:` address without credentials or a port */
@@ -43,7 +49,7 @@ const REFUSED = ['', '   ', 'http://x/a.png', '/a.png', 'a.png', 'javascript:ale
 type Meta = {
   title?: string
   description?: string
-  openGraph?: { type?: string; siteName?: string; locale?: string; title?: string; description?: string; url?: unknown; images?: { url: string }[] }
+  openGraph?: { type?: string; siteName?: string; locale?: string; title?: string; description?: string; url?: unknown; images?: { url: string; width?: number; height?: number; type?: string; alt?: string }[] }
   twitter?: { card?: string; title?: string; description?: string; images?: string[] }
 }
 const meta = (value: unknown) => value as Meta
@@ -72,11 +78,44 @@ describe('Task 1224 AC1 — siteOgImage', () => {
   })
 })
 
+describe('Task 1233 AC1, AC2 — siteOgImageTag', () => {
+  it('an image of the project\'s cloud goes out through the transform as a 1200×630 JPEG, with the alt text', () => {
+    vi.stubEnv('NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME', 'lero')
+    expect(SAVED_TRANSFORMED).toContain('/upload/w_1200,h_630,c_fill,g_auto,q_80,f_jpg/')
+    expect(siteOgImageTag(SAVED, SITE, 'The title')).toEqual(savedTag('The title'))
+    expect(siteOgImageTag(`  ${SAVED}\n`, SITE, 'The title')).toEqual(savedTag('The title'))
+  })
+
+  it('no saved image, or a refused one, gives og-default.png as a 1200×630 PNG', () => {
+    expect(siteOgImageTag(undefined, SITE, 'The title')).toEqual(defaultTag('The title'))
+    for (const value of REFUSED) expect(siteOgImageTag(value, SITE, 'The title'), JSON.stringify(value)).toEqual(defaultTag('The title'))
+  })
+
+  it('a saved address that is the default image itself gives the PNG tag', () => {
+    expect(siteOgImageTag(DEFAULT_IMAGE, SITE, 'The title')).toEqual(defaultTag('The title'))
+  })
+
+  it('an https address of another host or of another Cloudinary cloud is kept as saved, with no size and no type', () => {
+    vi.stubEnv('NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME', 'lero')
+    expect(siteOgImageTag('https://cdn.example.com/a.png', SITE, 'The title')).toEqual({ url: 'https://cdn.example.com/a.png', alt: 'The title' })
+    const other = 'https://res.cloudinary.com/other/image/upload/v1/a.png'
+    expect(siteOgImageTag(other, SITE, 'The title')).toEqual({ url: other, alt: 'The title' })
+  })
+
+  it('an address of the project\'s cloud that the transform does not change is kept as saved, with no size and no type', () => {
+    vi.stubEnv('NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME', 'lero')
+    const raw = 'https://res.cloudinary.com/lero/image/fetch/https://x.test/a.png'
+    expect(toOgImageUrl(raw)).toBe(raw)
+    expect(siteOgImageTag(raw, SITE, 'The title')).toEqual({ url: raw, alt: 'The title' })
+  })
+})
+
 describe('Task 1224 AC1 — siteMetadata', () => {
   it.each(LOCALES)('%s: the saved address is the Open Graph and the Twitter image, with the page\'s own title and description', (locale) => {
     const m = meta(siteMetadata(locale, { og_image: SAVED, [`meta_title_${locale}`]: `Title ${locale}`, [`meta_desc_${locale}`]: `Description ${locale}` }))
-    expect(m.openGraph?.images?.[0].url).toBe(SAVED)
-    expect(m.twitter?.images?.[0]).toBe(SAVED)
+    // Task 1233 AC1: the saved image of the project's cloud goes out through the transform with its size, type and alt text
+    expect(m.openGraph?.images?.[0]).toEqual(savedTag(`Title ${locale}`))
+    expect(m.twitter?.images?.[0]).toBe(SAVED_TRANSFORMED)
     expect(m.openGraph).toMatchObject({ type: 'website', siteName: 'Lero.al', locale: OG_LOCALE[locale], title: `Title ${locale}`, description: `Description ${locale}` })
     expect(m.twitter).toMatchObject({ card: 'summary_large_image', title: `Title ${locale}`, description: `Description ${locale}` })
     expect(m.title).toBe(`Title ${locale}`)
@@ -94,6 +133,14 @@ describe('Task 1224 AC1 — siteMetadata', () => {
     const m = meta(siteMetadata('en', settings))
     expect(m.openGraph?.images?.[0].url).toBe(DEFAULT_IMAGE)
     expect(m.twitter?.images?.[0]).toBe(DEFAULT_IMAGE)
+    // Task 1233 AC2: the default image carries its size, type and alt text
+    expect(m.openGraph?.images?.[0]).toEqual(defaultTag('Lero.al — Real estate marketplace in Albania'))
+  })
+
+  it('Task 1233 AC2: an https address of another host is kept as saved, with its alt text and no size, in both tags', () => {
+    const m = meta(siteMetadata('en', { og_image: 'https://cdn.example.com/a.png', meta_title_en: 'Title en' }))
+    expect(m.openGraph?.images).toEqual([{ url: 'https://cdn.example.com/a.png', alt: 'Title en' }])
+    expect(m.twitter?.images).toEqual(['https://cdn.example.com/a.png'])
   })
 
   it('the title, the description and the icons stay as on main', () => {
@@ -107,16 +154,18 @@ describe('Task 1224 AC1 — the layouts read og_image', () => {
     store.values = { og_image: SAVED }
     const m = meta(await siteLayoutMetadata(params(locale)))
     expect(store.asked.flat()).toContain('og_image')
-    expect(m.openGraph?.images?.[0].url).toBe(SAVED)
-    expect(m.twitter?.images?.[0]).toBe(SAVED)
+    // Task 1233 AC3: the saved image of the project's cloud, transformed, with its size, type and alt text (the page's title)
+    expect(m.openGraph?.images?.[0]).toEqual(savedTag(m.openGraph?.title as string))
+    expect(m.twitter?.images?.[0]).toBe(SAVED_TRANSFORMED)
   })
 
   it.each(LOCALES)('guest/layout.tsx %s reads og_image and gives it as the image', async (locale) => {
     store.values = { og_image: SAVED }
     const m = meta(await guestLayoutMetadata(params(locale)))
     expect(store.asked.flat()).toContain('og_image')
-    expect(m.openGraph?.images?.[0].url).toBe(SAVED)
-    expect(m.twitter?.images?.[0]).toBe(SAVED)
+    // Task 1233 AC3: the same tag as the (site) layout's
+    expect(m.openGraph?.images?.[0]).toEqual(savedTag(m.openGraph?.title as string))
+    expect(m.twitter?.images?.[0]).toBe(SAVED_TRANSFORMED)
   })
 
   it('(site)/layout.tsx: a failed read gives the default image, as it gives today\'s title', async () => {

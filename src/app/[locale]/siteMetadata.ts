@@ -19,6 +19,12 @@ export const OG_LOCALE: Record<string, string> = {
   sq: 'sq_AL', en: 'en_US', uk: 'uk_UA', it: 'it_IT',
 }
 
+// the pixel size of the Open Graph image: the transform below and `public/og-default.png` are both 1200×630
+const OG_IMAGE_SIZE = {
+  width: 1200, // design-tokens-allow: width: 1200 — Next.js OG image metadata, the pixel size of the image asset, not a style value
+  height: 630, // design-tokens-allow: height: 630 — Next.js OG image metadata, the pixel size of the image asset, not a style value
+}
+
 /** Apply Cloudinary transform for optimal OG image (1200×630, center crop). Task 1224: moved unchanged out of `listingPage.tsx`; the card route uses it for a cover too. */
 export function toOgImageUrl(url: string): string {
   return url.replace('/upload/', '/upload/w_1200,h_630,c_fill,g_auto,q_80,f_jpg/')
@@ -41,20 +47,37 @@ export function siteOgImage(value: string | undefined, siteUrl: string): string 
   return url.protocol === 'https:' && !url.username && !url.password && !url.port ? text : fallback
 }
 
+/**
+ * Task 1233: the image of a link to a site page as an Open Graph image object. Meta renders an image on the first share only when its width and height are given (S1, S2), so an image
+ * whose size the code knows carries it, with its type and the alt text (S3, S8): an image of the project's own cloud goes out through the project's transform, a 1200×630 JPEG
+ * (`toOgImageUrl`, S11, S12, S13), and the default `public/og-default.png` is a 1200×630 PNG. Any other accepted `https:` address, and an address the transform leaves as it is, is kept as
+ * saved with no size: its size is not known.
+ */
+export function siteOgImageTag(value: string | undefined, siteUrl: string, alt: string): { url: string; alt: string; width?: number; height?: number; type?: string } {
+  const url = siteOgImage(value, siteUrl)
+  if (url === `${siteUrl}/og-default.png`) return { url, ...OG_IMAGE_SIZE, type: 'image/png', alt }
+  if (isBrandImageUrl(url)) {
+    const transformed = toOgImageUrl(url)
+    if (transformed !== url) return { url: transformed, ...OG_IMAGE_SIZE, type: 'image/jpeg', alt }
+  }
+  return { url, alt }
+}
+
 // Task 989: the default title and description of the page's language and the favicon come from the settings; an empty value gives today's text. The tab has
 // exactly one icon (Revision 1, F2): the saved favicon when `isBrandImageUrl` accepts it, else the fixed `public/favicon.ico`, also when the read fails. Task 1181:
 // the iPhone home-screen icon is always the fixed `public/apple-touch-icon.png` (`scripts/brand/icons.mjs`).
-// Task 1224: the Open Graph and Twitter tags carry the saved site image (`og_image`) or the default one, with the same title and description; no `url`, which differs per page.
-// A page that sets its own `openGraph` (the listing page) replaces this one whole (S3).
+// Task 1224: the Open Graph and Twitter tags carry the saved site image (`og_image`) or the default one, with the same title and description; no `url`, which differs per page:
+// each of the five public pages adds its own canonical as `openGraph.url` (Task 1233). A page that sets its own `openGraph` replaces this one whole (S3).
 export function siteMetadata(locale: string, settings: Record<string, string>): Metadata {
   const title = settings[`meta_title_${locale}`]?.trim() || DEFAULT_TITLE
   const description = settings[`meta_desc_${locale}`]?.trim() || DEFAULT_DESCRIPTION
-  const image = siteOgImage(settings.og_image, process.env.NEXT_PUBLIC_SITE_URL ?? 'https://lero.al')
+  // Task 1233: the image carries its size, type and alt text (the page's title); the Twitter tag takes its address
+  const image = siteOgImageTag(settings.og_image, process.env.NEXT_PUBLIC_SITE_URL ?? 'https://lero.al', title)
   return {
     title,
     description,
     icons: { icon: isBrandImageUrl(settings.favicon_url) ? (settings.favicon_url as string) : '/favicon.ico', apple: '/apple-touch-icon.png' },
-    openGraph: { type: 'website', siteName: 'Lero.al', locale: OG_LOCALE[locale] ?? 'sq_AL', title, description, images: [{ url: image }] },
-    twitter: { card: 'summary_large_image', title, description, images: [image] },
+    openGraph: { type: 'website', siteName: 'Lero.al', locale: OG_LOCALE[locale] ?? 'sq_AL', title, description, images: [image] },
+    twitter: { card: 'summary_large_image', title, description, images: [image.url] },
   }
 }

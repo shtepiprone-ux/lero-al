@@ -27,6 +27,8 @@ export const DOC_SITES = [
   'playwright.dev', 'eslint.org', 'typescript-eslint.io', 'docs.npmjs.com', 'rollupjs.org', 'zod.dev', 'supabase.com', 'www.postgresql.org', 'docs.postgrest.org', 'vercel.com', 'upstash.com',
   'redis.io', 'resend.com', 'cloudinary.com', 'developers.cloudflare.com', 'developers.google.com', 'web.dev', 'docs.github.com', 'codeql.github.com', 'docs.zizmor.sh', 'git-scm.com',
   'www.gnu.org', 'learn.microsoft.com', 'code.claude.com', 'platform.claude.com',
+  // Owner, 2026-12-19 (translated), Task 1233's design: "Add the three sites" — the link-preview documentation of Meta, the Open Graph protocol and LinkedIn
+  'developers.facebook.com', 'ogp.me', 'www.linkedin.com',
   'raw.githubusercontent.com/OWASP/', 'raw.githubusercontent.com/nodejs/', 'raw.githubusercontent.com/mdn/', 'raw.githubusercontent.com/npm/', 'raw.githubusercontent.com/github/',
   'raw.githubusercontent.com/MicrosoftDocs/', 'raw.githubusercontent.com/vercel/', 'raw.githubusercontent.com/supabase/', 'raw.githubusercontent.com/eslint/', 'raw.githubusercontent.com/vitest-dev/',
 ];

@@ -149,7 +149,7 @@ export function AdminUsersTableView({
             size="sm"
             mih={theme.other.touchTarget}
             miw={theme.other.touchTarget}
-            component={Link}
+            component={Link} prefetch={false}
             href={adminHref(locale, `/admin/users/${u.id}`)}
             data-testid="user-detail-link"
           >
@@ -225,7 +225,7 @@ export function AdminUsersTableView({
                 R71, GR-3i, R82(b), D6: the name, the company line and the phone wrap — nothing is cut. */}
             <Stack gap="sm" miw={0}>
               <Stack gap={0}>
-                <Anchor component={Link} href={adminHref(locale, `/admin/users/${u.id}`)} underline="never" c="inherit">
+                <Anchor component={Link} prefetch={false} href={adminHref(locale, `/admin/users/${u.id}`)} underline="never" c="inherit">
                   <Text size="sm" fw={500}>{fullName}</Text>
                 </Anchor>
                 {(u.company_name || u.public_id != null) && (
@@ -297,7 +297,7 @@ export function AdminUsersTableView({
             <ActionIcon
               variant="subtle"
               size="sm"
-              component={Link}
+              component={Link} prefetch={false}
               href={adminHref(locale, `/admin/users/${u.id}`)}
               data-testid="user-detail-link"
             >
@@ -321,7 +321,7 @@ export function AdminUsersTableView({
             {initialsOf(u.name)}
           </Avatar>
           <Stack gap={0} miw={0}>
-            <Anchor component={Link} href={adminHref(locale, `/admin/users/${u.id}`)} underline="never" c="inherit" data-testid="agent-detail-link">
+            <Anchor component={Link} prefetch={false} href={adminHref(locale, `/admin/users/${u.id}`)} underline="never" c="inherit" data-testid="agent-detail-link">
               <Text size="sm" fw={500}>{u.name ?? '—'}</Text>
             </Anchor>
             {u.company_name && (
@@ -372,7 +372,7 @@ export function AdminUsersTableView({
       </Avatar>
     ),
     title: (u) => (
-      <Anchor component={Link} href={adminHref(locale, `/admin/users/${u.id}`)} underline="never" c="inherit" data-testid="agent-detail-link">
+      <Anchor component={Link} prefetch={false} href={adminHref(locale, `/admin/users/${u.id}`)} underline="never" c="inherit" data-testid="agent-detail-link">
         <Text size="sm" fw={500}>{u.name ?? '—'}</Text>
       </Anchor>
     ),

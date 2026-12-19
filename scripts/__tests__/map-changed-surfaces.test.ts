@@ -17,6 +17,20 @@ describe('classifyChangedFile', () => {
     expect(classifyChangedFile({ status: 'M', path: 'src/a/__tests__/x.ts' }).reason).toBe('non-production-directory');
     expect(classifyChangedFile({ status: 'D', path: 'src/a/Old.tsx' }).reason).toBe('deleted');
   });
+
+  // Task 1225 AC2: a route that next/og draws into an image is no page and no component, so the census does not take it.
+  it('excludes the Open Graph image routes and keeps every other file a candidate', () => {
+    const png = 'src/app/[locale]/(site)/listings/[slug]/og.png/route.tsx';
+    const jpg = 'src/app/[locale]/(site)/listings/[slug]/og.jpg/route.tsx';
+    for (const status of ['A', 'M']) {
+      expect(classifyChangedFile({ status, path: png })).toEqual({ excluded: true, reason: 'og-image-route' });
+      expect(classifyChangedFile({ status, path: jpg })).toEqual({ excluded: true, reason: 'og-image-route' });
+    }
+    expect(classifyChangedFile({ status: 'M', path: 'src/app/[locale]/page.tsx' })).toEqual({ excluded: false });
+    expect(classifyChangedFile({ status: 'M', path: 'src/app/x/og.png/page.tsx' })).toEqual({ excluded: false });
+    expect(classifyChangedFile({ status: 'M', path: 'src/app/x/og.png/route.ts' })).toEqual({ excluded: false });
+    expect(classifyChangedFile({ status: 'D', path: png }).reason).toBe('deleted');
+  });
 });
 
 describe('changedFileLimit', () => {

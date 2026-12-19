@@ -241,6 +241,34 @@ test('the two jobs that reach Supabase run on a pull request and by hand only (O
   assert.equal(databaseJobProblems(wf).length, 1, 'planted: a third job reaches the security-ci secrets');
 });
 
+// Task 1230 (owner, 2026-12-19): the `authz` job ran every step to `success` and was cancelled at its 30-minute limit
+// (run 50404746392). Without the key GitHub's limit is 360 minutes, so the key stays and its value is the one below.
+const AUTHZ_LIMIT = 45;
+
+/** Why the `authz` job would not keep a finite limit of 45 minutes; empty when it does. */
+export function authzLimitProblems(workflow) {
+  const job = workflow?.jobs?.authz;
+  if (!job) return ['there is no authz job'];
+  if (job['timeout-minutes'] !== AUTHZ_LIMIT) {
+    return [`authz has timeout-minutes ${AUTHZ_LIMIT} (it has ${job['timeout-minutes'] ?? 'none, which is the default of 360'})`];
+  }
+  return [];
+}
+
+test('[1230-AUTHZ-LIMIT] the authz job has a limit of 45 minutes', () => {
+  assert.deepEqual(authzLimitProblems(ci), []);
+  const copy = () => structuredClone(ci);
+  let wf = copy();
+  delete wf.jobs.authz['timeout-minutes'];
+  assert.equal(authzLimitProblems(wf).length, 1, 'planted: the key removed, the default of 360 minutes');
+  wf = copy();
+  wf.jobs.authz['timeout-minutes'] = 30;
+  assert.equal(authzLimitProblems(wf).length, 1, 'planted: the old limit of 30 minutes');
+  wf = copy();
+  delete wf.jobs.authz;
+  assert.equal(authzLimitProblems(wf).length, 1, 'planted: a workflow with no authz job');
+});
+
 // Task 1199 (O1199-4, owner 2026-12-11): the scheduled run on `main` is weekly; every pull request and push still runs it all.
 const SCHEDULE = '17 4 * * 1';
 

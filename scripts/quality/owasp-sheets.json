@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "6cd86047a32bb846a14979906475462cecd7cb7e",
- "fetchedOn": "2026-12-17T15:10:31.094Z",
+ "commit": "b719b7ef2f74624981d6d9108683b4c810a70217",
+ "fetchedOn": "2026-12-19T07:25:36.556Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -22,7 +22,7 @@
    "name": "AI_Agent_Security",
    "file": "AI_Agent_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html",
-   "sha": "ad26551509d0dbd32e70541f00fe7e7723970193",
+   "sha": "1521ec4787b223e7bffb5344fbc92f70eccc044c",
    "title": "AI Agent Security Cheat Sheet"
   },
   {
@@ -120,7 +120,7 @@
    "name": "Bot_Management_and_Anti-Automation",
    "file": "Bot_Management_and_Anti-Automation_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Bot_Management_and_Anti-Automation_Cheat_Sheet.html",
-   "sha": "db57bb4ab36f740aa1ca92329e7b92b1ba8dcc1e",
+   "sha": "1c4542fcdc60e4085340e5be630b890390bd1d15",
    "title": "Bot Management and Anti-Automation Cheat Sheet"
   },
   {
@@ -344,7 +344,7 @@
    "name": "GraphQL",
    "file": "GraphQL_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html",
-   "sha": "e42a2e2acdc7ad9584cca4156b9e949042ed9098",
+   "sha": "9e62c6c35789a9afc9b7e63e5554af85290a8674",
    "title": "GraphQL Cheat Sheet"
   },
   {
@@ -358,7 +358,7 @@
    "name": "HTML5_Security",
    "file": "HTML5_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html",
-   "sha": "458649c8194a2918c9c84380fdde61bc044600e4",
+   "sha": "ee4a2274e6a0e076c87c386a7ceb5712952df5f6",
    "title": "HTML5 Security Cheat Sheet"
   },
   {
@@ -519,7 +519,7 @@
    "name": "MCP_Security",
    "file": "MCP_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html",
-   "sha": "bc5e6e00aad6bea02433f849b8723948775fb720",
+   "sha": "e6f1d0c3f6aa781f35014d99c835c61023e359d9",
    "title": "MCP (Model Context Protocol) Security Cheat Sheet"
   },
   {
@@ -589,7 +589,7 @@
    "name": "Nodejs_Security",
    "file": "Nodejs_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html",
-   "sha": "3178de1d202388dcc73155236fe9172cfbe1a178",
+   "sha": "2fbc3dabd4902370eecd445fac2d97cbf33c5879",
    "title": "NodeJS Security Cheat Sheet"
   },
   {

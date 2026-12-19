@@ -103,6 +103,7 @@ export function AdminSupportView({ tickets, counts, filters, onFiltersChange, on
     return (
       <Anchor
         component={Link}
+        prefetch={false}
         href={adminHref(locale, `/admin/users/${user.id}`)}
         size="sm"
         fw={500}

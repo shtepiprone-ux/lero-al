@@ -93,6 +93,35 @@ test('I3 (Task 1189 AC4): site_default_locale is allow-listed for anon; a lookal
   assert.deepEqual(checkCatalog(others).map((f) => `${f.id} ${f.object}`), ['I3 public.site_default_locales()', 'I3 public.site_settings_value(p_key text)']);
 });
 
+// Task 980 AC3: the listing page reads the owner's profile through public.listing_owner_profile(p_listing_id), which a signed-in session executes; it is allowed by name only.
+test('I3 (Task 980 AC3): listing_owner_profile is allow-listed for authenticated, by name only; without the entry, or as a lookalike, it is a finding', () => {
+  const fn = { name: 'listing_owner_profile', args: 'p_listing_id uuid', definer: true, config: ['search_path=""'], anon_exec: false, auth_exec: true };
+  assert.ok(Object.hasOwn(DEFINER_EXECUTE_ALLOWED, 'listing_owner_profile'));
+  const cat = clean();
+  cat.functions.push({ ...fn });
+  assert.deepEqual(checkCatalog(cat), [], 'definer, authenticated, search_path pinned: no finding');
+  // the same catalog without the entry: the finding names the function
+  const entry = DEFINER_EXECUTE_ALLOWED.listing_owner_profile;
+  try {
+    delete DEFINER_EXECUTE_ALLOWED.listing_owner_profile;
+    assert.deepEqual(checkCatalog(cat).map((f) => `${f.id} ${f.object}`), ['I3 public.listing_owner_profile(p_listing_id uuid)']);
+  } finally {
+    DEFINER_EXECUTE_ALLOWED.listing_owner_profile = entry;
+  }
+  // a lookalike name is not allowed
+  const lookalike = clean();
+  lookalike.functions.push({ ...fn, name: 'listing_owner_profiles' });
+  assert.deepEqual(checkCatalog(lookalike).map((f) => `${f.id} ${f.object}`), ['I3 public.listing_owner_profiles(p_listing_id uuid)']);
+  // an unpinned search path is a finding even for the allowed name
+  const unpinned = clean();
+  unpinned.functions.push({ ...fn, config: null });
+  assert.deepEqual(checkCatalog(unpinned).map((f) => `${f.id} ${f.object}`), ['I3 public.listing_owner_profile(p_listing_id uuid)']);
+  // anon_exec does not make the allowed name a finding: the allow-list is by name, so the verify's row "none for anon" holds it on the live catalog
+  const anon = clean();
+  anon.functions.push({ ...fn, anon_exec: true });
+  assert.deepEqual(checkCatalog(anon), []);
+});
+
 test('I5 (AC9): a moderator write policy calling caller_has_permission with a literal key passes, in every form Postgres prints', () => {
   for (const call of ["caller_has_permission('listings.moderate'::text)", "( SELECT caller_has_permission('listings.moderate'::text) AS caller_has_permission)",
     "public.caller_has_permission('email_templates.manage'::text)", "caller_has_permission( 'reports.delete' )"]) {
@@ -181,6 +210,47 @@ test('I8 (DB-04): the owner update of a listing does not name the status, unless
 test('I9 (DB-06): a bucket without a size or type limit', () => {
   const cat = clean(); cat.buckets[0].file_size_limit = null; cat.buckets[0].allowed_mime_types = null;
   assert.deepEqual(ids(cat), ['I9', 'I9']);
+});
+
+// Task 1223 AC2: a view of `public` that runs with its owner's rights skips the caller's row level security (the Supabase linter's
+// "Security Definer View"); the audit reads every view's options and reports one whose security_invoker is not a true Boolean value.
+const viewFinding = (options, name = 'public_user_profiles') => findings({ ...clean(), views: [{ name, options }] });
+
+test('I16 (Task 1223 AC2): a view that runs with its owner\'s rights is a finding that names it', () => {
+  const expected = ['I16 public.public_user_profiles: a view that runs with its owner\'s rights (security_invoker is not true): it skips the caller\'s row level security'];
+  assert.deepEqual(viewFinding(['security_invoker=false']), expected, 'security_invoker=false');
+  assert.deepEqual(viewFinding(null), expected, 'no options');
+  assert.deepEqual(viewFinding(['check_option=local']), expected, 'another option only');
+  assert.deepEqual(viewFinding(['security_barrier=true']), expected, 'security_barrier is not security_invoker');
+  assert.deepEqual(viewFinding('{check_option=local}'), expected, 'the array text form, another option only');
+  assert.deepEqual(viewFinding(['security_invoker=off']), expected, 'off');
+  assert.deepEqual(viewFinding(['security_invoker=o']), expected, 'o is ambiguous between on and off');
+  assert.deepEqual(viewFinding(['security_invoker=']), expected, 'an empty value');
+  assert.deepEqual(viewFinding(['security_invoker=truex']), expected, 'not a prefix of true');
+  assert.deepEqual(viewFinding(['xsecurity_invoker=true']), expected, 'the option name is anchored at its start');
+  assert.deepEqual(viewFinding(['security_invokers=true']), expected, 'the option name is whole');
+});
+
+test('I16 (Task 1223 AC2): security_invoker in every true spelling Postgres accepts is no finding', () => {
+  for (const value of ['true', 'on', 'TRUE', 'On', 'yes', 'YES', '1', 't', 'tr', 'tru', 'y', 'ye']) {
+    assert.deepEqual(viewFinding([`security_invoker=${value}`]), [], value);
+  }
+  assert.deepEqual(viewFinding(['check_option=local', 'security_invoker=true']), [], 'among other options');
+  assert.deepEqual(viewFinding('{security_invoker=true}'), [], 'the array text form');
+});
+
+test('I16 (Task 1223 AC2): an empty or missing views list is no finding; each definer view among several is named', () => {
+  assert.deepEqual(findings({ ...clean(), views: [] }), []);
+  assert.deepEqual(findings(clean()), [], 'a snapshot saved before the views query has no views key');
+  const cat = { ...clean(), views: [{ name: 'a', options: ['security_invoker=true'] }, { name: 'b', options: ['security_invoker=false'] }, { name: 'c', options: null }] };
+  assert.deepEqual(checkCatalog(cat).map((f) => `${f.id} ${f.object}`), ['I16 public.b', 'I16 public.c']);
+});
+
+test('Task 1223: the views query reads the name and options of every view of public', () => {
+  assert.match(QUERIES.views, /c\.relname as name/);
+  assert.match(QUERIES.views, /c\.reloptions as options/);
+  assert.match(QUERIES.views, /n\.nspname = 'public'/);
+  assert.match(QUERIES.views, /c\.relkind = 'v'/);
 });
 
 test('the connection string, host, user and password never reach a printed error', () => {

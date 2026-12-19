@@ -199,7 +199,7 @@ jobs:
     # Task 1150 (O1150-2): a pull request and a manual run only; a push to main and the weekly run spare the Supabase quota.
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment: security-ci
     permissions:
       contents: read

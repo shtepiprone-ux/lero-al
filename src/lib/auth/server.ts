@@ -94,11 +94,16 @@ export async function ensureUserProfile(): Promise<void> {
     // `users.company_id` is a server-only column (Task 956, hardening v8b): a session cannot write it, so the server does, on the person's own row and only while it is empty
     const companyId = meta.company_id as string | undefined
     if (companyId) {
-      await createAdminClient()
-        .from('users')
-        .update({ company_id: companyId })
-        .eq('id', authUser.id)
-        .is('company_id', null)
+      const admin = createAdminClient()
+      // Task 949 Revision 1: the browser chose this id in the sign-up call, so the person joins only a listed company (Active or Verified); a hidden or unknown one, or a failed read, writes nothing
+      const { data: company, error: companyError } = await admin.from('companies').select('id').eq('id', companyId).in('status', ['active', 'verified']).maybeSingle()
+      if (!companyError && company) {
+        await admin
+          .from('users')
+          .update({ company_id: companyId })
+          .eq('id', authUser.id)
+          .is('company_id', null)
+      }
     }
   } catch {}
 }

@@ -27,11 +27,17 @@ vi.mock('@supabase/ssr', () => ({
 }))
 // Task 956: a session may not write `users.company_id` (the column grant is revoked by hardening v8b); the write is the server's, through the service role
 const adminWrites: { table: string; op: string; values: unknown; filters: unknown[] }[] = []
+// Task 949 Revision 1 (R1-2): the service role reads the company the sign-up names before it links it; this is what that read answers, and what it asked
+let companyRead: { data: { id: string } | null; error: unknown } = { data: { id: 'c-7' }, error: null }
+const adminReads: { table: string; columns: string; filters: unknown[] }[] = []
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({
     from: (table: string) => {
       const rec = { table, op: '', values: undefined as unknown, filters: [] as unknown[] }
       const chain: Record<string, unknown> = {}
+      chain.select = (columns: string) => { adminReads.push({ table, columns, filters: rec.filters }); return chain }
+      chain.in = (...a: unknown[]) => { rec.filters.push(a); return chain }
+      chain.maybeSingle = () => Promise.resolve(companyRead)
       chain.update = (v: unknown) => { rec.op = 'update'; rec.values = v; adminWrites.push(rec); return chain }
       chain.upsert = (v: unknown) => { rec.op = 'upsert'; rec.values = v; adminWrites.push(rec); return Promise.resolve({ error: null }) }
       chain.insert = (v: unknown) => { rec.op = 'insert'; rec.values = v; adminWrites.push(rec); return Promise.resolve({ error: null }) }
@@ -108,6 +114,8 @@ beforeEach(() => {
   verified.length = 0
   writes.length = 0
   adminWrites.length = 0
+  adminReads.length = 0
+  companyRead = { data: { id: 'c-7' }, error: null }
   // Task 984: the redirects take the canonical origin of the configuration; these cases run as production (O984-3)
   vi.stubEnv('VERCEL_ENV', 'production')
   vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://lero.al')
@@ -189,6 +197,48 @@ describe('the profile after a good token', () => {
 
   it('without a company in the metadata the service role writes nothing', async () => {
     verifyResult = { error: null, data: { user: { id: 'u1', user_metadata: { full_name: 'Alba' } } } }
+    await get('token_hash=h&type=signup')
+    expect(adminWrites).toEqual([])
+    expect(adminReads, 'and reads no company').toEqual([])
+  })
+})
+
+// Task 949 Revision 1 (R1-2, AC6): the browser chooses `company_id` in the sign-up call, so the id of a hidden company (Pending, Rejected, Suspended, Archived) must not link a person to it.
+// The service role reads the company with the listed statuses first; the update runs only on a row.
+describe('[SEC-949-JOIN-DENY] the company of a sign-up is linked only when it is listed', () => {
+  const named = () => { verifyResult = { error: null, data: { user: { id: 'u1', user_metadata: { company_id: 'c-7' } } } } }
+
+  it('the read asks for the id of the named company with the status in active and verified', async () => {
+    named()
+    await get('token_hash=h&type=signup')
+    expect(adminReads).toEqual([{ table: 'companies', columns: 'id', filters: [['id', 'c-7'], ['status', ['active', 'verified']]] }])
+  })
+
+  it('a row of the read: the update runs as before, on the own row and only while empty', async () => {
+    named()
+    companyRead = { data: { id: 'c-7' }, error: null }
+    await get('token_hash=h&type=signup')
+    expect(adminWrites).toEqual([{ table: 'users', op: 'update', values: { company_id: 'c-7' }, filters: [['id', 'u1'], ['company_id', null]] }])
+  })
+
+  it('no row (a hidden or an unknown company): nothing is written, and the sign-up still succeeds', async () => {
+    named()
+    companyRead = { data: null, error: null }
+    const res = await get('token_hash=h&type=signup&next=/en/cabinet')
+    expect(adminWrites).toEqual([])
+    expect(location(res).href).toBe(`${ORIGIN}/en/cabinet`)
+  })
+
+  it('an error of the read: nothing is written', async () => {
+    named()
+    companyRead = { data: null, error: { code: 'XX000', message: 'boom' } }
+    await get('token_hash=h&type=signup')
+    expect(adminWrites).toEqual([])
+  })
+
+  it('an error of the read with a row in the answer still writes nothing', async () => {
+    named()
+    companyRead = { data: { id: 'c-7' }, error: { code: 'XX000', message: 'boom' } }
     await get('token_hash=h&type=signup')
     expect(adminWrites).toEqual([])
   })

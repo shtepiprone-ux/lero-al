@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   ROOT, REGISTRY, CONTROLS, CACHE, VERIFIED, normalise, quotesOf, quoteFound, triggered, pathsIn, surfaceChanged,
-  checkMapping, checkKickoff, checkReview, readReviewRecord, REVIEWS, kickoffPlan, diffRegistry, sessionContext, OWASP_GRANDFATHERED, uncovered, checkGate, isDependencyOnly, lastVerdict, reviewLinks, refreshCache, gitBlobSha, sheetText, changedFiles,
+  checkMapping, checkKickoff, checkReview, readReviewRecord, REVIEWS, kickoffPlan, diffRegistry, sessionContext, OWASP_GRANDFATHERED, uncovered, checkGate, isDependencyOnly, lastVerdict, reviewLinks, refreshCache, gitBlobSha, sheetText, changedFiles, getJson,
 } from './owasp.mjs';
 import { spawnSync } from 'node:child_process';
 
@@ -412,6 +412,47 @@ test('cache: a matching download is written once; a cached text that drifted is 
   const third = answering(GOOD);
   assert.equal(await refreshCache(cacheRegistry(), root, third.get), 1);
   assert.equal(sheetText('Alpha', root), GOOD.toString('utf8'));
+  rmSync(root, { recursive: true, force: true });
+});
+
+// The main run 50121470892 (2026-12-17) went red on one `fetch failed`: a lost connection is asked again, an answer never is.
+const LOST = () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('reset'), { code: 'ECONNRESET' }) }); };
+const CUT = () => ({ ok: true, status: 200, arrayBuffer: async () => { throw new TypeError('terminated'); } });
+const inTurn = (...answers) => {
+  const seen = { calls: 0, waits: [] };
+  return { seen, get: async () => answers[seen.calls++](), wait: async (ms) => { seen.waits.push(ms); } };
+};
+
+test('download: a lost connection and a body cut off are asked again, after a growing wait', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'owasp-cache-'));
+  const sheet = inTurn(LOST, CUT, () => new Response(GOOD));
+  assert.equal(await refreshCache(cacheRegistry(), root, sheet.get, sheet.wait), 1);
+  assert.deepEqual(sheet.seen, { calls: 3, waits: [1000, 2000] });
+  assert.equal(sheetText('Alpha', root), GOOD.toString('utf8'));
+  const api = inTurn(LOST, () => new Response('{"sha":"a1"}'));
+  assert.deepEqual(await getJson('https://api.github.com/x', api.get, api.wait), { sha: 'a1' });
+  assert.equal(api.seen.calls, 2);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('download: the third lost connection fails, names the address and the cause, and writes nothing', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'owasp-cache-'));
+  const sheet = inTurn(LOST, LOST, LOST, () => new Response(GOOD));
+  await assert.rejects(refreshCache(cacheRegistry(), root, sheet.get, sheet.wait), /Alpha_Cheat_Sheet\.md: fetch failed \(ECONNRESET\), 3 attempts/);
+  assert.equal(sheet.seen.calls, 3);
+  assert.equal(existsSync(path.join(root, CACHE, 'Alpha.md')), false);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('download: an HTTP error and a text that is not the registry\'s blob fail at the first answer', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'owasp-cache-'));
+  const refused = inTurn(() => new Response('', { status: 404 }), () => new Response(GOOD));
+  await assert.rejects(refreshCache(cacheRegistry(), root, refused.get, refused.wait), /HTTP 404/);
+  const planted = inTurn(() => new Response('planted'), () => new Response(GOOD));
+  await assert.rejects(refreshCache(cacheRegistry(), root, planted.get, planted.wait), /does not match the registry/);
+  const api = inTurn(() => new Response('', { status: 403 }), () => new Response('{}'));
+  await assert.rejects(getJson('https://api.github.com/x', api.get, api.wait), /HTTP 403/);
+  assert.deepEqual([refused.seen, planted.seen, api.seen], Array(3).fill({ calls: 1, waits: [] }));
   rmSync(root, { recursive: true, force: true });
 });
 

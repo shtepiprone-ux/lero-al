@@ -10,17 +10,12 @@ import { GalleryThumbnailButton } from './GalleryThumbnailButton'
 import { resolveGalleryOffsetValue } from './GalleryNavActionIcon'
 import { MantineBadge } from './MantineBadge'
 import { useSwipeTrackSync, buildWrappedSlides } from '@/hooks/useSwipeTrackSync'
+import { LISTING_GALLERY_FRAME_HEIGHT } from './listingDetailGeometry'
 
 // The mobile frame clips, it is not a scroll container (see the comment above the frame): the clip is the pattern's own style, not a Tailwind utility.
 const mobileFrameStyle = { overflow: 'clip' } as const
 // The photo frame clips its photo, and the empty frame its placeholder, to the rounded corners (Mantine has no overflow prop; Task 1152 Revisions 2 and 4).
 const photoFrameStyle = { overflow: 'hidden' } as const
-// The frame height of `GalleryStaticFrame` (`globals.css` `--listing-gallery-h-*`), per theme breakpoint (sm 640px, md 768px).
-const GALLERY_FRAME_HEIGHT = {
-  base: 'var(--listing-gallery-h-mobile)',
-  sm: 'var(--listing-gallery-h-tablet)',
-  md: 'var(--listing-gallery-h-desktop)',
-}
 
 export interface MantineListingGalleryImage {
   url: string
@@ -76,7 +71,7 @@ export function MantineListingGalleryPattern({ images, title, labels }: MantineL
     return (
       // O1152-22 (Task 1152 Revision 4): the photo frame's 12px corners and the canonical photo placeholder, decorative
       // as the icon it replaces; the frame is its placeholder's positioned parent and clips it to the rounded border.
-      <Paper withBorder radius="xl" pos="relative" h={GALLERY_FRAME_HEIGHT} style={photoFrameStyle}>
+      <Paper withBorder radius="xl" pos="relative" h={LISTING_GALLERY_FRAME_HEIGHT} style={photoFrameStyle}>
         <MediaPlaceholder iconSize="banner" label="" />
       </Paper>
     )
@@ -85,7 +80,7 @@ export function MantineListingGalleryPattern({ images, title, labels }: MantineL
   return (
     <div>
       {/* `bdrs="xl"` is the 12px of the former `rounded-lg` (`globals.css` `--radius-lg` = `--radius` = 0.75rem). */}
-      <Box pos="relative" h={GALLERY_FRAME_HEIGHT} bdrs="xl" style={photoFrameStyle}>
+      <Box pos="relative" h={LISTING_GALLERY_FRAME_HEIGHT} bdrs="xl" style={photoFrameStyle}>
         {/* Mobile: full-bleed transform-driven track, one photo per swipe/drag/arrow-key, no
             adjacent-photo peeking — `useSwipeTrackSync` owns the gesture directly, clamping live
             drag offset to one slide width and animating a settle by at most one internal step;

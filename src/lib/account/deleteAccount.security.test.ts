@@ -1,8 +1,8 @@
 // @vitest-environment node
 /**
  * Security (Task 923 R141, R142, owner decision D30): one complete deletion of an account, for every role and path.
- *  - SEC-DEL-SRV-ALLOW: `deleteAccount` reads every file reference first, then removes the Auth user (one transaction: the profile, the listings, their images and the
- *    company go with it), and only then releases the Cloudinary files and the person's `avatars` objects; it writes no row itself;
+ *  - SEC-DEL-SRV-ALLOW: `deleteAccount` reads every file reference first, then removes the Auth user (one transaction: the profile, the listings and their images go with it;
+ *    a company the person created stays, Task 949), and only then releases the Cloudinary files and the person's `avatars` objects; it writes no row itself and never reads `companies`;
  *  - SEC-DEL-SRV-ERR: a failed read, or a failed Auth deletion, answers `delete_failed` and releases nothing; a file that is not removed never undoes the deletion and is counted;
  *    no log line carries a URL, an e-mail or a name;
  *  - SEC-DEL-SRV-DENY: the REAL `hardDeleteUser` and `deleteOwnAccount` refuse everyone they must refuse before `deleteAccount` reads or removes anything of the target.
@@ -138,12 +138,11 @@ const OWN_LOGO = 'logos/own'
 const IMAGE_ONE = 'listings/i1'
 const IMAGE_TWO = 'listings/i2'
 const IMAGE_THREE = 'listings/i3'
-const COMPANY_LOGO = 'companies/c1'
 const DOCUMENT = 'verification/d1'
-const EVERY_ID = [AVATAR, OWN_LOGO, IMAGE_ONE, IMAGE_TWO, IMAGE_THREE, COMPANY_LOGO, DOCUMENT].sort()
+const EVERY_ID = [AVATAR, OWN_LOGO, IMAGE_ONE, IMAGE_TWO, IMAGE_THREE, DOCUMENT].sort()
 
 /**
- * the person's rows as the four reads of `deleteAccount` see them: three images, and a URL twice, one that is not Cloudinary's and a null, which must not become ids.
+ * the person's rows as the three reads of `deleteAccount` see them: three images, and a URL twice, one that is not Cloudinary's and a null, which must not become ids.
  * The two listings are rows of a table the code no longer reads (R146): they stay so that a read of that table coming back finds rows and fails on the read order.
  */
 function seedPerson() {
@@ -152,7 +151,6 @@ function seedPerson() {
   world.tables.listing_images = [
     { url: cloud(IMAGE_ONE) }, { url: cloud(IMAGE_TWO) }, { url: cloud(IMAGE_THREE) }, { url: cloud(IMAGE_ONE) }, { url: 'https://example.com/elsewhere/photo.jpg' }, { url: null },
   ]
-  world.tables.companies = [{ logo_url: cloud(COMPANY_LOGO, 'png') }]
   world.tables.verification_requests = [{ document_url: cloud(DOCUMENT, 'pdf') }]
   world.objects = [{ name: 'avatar.png' }, { name: 'older.png' }]
 }
@@ -194,17 +192,18 @@ it('[SEC-DEL-SRV-ALLOW] Deleting an account removes the account, its data, its l
     expect(released(), `${reason}: the ids released`).toEqual(EVERY_ID)
     expect(world.log.filter((entry) => entry.startsWith('deleteAsset:')).every((entry) => entry.endsWith(':account_deleted'))).toBe(true)
 
-    // the four reads name the person (the images through their listing, with no list of listing ids), then the Auth user goes, then the files: the order is the safety of the design
+    // the three reads name the person (the images through their listing, with no list of listing ids), then the Auth user goes, then the files: the order is the safety of the design
     // (a read asks one page more than it has rows for, so a filter is logged once per page: the distinct entries, in order, are compared; an `in:` entry would show here)
     expect([...new Set(world.log.filter((entry) => entry.startsWith('eq:') || entry.startsWith('in:')))], `${reason}: what each read asked for`).toEqual([
-      `eq:users:id=${TARGET}`, `eq:listing_images:listings.user_id=${TARGET}`, `eq:companies:created_by=${TARGET}`, `eq:verification_requests:user_id=${TARGET}`,
+      `eq:users:id=${TARGET}`, `eq:listing_images:listings.user_id=${TARGET}`, `eq:verification_requests:user_id=${TARGET}`,
     ])
     expect(world.log.includes('from:listings'), `${reason}: the listings table is not read`).toBe(false)
+    expect(world.log.includes('from:companies'), `${reason}: the companies table is not read: a company outlives its creator (Task 949, O949-1)`).toBe(false)
     expect([...new Set(world.log.filter((entry) => entry.startsWith('select:')))], `${reason}: the columns each read asks for`).toEqual([
-      'select:users:avatar_url, company_logo_url', 'select:listing_images:url, listings!inner(user_id)', 'select:companies:logo_url', 'select:verification_requests:document_url',
+      'select:users:avatar_url, company_logo_url', 'select:listing_images:url, listings!inner(user_id)', 'select:verification_requests:document_url',
     ])
     expect([...new Set(world.log.filter((entry) => entry.startsWith('order:')))], `${reason}: every collection is read in the order of its id`).toEqual([
-      'order:users:id', 'order:listing_images:id', 'order:companies:id', 'order:verification_requests:id',
+      'order:users:id', 'order:listing_images:id', 'order:verification_requests:id',
     ])
     expect(world.log.filter((entry) => entry.startsWith('deleteUser:')), `${reason}: exactly one Auth deletion, of the target`).toEqual([`deleteUser:${TARGET}`])
     const deletion = index('deleteUser:')
@@ -229,7 +228,7 @@ it('[SEC-DEL-SRV-ALLOW] Deleting an account removes the account, its data, its l
   const releasedSet = new Set(releasedBulk)
   const missing = bulkIds.filter((id) => !releasedSet.has(id))
   expect(missing.length, `${missing.length} of the 2 345 image ids were not released (first: ${missing[0]})`).toBe(0)
-  expect(releasedBulk.length, 'each id is released once: the four ids of the other tables and the 2 345 images').toBe(2349)
+  expect(releasedBulk.length, 'each id is released once: the three ids of the other tables and the 2 345 images').toBe(2348)
   expect(world.log.filter((entry) => entry.startsWith('range:listing_images:')), 'the image read: a page from 0, then from the rows already read, until a page has no row').toEqual([
     'range:listing_images:0-999', 'range:listing_images:1000-1999', 'range:listing_images:2000-2999', 'range:listing_images:2345-3344',
   ])
@@ -249,7 +248,7 @@ it('[SEC-DEL-SRV-ALLOW] Deleting an account removes the account, its data, its l
 
 it('[SEC-DEL-SRV-ERR] Deleting an account removes the account, its data, its listings and their files for every role, in one database transaction', async () => {
   // 1. a read that fails refuses: no Auth deletion, no file released, one log line with the ids and the code only
-  for (const source of ['users', 'listing_images', 'companies', 'verification_requests']) {
+  for (const source of ['users', 'listing_images', 'verification_requests']) {
     world.log.length = 0
     errorSpy.mockClear()
     seedPerson()

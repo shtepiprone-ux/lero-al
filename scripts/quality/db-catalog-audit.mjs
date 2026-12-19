@@ -40,6 +40,9 @@ export const QUERIES = {
   triggers: `select event_object_table as table, trigger_name as name, action_timing as timing, string_agg(event_manipulation, ',' order by event_manipulation) as events
              from information_schema.triggers where trigger_schema = 'public' group by 1, 2, 3 order by 1, 2`,
   buckets: `select id, public, file_size_limit, allowed_mime_types from storage.buckets order by 1`,
+  // Every view of `public` with its options: a view without security_invoker runs with its owner's rights (I16, Task 1223).
+  views: `select c.relname as name, c.reloptions as options from pg_class c join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'public' and c.relkind = 'v' order by 1`,
   // Every column of every public table and view, read by db-types-drift.mjs (Task 956 AC8). For an array column, udt and
   // typtype describe the element type; enum_values lists an enum's labels in their declared order.
   columns: `select c.relname as table, c.relkind::text as kind, a.attname as name, format_type(a.atttypid, a.atttypmod) as type,
@@ -64,6 +67,7 @@ export const DEFINER_EXECUTE_ALLOWED = {
   caller_has_permission: 'answers a yes/no about the caller only (an active admin, or an active moderator whose role_permissions key is allowed); used inside policies (Task 956)',
   record_recently_viewed: 'writes only the caller\'s own history row, checks caller_is_active, bounds the cap',
   site_default_locale: 'returns the one public value site_settings.default_locale to anon for the request gate; no argument, a fixed key, an empty search path (Task 1189)',
+  listing_owner_profile: 'returns the one profile row of a listing\'s owner to a signed-in session, only for a listing that session may read (active account, the listings read rule); an empty search path (Task 980)',
 };
 
 /** `users` columns a session must never write directly: set by the server, by Auth or by an administrator only. */
@@ -77,6 +81,10 @@ const STAFF_ROLE = /'moderator'::user_role|'moderator'::text/;
 // The one accepted key check (Task 956): public.caller_has_permission called with a literal 'area.action' key. A lookalike
 // function, a key read from a column, or a mere mention of role_permissions does not count.
 const PERMISSION_CHECK = /(?<![\w.])(?:public\.)?caller_has_permission\s*\(\s*'[a-z_]+\.[a-z_]+'/;
+// The Boolean words Postgres accepts for a true option value: "on, off, true, false, yes, no, 1, 0 (all case-insensitive) or any
+// unambiguous prefix of one of these" (postgresql.org/docs/current/config-setting.html); `o` is ambiguous (on, off), `f` and `n` are false.
+const TRUE_WORDS = new Set(['1', 'on', 't', 'tr', 'tru', 'true', 'y', 'ye', 'yes']);
+const SECURITY_INVOKER = 'security_invoker=';
 const WRITE_CMDS = new Set(['ALL', 'INSERT', 'UPDATE', 'DELETE']);
 const SESSION_ROLES = /\b(public|anon|authenticated)\b/;
 const list = (v) => (Array.isArray(v) ? v : String(v ?? '').replace(/^\{|\}$/g, '').split(',').filter(Boolean));
@@ -170,6 +178,15 @@ export function checkCatalog(cat) {
     const first = firstOfRule.get(rule);
     if (first) add('I15', `${p.schema}.${p.table}.${p.name}`, `repeats "${first.name}" (${p.cmd} for ${roles})`);
     else firstOfRule.set(rule, p);
+  }
+
+  // I16 — a view of public runs with the caller's rights (security_invoker true): a view with its owner's rights skips the caller's
+  // row level security, the Supabase linter's "Security Definer View" (Task 1223). A snapshot without the key has no views to check.
+  for (const v of cat.views ?? []) {
+    const option = list(v.options).find((o) => o.startsWith(SECURITY_INVOKER));
+    if (!option || !TRUE_WORDS.has(option.slice(SECURITY_INVOKER.length).toLowerCase())) {
+      add('I16', `public.${v.name}`, 'a view that runs with its owner\'s rights (security_invoker is not true): it skips the caller\'s row level security');
+    }
   }
   return out;
 }

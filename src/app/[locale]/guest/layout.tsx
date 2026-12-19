@@ -20,7 +20,7 @@ import { metadataLocale, siteMetadata } from '../siteMetadata'
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale: raw } = await params
   const locale = metadataLocale(raw)
-  return siteMetadata(locale, await getSettings([`meta_title_${locale}`, `meta_desc_${locale}`, 'favicon_url']))
+  return siteMetadata(locale, await getSettings([`meta_title_${locale}`, `meta_desc_${locale}`, 'favicon_url', 'og_image']))
 }
 
 export default async function GuestLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {

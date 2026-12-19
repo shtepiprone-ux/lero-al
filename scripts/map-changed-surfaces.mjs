@@ -51,6 +51,7 @@ import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
 import { resolveImportSpecifier as resolveImportSpecifierShared } from './lib/import-resolver.mjs';
 import { isEntryPoint } from './lib/entry-point.mjs';
+import { isOgImageRoute } from './lib/og-image-route.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -206,6 +207,10 @@ export function classifyChangedFile(entry) {
   if (CANDIDATE_SKIP_SUFFIXES.some((s) => entry.path.endsWith(s))) {
     return { excluded: true, reason: 'story-or-test-file' };
   }
+  // A route that next/og draws into an image (Task 1225) is a request handler, not a page or a component: no Mantine
+  // component can be drawn there, so the census has nothing to enrol, and it would otherwise resolve to itself as a
+  // surface root (it lives under src/app/**).
+  if (isOgImageRoute(entry.path)) return { excluded: true, reason: 'og-image-route' };
   // A file under a directory the render graph never walks into (e.g. src/stories/) has no renderers by
   // construction — not because nothing renders it, but because the graph is blind to that whole
   // subtree — so it would wrongly resolve to itself as a bogus "surface root". Exclude it here too,

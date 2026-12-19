@@ -36,6 +36,14 @@ function readNamedValues(file: string): Partial<Record<(typeof NAMES)[number], s
 
 export function loadIntegrationEnv(): IntegrationEnv {
   const fromFile = readNamedValues(resolve(process.cwd(), '.env.local'))
+  const setInEnvironment = NAMES.filter(name => process.env[name])
+  if (setInEnvironment.length > 0 && setInEnvironment.length < NAMES.length) {
+    const notSet = NAMES.filter(name => !process.env[name])
+    throw new Error(
+      `Integration suite cannot start: ${setInEnvironment.join(', ')} are set in the environment and ${notSet.join(', ')} are not; ` +
+      'set all three there or none, so that no value of .env.local is mixed in (names only; values are never printed).',
+    )
+  }
   const get = (name: (typeof NAMES)[number]) => process.env[name] || fromFile[name]
   const missing = NAMES.filter(name => !get(name))
   if (missing.length) throw new Error(`Integration suite cannot start: missing ${missing.join(', ')} (names only; values are never printed).`)

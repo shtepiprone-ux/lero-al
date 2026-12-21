@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "b719b7ef2f74624981d6d9108683b4c810a70217",
- "fetchedOn": "2026-12-19T07:25:36.556Z",
+ "commit": "9b44ea2c3c0cda4ae91bfb46874151cdf60c2dd0",
+ "fetchedOn": "2026-12-21T06:15:58.413Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -22,7 +22,7 @@
    "name": "AI_Agent_Security",
    "file": "AI_Agent_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html",
-   "sha": "1521ec4787b223e7bffb5344fbc92f70eccc044c",
+   "sha": "57d2211a0ce183860ca14c3d5a4818b584a4d7d4",
    "title": "AI Agent Security Cheat Sheet"
   },
   {
@@ -64,7 +64,7 @@
    "name": "Authorization",
    "file": "Authorization_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html",
-   "sha": "0147e8a8b90849403eb23c422a8a86f301ef5a80",
+   "sha": "741f4268c7c55ae9ddcf94a9c76f3a8e71ee55dd",
    "title": "Authorization Cheat Sheet"
   },
   {
@@ -113,7 +113,7 @@
    "name": "Bean_Validation",
    "file": "Bean_Validation_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Bean_Validation_Cheat_Sheet.html",
-   "sha": "feef2181354a99dba5f661b25bb46c638db0ab93",
+   "sha": "dc3e9645ef91dd0e5bfcbe3b9e53f639ac595989",
    "title": "Bean Validation Cheat Sheet"
   },
   {
@@ -141,7 +141,7 @@
    "name": "C-Based_Toolchain_Hardening",
    "file": "C-Based_Toolchain_Hardening_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/C-Based_Toolchain_Hardening_Cheat_Sheet.html",
-   "sha": "f54ce6476da13a270eb2f7e68d880a0b95855038",
+   "sha": "7ae1c060b2413e0650069cb5d23d1f8358a9dd1d",
    "title": "C-Based Toolchain Hardening Cheat Sheet"
   },
   {
@@ -162,7 +162,7 @@
    "name": "Clickjacking_Defense",
    "file": "Clickjacking_Defense_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html",
-   "sha": "59883600770b63dd411f854dee5d0ce6677a314c",
+   "sha": "2ac84df24b19a5b59ad3e0d8bc30399215eebd11",
    "title": "Clickjacking Defense Cheat Sheet"
   },
   {
@@ -176,7 +176,7 @@
    "name": "Content_Security_Policy",
    "file": "Content_Security_Policy_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html",
-   "sha": "8bfc59e61d6e55a3b6e210cd6a94be60d6ea59e4",
+   "sha": "1b3d25d810b6b1a9f325178b114f70c72f37ad00",
    "title": "Content Security Policy Cheat Sheet"
   },
   {
@@ -267,7 +267,7 @@
    "name": "Docker_Security",
    "file": "Docker_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html",
-   "sha": "780142987580dffaa6f4cabd733ff450478caeb0",
+   "sha": "19ce707d752d9a53907799840b8c23edfe5250c9",
    "title": "Docker Security Cheat Sheet"
   },
   {
@@ -428,7 +428,7 @@
    "name": "JAAS",
    "file": "JAAS_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/JAAS_Cheat_Sheet.html",
-   "sha": "adc81e9d38b539c4e664e4131ff20791ec631059",
+   "sha": "208b1ae515c7cf22da55d323497d04519d448f4d",
    "title": "JAAS Cheat Sheet"
   },
   {
@@ -449,7 +449,7 @@
    "name": "JSON_Web_Token",
    "file": "JSON_Web_Token_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html",
-   "sha": "03efce22b9e1cbd6e1a12af1137a9b056b28f7e2",
+   "sha": "e36613cb8403b51cfc31cf4b529edcfc42571584",
    "title": "JSON Web Token Cheat Sheet"
   },
   {
@@ -491,7 +491,7 @@
    "name": "LLM_Prompt_Injection_Prevention",
    "file": "LLM_Prompt_Injection_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html",
-   "sha": "fd8f0d876061d16b3aa8ad045dd1d845ec18d67a",
+   "sha": "1b9a3f0540fd433d7d785ab5f1dba9c9379b4cf9",
    "title": "LLM Prompt Injection Prevention Cheat Sheet"
   },
   {
@@ -512,7 +512,7 @@
    "name": "Mass_Assignment",
    "file": "Mass_Assignment_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html",
-   "sha": "41ff0ce4208bfdea7ffc4efc2747d0cec9e11c70",
+   "sha": "246b71d6b4fb7042cd295f190026e635e736a1ae",
    "title": "Mass Assignment Cheat Sheet"
   },
   {
@@ -533,7 +533,7 @@
    "name": "Microservices_based_Security_Arch_Doc",
    "file": "Microservices_based_Security_Arch_Doc_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Microservices_based_Security_Arch_Doc_Cheat_Sheet.html",
-   "sha": "8ce8dcd9f9b3c136c0d1df5700e476ec5a522444",
+   "sha": "b56853beac1dfc80884f10ea2079dc7f50e7614e",
    "title": "Microservices based Security Arch Doc Cheat Sheet"
   },
   {
@@ -589,14 +589,14 @@
    "name": "Nodejs_Security",
    "file": "Nodejs_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html",
-   "sha": "2fbc3dabd4902370eecd445fac2d97cbf33c5879",
+   "sha": "da994e60116d7a923fa65d3761f0d52de07d4182",
    "title": "NodeJS Security Cheat Sheet"
   },
   {
    "name": "NoSQL_Security",
    "file": "NoSQL_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/NoSQL_Security_Cheat_Sheet.html",
-   "sha": "ed44f2e70bed68932b01bdbaedd841abdb26ef3e",
+   "sha": "2ee023335868bc603c3b71a920185aaf1df68aac",
    "title": "NoSQL Security Cheat Sheet"
   },
   {
@@ -645,7 +645,7 @@
    "name": "PHP_Configuration",
    "file": "PHP_Configuration_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/PHP_Configuration_Cheat_Sheet.html",
-   "sha": "f235b97931988a630f38014286a060c15f12a3e9",
+   "sha": "6c2b320e07c8418d8ab3e5860eb5cdbace75dbe1",
    "title": "PHP Configuration Cheat Sheet"
   },
   {
@@ -673,7 +673,7 @@
    "name": "Query_Parameterization",
    "file": "Query_Parameterization_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Query_Parameterization_Cheat_Sheet.html",
-   "sha": "733ea94a03ba470113c902c426116926d6931ead",
+   "sha": "fc0fd5a8efbc2d0502b0407e27d286fda02d40ea",
    "title": "Query Parameterization Cheat Sheet"
   },
   {
@@ -722,7 +722,7 @@
    "name": "Secrets_Management",
    "file": "Secrets_Management_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html",
-   "sha": "42889aa5fa1b4ddf3291471d858d557f72840f49",
+   "sha": "2316511f4e15396c2cc7d4ddac119efa319d16aa",
    "title": "Secrets Management Cheat Sheet"
   },
   {
@@ -743,7 +743,7 @@
    "name": "Secure_Cloud_Architecture",
    "file": "Secure_Cloud_Architecture_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secure_Cloud_Architecture_Cheat_Sheet.html",
-   "sha": "67434bff06aa39ba8ba5b17636645d66a29776fd",
+   "sha": "3c19536fd554bc7d9ff39fd70fd9ec03637de31b",
    "title": "Cloud Architecture Security Cheat Sheet"
   },
   {
@@ -824,6 +824,13 @@
    "title": "SQL Injection Prevention Cheat Sheet"
   },
   {
+   "name": "SSH_Security",
+   "file": "SSH_Security_Cheat_Sheet.md",
+   "url": "https://cheatsheetseries.owasp.org/cheatsheets/SSH_Security_Cheat_Sheet.html",
+   "sha": "2611d5ae58b25ab2111ab1c8eb2198c5be1eab51",
+   "title": "SSH Security Cheat Sheet"
+  },
+  {
    "name": "Subdomain_Takeover_Prevention",
    "file": "Subdomain_Takeover_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Subdomain_Takeover_Prevention_Cheat_Sheet.html",
@@ -834,7 +841,7 @@
    "name": "Symfony",
    "file": "Symfony_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Symfony_Cheat_Sheet.html",
-   "sha": "3546b63a5314f56a90ad13b812772ac8238330ab",
+   "sha": "90102fb20f1b2f05e1f1db9ab7b69b2786fb7d54",
    "title": "Symfony Cheat Sheet"
   },
   {
@@ -946,7 +953,7 @@
    "name": "Web_Service_Security",
    "file": "Web_Service_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Web_Service_Security_Cheat_Sheet.html",
-   "sha": "be2a9f1c09cadffbca6c179e7d3c27c20a053226",
+   "sha": "3393ec42b9c0f3e1a098ce285e950dab478e3dbf",
    "title": "Web Service Security Cheat Sheet"
   },
   {

@@ -14,7 +14,7 @@ const meta: Meta<typeof AddCompanyModalView> = {
     docs: {
       description: {
         component:
-          'The modal an agent adds a company in: `TextInput` name, `FileInput` logo (JPEG, PNG or WEBP) and `LocationCombobox` city. Fully controlled; the container owns the values and the request to `/api/cabinet/companies`.',
+          'The modal an agent adds a company in: `TextInput` name, the logo through `CompanyLogoField` (pick any JPEG, PNG or WEBP, crop it to a square PNG, preview, replace, remove) and `LocationCombobox` city. Fully controlled; the container owns the values and the request to `/api/cabinet/companies`.',
       },
     },
   },
@@ -36,6 +36,9 @@ const FILLED: AddCompanyValues = {
 }
 const LONGEST_NAME = 'The Adriatic Property Partners & Associates International Group Limited, Albania Branch Office of the Western Balkans Region Division'
 
+// `/og-default.png` is labelled fixture data: the preview of a logo that was already cropped (the chosen state)
+const CHOSEN_LOGO_PREVIEW = '/og-default.png'
+
 function Demo({ initial = EMPTY, errors = {}, formError = null, submitting = false }: { initial?: AddCompanyValues; errors?: AddCompanyErrors; formError?: string | null; submitting?: boolean }) {
   const [values, setValues] = useState(initial)
   return (
@@ -45,6 +48,7 @@ function Demo({ initial = EMPTY, errors = {}, formError = null, submitting = fal
       errors={errors}
       formError={formError}
       cities={CITIES}
+      logoPreviewUrl={initial.logo ? CHOSEN_LOGO_PREVIEW : null}
       submitting={submitting}
       onFieldChange={(field, value) => setValues(prev => ({ ...prev, [field]: value }))}
       onSubmit={() => {}}

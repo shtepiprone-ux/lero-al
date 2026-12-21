@@ -66,8 +66,6 @@ export function CabinetCompanyFieldView({ companies, loading, value, saving, err
 }
 
 const EMPTY_VALUES: AddCompanyValues = { name: '', logo: null, locationId: null }
-const LOGO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
-const MAX_LOGO_BYTES = 2 * 1024 * 1024
 
 interface Props {
   /** `users.company_id` of the signed-in agent */
@@ -120,9 +118,8 @@ export function CabinetCompanyField({ companyId, cities }: Props) {
     const name = values.name.trim()
     if (name.length < 2) found.name = t('company_error_name_too_short')
     else if (name.length > 120) found.name = t('company_error_name_too_long')
+    // the type, size and dimensions of the logo are the crop's (a PNG of 256 × 256); the route checks the bytes again
     if (!values.logo) found.logo = t('company_error_logo_required')
-    else if (!LOGO_TYPES.includes(values.logo.type)) found.logo = t('company_error_logo_type')
-    else if (values.logo.size > MAX_LOGO_BYTES) found.logo = t('company_error_logo_size')
     if (!values.locationId) found.locationId = t('company_error_city')
     return found
   }

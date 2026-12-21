@@ -31,44 +31,49 @@ export function CompanyLogoFieldView({ imageUrl, disabled, error, inputRef, onPi
   const theme = useMantineTheme()
 
   return (
-    <Input.Wrapper labelElement="div" label={t('company_add_logo')} error={error}>
-      <Group gap="md" wrap="nowrap" align="center" data-testid="company-logo-field">
-        <Avatar size="xl" radius="md" color={error ? 'red' : 'gray'}>
-          {imageUrl ? (
-            <AppImage variant="listing-thumb" src={imageUrl} alt={t('company_logo_preview_alt')} />
-          ) : (
-            <ImagePlus size={theme.other.iconSize.hero} aria-hidden />
-          )}
-        </Avatar>
-        <Stack gap="xs" align="flex-start" flex={1} miw={0}>
-          <Group gap="xs">
-            <Button
-              type="button"
-              variant="default"
-              size="sm"
-              leftSection={<Upload size={theme.other.iconSize.compact} />}
-              disabled={disabled}
-              onClick={onPick}
-            >
-              {imageUrl ? t('avatar_replace') : t('company_logo_pick')}
-            </Button>
-            {imageUrl && (
+    <Input.Wrapper labelElement="div" label={t('company_add_logo')}>
+      {/* the error is `Input.Error` (the theme's error text, the same element `Input.Wrapper` renders for the name and the city) under the row at the theme step `tight`
+          (4px): the name and city errors keep that distance through `Input`'s margin (`calc(var(--mantine-spacing-xs) / 2)`), which this row, not being an `Input`, does not get */}
+      <Stack gap="tight">
+        <Group gap="md" wrap="nowrap" align="center" data-testid="company-logo-field">
+          <Avatar size="xl" radius="md" color={error ? 'red' : 'gray'}>
+            {imageUrl ? (
+              <AppImage variant="listing-thumb" src={imageUrl} alt={t('company_logo_preview_alt')} />
+            ) : (
+              <ImagePlus size={theme.other.iconSize.hero} aria-hidden />
+            )}
+          </Avatar>
+          <Stack gap="xs" align="flex-start" flex={1} miw={0}>
+            <Group gap="xs">
               <Button
                 type="button"
-                variant="subtle"
-                color="red"
+                variant="default"
                 size="sm"
-                leftSection={<Trash2 size={theme.other.iconSize.compact} />}
+                leftSection={<Upload size={theme.other.iconSize.compact} />}
                 disabled={disabled}
-                onClick={onRemove}
+                onClick={onPick}
               >
-                {t('avatar_remove')}
+                {imageUrl ? t('avatar_replace') : t('company_logo_pick')}
               </Button>
-            )}
-          </Group>
-          <Text size="xs" c="dimmed">{t('company_add_logo_hint')}</Text>
-        </Stack>
-      </Group>
+              {imageUrl && (
+                <Button
+                  type="button"
+                  variant="subtle"
+                  color="red"
+                  size="sm"
+                  leftSection={<Trash2 size={theme.other.iconSize.compact} />}
+                  disabled={disabled}
+                  onClick={onRemove}
+                >
+                  {t('avatar_remove')}
+                </Button>
+              )}
+            </Group>
+            <Text size="xs" c="dimmed">{t('company_add_logo_hint')}</Text>
+          </Stack>
+        </Group>
+        {error && <Input.Error>{error}</Input.Error>}
+      </Stack>
       <input ref={inputRef} type="file" accept=".jpg,.jpeg,.png,.webp" hidden onChange={onFileChange} />
     </Input.Wrapper>
   )

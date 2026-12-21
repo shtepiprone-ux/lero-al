@@ -1131,6 +1131,52 @@
       ]
     },
     {
+      "id": "company-logo-field-view",
+      "component": "src/modules/cabinet/components/CompanyLogoFieldView.tsx",
+      "stories": [
+        "src/stories/mantine/CompanyLogoFieldView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "the label Logo is the theme's InputWrapper label (weight 600, gray-7, no typed asterisk) and the error text stands under the row, the theme's error element at the spacing step tight",
+          "storyExports": [
+            "Empty",
+            "NoLogoChosen",
+            "SourceRefused"
+          ]
+        },
+        {
+          "element": "the rounded-square tile, the one pick button and its line of help; Replace and Remove once a logo is chosen; every control inert while the request is in flight",
+          "storyExports": [
+            "Empty",
+            "Chosen",
+            "Submitting"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "company-logo-field",
+      "component": "src/modules/cabinet/components/CompanyLogoField.tsx",
+      "stories": [
+        "src/stories/mantine/CompanyLogoFieldContainer.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "the logo field container renders the same tile, button and hint as its View's own Story",
+          "storyExports": [
+            "Default"
+          ]
+        }
+      ]
+    },
+    {
       "id": "admin-user-avatar-field",
       "component": "src/components/admin/AdminUserAvatarField.tsx",
       "stories": [

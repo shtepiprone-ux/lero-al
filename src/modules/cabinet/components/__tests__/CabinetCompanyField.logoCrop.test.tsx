@@ -160,6 +160,17 @@ describe('the add-company modal takes its logo through the avatar crop flow (Tas
     expect(t.company_add_logo_hint, 'the person no longer prepares the size').not.toMatch(/256/)
   })
 
+  it('the logo error stands under the logo row at the theme spacing step `tight` (4px), the distance the name error keeps under its input (Task 994 Revision 3, R3-4, F10)', async () => {
+    const dialog = await openAdd()
+    fireEvent.change(within(dialog).getByLabelText(t.company_add_name), { target: { value: 'Nova Homes' } })
+    fireEvent.change(within(dialog).getByLabelText(t.company_add_city), { target: { value: '1' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: t.company_add_submit }))
+    const error = await within(dialog).findByText(t.company_error_logo_required)
+    const row = within(dialog).getByTestId('company-logo-field')
+    expect(error.parentElement, 'the error and the row are siblings of one Stack').toBe(row.parentElement)
+    expect(error.parentElement!.style.getPropertyValue('--stack-gap'), 'the gap is the theme token, not a local value').toBe('var(--mantine-spacing-tight)')
+  })
+
   it('choosing a file has exactly one trigger: the empty field holds one button, the chosen field Replace and Remove (two different actions), and the tile is never a button', async () => {
     const dialog = await openAdd()
     const field = within(within(dialog).getByTestId('company-logo-field'))

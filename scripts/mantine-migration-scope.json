@@ -190,6 +190,8 @@
   "src/modules/cabinet/components/AgentUpgradeDialogView.tsx",
   "src/modules/cabinet/components/CabinetCompanyField.tsx",
   "src/modules/cabinet/components/AddCompanyModalView.tsx",
+  "src/modules/cabinet/components/CompanyLogoField.tsx",
+  "src/modules/cabinet/components/CompanyLogoFieldView.tsx",
   "src/components/admin/AdminUserAvatarField.tsx",
   "src/modules/cabinet/components/CabinetPasswordSection.tsx"
 ]

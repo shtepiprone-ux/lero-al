@@ -1,0 +1,151 @@
+// @vitest-environment node
+/**
+ * Task 1234 AC5: `sendChatMessage({ chatId, body })` stores one text message of the viewer.
+ *  - SEC-1234-SEND-DENY: an anonymous caller, a failed identity lookup, a malformed chat id, a body that is not text, empty, blank or longer than 4000 characters are refused BEFORE
+ *    the database; each refusal of the database is mapped to its `ChatError`, with no database text in the answer;
+ *  - SEC-1234-SEND-ALLOW: the body is trimmed, 4000 characters (also 4000 emoji, counted as the table's `char_length` counts them) pass, the row holds exactly the chat, the viewer
+ *    as sender, kind `text` and the body, whatever else the caller sends; the viewer's own read row is then touched, and a failure of that step does not fail the send.
+ * The real action runs. The doubles are the session identity and a scripted database client. Every value is synthetic.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const h = vi.hoisted(() => {
+  type Failure = { code?: string; message?: string } | null
+  type Answer = { data: unknown; error: Failure }
+  type Call = { table: string; op: 'select' | 'insert' | 'update' | 'upsert'; payload?: unknown; options?: unknown; filters: [string, unknown][] }
+  const state = {
+    viewer: { ok: false, reason: 'unauthenticated' } as { ok: true; userId: string; role: string } | { ok: false; reason: 'unauthenticated' | 'lookup_failed' },
+    created: 0,
+    calls: [] as Call[],
+    answer: ((): Answer => ({ data: null, error: null })) as (call: Call) => Answer,
+  }
+  function from(table: string) {
+    const call: Call = { table, op: 'select', filters: [] }
+    const finish = () => {
+      state.calls.push(call)
+      return Promise.resolve(state.answer(call))
+    }
+    const chain: Record<string, unknown> = {
+      select: () => chain,
+      insert: (payload: unknown) => { call.op = 'insert'; call.payload = payload; return chain },
+      update: (payload: unknown) => { call.op = 'update'; call.payload = payload; return chain },
+      upsert: (payload: unknown, options: unknown) => { call.op = 'upsert'; call.payload = payload; call.options = options; return chain },
+      eq: (column: string, value: unknown) => { call.filters.push([column, value]); return chain },
+      single: finish,
+      maybeSingle: finish,
+      then: (resolve: (value: Answer) => unknown, reject: (reason: unknown) => unknown) => finish().then(resolve, reject),
+    }
+    return chain
+  }
+  return { state, client: { from } }
+})
+
+vi.mock('@/lib/auth/requireViewer', () => ({ requireViewer: async () => h.state.viewer }))
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => { h.state.created += 1; return h.client } }))
+
+import { sendChatMessage } from '../sendChatMessage'
+
+const VIEWER = '11111111-1111-4111-8111-111111111111'
+const OTHER = '44444444-4444-4444-8444-444444444444'
+const CHAT = '33333333-3333-4333-8333-333333333333'
+const MESSAGE = '55555555-5555-4555-8555-555555555555'
+
+/** the answer of a database that stores the message and the read row */
+const stores = (call: { table: string; op: string }) => (call.table === 'chat_messages' ? { data: { id: MESSAGE }, error: null } : { data: [{ chat_id: CHAT }], error: null })
+
+beforeEach(() => {
+  h.state.viewer = { ok: true, userId: VIEWER, role: 'user' }
+  h.state.created = 0
+  h.state.calls.length = 0
+  h.state.answer = stores
+})
+
+describe('SEC-1234-SEND-DENY', () => {
+  it('[SEC-1234-SEND-DENY] an anonymous caller is forbidden before any database call', async () => {
+    h.state.viewer = { ok: false, reason: 'unauthenticated' }
+    expect(await sendChatMessage({ chatId: CHAT, body: 'hello' })).toEqual({ error: 'forbidden' })
+    expect(h.state.created).toBe(0)
+    expect(h.state.calls).toEqual([])
+  })
+
+  it('[SEC-1234-SEND-DENY] a failed identity lookup is save_failed and calls nothing', async () => {
+    h.state.viewer = { ok: false, reason: 'lookup_failed' }
+    expect(await sendChatMessage({ chatId: CHAT, body: 'hello' })).toEqual({ error: 'save_failed' })
+    expect(h.state.calls).toEqual([])
+  })
+
+  it.each([['text', 'x'], ['empty', ''], ['a number', 7], ['undefined', undefined]])('[SEC-1234-SEND-DENY] chat id %s is validation before the database', async (_label, chatId) => {
+    expect(await sendChatMessage({ chatId, body: 'hello' } as never)).toEqual({ error: 'validation' })
+    expect(await sendChatMessage(null as never)).toEqual({ error: 'validation' })
+    expect(h.state.created).toBe(0)
+    expect(h.state.calls).toEqual([])
+  })
+
+  it.each([
+    ['empty', ''],
+    ['blank', ' \n\t  '],
+    ['a number', 12],
+    ['null', null],
+    ['an object', { text: 'hi' }],
+    ['4001 characters', 'a'.repeat(4001)],
+    ['4001 characters after the trim', `   ${'a'.repeat(4001)}   `],
+    ['4001 emoji (8002 UTF-16 units)', '\u{1F600}'.repeat(4001)],
+    ['a body far over any limit', 'a'.repeat(2_000_000)],
+  ])('[SEC-1234-SEND-DENY] a body that is %s is validation before the database', async (_label, body) => {
+    expect(await sendChatMessage({ chatId: CHAT, body } as never)).toEqual({ error: 'validation' })
+    expect(h.state.created).toBe(0)
+    expect(h.state.calls).toEqual([])
+  })
+
+  it.each([
+    ['a read-only chat', { code: 'P0001', message: 'chat_read_only' }, 'read_only'],
+    ['a rate limit', { code: 'P0001', message: 'chat_rate_limited' }, 'rate_limited'],
+    ['a chat that is not the viewer\'s', { code: 'P0001', message: 'chat_not_found' }, 'not_found'],
+    ['a policy refusal', { code: '42501', message: 'new row violates row-level security policy for table "chat_messages"' }, 'forbidden'],
+    ['a check violation', { code: '23514', message: 'new row for relation "chat_messages" violates check constraint' }, 'validation'],
+    ['an unknown failure', { code: 'XX000', message: 'MARKER-DB-MESSAGE relation "secret_table"' }, 'save_failed'],
+  ])('[SEC-1234-SEND-DENY] %s is answered as %s, with no database text', async (_label, failure, expected) => {
+    h.state.answer = (call) => (call.table === 'chat_messages' ? { data: null, error: failure } : { data: null, error: null })
+    const answer = await sendChatMessage({ chatId: CHAT, body: 'hello' })
+    expect(answer).toEqual({ error: expected })
+    expect(JSON.stringify(answer)).not.toContain('MARKER-DB-MESSAGE')
+    expect(h.state.calls.filter((call) => call.table === 'chat_reads')).toEqual([])
+  })
+})
+
+describe('SEC-1234-SEND-ALLOW', () => {
+  it('[SEC-1234-SEND-ALLOW] stores the trimmed body as the viewer\'s text message and nothing the caller adds', async () => {
+    const forged = { chatId: CHAT, body: '  hello  ', senderId: OTHER, sender_id: OTHER, kind: 'file', created_at: '2020-01-01T00:00:00Z' }
+    expect(await sendChatMessage(forged as never)).toEqual({ messageId: MESSAGE })
+    const inserts = h.state.calls.filter((call) => call.op === 'insert')
+    expect(inserts).toHaveLength(1)
+    expect(inserts[0].table).toBe('chat_messages')
+    expect(inserts[0].payload).toEqual({ chat_id: CHAT, sender_id: VIEWER, kind: 'text', body: 'hello' })
+  })
+
+  it('[SEC-1234-SEND-ALLOW] 4000 characters and 4000 emoji pass, as the table\'s check counts characters', async () => {
+    expect(await sendChatMessage({ chatId: CHAT, body: 'a'.repeat(4000) })).toEqual({ messageId: MESSAGE })
+    expect(await sendChatMessage({ chatId: CHAT, body: '\u{1F600}'.repeat(4000) })).toEqual({ messageId: MESSAGE })
+  })
+
+  it('[SEC-1234-SEND-ALLOW] touches only the viewer\'s own read row after the message', async () => {
+    await sendChatMessage({ chatId: CHAT, body: 'hello' })
+    const reads = h.state.calls.filter((call) => call.table === 'chat_reads')
+    expect(reads.length).toBeGreaterThan(0)
+    expect(h.state.calls.findIndex((call) => call.table === 'chat_reads')).toBeGreaterThan(h.state.calls.findIndex((call) => call.table === 'chat_messages'))
+    expect(JSON.stringify(reads)).not.toContain(OTHER)
+    for (const call of reads) {
+      if (call.op === 'upsert') expect(call.payload).toEqual({ chat_id: CHAT, user_id: VIEWER })
+      if (call.op === 'update') {
+        expect(call.filters).toEqual([['chat_id', CHAT], ['user_id', VIEWER]])
+        expect(Object.keys(call.payload as object).sort()).toEqual(['last_read_at', 'marked_unread'])
+      }
+    }
+  })
+
+  it('[SEC-1234-SEND-ALLOW] a failed read-row step does not fail the send', async () => {
+    h.state.answer = (call) => (call.table === 'chat_messages' ? { data: { id: MESSAGE }, error: null } : { data: null, error: { code: 'XX000', message: 'MARKER-DB-MESSAGE' } })
+    const answer = await sendChatMessage({ chatId: CHAT, body: 'hello' })
+    expect(answer).toEqual({ messageId: MESSAGE })
+  })
+})

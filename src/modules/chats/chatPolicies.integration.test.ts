@@ -1,0 +1,337 @@
+/**
+ * Real-boundary controls for Task 1234 (owner decisions O1234-1 to O1234-13, 2026-12-21): a chat between a visitor and a listing owner is stored and guarded by the database itself.
+ * The REAL database, REAL Supabase Auth and REAL Realtime of the approved development project, after the owner applied `supabase/migrations/*_task1234.sql`. The service role only
+ * PREPARES the rows and reads them back; every read and write that is checked goes through the real session of a person or a real anonymous client (the Data API).
+ * Synthetic rows only (`zz_synth_<run>` titles and names); the clean-up of the run is verified, the chats of the run included (their listing and people go to null, so they are removed by title).
+ *  - SEC-1234-SIDE-ALLOW: the visitor reads and writes their chat; the owner reads and writes it from the first message; the title and the owner are the database's, the activity times follow;
+ *  - SEC-1234-OWNER-BEFORE-FIRST-DENY: the owner reads, writes, blocks and marks nothing in a chat with no message yet;
+ *  - SEC-1234-READ-OTHER-DENY: a stranger, an anonymous client and a blocked account read no chat, message, file row or read row of another pair, and write none;
+ *  - SEC-1234-FORGED-FIELD-DENY: a forged owner, title, sender, time, key, a delete, a chat of a closed or own listing, and an unblock or a block by the other side are refused;
+ *  - SEC-1234-READONLY-DENY: a message to the chat of a sold listing, of a deleted listing, of a blocked chat and to a person whose account is blocked is refused, the chat staying readable;
+ *  - SEC-1234-RATE-DENY: the 31st message of a minute is refused;
+ *  - SEC-1234-REALTIME-OTHER-DENY and SEC-1234-REALTIME-SIDE-ALLOW: a Realtime subscriber who is not a side gets no INSERT of `chat_messages`, a side gets it.
+ * Run: SECURITY_TEST_TARGET=development SECURITY_TEST_PROJECT_REF=<ref> npm run test:security-integration -- src/modules/chats/chatPolicies.integration.test.ts
+ */
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { escapeLike } from '@/lib/postgrest/escape'
+import { createRun, type Run, type SyntheticUser } from '@/tests/integration/fixtures'
+
+let run: Run
+let owner: SyntheticUser
+let visitor: SyntheticUser
+let stranger: SyntheticUser
+let blockable: SyntheticUser
+let spammer: SyntheticUser
+const chatIds: string[] = []
+
+beforeAll(async () => {
+  run = createRun()
+  owner = await run.makeUser('chat-owner', { role: 'agent' })
+  visitor = await run.makeUser('chat-visitor', { role: 'user' })
+  stranger = await run.makeUser('chat-stranger', { role: 'user' })
+  blockable = await run.makeUser('chat-blockable', { role: 'user' })
+  spammer = await run.makeUser('chat-spammer', { role: 'user' })
+}, 120_000)
+
+afterAll(async () => {
+  // the chats of the run (their listing and people were set to null by the clean-up, or will be), then the limiter rows of the run's people, then the run itself
+  const removed = await run.admin.from('chats').delete().like('listing_title', `${escapeLike(run.RUN)}%`)
+  expect(removed.error, 'the chats of the run are removed').toBeNull()
+  const ids = [owner, visitor, stranger, blockable, spammer].filter(Boolean).map((user) => user.id)
+  await run.admin.from('rate_limit_hits').delete().in('subject', ids)
+  const left = await run.admin.from('chats').select('id', { count: 'exact', head: true }).like('listing_title', `${escapeLike(run.RUN)}%`)
+  expect(left.count, 'no chat of the run is left').toBe(0)
+  const result = await run.cleanup()
+  expect(result, 'the synthetic rows of this run are removed and that is verified').toEqual({ verified: true, remaining: 0, errors: [] })
+})
+
+/** the visitor opens a chat on a listing through the Data API with their own session */
+async function open(user: SyntheticUser, listingId: string) {
+  const made = await user.client.from('chats').insert({ listing_id: listingId, visitor_id: user.id }).select('id').single()
+  if (made.data) chatIds.push((made.data as { id: string }).id)
+  return made
+}
+const say = (user: SyntheticUser, chat: string, body: string) =>
+  user.client.from('chat_messages').insert({ chat_id: chat, sender_id: user.id, kind: 'text', body }).select('id').single()
+
+/** an active listing of the owner, a chat of the visitor on it, and the visitor's first message */
+async function seed(tag: string, options: { first?: boolean; visitor?: SyntheticUser } = {}) {
+  const listing = await run.makeListing(owner.id, 'active', tag)
+  const by = options.visitor ?? visitor
+  const made = await open(by, listing.id)
+  expect(made.error, `${tag}: the visitor opened the chat`).toBeNull()
+  const chat = (made.data as { id: string }).id
+  if (options.first !== false) {
+    const first = await say(by, chat, `${run.RUN} first of ${tag}`)
+    expect(first.error, `${tag}: the visitor's first message`).toBeNull()
+  }
+  return { listing, chat }
+}
+
+/** how many rows of a table a session reads for a chat, and the error if the read was refused */
+async function reads(client: SupabaseClient, table: string, chat: string) {
+  const column = table === 'chats' ? 'id' : 'chat_id'
+  const result = await client.from(table).select('*').eq(column, chat)
+  return { rows: (result.data ?? []) as Record<string, unknown>[], error: result.error }
+}
+
+it('[SEC-1234-SIDE-ALLOW] the visitor reads and writes their chat, the owner from the first message on; the owner, the title and the times are the database\'s', async () => {
+  const listing = await run.makeListing(owner.id, 'active', 'side')
+  const made = await open(visitor, listing.id)
+  expect(made.error, 'the visitor opened the chat').toBeNull()
+  const chat = (made.data as { id: string }).id
+
+  // empty input: the service role reads the row first, so the empty reads below cannot pass for "nothing was created"
+  const prepared = await run.admin.from('chats').select('owner_id, listing_title, visitor_id, first_message_at, blocked_by, created_at, last_activity_at').eq('id', chat).single()
+  expect(prepared.error).toBeNull()
+  expect(prepared.data).toMatchObject({ owner_id: owner.id, visitor_id: visitor.id, listing_title: `${run.RUN} side`, first_message_at: null, blocked_by: null })
+
+  expect((await reads(visitor.client, 'chats', chat)).rows, 'the visitor reads their chat').toHaveLength(1)
+  expect((await reads(owner.client, 'chats', chat)).rows, 'the owner reads nothing before the first message').toHaveLength(0)
+
+  const first = await say(visitor, chat, `${run.RUN} hello`)
+  expect(first.error, 'the visitor wrote').toBeNull()
+  const after = await run.admin.from('chats').select('first_message_at, last_activity_at, created_at').eq('id', chat).single()
+  expect(after.data?.first_message_at, 'the first message is recorded').not.toBeNull()
+  expect(Date.parse(after.data!.last_activity_at as string), 'the activity time did not go back').toBeGreaterThanOrEqual(Date.parse(after.data!.created_at as string))
+
+  expect((await reads(owner.client, 'chats', chat)).rows, 'the owner reads the chat from the first message').toHaveLength(1)
+  expect((await reads(owner.client, 'chat_messages', chat)).rows, 'the owner reads the first message').toHaveLength(1)
+  const reply = await say(owner, chat, `${run.RUN} reply`)
+  expect(reply.error, 'the owner wrote').toBeNull()
+  for (const [label, user] of [['the visitor', visitor], ['the owner', owner]] as const) {
+    const rows = (await reads(user.client, 'chat_messages', chat)).rows
+    expect(rows.map((row) => row.sender_id).sort(), `${label} reads both messages`).toEqual([owner.id, visitor.id].sort())
+  }
+
+  const own = await owner.client.from('chat_reads').insert({ chat_id: chat, user_id: owner.id, last_read_at: new Date().toISOString() })
+  expect(own.error, 'the owner makes their own read row').toBeNull()
+  const unread = await owner.client.from('chat_reads').update({ marked_unread: true }).eq('chat_id', chat).eq('user_id', owner.id).select('chat_id')
+  expect(unread.data, 'the owner marks their own row unread').toHaveLength(1)
+  expect((await reads(visitor.client, 'chat_reads', chat)).rows, 'the visitor does not read the owner\'s read row').toHaveLength(0)
+  const forged = await visitor.client.from('chat_reads').insert({ chat_id: chat, user_id: owner.id })
+  expect(forged.error?.code, 'the visitor cannot make a read row of the owner').toBe('42501')
+}, 60_000)
+
+it('[SEC-1234-OWNER-BEFORE-FIRST-DENY] the owner reads, writes, blocks and marks nothing in a chat with no message', async () => {
+  const { chat } = await seed('before-first', { first: false })
+  const prepared = await run.admin.from('chats').select('id', { count: 'exact', head: true }).eq('id', chat)
+  expect(prepared.count, 'the chat exists').toBe(1)
+
+  const list = await owner.client.from('chats').select('id').like('listing_title', `${escapeLike(run.RUN)}%`)
+  expect((list.data ?? []).map((row) => (row as { id: string }).id), 'the owner\'s list holds no empty chat').not.toContain(chat)
+  expect((await reads(owner.client, 'chats', chat)).rows).toHaveLength(0)
+
+  const write = await say(owner, chat, `${run.RUN} probe`)
+  expect(write.error, 'the owner cannot write first').not.toBeNull()
+  const block = await owner.client.from('chats').update({ blocked_by: owner.id }).eq('id', chat).select('id')
+  expect(block.data ?? [], 'the owner cannot block a chat they cannot see').toHaveLength(0)
+  const mark = await owner.client.from('chat_reads').insert({ chat_id: chat, user_id: owner.id })
+  expect(mark.error?.code, 'the owner cannot make a read row of it').toBe('42501')
+  const messages = await run.admin.from('chat_messages').select('id', { count: 'exact', head: true }).eq('chat_id', chat)
+  expect(messages.count, 'nothing was written').toBe(0)
+}, 60_000)
+
+it('[SEC-1234-READ-OTHER-DENY] a stranger, an anonymous client and a blocked account read and write nothing of another pair\'s chat', async () => {
+  const { chat } = await seed('other')
+  const message = await run.admin.from('chat_messages').select('id').eq('chat_id', chat).single()
+  const messageId = (message.data as { id: string }).id
+  // a file message with its row, prepared by the service role (the key is under the chat's own folder)
+  const fileMessage = await run.admin.from('chat_messages').insert({ chat_id: chat, sender_id: visitor.id, kind: 'file', body: '' }).select('id').single()
+  expect(fileMessage.error).toBeNull()
+  const fileRow = await run.admin.from('chat_files').insert({ message_id: (fileMessage.data as { id: string }).id, chat_id: chat, r2_key: `chat/${chat}/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a2b`, filename: 'a.png', content_type: 'image/png', size: 10 }).select('id').single()
+  expect(fileRow.error).toBeNull()
+  await run.admin.from('chat_reads').insert({ chat_id: chat, user_id: visitor.id })
+  for (const table of ['chats', 'chat_messages', 'chat_files', 'chat_reads']) {
+    const count = await run.admin.from(table).select('*', { count: 'exact', head: true }).eq(table === 'chats' ? 'id' : 'chat_id', chat)
+    expect(count.count, `${table}: the service role sees the seeded rows`).toBeGreaterThan(0)
+  }
+
+  for (const table of ['chats', 'chat_messages', 'chat_files', 'chat_reads']) {
+    const found = await reads(stranger.client, table, chat)
+    expect(found.error, `${table}: the stranger's read answered`).toBeNull()
+    expect(found.rows, `${table}: a stranger reads nothing`).toEqual([])
+    const anonymous = await reads(run.anonymousClient(), table, chat)
+    expect(anonymous.error?.code, `${table}: an anonymous client has no grant`).toBe('42501')
+  }
+  const byId = await stranger.client.from('chat_messages').select('id').eq('id', messageId)
+  expect(byId.data, 'a stranger reads no message by its id').toEqual([])
+
+  const intrusion = await say(stranger, chat, `${run.RUN} intrusion`)
+  expect(intrusion.error, 'a stranger cannot write into the chat').not.toBeNull()
+  const block = await stranger.client.from('chats').update({ blocked_by: stranger.id }).eq('id', chat).select('id')
+  expect(block.data ?? [], 'a stranger cannot block it').toHaveLength(0)
+  const anonymousWrite = await run.anonymousClient().from('chat_messages').insert({ chat_id: chat, sender_id: visitor.id, kind: 'text', body: 'x' })
+  expect(anonymousWrite.error?.code, 'an anonymous client cannot write').toBe('42501')
+
+  // a blocked account reads and writes nothing, although it is a side of its own chat
+  const own = await seed('blocked-account', { visitor: blockable })
+  expect((await reads(blockable.client, 'chats', own.chat)).rows, 'before the block the person reads their chat').toHaveLength(1)
+  const blocked = await run.admin.from('users').update({ status: 'blocked' }).eq('id', blockable.id)
+  expect(blocked.error).toBeNull()
+  expect((await reads(blockable.client, 'chats', own.chat)).rows, 'a blocked account reads nothing').toEqual([])
+  expect((await reads(blockable.client, 'chat_messages', own.chat)).rows).toEqual([])
+  const blockedWrite = await say(blockable, own.chat, `${run.RUN} from a blocked account`)
+  expect(blockedWrite.error, 'a blocked account cannot write').not.toBeNull()
+  const stored = await run.admin.from('chat_messages').select('id', { count: 'exact', head: true }).eq('chat_id', own.chat)
+  expect(stored.count, 'only the first message is there').toBe(1)
+}, 90_000)
+
+it('[SEC-1234-FORGED-FIELD-DENY] a forged owner, title, sender, time, key, a delete, a closed or own listing and an unblock or block by the other side are refused', async () => {
+  const closedListing = await run.makeListing(owner.id, 'sold', 'closed')
+  const closed = await open(visitor, closedListing.id)
+  expect(closed.error?.message, 'a chat of a sold listing is not opened').toBe('chat_listing_closed')
+  const ownListing = await run.makeListing(visitor.id, 'active', 'own')
+  const own = await open(visitor, ownListing.id)
+  expect(own.error?.message, 'a chat of the visitor\'s own listing is not opened').toBe('chat_own_listing')
+
+  const listing = await run.makeListing(owner.id, 'active', 'forged')
+  const withOwner = await visitor.client.from('chats').insert({ listing_id: listing.id, visitor_id: visitor.id, owner_id: stranger.id }).select('id')
+  expect(withOwner.error?.code, 'owner_id is not a column the grant allows').toBe('42501')
+  const withTitle = await visitor.client.from('chats').insert({ listing_id: listing.id, visitor_id: visitor.id, listing_title: 'forged' }).select('id')
+  expect(withTitle.error?.code, 'listing_title is not a column the grant allows').toBe('42501')
+  const asOther = await stranger.client.from('chats').insert({ listing_id: listing.id, visitor_id: visitor.id }).select('id')
+  expect(asOther.error?.code, 'a chat in the name of another person is refused by the policy').toBe('42501')
+  const none = await run.admin.from('chats').select('id', { count: 'exact', head: true }).eq('listing_id', listing.id)
+  expect(none.count, 'none of them made a chat').toBe(0)
+
+  const { chat } = await seed('forged-chat')
+  const asOwner = await visitor.client.from('chat_messages').insert({ chat_id: chat, sender_id: owner.id, kind: 'text', body: 'forged sender' })
+  expect(asOwner.error?.code, 'a message in the name of the other side is refused').toBe('42501')
+  const stamped = await visitor.client.from('chat_messages').insert({ chat_id: chat, sender_id: visitor.id, kind: 'text', body: 'old', created_at: '2020-01-01T00:00:00Z' })
+  expect(stamped.error?.code, 'created_at is not a column the grant allows').toBe('42501')
+  const wrongKind = await visitor.client.from('chat_messages').insert({ chat_id: chat, sender_id: visitor.id, kind: 'file', body: 'text in a file message' })
+  expect(wrongKind.error?.code, 'a file message holds no text').toBe('23514')
+  const tooLong = await visitor.client.from('chat_messages').insert({ chat_id: chat, sender_id: visitor.id, kind: 'text', body: 'a'.repeat(4001) })
+  expect(tooLong.error?.code, 'a text of 4001 characters breaks the check').toBe('23514')
+
+  const fileMessage = await visitor.client.from('chat_messages').insert({ chat_id: chat, sender_id: visitor.id, kind: 'file', body: '' }).select('id').single()
+  expect(fileMessage.error).toBeNull()
+  const messageId = (fileMessage.data as { id: string }).id
+  const otherFolder = await visitor.client.from('chat_files').insert({ message_id: messageId, chat_id: chat, r2_key: `chat/99999999-9999-4999-8999-999999999999/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a2b`, filename: 'a.png', content_type: 'image/png', size: 10 })
+  expect(otherFolder.error?.code, 'a key under another chat\'s folder breaks the check').toBe('23514')
+  const wrongType = await visitor.client.from('chat_files').insert({ message_id: messageId, chat_id: chat, r2_key: `chat/${chat}/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a2b`, filename: 'a.exe', content_type: 'application/x-msdownload', size: 10 })
+  expect(wrongType.error?.code, 'a type outside the four breaks the check').toBe('23514')
+  const bigger = await visitor.client.from('chat_files').insert({ message_id: messageId, chat_id: chat, r2_key: `chat/${chat}/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a2b`, filename: 'a.png', content_type: 'image/png', size: 4194305 })
+  expect(bigger.error?.code, 'a size above 4 MiB breaks the check').toBe('23514')
+  const ownersFile = await owner.client.from('chat_files').insert({ message_id: messageId, chat_id: chat, r2_key: `chat/${chat}/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a2b`, filename: 'a.png', content_type: 'image/png', size: 10 })
+  expect(ownersFile.error, 'the other side cannot attach a file to the visitor\'s message').not.toBeNull()
+
+  const forgedBlock = await visitor.client.from('chats').update({ blocked_at: '2020-01-01T00:00:00Z' }).eq('id', chat)
+  expect(forgedBlock.error?.code, 'blocked_at is not a column the grant allows').toBe('42501')
+  const retitle = await visitor.client.from('chats').update({ listing_title: 'forged' }).eq('id', chat)
+  expect(retitle.error?.code, 'listing_title cannot be changed').toBe('42501')
+  for (const [table, key] of [['chats', 'id'], ['chat_messages', 'chat_id'], ['chat_files', 'chat_id'], ['chat_reads', 'chat_id']] as const) {
+    for (const [label, client] of [['the visitor', visitor.client], ['the owner', owner.client]] as const) {
+      const removed = await client.from(table).delete().eq(key, chat)
+      expect(removed.error?.code, `${label} cannot delete from ${table}`).toBe('42501')
+    }
+  }
+  const kept = await run.admin.from('chat_messages').select('id', { count: 'exact', head: true }).eq('chat_id', chat)
+  expect(kept.count, 'every message is still there after the deletes').toBeGreaterThanOrEqual(2)
+
+  // block: the owner (a side, the first message was sent) blocks; only the owner unblocks
+  const blockedByOwner = await owner.client.from('chats').update({ blocked_by: owner.id }).eq('id', chat).select('id, blocked_by, blocked_at')
+  expect(blockedByOwner.error).toBeNull()
+  expect(blockedByOwner.data?.[0], 'the block holds who and when (set by the database)').toMatchObject({ blocked_by: owner.id })
+  expect((blockedByOwner.data?.[0] as { blocked_at: string | null }).blocked_at).not.toBeNull()
+  const unblockByVisitor = await visitor.client.from('chats').update({ blocked_by: null }).eq('id', chat).select('id')
+  expect(unblockByVisitor.data ?? [], 'the other side cannot unblock').toHaveLength(0)
+  const takeOver = await visitor.client.from('chats').update({ blocked_by: visitor.id }).eq('id', chat).select('id')
+  expect(takeOver.data ?? [], 'the other side cannot take the block over').toHaveLength(0)
+  const stillBlocked = await run.admin.from('chats').select('blocked_by').eq('id', chat).single()
+  expect(stillBlocked.data).toEqual({ blocked_by: owner.id })
+  const blamed = await owner.client.from('chats').update({ blocked_by: visitor.id }).eq('id', chat)
+  expect(blamed.error?.code, 'a block cannot name the other side').toBe('42501')
+  const unblocked = await owner.client.from('chats').update({ blocked_by: null }).eq('id', chat).select('id, blocked_by, blocked_at')
+  expect(unblocked.data?.[0], 'the blocker unblocks, and the time goes with the block').toEqual({ id: chat, blocked_by: null, blocked_at: null })
+}, 120_000)
+
+it('[SEC-1234-READONLY-DENY] a message to the chat of a sold or deleted listing, of a blocked chat and to a person whose account is blocked is refused, the chat staying readable', async () => {
+  // a sold listing
+  const sold = await seed('readonly-sold')
+  expect((await say(owner, sold.chat, `${run.RUN} still open`)).error, 'before the sale the owner writes').toBeNull()
+  const sale = await run.admin.from('listings').update({ status: 'sold' }).eq('id', sold.listing.id)
+  expect(sale.error).toBeNull()
+  const afterSale = await say(visitor, sold.chat, `${run.RUN} after the sale`)
+  expect(afterSale.error?.message, 'a message to a sold listing\'s chat is refused').toBe('chat_read_only')
+  expect((await reads(visitor.client, 'chat_messages', sold.chat)).rows, 'the chat stays readable').toHaveLength(2)
+
+  // a deleted listing: the chat keeps its title and goes read only
+  const gone = await seed('readonly-deleted')
+  const deleted = await run.admin.from('listings').delete().eq('id', gone.listing.id)
+  expect(deleted.error).toBeNull()
+  const after = await run.admin.from('chats').select('listing_id, listing_title').eq('id', gone.chat).single()
+  expect(after.data?.listing_id, 'the chat lost its listing').toBeNull()
+  expect(after.data?.listing_title, 'the chat kept the title').toContain('readonly-deleted')
+  expect((await say(visitor, gone.chat, `${run.RUN} to a deleted listing`)).error?.message).toBe('chat_read_only')
+  expect((await reads(visitor.client, 'chat_messages', gone.chat)).rows).toHaveLength(1)
+
+  // a blocked chat: neither side writes
+  const blockedChat = await seed('readonly-blocked')
+  expect((await owner.client.from('chats').update({ blocked_by: owner.id }).eq('id', blockedChat.chat).select('id')).data).toHaveLength(1)
+  expect((await say(visitor, blockedChat.chat, `${run.RUN} to a blocked chat`)).error?.message).toBe('chat_read_only')
+  expect((await say(owner, blockedChat.chat, `${run.RUN} from the blocker`)).error?.message).toBe('chat_read_only')
+
+  // the other side's account is blocked
+  const person = await run.makeUser('chat-suspended', { role: 'user' })
+  const peer = await seed('readonly-account', { visitor: person })
+  const suspended = await run.admin.from('users').update({ status: 'blocked' }).eq('id', person.id)
+  expect(suspended.error).toBeNull()
+  expect((await say(owner, peer.chat, `${run.RUN} to a blocked account`)).error?.message, 'the owner cannot write to a chat whose visitor is blocked').toBe('chat_read_only')
+}, 120_000)
+
+it('[SEC-1234-RATE-DENY] the 30th message of a minute passes and the 31st is refused', async () => {
+  const { chat } = await seed('rate', { visitor: spammer, first: false })
+  const batch = Array.from({ length: 30 }, (_, index) => ({ chat_id: chat, sender_id: spammer.id, kind: 'text', body: `${run.RUN} ${index}` }))
+  const burst = await spammer.client.from('chat_messages').insert(batch)
+  expect(burst.error, 'thirty messages in a minute pass').toBeNull()
+  const extra = await say(spammer, chat, `${run.RUN} the 31st`)
+  expect(extra.error?.message, 'the 31st is refused by the limiter').toBe('chat_rate_limited')
+  const stored = await run.admin.from('chat_messages').select('id', { count: 'exact', head: true }).eq('chat_id', chat)
+  expect(stored.count, 'thirty messages are stored').toBe(30)
+}, 60_000)
+
+/** a Realtime subscription of `user` to the INSERTs of chat_messages; resolves with the ids it received and a way to stop */
+async function listen(user: SyntheticUser, name: string) {
+  const received: string[] = []
+  const channel = user.client.channel(`${run.RUN}-${name}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, (payload) => {
+    received.push((payload.new as { id: string }).id)
+  })
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${name}: the channel was not subscribed in time`)), 15_000)
+    channel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') { clearTimeout(timer); resolve() }
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { clearTimeout(timer); reject(new Error(`${name}: ${status}`)) }
+    })
+  })
+  return { received, stop: () => user.client.removeChannel(channel) }
+}
+
+async function waitFor(condition: () => boolean, ms: number): Promise<boolean> {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    if (condition()) return true
+    await new Promise((resolveWait) => setTimeout(resolveWait, 200))
+  }
+  return condition()
+}
+
+it('[SEC-1234-REALTIME-OTHER-DENY] [SEC-1234-REALTIME-SIDE-ALLOW] a subscriber who is not a side gets no INSERT of chat_messages, a side gets it', async () => {
+  const { chat } = await seed('realtime')
+  const side = await listen(owner, 'owner')
+  const other = await listen(stranger, 'stranger')
+  try {
+    const sent = await say(visitor, chat, `${run.RUN} realtime`)
+    expect(sent.error, 'the visitor wrote').toBeNull()
+    const id = (sent.data as { id: string }).id
+    expect(await waitFor(() => side.received.includes(id), 15_000), 'a side receives the INSERT').toBe(true)
+    // the side has it; the stranger gets a further moment to receive it, and must not
+    await new Promise((resolveWait) => setTimeout(resolveWait, 2_000))
+    expect(other.received, 'a subscriber who is not a side receives nothing').toEqual([])
+  } finally {
+    await side.stop()
+    await other.stop()
+  }
+}, 60_000)

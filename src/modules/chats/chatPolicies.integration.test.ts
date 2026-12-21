@@ -6,7 +6,7 @@
  *  - SEC-1234-SIDE-ALLOW: the visitor reads and writes their chat; the owner reads and writes it from the first message; the title and the owner are the database's, the activity times follow;
  *  - SEC-1234-OWNER-BEFORE-FIRST-DENY: the owner reads, writes, blocks and marks nothing in a chat with no message yet;
  *  - SEC-1234-READ-OTHER-DENY: a stranger, an anonymous client and a blocked account read no chat, message, file row or read row of another pair, and write none;
- *  - SEC-1234-FORGED-FIELD-DENY: a forged owner, title, sender, time, key, a delete, a chat of a closed or own listing, and an unblock or a block by the other side are refused;
+ *  - SEC-1234-FORGED-FIELD-DENY: a forged owner, title, sender, time, key, a file name that is not its type's extension or holds a bidirectional control (R2-1), a delete, a chat of a closed or own listing, and an unblock or a block by the other side are refused;
  *  - SEC-1234-READONLY-DENY: a message to the chat of a sold listing, of a deleted listing, of a blocked chat and to a person whose account is blocked is refused, the chat staying readable;
  *  - SEC-1234-RATE-DENY: the 31st message of a minute is refused;
  *  - SEC-1234-FILE-ATOMIC-DENY: the 21st file of an hour is refused and leaves no file message behind; a file message with no file row is refused at commit (the forged-field case);
@@ -57,9 +57,9 @@ async function open(user: SyntheticUser, listingId: string) {
 }
 const say = (user: SyntheticUser, chat: string, body: string) =>
   user.client.from('chat_messages').insert({ chat_id: chat, sender_id: user.id, kind: 'text', body }).select('id').single()
-/** a file message and its row in one call, with the person's own session: the function the file route calls (the key is a fresh one under the chat's folder) */
-const sendFile = (user: SyntheticUser, chat: string) =>
-  user.client.rpc('chat_send_file', { p_chat_id: chat, p_r2_key: `chat/${chat}/${crypto.randomUUID()}`, p_filename: 'a.png', p_content_type: 'image/png', p_size: 10 })
+/** a file message and its row in one call, with the person's own session: the function the file route calls (the key is a fresh one under the chat's folder; the name and the type are `a.png` and `image/png` unless given) */
+const sendFile = (user: SyntheticUser, chat: string, filename = 'a.png', contentType = 'image/png') =>
+  user.client.rpc('chat_send_file', { p_chat_id: chat, p_r2_key: `chat/${chat}/${crypto.randomUUID()}`, p_filename: filename, p_content_type: contentType, p_size: 10 })
 
 /** an active listing of the owner, a chat of the visitor on it, and the visitor's first message */
 async function seed(tag: string, options: { first?: boolean; visitor?: SyntheticUser } = {}) {
@@ -223,6 +223,16 @@ it('[SEC-1234-FORGED-FIELD-DENY] a forged owner, title, sender, time, key, a del
   expect(otherFolder.error?.code, 'a key under another chat\'s folder breaks the check').toBe('23514')
   const wrongType = await visitor.client.from('chat_files').insert({ message_id: messageId, chat_id: chat, r2_key: `chat/${chat}/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a2b`, filename: 'a.exe', content_type: 'application/x-msdownload', size: 10 })
   expect(wrongType.error?.code, 'a type outside the four breaks the check').toBe('23514')
+  // R2-1 (F8): the name is held by the database too, so a direct call stores no name but the type's own extension, and none with a control, bidirectional or path character
+  const wrongExtension = await visitor.client.from('chat_files').insert({ message_id: messageId, chat_id: chat, r2_key: `chat/${chat}/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a2b`, filename: 'a.pdf', content_type: 'image/png', size: 10 })
+  expect(wrongExtension.error?.code, 'a name that ends in another type\'s extension breaks the check').toBe('23514')
+  const messagesBefore = await run.admin.from('chat_messages').select('id', { count: 'exact', head: true }).eq('chat_id', chat)
+  const executable = await sendFile(visitor, chat, 'invoice.exe', 'image/png')
+  expect(executable.error?.code, 'invoice.exe sent as image/png is refused by the name check').toBe('23514')
+  const reordered = await sendFile(visitor, chat, `a${String.fromCharCode(0x202e)}gpj.png`, 'image/png')
+  expect(reordered.error?.code, 'a name with a bidirectional control is refused by the name check').toBe('23514')
+  const messagesAfter = await run.admin.from('chat_messages').select('id', { count: 'exact', head: true }).eq('chat_id', chat)
+  expect(messagesAfter.count, 'the two refused calls left no message row').toBe(messagesBefore.count)
   const bigger = await visitor.client.from('chat_files').insert({ message_id: messageId, chat_id: chat, r2_key: `chat/${chat}/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a2b`, filename: 'a.png', content_type: 'image/png', size: 4194305 })
   expect(bigger.error?.code, 'a size above 4 MiB breaks the check').toBe('23514')
   const ownersFile = await owner.client.from('chat_files').insert({ message_id: messageId, chat_id: chat, r2_key: `chat/${chat}/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a2b`, filename: 'a.png', content_type: 'image/png', size: 10 })

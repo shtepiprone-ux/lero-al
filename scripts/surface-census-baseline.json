@@ -52,9 +52,6 @@
     "src/app/[locale]/(site)/cabinet/page.tsx :: src/app/[locale]/(site)/cabinet/page.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
-    "src/app/[locale]/(site)/cabinet/page.tsx :: src/components/admin/AdminUserAvatar.tsx :: tier1-unenrolled-or-unstoried": {
-      "reasonCode": "tier1-unenrolled-or-unstoried"
-    },
     "src/app/[locale]/(site)/cabinet/page.tsx :: src/components/shared/Combobox.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
@@ -67,25 +64,13 @@
     "src/app/[locale]/(site)/cabinet/page.tsx :: src/components/ui/dialog.tsx :: tier2-legacy-primitive": {
       "reasonCode": "tier2-legacy-primitive"
     },
-    "src/app/[locale]/(site)/cabinet/page.tsx :: src/components/ui/input.tsx :: tier2-legacy-primitive": {
-      "reasonCode": "tier2-legacy-primitive"
-    },
-    "src/app/[locale]/(site)/cabinet/page.tsx :: src/components/ui/label.tsx :: tier2-legacy-primitive": {
-      "reasonCode": "tier2-legacy-primitive"
-    },
     "src/app/[locale]/(site)/cabinet/page.tsx :: src/components/ui/tabs.tsx :: tier2-legacy-primitive": {
       "reasonCode": "tier2-legacy-primitive"
-    },
-    "src/app/[locale]/(site)/cabinet/page.tsx :: src/modules/cabinet/components/CabinetPasswordSection.tsx :: tier1-unenrolled-or-unstoried": {
-      "reasonCode": "tier1-unenrolled-or-unstoried"
     },
     "src/app/[locale]/(site)/cabinet/page.tsx :: src/modules/cabinet/components/CabinetShell.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
     "src/app/[locale]/(site)/cabinet/page.tsx :: src/modules/cabinet/components/ListingsTab.tsx :: tier1-unenrolled-or-unstoried": {
-      "reasonCode": "tier1-unenrolled-or-unstoried"
-    },
-    "src/app/[locale]/(site)/cabinet/page.tsx :: src/modules/cabinet/components/ProfileTab.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
     "src/app/[locale]/(site)/cabinet/page.tsx :: src/modules/cabinet/components/SavedSearchesTab.tsx :: tier1-unenrolled-or-unstoried": {
@@ -427,16 +412,10 @@
     "src/app/[locale]/admin/users/[id]/page.tsx :: src/app/[locale]/admin/users/[id]/page.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
-    "src/app/[locale]/admin/users/[id]/page.tsx :: src/components/admin/AdminUserAvatarField.tsx :: tier1-unenrolled-or-unstoried": {
-      "reasonCode": "tier1-unenrolled-or-unstoried"
-    },
     "src/app/[locale]/admin/users/[id]/page.tsx :: src/components/admin/AdminUserProfile.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
     "src/app/[locale]/admin/users/new/page.tsx :: src/app/[locale]/admin/users/new/page.tsx :: tier1-unenrolled-or-unstoried": {
-      "reasonCode": "tier1-unenrolled-or-unstoried"
-    },
-    "src/app/[locale]/admin/users/new/page.tsx :: src/components/admin/AdminUserAvatarField.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
     "src/app/[locale]/admin/users/new/page.tsx :: src/components/admin/AdminUserProfile.tsx :: tier1-unenrolled-or-unstoried": {

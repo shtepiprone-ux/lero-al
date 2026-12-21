@@ -9,6 +9,7 @@
  *  - SEC-1234-FORGED-FIELD-DENY: a forged owner, title, sender, time, key, a delete, a chat of a closed or own listing, and an unblock or a block by the other side are refused;
  *  - SEC-1234-READONLY-DENY: a message to the chat of a sold listing, of a deleted listing, of a blocked chat and to a person whose account is blocked is refused, the chat staying readable;
  *  - SEC-1234-RATE-DENY: the 31st message of a minute is refused;
+ *  - SEC-1234-FILE-ATOMIC-DENY: the 21st file of an hour is refused and leaves no file message behind; a file message with no file row is refused at commit (the forged-field case);
  *  - SEC-1234-REALTIME-OTHER-DENY and SEC-1234-REALTIME-SIDE-ALLOW: a Realtime subscriber who is not a side gets no INSERT of `chat_messages`, a side gets it.
  * Run: SECURITY_TEST_TARGET=development SECURITY_TEST_PROJECT_REF=<ref> npm run test:security-integration -- src/modules/chats/chatPolicies.integration.test.ts
  */
@@ -23,6 +24,7 @@ let visitor: SyntheticUser
 let stranger: SyntheticUser
 let blockable: SyntheticUser
 let spammer: SyntheticUser
+let filer: SyntheticUser
 const chatIds: string[] = []
 
 beforeAll(async () => {
@@ -32,13 +34,14 @@ beforeAll(async () => {
   stranger = await run.makeUser('chat-stranger', { role: 'user' })
   blockable = await run.makeUser('chat-blockable', { role: 'user' })
   spammer = await run.makeUser('chat-spammer', { role: 'user' })
+  filer = await run.makeUser('chat-filer', { role: 'user' })
 }, 120_000)
 
 afterAll(async () => {
   // the chats of the run (their listing and people were set to null by the clean-up, or will be), then the limiter rows of the run's people, then the run itself
   const removed = await run.admin.from('chats').delete().like('listing_title', `${escapeLike(run.RUN)}%`)
   expect(removed.error, 'the chats of the run are removed').toBeNull()
-  const ids = [owner, visitor, stranger, blockable, spammer].filter(Boolean).map((user) => user.id)
+  const ids = [owner, visitor, stranger, blockable, spammer, filer].filter(Boolean).map((user) => user.id)
   await run.admin.from('rate_limit_hits').delete().in('subject', ids)
   const left = await run.admin.from('chats').select('id', { count: 'exact', head: true }).like('listing_title', `${escapeLike(run.RUN)}%`)
   expect(left.count, 'no chat of the run is left').toBe(0)
@@ -54,6 +57,9 @@ async function open(user: SyntheticUser, listingId: string) {
 }
 const say = (user: SyntheticUser, chat: string, body: string) =>
   user.client.from('chat_messages').insert({ chat_id: chat, sender_id: user.id, kind: 'text', body }).select('id').single()
+/** a file message and its row in one call, with the person's own session: the function the file route calls (the key is a fresh one under the chat's folder) */
+const sendFile = (user: SyntheticUser, chat: string) =>
+  user.client.rpc('chat_send_file', { p_chat_id: chat, p_r2_key: `chat/${chat}/${crypto.randomUUID()}`, p_filename: 'a.png', p_content_type: 'image/png', p_size: 10 })
 
 /** an active listing of the owner, a chat of the visitor on it, and the visitor's first message */
 async function seed(tag: string, options: { first?: boolean; visitor?: SyntheticUser } = {}) {
@@ -137,11 +143,9 @@ it('[SEC-1234-READ-OTHER-DENY] a stranger, an anonymous client and a blocked acc
   const { chat } = await seed('other')
   const message = await run.admin.from('chat_messages').select('id').eq('chat_id', chat).single()
   const messageId = (message.data as { id: string }).id
-  // a file message with its row, prepared by the service role (the key is under the chat's own folder)
-  const fileMessage = await run.admin.from('chat_messages').insert({ chat_id: chat, sender_id: visitor.id, kind: 'file', body: '' }).select('id').single()
+  // a file message with its row, written the one way the database accepts (R1-2): the visitor's own session calls `chat_send_file` (the key is under the chat's own folder)
+  const fileMessage = await sendFile(visitor, chat)
   expect(fileMessage.error).toBeNull()
-  const fileRow = await run.admin.from('chat_files').insert({ message_id: (fileMessage.data as { id: string }).id, chat_id: chat, r2_key: `chat/${chat}/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a2b`, filename: 'a.png', content_type: 'image/png', size: 10 }).select('id').single()
-  expect(fileRow.error).toBeNull()
   await run.admin.from('chat_reads').insert({ chat_id: chat, user_id: visitor.id })
   for (const table of ['chats', 'chat_messages', 'chat_files', 'chat_reads']) {
     const count = await run.admin.from(table).select('*', { count: 'exact', head: true }).eq(table === 'chats' ? 'id' : 'chat_id', chat)
@@ -206,9 +210,15 @@ it('[SEC-1234-FORGED-FIELD-DENY] a forged owner, title, sender, time, key, a del
   const tooLong = await visitor.client.from('chat_messages').insert({ chat_id: chat, sender_id: visitor.id, kind: 'text', body: 'a'.repeat(4001) })
   expect(tooLong.error?.code, 'a text of 4001 characters breaks the check').toBe('23514')
 
-  const fileMessage = await visitor.client.from('chat_messages').insert({ chat_id: chat, sender_id: visitor.id, kind: 'file', body: '' }).select('id').single()
+  // R1-2: a `file` message written straight through the Data API has no file row at commit, so the deferred constraint trigger refuses it, and nothing is stored
+  const before = await run.admin.from('chat_messages').select('id', { count: 'exact', head: true }).eq('chat_id', chat)
+  const emptyFile = await visitor.client.from('chat_messages').insert({ chat_id: chat, sender_id: visitor.id, kind: 'file', body: '' }).select('id').single()
+  expect(emptyFile.error?.message, 'a file message with no file row is refused at commit').toBe('chat_forbidden')
+  const after = await run.admin.from('chat_messages').select('id', { count: 'exact', head: true }).eq('chat_id', chat)
+  expect(after.count, 'the refused file message left no row').toBe(before.count)
+  const fileMessage = await sendFile(visitor, chat)
   expect(fileMessage.error).toBeNull()
-  const messageId = (fileMessage.data as { id: string }).id
+  const messageId = fileMessage.data as string
   const otherFolder = await visitor.client.from('chat_files').insert({ message_id: messageId, chat_id: chat, r2_key: `chat/99999999-9999-4999-8999-999999999999/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a2b`, filename: 'a.png', content_type: 'image/png', size: 10 })
   expect(otherFolder.error?.code, 'a key under another chat\'s folder breaks the check').toBe('23514')
   const wrongType = await visitor.client.from('chat_files').insert({ message_id: messageId, chat_id: chat, r2_key: `chat/${chat}/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a2b`, filename: 'a.exe', content_type: 'application/x-msdownload', size: 10 })
@@ -292,6 +302,20 @@ it('[SEC-1234-RATE-DENY] the 30th message of a minute passes and the 31st is ref
   const stored = await run.admin.from('chat_messages').select('id', { count: 'exact', head: true }).eq('chat_id', chat)
   expect(stored.count, 'thirty messages are stored').toBe(30)
 }, 60_000)
+
+it('[SEC-1234-FILE-ATOMIC-DENY] the 20th file of an hour passes and the 21st is refused with no message row left behind', async () => {
+  const { chat } = await seed('files', { visitor: filer })
+  for (let index = 0; index < 20; index += 1) {
+    const sent = await sendFile(filer, chat)
+    expect(sent.error, `file ${index + 1} of 20 passes`).toBeNull()
+  }
+  const extra = await sendFile(filer, chat)
+  expect(extra.error?.message, 'the 21st file is refused by the limiter').toBe('chat_rate_limited')
+  const fileMessages = await run.admin.from('chat_messages').select('id', { count: 'exact', head: true }).eq('chat_id', chat).eq('kind', 'file')
+  const fileRows = await run.admin.from('chat_files').select('id', { count: 'exact', head: true }).eq('chat_id', chat)
+  expect(fileMessages.count, 'twenty file messages are stored: the refused one rolled back with its file row').toBe(20)
+  expect(fileRows.count, 'every file message has its file row').toBe(20)
+}, 180_000)
 
 /** a Realtime subscription of `user` to the INSERTs of chat_messages; resolves with the ids it received and a way to stop */
 async function listen(user: SyntheticUser, name: string) {

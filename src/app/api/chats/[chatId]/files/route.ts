@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
+import { isSameOriginForm } from '@/lib/auth/sameOriginForm'
+import { canonicalAppOrigin } from '@/lib/auth/trustedOrigin'
 import { requireViewer } from '@/lib/auth/requireViewer'
 import { deleteMailObjects, putMailObject } from '@/lib/media/r2'
 import { isUuid } from '@/lib/security/inputs'
@@ -9,8 +11,9 @@ import { admitAttachment } from '@/modules/contacts/lib/attachmentPolicy'
 
 // POST /api/chats/<chat id>/files (Task 1234), one multipart field `file`: one PDF or photo of a chat, stored in the private bucket under `chat/<chat id>/<uuid>`, then added to the chat
 // as a `file` message with its `chat_files` row. A Route Handler and not a Server Action: the body of a Server Action is capped at 1 MB for every action of the site.
-// In this order: the session (401, 500), the chat id (404), whether the chat is writable for the viewer, asked of the database (404, 500), the size by the header (413) and by the body as it is
-// read (413), the form (400), the file's size (413), the file check by its BYTES (415), the bucket (500), the two rows under the viewer's own session (a failed row deletes the object).
+// In this order: the origin of the request (500 when the configuration has none, 403 for another site's), the session (401, 500), the chat id (404), whether the chat is writable for the viewer, asked
+// of the database (404, 500), the size by the header (413) and by the body as it is read (413), the form (400), the file's size (413), the file check by its BYTES (415), the bucket (500), the
+// file message and its row in ONE database call under the viewer's own session (a refused call deletes the object). The name keeps a safe base and the extension of the detected type.
 // The service role is not used: the database's policies and triggers decide the side, the state and the limits. Log lines carry the outcome code only: never a key, a name or an id.
 
 /** the longest file, 4 MiB: the check of the table `chat_files` says the same, and with the envelope it stays under the platform's 4.5 MB request limit */
@@ -50,16 +53,21 @@ async function readCapped(request: NextRequest, limit: number): Promise<Uint8Arr
   return bytes
 }
 
-/** the name the row keeps: no path separator and no control character, at most 255 characters, never empty */
-function cleanName(raw: string): string {
-  const kept = Array.from(raw)
-    .filter((character) => {
-      const code = character.codePointAt(0) ?? 0
-      return code >= 0x20 && code !== 0x7f && character !== '/' && character !== '\\'
-    })
-    .join('')
-    .trim()
-  return Array.from(kept).slice(0, MAX_NAME_CHARACTERS).join('') || 'file'
+/** the extension of each stored type: the download name ends in it, whatever extension the sender chose (Task 1234 R1-1) */
+const EXTENSION_OF_TYPE: Record<string, string> = { 'application/pdf': '.pdf', 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }
+/** a character a name keeps: a letter or a number of any script (a bidirectional or a C1 control is neither), a space, a hyphen, an underscore or a period */
+const KEPT_CHARACTER = /^[\p{L}\p{N} _.-]$/u
+
+/**
+ * the name the row keeps and the download carries: a base of letters, numbers, space, hyphen, underscore and period (no separator, no control, no bidirectional character), then the extension of
+ * the DETECTED type, which replaces the sender's last extension or is added when there is none; the two together are at most 255 characters (as the table counts them) and never empty
+ */
+function cleanName(raw: string, contentType: string): string {
+  const extension = EXTENSION_OF_TYPE[contentType] ?? ''
+  const kept = Array.from(raw).filter((character) => KEPT_CHARACTER.test(character)).join('').trim()
+  const dot = kept.lastIndexOf('.')
+  const base = (dot >= 0 ? kept.slice(0, dot) : kept).trim()
+  return `${Array.from(base || 'file').slice(0, MAX_NAME_CHARACTERS - extension.length).join('')}${extension}`
 }
 
 /**
@@ -96,6 +104,11 @@ function refusedRow(error: { code?: string | null; message?: string | null }): N
 }
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ chatId: string }> }) {
+  // a request of another site may not post a file as the viewer: the canonical origin of the configuration (none: fail closed), then Sec-Fetch-Site, else the Origin header (Task 1234 R1-3),
+  // before the session is read, as `src/app/auth/confirm-email/route.ts`
+  const origin = canonicalAppOrigin()
+  if (!origin) return new NextResponse(null, { status: 500 })
+  if (!isSameOriginForm(request, origin)) return new NextResponse(null, { status: 403 })
   const viewer = await requireViewer()
   if (!viewer.ok) return viewer.reason === 'unauthenticated' ? refuse(401, 'unauthenticated') : refuse(500, 'lookup_failed')
   const { chatId: rawChatId } = await params
@@ -138,7 +151,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!admission.kept || !ALLOWED_TYPES.has(admission.contentType)) return refuse(415, 'unsupported_type')
   if (admission.bytes.length > MAX_FILE_BYTES) return refuse(413, 'too_large')
 
-  const name = cleanName(file.name)
+  const name = cleanName(file.name, admission.contentType)
   const key = `chat/${chatId}/${randomUUID()}`
   try {
     await putMailObject(key, admission.bytes, { contentType: admission.contentType, contentDisposition: contentDisposition(name) })
@@ -147,16 +160,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return refuse(500, 'upload_failed')
   }
 
-  const message = await db.from('chat_messages').insert({ chat_id: chatId, sender_id: viewer.userId, kind: 'file', body: '' }).select('id').single()
-  if (message.error) {
+  // the file message and its `chat_files` row are ONE call of the database function `chat_send_file`, one transaction: a refused row rolls the message back with it (Task 1234 R1-2).
+  // The function runs with the viewer's own rights and takes the sender from `auth.uid()`: the route sends none.
+  const sent = await db.rpc('chat_send_file', { p_chat_id: chatId, p_r2_key: key, p_filename: name, p_content_type: admission.contentType, p_size: admission.bytes.length })
+  if (sent.error) {
     await discard(key)
-    return refusedRow(message.error)
+    return refusedRow(sent.error)
   }
-  const messageId = (message.data as { id: string }).id
-  const row = await db.from('chat_files').insert({ message_id: messageId, chat_id: chatId, r2_key: key, filename: name, content_type: admission.contentType, size: admission.bytes.length })
-  if (row.error) {
+  if (typeof sent.data !== 'string' || !isUuid(sent.data)) {
     await discard(key)
-    return refusedRow(row.error)
+    console.error('[chat-file]', { outcome: 'row_failed' })
+    return refuse(500, 'save_failed')
   }
-  return NextResponse.json({ messageId }, { headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json({ messageId: sent.data }, { headers: { 'Cache-Control': 'no-store' } })
 }

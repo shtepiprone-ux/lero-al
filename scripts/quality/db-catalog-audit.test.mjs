@@ -122,6 +122,41 @@ test('I3 (Task 980 AC3): listing_owner_profile is allow-listed for authenticated
   assert.deepEqual(checkCatalog(anon), []);
 });
 
+// Task 1234 Revision 1 R1-4: the chat policies and the file route call public.chat_side(p_chat) and public.chat_writable(p_chat), which a signed-in session executes; each is allowed by name only.
+test('I3 (Task 1234 R1-4): chat_side and chat_writable are allow-listed for authenticated, each by its exact name; without the entry, or as a lookalike, each is a finding', () => {
+  for (const name of ['chat_side', 'chat_writable']) {
+    const fn = { name, args: 'p_chat uuid', definer: true, config: ['search_path=""'], anon_exec: false, auth_exec: true };
+    assert.ok(Object.hasOwn(DEFINER_EXECUTE_ALLOWED, name), `${name} has an entry`);
+    assert.ok(DEFINER_EXECUTE_ALLOWED[name].length > 20, `${name} states its reason`);
+    const cat = clean();
+    cat.functions.push({ ...fn });
+    assert.deepEqual(checkCatalog(cat), [], `${name}: definer, authenticated, search_path pinned: no finding`);
+    // the same catalog without the entry: the finding names the function
+    const entry = DEFINER_EXECUTE_ALLOWED[name];
+    try {
+      delete DEFINER_EXECUTE_ALLOWED[name];
+      assert.deepEqual(checkCatalog(cat).map((f) => `${f.id} ${f.object}`), [`I3 public.${name}(p_chat uuid)`], `${name}: without its entry`);
+    } finally {
+      DEFINER_EXECUTE_ALLOWED[name] = entry;
+    }
+    // a lookalike name is not allowed
+    const lookalike = clean();
+    lookalike.functions.push({ ...fn, name: `${name}s` });
+    assert.deepEqual(checkCatalog(lookalike).map((f) => `${f.id} ${f.object}`), [`I3 public.${name}s(p_chat uuid)`], `${name}: a lookalike name`);
+    // an unpinned search path is a finding even for the allowed name
+    const unpinned = clean();
+    unpinned.functions.push({ ...fn, config: null });
+    assert.deepEqual(checkCatalog(unpinned).map((f) => `${f.id} ${f.object}`), [`I3 public.${name}(p_chat uuid)`], `${name}: unpinned search path`);
+  }
+  // the chat trigger functions and the file function are not on the list: a trigger function no session may execute is no finding, one that authenticated may execute is
+  const trigger = clean();
+  trigger.functions.push({ name: 'chat_files_before_insert', args: '', definer: true, config: ['search_path=""'], anon_exec: false, auth_exec: false });
+  assert.deepEqual(checkCatalog(trigger), []);
+  const exposed = clean();
+  exposed.functions.push({ name: 'chat_files_before_insert', args: '', definer: true, config: ['search_path=""'], anon_exec: false, auth_exec: true });
+  assert.deepEqual(checkCatalog(exposed).map((f) => `${f.id} ${f.object}`), ['I3 public.chat_files_before_insert()']);
+});
+
 test('I5 (AC9): a moderator write policy calling caller_has_permission with a literal key passes, in every form Postgres prints', () => {
   for (const call of ["caller_has_permission('listings.moderate'::text)", "( SELECT caller_has_permission('listings.moderate'::text) AS caller_has_permission)",
     "public.caller_has_permission('email_templates.manage'::text)", "caller_has_permission( 'reports.delete' )"]) {

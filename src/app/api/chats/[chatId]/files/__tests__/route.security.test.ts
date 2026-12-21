@@ -20,22 +20,25 @@ const h = vi.hoisted(() => {
   type Call = { table: string; op: 'select' | 'insert'; payload?: unknown; filters: [string, unknown][] } | { rpc: string; args: unknown }
   const state = {
     viewer: { ok: false, reason: 'unauthenticated' } as { ok: true; userId: string; role: string } | { ok: false; reason: 'unauthenticated' | 'lookup_failed' },
+    /** how many times the route asked for the session */
+    viewerCalls: 0,
     created: 0,
     calls: [] as Call[],
     /** the answer of `chat_writable` */
     writable: { data: true, error: null } as Answer,
-    /** the answer of an insert into a table */
-    inserts: {} as Record<string, Answer>,
+    /** the answer of `chat_send_file`: the id of the new file message, or the database's refusal (both rows in one call, Task 1234 Revision 1 R1-2) */
+    sendFile: { data: null, error: null } as Answer,
     puts: [] as { key: string; bytes: Uint8Array; contentType: string; contentDisposition: string }[],
     deleted: [] as string[][],
     failPut: false,
     failDelete: false,
   }
+  /** a direct read or write of a table: the route must make none (the file message and its row go through `chat_send_file` only) */
   function from(table: string) {
     const call = { table, op: 'select' as 'select' | 'insert', payload: undefined as unknown, filters: [] as [string, unknown][] }
     const finish = () => {
       state.calls.push(call)
-      return Promise.resolve(state.inserts[table] ?? { data: null, error: null })
+      return Promise.resolve({ data: null, error: null })
     }
     const chain: Record<string, unknown> = {
       select: () => chain,
@@ -51,13 +54,13 @@ const h = vi.hoisted(() => {
     from,
     rpc: (fn: string, args: unknown) => {
       state.calls.push({ rpc: fn, args })
-      return Promise.resolve(state.writable)
+      return Promise.resolve(fn === 'chat_send_file' ? state.sendFile : state.writable)
     },
   }
   return { state, client }
 })
 
-vi.mock('@/lib/auth/requireViewer', () => ({ requireViewer: async () => h.state.viewer }))
+vi.mock('@/lib/auth/requireViewer', () => ({ requireViewer: async () => { h.state.viewerCalls += 1; return h.state.viewer } }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => { h.state.created += 1; return h.client } }))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => { throw new Error('the service role must not be used for a chat') } }))
 vi.mock('@/lib/media/r2', () => ({
@@ -90,6 +93,8 @@ async function pdf(): Promise<Uint8Array> {
   doc.addPage([100, 100])
   return doc.save()
 }
+const jpeg = () => Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01])
+const webp = () => Uint8Array.from([...Buffer.from('RIFF'), 0x1a, 0, 0, 0, ...Buffer.from('WEBPVP8 '), 0, 0, 0, 0])
 const docx = () => zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'word/document.xml': strToU8('<w:document/>') })
 const exe = () => Uint8Array.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00])
 const gif = () => Uint8Array.from([...Buffer.from('GIF89a'), 1, 0, 1, 0, 0, 0, 0])
@@ -100,16 +105,19 @@ function form(file: Uint8Array | null, name = 'file.png', type = 'image/png', ex
   for (const [key, value] of extra) data.append(key, value)
   return data
 }
+/** a request of this site's own page: Fetch Metadata says `same-origin`; a test of the origin check passes its own headers instead */
+const SAME_ORIGIN = { 'sec-fetch-site': 'same-origin' }
 const call = (id: string, body: BodyInit | null, headers: Record<string, string> = {}) =>
-  POST(new NextRequest(`http://localhost/api/chats/${id}/files`, { method: 'POST', body, headers }), { params: Promise.resolve({ chatId: id }) })
+  POST(new NextRequest(`http://localhost/api/chats/${id}/files`, { method: 'POST', body, headers: { ...SAME_ORIGIN, ...headers } }), { params: Promise.resolve({ chatId: id }) })
 
 let logs: ReturnType<typeof vi.spyOn>[] = []
 beforeEach(() => {
   h.state.viewer = { ok: true, userId: VIEWER, role: 'user' }
+  h.state.viewerCalls = 0
   h.state.created = 0
   h.state.calls.length = 0
   h.state.writable = { data: true, error: null }
-  h.state.inserts = { chat_messages: { data: { id: MESSAGE }, error: null }, chat_files: { data: null, error: null } }
+  h.state.sendFile = { data: MESSAGE, error: null }
   h.state.puts.length = 0
   h.state.deleted.length = 0
   h.state.failPut = false
@@ -122,7 +130,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const writes = () => h.state.calls.filter((entry) => 'op' in entry && entry.op === 'insert')
+/** the calls that write the file message and its row: one `chat_send_file` call is both rows (R1-2) */
+const writes = () => h.state.calls.filter((entry) => 'rpc' in entry && entry.rpc === 'chat_send_file')
+/** a direct read or write of a table, which the route must not make */
+const tableCalls = () => h.state.calls.filter((entry) => 'table' in entry)
+/** the `filename` the route sent to `chat_send_file` */
+const storedName = () => String((writes()[0] as { args: Record<string, unknown> }).args.p_filename)
 const reachedBucket = () => h.state.puts.length + h.state.deleted.length
 
 describe('SEC-1234-FILE-DENY', () => {
@@ -193,7 +206,7 @@ describe('SEC-1234-FILE-DENY', () => {
         controller.enqueue(new Uint8Array(CHUNK))
       },
     })
-    const request = new NextRequest(new Request(`http://localhost/api/chats/${CHAT}/files`, { method: 'POST', body: stream, duplex: 'half', headers: { 'content-type': 'multipart/form-data; boundary=x' } } as RequestInit))
+    const request = new NextRequest(new Request(`http://localhost/api/chats/${CHAT}/files`, { method: 'POST', body: stream, duplex: 'half', headers: { ...SAME_ORIGIN, 'content-type': 'multipart/form-data; boundary=x' } } as RequestInit))
     const res = await POST(request, { params: Promise.resolve({ chatId: CHAT }) })
     expect(res.status).toBe(413)
     // the limit is 4 MiB + 64 KiB = 65 chunks; the stream's own queue may read a few more ahead, never the 400 of the whole body
@@ -246,37 +259,91 @@ describe('SEC-1234-FILE-DENY', () => {
     expect(writes()).toEqual([])
   })
 
-  it('[SEC-1234-FILE-DENY] a failed message row deletes the stored object and writes no file row', async () => {
-    h.state.inserts.chat_messages = { data: null, error: { code: 'XX000', message: 'MARKER-DB-MESSAGE' } }
+  it('[SEC-1234-FILE-DENY] a failed chat_send_file call deletes the stored object, answers 500 with no database text, and the route makes no other write (R1-2)', async () => {
+    h.state.sendFile = { data: null, error: { code: 'XX000', message: 'MARKER-DB-MESSAGE' } }
     const res = await call(CHAT, form(png()))
     expect(res.status).toBe(500)
     expect(JSON.stringify(await res.json())).not.toContain('MARKER-DB-MESSAGE')
     expect(h.state.puts).toHaveLength(1)
     expect(h.state.deleted).toEqual([[h.state.puts[0].key]])
-    expect(h.state.calls.filter((entry) => 'table' in entry && entry.table === 'chat_files')).toEqual([])
+    expect(writes()).toHaveLength(1)
+    expect(tableCalls(), 'the file message and its row are written by the one function only').toEqual([])
   })
 
-  it('[SEC-1234-FILE-DENY] a failed file row deletes the stored object', async () => {
-    h.state.inserts.chat_files = { data: null, error: { code: 'XX000', message: 'MARKER-DB-MESSAGE' } }
-    const res = await call(CHAT, form(png()))
-    expect(res.status).toBe(500)
-    expect(h.state.puts).toHaveLength(1)
-    expect(h.state.deleted).toEqual([[h.state.puts[0].key]])
-  })
-
-  it('[SEC-1234-FILE-DENY] a rate limit of the file row is 429 and deletes the object; a failed delete is not a second answer', async () => {
-    h.state.inserts.chat_files = { data: null, error: { code: 'P0001', message: 'chat_rate_limited' } }
+  it('[SEC-1234-FILE-DENY] a rate limit of the file function is 429 and deletes the object; a failed delete is not a second answer', async () => {
+    h.state.sendFile = { data: null, error: { code: 'P0001', message: 'chat_rate_limited' } }
     h.state.failDelete = true
     const res = await call(CHAT, form(png()))
     expect(res.status).toBe(429)
     expect(h.state.deleted).toHaveLength(1)
   })
 
-  it('[SEC-1234-FILE-DENY] a policy refusal of the message row is 404', async () => {
-    h.state.inserts.chat_messages = { data: null, error: { code: '42501', message: 'new row violates row-level security policy' } }
+  it('[SEC-1234-FILE-DENY] a policy refusal of the file function is 404 and deletes the object', async () => {
+    h.state.sendFile = { data: null, error: { code: '42501', message: 'new row violates row-level security policy' } }
     const res = await call(CHAT, form(png()))
     expect(res.status).toBe(404)
     expect(h.state.deleted).toHaveLength(1)
+  })
+
+  it('[SEC-1234-FILE-DENY] an answer of the file function that is not an id is 500 and deletes the object (fail closed)', async () => {
+    h.state.sendFile = { data: null, error: null }
+    const res = await call(CHAT, form(png()))
+    expect(res.status).toBe(500)
+    expect(h.state.deleted).toHaveLength(1)
+  })
+})
+
+describe('SEC-1234-FILE-CSRF-DENY (R1-3)', () => {
+  it.each([['cross-site'], ['same-site'], ['none']])('[SEC-1234-FILE-CSRF-DENY] Sec-Fetch-Site %s is 403 before the session is read: no database, no bucket, no write', async (site) => {
+    const res = await call(CHAT, form(png()), { 'sec-fetch-site': site })
+    expect(res.status).toBe(403)
+    expect(h.state.viewerCalls).toBe(0)
+    expect(h.state.created).toBe(0)
+    expect(h.state.calls).toEqual([])
+    expect(reachedBucket()).toBe(0)
+  })
+
+  it('[SEC-1234-FILE-CSRF-DENY] no Fetch Metadata and a foreign Origin is 403 before the session is read', async () => {
+    const res = await POST(
+      new NextRequest(`http://localhost/api/chats/${CHAT}/files`, { method: 'POST', body: form(png()), headers: { origin: 'https://evil.example' } }),
+      { params: Promise.resolve({ chatId: CHAT }) },
+    )
+    expect(res.status).toBe(403)
+    expect(h.state.viewerCalls).toBe(0)
+    expect(h.state.calls).toEqual([])
+    expect(reachedBucket()).toBe(0)
+  })
+
+  it('[SEC-1234-FILE-CSRF-DENY] no Fetch Metadata and no Origin is 403', async () => {
+    const res = await POST(
+      new NextRequest(`http://localhost/api/chats/${CHAT}/files`, { method: 'POST', body: form(png()) }),
+      { params: Promise.resolve({ chatId: CHAT }) },
+    )
+    expect(res.status).toBe(403)
+    expect(h.state.viewerCalls).toBe(0)
+  })
+
+  it('[SEC-1234-FILE-CSRF-DENY] no origin is configured for this environment: 500 before the session is read', async () => {
+    vi.stubEnv('VERCEL_ENV', 'preview')
+    try {
+      const res = await call(CHAT, form(png()))
+      expect(res.status).toBe(500)
+      expect(h.state.viewerCalls).toBe(0)
+      expect(h.state.calls).toEqual([])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('[SEC-1234-FILE-CSRF-ALLOW] Sec-Fetch-Site same-origin passes, and so does the site\'s own Origin when no Fetch Metadata is sent', async () => {
+    const same = await call(CHAT, form(png()))
+    expect(same.status).toBe(200)
+    expect(h.state.viewerCalls).toBe(1)
+    const own = await POST(
+      new NextRequest(`http://localhost/api/chats/${CHAT}/files`, { method: 'POST', body: form(png()), headers: { origin: 'http://localhost:3000' } }),
+      { params: Promise.resolve({ chatId: CHAT }) },
+    )
+    expect(own.status).toBe(200)
   })
 })
 
@@ -297,10 +364,9 @@ describe('SEC-1234-FILE-ALLOW', () => {
     expect(put.contentDisposition).toContain("filename*=UTF-8''plan.png")
     expect(Array.from(put.bytes)).toEqual(Array.from(bytes))
 
-    const inserts = writes() as { table: string; payload: unknown }[]
-    expect(inserts.map((entry) => entry.table)).toEqual(['chat_messages', 'chat_files'])
-    expect(inserts[0].payload).toEqual({ chat_id: CHAT, sender_id: VIEWER, kind: 'file', body: '' })
-    expect(inserts[1].payload).toEqual({ message_id: MESSAGE, chat_id: CHAT, r2_key: put.key, filename: 'plan.png', content_type: 'image/png', size: 200 })
+    // the file message and its row are one call of the database function (R1-2); the sender is the function's own `auth.uid()`, so the route sends no sender
+    expect(writes()).toEqual([{ rpc: 'chat_send_file', args: { p_chat_id: CHAT, p_r2_key: put.key, p_filename: 'plan.png', p_content_type: 'image/png', p_size: 200 } }])
+    expect(tableCalls(), 'no direct write of a chat table').toEqual([])
     expect(h.state.deleted).toEqual([])
   })
 
@@ -313,9 +379,9 @@ describe('SEC-1234-FILE-ALLOW', () => {
     expect(put.key).toMatch(KEY)
     expect(put.contentType).toBe('application/pdf')
     expect(new TextDecoder().decode(put.bytes.subarray(0, 5))).toBe('%PDF-')
-    const row = (writes() as { table: string; payload: Record<string, unknown> }[]).find((entry) => entry.table === 'chat_files')!
-    expect(row.payload.size).toBe(put.bytes.length)
-    expect(row.payload.content_type).toBe('application/pdf')
+    const args = (writes()[0] as { args: Record<string, unknown> }).args
+    expect(args.p_size).toBe(put.bytes.length)
+    expect(args.p_content_type).toBe('application/pdf')
   })
 
   it('[SEC-1234-FILE-ALLOW] the type comes from the bytes: a PNG sent as photo.exe with the type text/plain is a PNG', async () => {
@@ -328,8 +394,7 @@ describe('SEC-1234-FILE-ALLOW', () => {
     const dirty = `..\\..\\secret-name/${String.fromCharCode(1)}šé"quote".png`
     const res = await call(CHAT, form(png(), dirty, 'image/png'))
     expect(res.status).toBe(200)
-    const row = (writes() as { table: string; payload: Record<string, unknown> }[]).find((entry) => entry.table === 'chat_files')!
-    const name = String(row.payload.filename)
+    const name = storedName()
     expect(name.length).toBeGreaterThanOrEqual(1)
     expect(name.length).toBeLessThanOrEqual(255)
     expect(name).not.toMatch(/[\\/]/)
@@ -341,16 +406,102 @@ describe('SEC-1234-FILE-ALLOW', () => {
     expect(disposition).not.toContain('secret-name/')
   })
 
-  it('[SEC-1234-FILE-ALLOW] a file whose name is longer than 255 characters is stored under a name of at most 255', async () => {
-    const res = await call(CHAT, form(png(), `${'a'.repeat(400)}.png`, 'image/png'))
-    expect(res.status).toBe(200)
-    const row = (writes() as { table: string; payload: Record<string, unknown> }[]).find((entry) => entry.table === 'chat_files')!
-    expect(String(row.payload.filename).length).toBeLessThanOrEqual(255)
-  })
-
   it('[SEC-1234-FILE-ALLOW] a file of exactly 4 MiB passes', async () => {
     const res = await call(CHAT, form(png(4 * MIB)))
     expect(res.status).toBe(200)
     expect(h.state.puts).toHaveLength(1)
+  })
+})
+
+// Task 1234 Revision 1, R1-1 (F1): the stored name and the download name end in the extension of the DETECTED type, never the sender's, so an image cannot be saved as a program or a page.
+describe('SEC-1234-FILE-NAME (R1-1)', () => {
+  const RLO = String.fromCharCode(0x202e)
+  const NEL = String.fromCharCode(0x85)
+
+  it.each([
+    ['a PNG sent as photo.exe', () => png(), 'photo.exe', 'photo.png'],
+    ['a PNG sent as invoice.hta', () => png(), 'invoice.hta', 'invoice.png'],
+    ['a PNG sent as setup.exe.png.exe: only the last extension is replaced', () => png(), 'setup.exe.png.exe', 'setup.exe.png.png'],
+    ['a JPEG sent as holiday.html', () => jpeg(), 'holiday.html', 'holiday.jpg'],
+    ['a WebP sent as page.js', () => webp(), 'page.js', 'page.webp'],
+  ])('[SEC-1234-FILE-NAME] %s: the stored name and the download name end in the detected extension', async (_label, make, sent, stored) => {
+    const res = await call(CHAT, form(make(), sent, 'text/plain'))
+    expect(res.status).toBe(200)
+    expect(storedName()).toBe(stored)
+    const disposition = h.state.puts[0].contentDisposition
+    expect(disposition).toContain(`filename="${stored}"`)
+    expect(disposition).toContain(`filename*=UTF-8''${stored}`)
+  })
+
+  it('[SEC-1234-FILE-NAME] a PDF named page.html is stored as page.pdf', async () => {
+    const res = await call(CHAT, form(await pdf(), 'page.html', 'text/html'))
+    expect(res.status).toBe(200)
+    expect(storedName()).toBe('page.pdf')
+    expect(h.state.puts[0].contentDisposition).toContain('filename="page.pdf"')
+  })
+
+  it('[SEC-1234-FILE-NAME] a JPEG with no extension gets .jpg appended', async () => {
+    const res = await call(CHAT, form(jpeg(), 'holiday photo', 'image/jpeg'))
+    expect(res.status).toBe(200)
+    expect(storedName()).toBe('holiday photo.jpg')
+    expect(h.state.puts[0].contentDisposition).toContain('filename="holiday photo.jpg"')
+  })
+
+  it('[SEC-1234-FILE-NAME] a name of 400 characters is cut so that the name and its extension are 255 characters and it ends in .png', async () => {
+    const res = await call(CHAT, form(png(), `${'a'.repeat(400)}.png`, 'image/png'))
+    expect(res.status).toBe(200)
+    const name = storedName()
+    expect(Array.from(name)).toHaveLength(255)
+    expect(name.endsWith('.png')).toBe(true)
+  })
+
+  it('[SEC-1234-FILE-NAME] a long name with a foreign extension also ends in the detected one, within 255 characters', async () => {
+    const res = await call(CHAT, form(png(), `${'b'.repeat(300)}.exe`, 'image/png'))
+    expect(res.status).toBe(200)
+    const name = storedName()
+    expect(Array.from(name).length).toBeLessThanOrEqual(255)
+    expect(name.endsWith('.png')).toBe(true)
+    expect(name).not.toContain('exe')
+  })
+
+  it('[SEC-1234-FILE-NAME] the 255 are counted in characters, as the table\'s check does: 300 letters outside the basic plane are cut to 255 with the extension', async () => {
+    const astral = String.fromCodePoint(0x1d49c)
+    const res = await call(CHAT, form(png(), `${astral.repeat(300)}.png`, 'image/png'))
+    expect(res.status).toBe(200)
+    const name = storedName()
+    expect(Array.from(name)).toHaveLength(255)
+    expect(name.endsWith('.png')).toBe(true)
+    expect(Array.from(name).slice(0, 251).every((character) => character === astral)).toBe(true)
+  })
+
+  it('[SEC-1234-FILE-NAME] a bidirectional control and a C1 control are removed from the name', async () => {
+    const res = await call(CHAT, form(png(), `photo${RLO}gpj${NEL}.exe`, 'image/png'))
+    expect(res.status).toBe(200)
+    const name = storedName()
+    expect(name).toBe('photogpj.png')
+    expect(name).not.toContain(RLO)
+    expect(name).not.toContain(NEL)
+    const disposition = h.state.puts[0].contentDisposition
+    expect(disposition).not.toContain('%E2%80%AE')
+    expect(disposition).not.toContain('%C2%85')
+  })
+
+  it.each([
+    ['a name of removed characters only', () => `${RLO}${NEL}///\\\\.exe`],
+    ['a name that is only an extension', () => '.exe'],
+  ])('[SEC-1234-FILE-NAME] %s is file.png', async (_label, name) => {
+    const res = await call(CHAT, form(png(), name(), 'image/png'))
+    expect(res.status).toBe(200)
+    expect(storedName()).toBe('file.png')
+  })
+
+  it('[SEC-1234-FILE-NAME] letters and digits of any script stay, written in the header as UTF-8, and a character outside the set is gone', async () => {
+    const res = await call(CHAT, form(png(), 'šé 2024_план-1.exe', 'image/png'))
+    expect(res.status).toBe(200)
+    expect(storedName()).toBe('šé 2024_план-1.png')
+    expect(h.state.puts[0].contentDisposition).toContain("filename*=UTF-8''%C5%A1%C3%A9%202024_%D0%BF%D0%BB%D0%B0%D0%BD-1.png")
+    const symbols = await call(CHAT, form(png(), 'a<b>"c"|d;e.exe', 'image/png'))
+    expect(symbols.status).toBe(200)
+    expect(String((writes()[1] as { args: Record<string, unknown> }).args.p_filename)).toBe('abcde.png')
   })
 })

@@ -70,7 +70,7 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
   const threadRef = useRef<HTMLDivElement>(null)
   const newestRef = useRef<HTMLDivElement>(null)
   const topRef = useRef<HTMLDivElement>(null)
-  const firstRef = useRef<{ node: Element; top: number } | null>(null)
+  const firstRef = useRef<{ node: Element; top: number; hasEarlier: boolean; earlierState: ChatThreadViewProps['earlierState'] } | null>(null)
   /** whether the newest message was in view when last looked at: true until the person scrolls up from it */
   const atEndRef = useRef(true)
   /** a message of the other side arrived below what the person reads, and is not yet seen */
@@ -83,15 +83,16 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
   const firstId = messages.length > 0 ? messages[0].id : null
   const locked = notice !== null
 
-  // Messages put above what a person reads would push it down: the screen is scrolled by as much as the first message moved, so what is read stays where it was.
+  // Messages put above what a person reads would push it down, and so would the place above them when it appears or grows with a failed read (when it goes or
+  // shrinks, it pulls them up): the screen is scrolled by as much as the first message moved, so what is read stays where it was.
   useIsomorphicEffect(() => {
     const first = threadRef.current?.firstElementChild
     const kept = firstRef.current
-    if (first && kept && kept.node !== first && kept.node.isConnected) {
+    if (first && kept && (kept.node !== first || kept.hasEarlier !== hasEarlier || kept.earlierState !== earlierState) && kept.node.isConnected) {
       const moved = kept.node.getBoundingClientRect().top - kept.top
       if (moved !== 0) scrollerOf(kept.node).scrollBy({ top: moved, behavior: 'instant' })
     }
-    firstRef.current = first ? { node: first, top: first.getBoundingClientRect().top } : null
+    firstRef.current = first ? { node: first, top: first.getBoundingClientRect().top, hasEarlier, earlierState } : null
   })
   useEffect(() => {
     const note = () => { const kept = firstRef.current; if (kept) kept.top = kept.node.getBoundingClientRect().top }
@@ -143,7 +144,7 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
       setAway(!atEndRef.current)
     })
     const size = new ResizeObserver(() => {
-      if (atEndRef.current && thread.offsetHeight > height) endRef.current?.scrollIntoView?.({ block: 'end' })
+      if (atEndRef.current && thread.offsetHeight > height) toEnd()
       height = thread.offsetHeight
     })
     view.observe(newest)

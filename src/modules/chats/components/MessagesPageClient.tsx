@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
+import { useIsomorphicEffect } from '@mantine/hooks'
 import { toast } from '@/lib/toast'
 import { createClient } from '@/lib/supabase/client'
 import { archiveChat, blockChat, markChatRead, markChatUnread, unarchiveChat, unblockChat } from '../actions/chatState'
@@ -60,6 +61,13 @@ function Thread({ selected, viewerId, listHref, readAt }: { selected: SelectedCh
     const known = new Set(selected.messages.map((message) => message.id))
     return [...earlier.filter((message) => !known.has(message.id)), ...selected.messages]
   }, [earlier, selected.messages])
+
+  // the first message of the thread as it stands now, for a read of earlier ones that answers later; in place with the thread itself, so no answer comes between
+  const firstShownId = messages.length > 0 ? messages[0].id : null
+  const firstShownRef = useRef(firstShownId)
+  useIsomorphicEffect(() => {
+    firstShownRef.current = firstShownId
+  }, [firstShownId])
 
   // Opening an unread chat reads it (O1234-10: the dot goes when the chat is opened), once for each newest message; a failed mark leaves the dot and the next newest message tries again.
   useEffect(() => {
@@ -139,6 +147,11 @@ function Thread({ selected, viewerId, listHref, readAt }: { selected: SelectedCh
     setEarlierState('loading')
     try {
       const { data, error } = await earlierMessages(createClient(), chat.id, oldest)
+      // the thread started again while this was read: the answer stands before a message that is no longer the first one, so it would leave a hole (Review 4 F13)
+      if (firstShownRef.current !== oldest.id) {
+        setEarlierState('idle')
+        return
+      }
       if (error || !Array.isArray(data)) {
         setEarlierState('failed')
         return

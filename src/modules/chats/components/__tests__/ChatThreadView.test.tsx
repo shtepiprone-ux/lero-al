@@ -329,6 +329,46 @@ describe('the chat menu and the earlier messages (AC6)', () => {
     expect(scrollBy).toHaveBeenLastCalledWith({ top: 300, behavior: 'instant' })
   })
 
+  it('[1235-EARLIER-BLOCK] the place above the messages that comes or goes moves nothing that is read, though the first message is the same (Review 4 F12)', () => {
+    const scrollBy = vi.fn()
+    vi.stubGlobal('scrollBy', scrollBy)
+    const { rerender } = again(<ChatThreadView {...props()} />)
+    const read = screen.getByText(XSS).closest('[data-own]')!.parentElement!
+    put(read, 300)
+    fireEvent.scroll(document)
+    // the place appears above and pushes the messages down
+    put(read, 360)
+    rerender(<ChatThreadView {...props({ hasEarlier: true })} />)
+    expect(scrollBy).toHaveBeenCalledTimes(1)
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 60, behavior: 'instant' })
+    // it goes again and they come back up
+    put(read, 300)
+    rerender(<ChatThreadView {...props({ hasEarlier: false })} />)
+    expect(scrollBy).toHaveBeenCalledTimes(2)
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: -60, behavior: 'instant' })
+  })
+
+  it('[1235-EARLIER-STATE] a failed read grows the place above and asking again shrinks it, and neither moves what is read (owner, 2026-12-22)', () => {
+    const scrollBy = vi.fn()
+    vi.stubGlobal('scrollBy', scrollBy)
+    const { rerender } = again(<ChatThreadView {...props({ hasEarlier: true, earlierState: 'loading' })} />)
+    const read = screen.getByText(XSS).closest('[data-own]')!.parentElement!
+    put(read, 300)
+    fireEvent.scroll(document)
+    // the error and its button take more room than the loader did
+    put(read, 348)
+    rerender(<ChatThreadView {...props({ hasEarlier: true, earlierState: 'failed' })} />)
+    expect(scrollBy).toHaveBeenCalledTimes(1)
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 48, behavior: 'instant' })
+    // the browser scrolls, which brings the message back, and says so
+    put(read, 300)
+    fireEvent.scroll(document)
+    put(read, 252)
+    rerender(<ChatThreadView {...props({ hasEarlier: true, earlierState: 'loading' })} />)
+    expect(scrollBy).toHaveBeenCalledTimes(2)
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: -48, behavior: 'instant' })
+  })
+
   it('a newer message moves nothing that way', () => {
     const scrollBy = vi.fn()
     vi.stubGlobal('scrollBy', scrollBy)
@@ -399,6 +439,7 @@ describe('the chat menu and the earlier messages (AC6)', () => {
     grownTo(209)
     expect(scroll).toHaveBeenCalledTimes(1)
     expect(scroll.mock.contexts[0], 'the end of the thread is scrolled to').toBe(thread.target.parentElement?.lastElementChild)
+    expect(scroll, 'at once, whatever the page\'s scroll-behavior is (Review 4 F14)').toHaveBeenLastCalledWith({ block: 'end', behavior: 'instant' })
     // the same height again, and a smaller one, move nothing
     grownTo(209)
     grownTo(100)

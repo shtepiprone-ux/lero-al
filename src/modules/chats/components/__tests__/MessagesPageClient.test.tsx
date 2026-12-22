@@ -1,10 +1,11 @@
 /**
  * MessagesPageClient (Task 1235 R3-4): the open chat keeps every message it has shown. The server's newest messages are a window of a fixed size: when a newer one arrives the oldest of the
  * window leaves it, and it must not leave the thread. When more arrived than one window holds, the old messages are dropped, so no hole stands between old and new ones.
+ * The earlier messages are read through the browser client (AC13; Review 4 F13, F15): they stand above the ones shown, and an answer for a thread that has started again since is dropped.
  */
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
 import { NextIntlClientProvider } from 'next-intl'
 import { theme } from '@/design-system/mantine/theme'
@@ -23,10 +24,13 @@ vi.mock('@/lib/supabase/client', () => ({ createClient: vi.fn() }))
 import { MessagesPageClient } from '../MessagesPageClient'
 import { markChatRead } from '../../actions/chatState'
 import { CHATS_CHANGED_EVENT, isOpenChat } from '../../lib/chatsChanged'
+import { createClient } from '@/lib/supabase/client'
 
 const CHAT = '33333333-3333-4333-8333-333333333333'
-const item = (n: number): ChatMessageItem => ({ id: `m${n}`, kind: 'text', body: `message ${n};`, mine: false, createdAt: `2026-12-20T10:${String(n).padStart(2, '0')}:00.000Z`, file: null })
+/** the message of the `n`th minute after 10:00 */
+const item = (n: number): ChatMessageItem => ({ id: `m${n}`, kind: 'text', body: `message ${n};`, mine: false, createdAt: new Date(Date.UTC(2026, 11, 20, 10, n)).toISOString(), file: null })
 const span = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => item(from + i))
+const numbers = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
 
 function data(shown: ChatMessageItem[]): MessagesPageData {
   const chat: SelectedChat['chat'] = {
@@ -123,5 +127,95 @@ describe('the thread keeps what it showed (R3-4)', () => {
     const { rerender } = render(page(span(1, 20)), { wrapper: Providers })
     rerender(page(span(30, 49)))
     expect(bodies()).toEqual(Array.from({ length: 20 }, (_, i) => i + 30))
+  })
+})
+
+describe('the earlier messages the browser reads (R3-4, AC13; Review 4 F13, F15)', () => {
+  const t = messages.chats as Record<string, string>
+  type Answer = { data: unknown; error: unknown }
+  /** what the browser client was asked, each read answered by the case when it chooses */
+  let reads: { filter: string; limit: number; answer: (result: Answer) => void }[] = []
+  let watching: { see: () => void; watched: Element[]; gone: boolean }[] = []
+
+  beforeEach(() => {
+    reads = []
+    watching = []
+    vi.stubGlobal('IntersectionObserver', class {
+      self: (typeof watching)[number]
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        this.self = { see: () => callback([{ isIntersecting: true }]), watched: [], gone: false }
+        watching.push(this.self)
+      }
+      observe(element: Element) { this.self.watched.push(element) }
+      unobserve() {}
+      disconnect() { this.self.gone = true }
+    })
+    vi.mocked(createClient).mockImplementation(() => {
+      let filter = ''
+      const query = {
+        select: () => query,
+        eq: () => query,
+        or: (value: string) => { filter = value; return query },
+        order: () => query,
+        limit: (limit: number) => new Promise<Answer>((answer) => { reads.push({ filter, limit, answer }) }),
+      }
+      return { from: () => query } as never
+    })
+  })
+
+  /** the rows of the messages `from`..`to` as the database answers them: newest first */
+  const rows = (from: number, to: number) => span(from, to).reverse().map((message) => ({ id: message.id, sender_id: null, kind: 'text', body: message.body, created_at: message.createdAt, chat_files: null }))
+  /** brings the place above the thread into view, as scrolling up does */
+  const seeTop = () => act(async () => { watching.filter((each) => !each.gone && each.watched[0]?.getAttribute('data-testid') === 'chat-earlier').at(-1)!.see() })
+  const answer = (result: Answer) => act(async () => { reads.at(-1)!.answer(result) })
+
+  it('[1235-EARLIER-READ] each read stands above the messages shown, oldest first, loses none, asks for one row more than it shows and ends when fewer come back', async () => {
+    render(page(span(40, 59)), { wrapper: Providers })
+    await seeTop()
+    expect(reads.map((read) => read.limit)).toEqual([21])
+    expect(reads[0].filter, 'before the oldest message shown').toContain('m40')
+    await answer({ data: rows(19, 39), error: null })
+    expect(bodies()).toEqual(numbers(20, 59))
+    expect(screen.queryByTestId('chat-earlier'), 'the extra row says that earlier ones exist').not.toBeNull()
+
+    await seeTop()
+    expect(reads).toHaveLength(2)
+    expect(reads[1].filter).toContain('m20')
+    await answer({ data: rows(10, 19), error: null })
+    expect(bodies()).toEqual(numbers(10, 59))
+    expect(screen.queryByTestId('chat-earlier')).toBeNull()
+  })
+
+  it('a read answered after one message left the window of the newest ones is kept', async () => {
+    const { rerender } = render(page(span(40, 59)), { wrapper: Providers })
+    await seeTop()
+    rerender(page(span(41, 60)))
+    await answer({ data: rows(30, 39), error: null })
+    expect(bodies()).toEqual(numbers(30, 60))
+  })
+
+  it('a failed read says so, keeps the messages and offers the button', async () => {
+    render(page(span(40, 59)), { wrapper: Providers })
+    await seeTop()
+    await answer({ data: null, error: { message: 'refused' } })
+    expect(screen.getByText(t.earlier_failed)).toBeTruthy()
+    expect(screen.getByRole('button', { name: t.earlier })).toBeTruthy()
+    expect(bodies()).toEqual(numbers(40, 59))
+  })
+
+  it.each([
+    ['messages', { data: rows(80, 99), error: null }],
+    ['a failure', { data: null, error: { message: 'refused' } }],
+  ])('[1235-EARLIER-LATE] %s answered after the thread started again is dropped, so no hole stands in it, and the next read starts from the new window (Review 4 F13)', async (_, result) => {
+    const { rerender } = render(page(span(100, 119)), { wrapper: Providers })
+    await seeTop()
+    rerender(page(span(150, 169)))
+    await answer(result)
+    expect(bodies()).toEqual(numbers(150, 169))
+    expect(screen.queryByText(t.earlier_failed)).toBeNull()
+    expect(screen.queryByText(t.earlier_loading)).toBeNull()
+    await seeTop()
+    expect(reads).toHaveLength(2)
+    expect(reads[1].filter).toContain('m150')
   })
 })

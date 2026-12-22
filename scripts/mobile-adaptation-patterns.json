@@ -74,6 +74,7 @@
       "mantineMechanismIds": ["responsive-props", "visibility-props"],
       "members": [
         "src/design-system/mantine/patterns/MantineAdminSurfacePattern.tsx",
+        "src/design-system/mantine/patterns/MantineChatBubble.tsx",
         "src/design-system/mantine/patterns/MantineDashboardStatCard.tsx",
         "src/design-system/mantine/patterns/MantineDashboardStatRows.tsx",
         "src/design-system/mantine/patterns/MantineDashboardWorkList.tsx",

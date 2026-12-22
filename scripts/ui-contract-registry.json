@@ -1211,6 +1211,105 @@
           ]
         }
       ]
+    },
+    {
+      "id": "mantine-chat-bubble",
+      "component": "src/design-system/mantine/patterns/MantineChatBubble.tsx",
+      "stories": [
+        "src/stories/patterns/mantine/ChatBubble.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "chat bubble: other side, own, multi-line text, a long word and a file link",
+          "storyExports": [
+            "Default",
+            "Multiline",
+            "LongWord",
+            "FileLink"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chat-header-button-view",
+      "component": "src/modules/chats/components/ChatHeaderButtonView.tsx",
+      "stories": [
+        "src/stories/mantine/primitives/ChatHeaderButtonView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "header chat icon with the unread count",
+          "storyExports": [
+            "NoUnread",
+            "Unread",
+            "ManyUnread"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chat-thread-view",
+      "component": "src/modules/chats/components/ChatThreadView.tsx",
+      "stories": [
+        "src/stories/mantine/primitives/ChatThreadView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "chat header, menu, messages, notice and composer",
+          "storyExports": [
+            "Default",
+            "WithCompany",
+            "WithEarlier",
+            "EarlierLoading",
+            "EarlierFailed",
+            "Sending",
+            "SendFailed",
+            "FileTooLarge",
+            "BlockedByMe",
+            "BlockedByOther",
+            "ListingDeleted",
+            "AccountDeleted",
+            "ListingClosed",
+            "ReadOnly",
+            "Archived"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "messages-page-view",
+      "component": "src/modules/chats/components/MessagesPageView.tsx",
+      "stories": [
+        "src/stories/mantine/primitives/MessagesPageView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "messages list, search, pagination, pane and states",
+          "storyExports": [
+            "List",
+            "Selected",
+            "Archive",
+            "Paged",
+            "NoResults",
+            "Empty",
+            "EmptyArchive",
+            "ChatNotFound",
+            "Failed"
+          ]
+        }
+      ]
     }
   ]
 }

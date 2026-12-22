@@ -60,6 +60,7 @@ export const Default: Story = {
           onNavigate={() => {}}
           onOpenAuth={() => {}}
           onLogout={() => {}}
+          onSwitchLocale={() => {}}
         />
       </MantineStoryShell>
     )

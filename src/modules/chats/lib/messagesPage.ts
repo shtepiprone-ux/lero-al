@@ -1,0 +1,163 @@
+import { isUuid } from '@/lib/security/inputs'
+import { createClient } from '@/lib/supabase/server'
+import { chatNotice, type ChatNoticeKey } from './chatNotice'
+import { MESSAGE_COLUMNS, MESSAGES_PER_READ, messageItemOf, type ChatMessageItem, type MessageRow } from './chatMessages'
+
+export type { ChatMessageItem } from './chatMessages'
+
+/** the rows of one page of the list, as the page shows them */
+export const CHATS_PER_PAGE = 30
+
+/** one chat of the list or the open chat: only what the view shows, never an id of another person or a storage key (OWASP Nextjs_Security: only authorized result fields) */
+export interface ChatListItem {
+  id: string
+  title: string
+  listingSlug: string | null
+  listingStatus: string | null
+  hasListing: boolean
+  partnerName: string | null
+  partnerCompany: string | null
+  partnerAvatarUrl: string | null
+  accountDeleted: boolean
+  lastMessage: { kind: 'text' | 'file'; body: string; mine: boolean; at: string } | null
+  lastActivityAt: string
+  unread: boolean
+  blocked: boolean
+  blockedByMe: boolean
+  writable: boolean
+  box: 'active' | 'archive'
+}
+
+export interface SelectedChat {
+  chat: ChatListItem
+  notice: ChatNoticeKey | null
+  messages: ChatMessageItem[]
+  hasEarlier: boolean
+}
+
+export type MessagesPageData =
+  | { failed: true }
+  | {
+      failed: false
+      box: 'active' | 'archive'
+      chats: ChatListItem[]
+      total: number
+      page: number
+      perPage: number
+      /** the valid, trimmed search the list was filtered by, or '' */
+      search: string
+      /** `?chat=` was given, valid or not: below 640px the pane shows, and with no `selected` it says "not found" */
+      chatGiven: boolean
+      selected: SelectedChat | null
+    }
+
+interface InboxRow {
+  id: string
+  listing_id: string | null
+  listing_title: string
+  listing_slug: string | null
+  listing_status: string | null
+  last_activity_at: string
+  blocked: boolean
+  blocked_by_me: boolean
+  writable: boolean
+  partner_name: string | null
+  partner_company_name: string | null
+  partner_avatar_url: string | null
+  partner_account_deleted: boolean
+  last_message_kind: string | null
+  last_message_body: string | null
+  last_message_mine: boolean | null
+  last_message_at: string | null
+  unread: boolean
+  box: string
+  total: number | string
+}
+
+function chatItemOf(row: InboxRow): ChatListItem {
+  return {
+    id: row.id,
+    title: row.listing_title,
+    listingSlug: row.listing_slug,
+    listingStatus: row.listing_status,
+    hasListing: row.listing_id !== null,
+    partnerName: row.partner_name,
+    partnerCompany: row.partner_company_name,
+    partnerAvatarUrl: row.partner_avatar_url,
+    accountDeleted: row.partner_account_deleted,
+    lastMessage: row.last_message_at === null
+      ? null
+      : { kind: row.last_message_kind === 'file' ? 'file' : 'text', body: row.last_message_body ?? '', mine: row.last_message_mine === true, at: row.last_message_at },
+    lastActivityAt: row.last_activity_at,
+    unread: row.unread,
+    blocked: row.blocked,
+    blockedByMe: row.blocked_by_me,
+    writable: row.writable,
+    box: row.box === 'archive' ? 'archive' : 'active',
+  }
+}
+
+/** the value of a search parameter when it is one string (a list, or none, is not) */
+const one = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+
+/** `?page=`: a safe integer of at least 1 whose first row index is a safe integer too; anything else is the first page */
+function pageOf(raw: unknown): number {
+  const text = one(raw)
+  const parsed = text !== null && /^\d+$/.test(text) ? parseInt(text, 10) : 1
+  return Number.isSafeInteger(parsed * CHATS_PER_PAGE) ? Math.max(1, parsed) : 1
+}
+
+/** `?q=`: trimmed, 2-100 characters, else no search (the database checks the same and raises) */
+function searchOf(raw: unknown): string {
+  const text = one(raw)?.trim() ?? ''
+  const length = Array.from(text).length
+  return length >= 2 && length <= 100 ? text : ''
+}
+
+/**
+ * Reads what `/<locale>/messages` and `/<locale>/messages/archive` show (Task 1235), with the viewer's own session only, so row-level security decides every row (OWASP Multi_Tenant_Security: no
+ * RLS-bypassing role on a request path of one person's data). The list is one call of `chat_inbox` for the box (30 rows a page); `chat` is sent only when it is a UUID, and then that chat alone is read,
+ * from any box, with its newest messages and their files. A malformed or unknown chat is "given but not found", never a row. A failed read of the list, the chat or the messages is the error state.
+ */
+export async function loadMessagesPage(input: { box: 'active' | 'archive'; chat?: unknown; q?: unknown; page?: unknown; viewerId: string }): Promise<MessagesPageData> {
+  const page = pageOf(input.page)
+  const search = searchOf(input.q)
+  const chatId = isUuid(input.chat) ? input.chat : null
+  const chatGiven = input.chat !== undefined
+  const db = await createClient()
+
+  const listRead = await db.rpc('chat_inbox', { p_box: input.box, p_search: search || null, p_chat: null, p_limit: CHATS_PER_PAGE, p_offset: (page - 1) * CHATS_PER_PAGE })
+  if (listRead.error || !Array.isArray(listRead.data)) return { failed: true }
+  const rows = listRead.data as InboxRow[]
+
+  let selected: SelectedChat | null = null
+  if (chatId) {
+    const chatRead = await db.rpc('chat_inbox', { p_box: null, p_search: null, p_chat: chatId, p_limit: 1, p_offset: 0 })
+    if (chatRead.error || !Array.isArray(chatRead.data)) return { failed: true }
+    const row = (chatRead.data as InboxRow[])[0]
+    if (row) {
+      const messageRead = await db.from('chat_messages').select(MESSAGE_COLUMNS).eq('chat_id', chatId).order('created_at', { ascending: false }).limit(MESSAGES_PER_READ + 1)
+      if (messageRead.error || !Array.isArray(messageRead.data)) return { failed: true }
+      const newestFirst = messageRead.data as MessageRow[]
+      const chat = chatItemOf(row)
+      selected = {
+        chat,
+        notice: chatNotice({ writable: chat.writable, blocked: chat.blocked, blockedByMe: chat.blockedByMe, hasListing: chat.hasListing, listingStatus: chat.listingStatus, accountDeleted: chat.accountDeleted }),
+        messages: newestFirst.slice(0, MESSAGES_PER_READ).reverse().map((message) => messageItemOf(message, input.viewerId)),
+        hasEarlier: newestFirst.length > MESSAGES_PER_READ,
+      }
+    }
+  }
+
+  return {
+    failed: false,
+    box: input.box,
+    chats: rows.map(chatItemOf),
+    total: rows.length > 0 ? Number(rows[0].total) : 0,
+    page,
+    perPage: CHATS_PER_PAGE,
+    search,
+    chatGiven,
+    selected,
+  }
+}

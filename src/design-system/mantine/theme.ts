@@ -354,6 +354,13 @@ declare module '@mantine/core' {
     }
     // Task 889 rev 3, D889-2: brand coral hero-card gradient, light top → dark bottom; the text stack sits in the lower half, on the dark end
     accentHeroGradient: MantineGradient
+    // Task 1235 (O1234-10, S39): the chat's own values, no other consumer — the two bubble fills, the unread dot of a chat row and the widest a bubble grows
+    chat: {
+      ownBubbleBg: string       // the person's own bubble: a stop of the owner's `chat` colour (the same colour as the chat button of Task 1236)
+      otherBubbleBg: string     // the other side's bubble: the site's light grey
+      unreadDot: string         // O1234-10: the unread dot is yellow
+      bubbleMaxWidth: string    // a bubble never takes more than this of the thread's width
+    }
     // Task 891 review 5 (F13 item 1, GR-0 EXTEND): `RangeDatePicker`'s own raw-value role group.
     // Every value already existed as a literal in that file with recorded provenance (cited per
     // key below) — this gives each one a named owner instead of inventing a replacement.
@@ -623,9 +630,9 @@ export const theme = createTheme({
     xs: '20em',   // 320px — mobile minimum
     // Task 590 (owner 2026-07-13) / D30, promoted to a named theme breakpoint by Task 879 (D81-7):
     // the header's own wrap point, previously a one-off `@media (min-width: 390px)` rule inside
-    // `HeaderView.module.css`. 390px / 16px root = 24.375em. Sole consumer: `HeaderView.tsx`'s
-    // `.bar`/`.rightCluster` responsive props (R3/R4).
-    xs1: '24.375em', // 390px — HeaderView wrap point (Task 590/D30, Task 879 R3)
+    // `HeaderView.module.css`. 390px / 16px root = 24.375em. Task 1235 (O1235-1): the bar no longer wraps at any width, so `HeaderView.tsx` has no consumer of it now; the rung stays
+    // in the scale (the rendered-state census reads the breakpoint list from the theme).
+    xs1: '24.375em', // 390px — formerly HeaderView wrap point (Task 590/D30, Task 879 R3; unused by the bar since Task 1235)
     // Task 784 (D69-22, owner instruction 2026-09-04) — a new rung between xs and sm. Sole
     // consumer: `MantineListingContactPattern.tsx`'s Call/WhatsApp CTA `Flex`, which the owner
     // directed to switch to a two-per-row layout starting at 480px — narrower than `sm` would
@@ -936,6 +943,13 @@ export const theme = createTheme({
     },
     // Task 889 rev 3, D889-2: brand coral hero-card gradient, light top → dark bottom; the text stack sits in the lower half, on the dark end
     accentHeroGradient: { from: 'brand.7', to: 'brand.9', deg: 180 },
+    // Task 1235 (O1234-10, S39) — see the `MantineThemeOther` augmentation above; the fills are stops of colours the theme already holds
+    chat: {
+      ownBubbleBg: 'var(--mantine-color-chat-0)',
+      otherBubbleBg: 'var(--mantine-color-gray-0)',
+      unreadDot: 'var(--mantine-color-yellow-5)',
+      bubbleMaxWidth: '80%',
+    },
     // Task 891 review 5 (F13 item 1) — see the `MantineThemeOther` augmentation above for each
     // key's provenance. Every value is the exact pre-existing `RangeDatePicker.tsx` literal it
     // replaces (Task 561 §6t; Task 774's measured dropdown floors) — D891-1 keeps every size.

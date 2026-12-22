@@ -3,6 +3,7 @@ import { Stack, Text } from '@mantine/core'
 import { storyT } from '../../_storyI18n'
 import { HeaderView } from '@/components/layout/HeaderView'
 import { MantineStoryShell } from '../_MantineStoryShell'
+import { ChatHeaderButtonView } from '@/modules/chats/components/ChatHeaderButtonView'
 import { NotificationBellView } from '@/modules/notifications/components/NotificationBellView'
 import { notificationRows } from '../../fixtures/notifications.fixture'
 
@@ -92,6 +93,7 @@ export const Default: Story = {
               mobileOpen={false}
               onOpenMobile={() => {}}
               onCloseMobile={() => {}}
+              chatSlot={<ChatHeaderButtonView count={3} href={`/${locale}/messages`} />}
               notificationSlot={realBell}
               authSheetSlot={null}
             />
@@ -138,6 +140,7 @@ export const SigningOut: Story = {
             mobileOpen={false}
             onOpenMobile={() => {}}
             onCloseMobile={() => {}}
+            chatSlot={<ChatHeaderButtonView count={3} href={`/${locale}/messages`} />}
             notificationSlot={realBell}
             authSheetSlot={null}
           />
@@ -200,7 +203,7 @@ export const WithLogoSignedIn: Story = {
 
     return (
       <MantineStoryShell>
-        <HeaderView {...common} isAuthenticated user={{ name: 'Alba Krasniqi', avatar_url: null, role: 'user' }} notificationSlot={realBell} />
+        <HeaderView {...common} isAuthenticated user={{ name: 'Alba Krasniqi', avatar_url: null, role: 'user' }} chatSlot={<ChatHeaderButtonView count={3} href={`/${locale}/messages`} />} notificationSlot={realBell} />
       </MantineStoryShell>
     )
   },

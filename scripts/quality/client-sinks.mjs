@@ -59,6 +59,7 @@ export const REVIEWED = [
   { file: 'src/modules/listings/components/FavoritesTypeFilter.tsx', line: 'router.push(url)', rule: 'K7', why: 'url is /<locale>/favorites with an optional type from the property type list' },
   { file: 'src/modules/listings/components/ListingContact.tsx', line: "window.open(href, '_blank', 'noopener,noreferrer')", rule: 'K7', why: 'href is https://wa.me/<digits only>?text=<encoded>, built two lines above' },
   { file: 'src/modules/listings/hooks/useListingsUrlFilters.ts', line: 'router.push(pathname)', rule: 'K7', why: 'the current pathname from usePathname' },
+  { file: 'src/modules/chats/components/MessagesPageClient.tsx', line: 'router.push(listHref)', rule: 'K7', why: 'listHref = messagesHref(locale, box, ...): always /<locale>/messages or /<locale>/messages/archive with encodeURIComponent query values; the page checks the locale by isAppLocale before it renders (Task 1235)' },
 ];
 
 /** Findings for a set of `{ file, text }`; `reviewed` defaults to REVIEWED. */

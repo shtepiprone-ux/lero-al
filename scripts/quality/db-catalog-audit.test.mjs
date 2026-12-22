@@ -157,6 +157,34 @@ test('I3 (Task 1234 R1-4): chat_side and chat_writable are allow-listed for auth
   assert.deepEqual(checkCatalog(exposed).map((f) => `${f.id} ${f.object}`), ['I3 public.chat_files_before_insert()']);
 });
 
+// Task 1235 AC2: the messages pages read the other side of a chat through public.chat_partner(p_chat), which a signed-in session executes; it is allowed by its exact name only.
+test('I3 (Task 1235 AC2): chat_partner is allow-listed for authenticated, by its exact name; without the entry, or as a lookalike, it is a finding', () => {
+  const fn = { name: 'chat_partner', args: 'p_chat uuid', definer: true, config: ['search_path=""'], anon_exec: false, auth_exec: true };
+  assert.ok(Object.hasOwn(DEFINER_EXECUTE_ALLOWED, 'chat_partner'), 'chat_partner has an entry');
+  assert.ok(DEFINER_EXECUTE_ALLOWED.chat_partner.length > 20, 'chat_partner states its reason');
+  const cat = clean();
+  cat.functions.push({ ...fn });
+  assert.deepEqual(checkCatalog(cat), [], 'definer, authenticated, search_path pinned: no finding');
+  const entry = DEFINER_EXECUTE_ALLOWED.chat_partner;
+  try {
+    delete DEFINER_EXECUTE_ALLOWED.chat_partner;
+    assert.deepEqual(checkCatalog(cat).map((f) => `${f.id} ${f.object}`), ['I3 public.chat_partner(p_chat uuid)'], 'without its entry');
+  } finally {
+    DEFINER_EXECUTE_ALLOWED.chat_partner = entry;
+  }
+  const lookalike = clean();
+  lookalike.functions.push({ ...fn, name: 'chat_partners' });
+  assert.deepEqual(checkCatalog(lookalike).map((f) => `${f.id} ${f.object}`), ['I3 public.chat_partners(p_chat uuid)'], 'a lookalike name');
+  const unpinned = clean();
+  unpinned.functions.push({ ...fn, config: null });
+  assert.deepEqual(checkCatalog(unpinned).map((f) => `${f.id} ${f.object}`), ['I3 public.chat_partner(p_chat uuid)'], 'an unpinned search path');
+  // the two readers are security invoker: a session executes them and the audit has nothing to say
+  const invokers = clean();
+  invokers.functions.push({ name: 'chat_inbox', args: 'p_box text, p_search text, p_chat uuid, p_limit integer, p_offset integer', definer: false, config: ['search_path=""'], anon_exec: false, auth_exec: true });
+  invokers.functions.push({ name: 'chat_unread_count', args: '', definer: false, config: ['search_path=""'], anon_exec: false, auth_exec: true });
+  assert.deepEqual(checkCatalog(invokers), []);
+});
+
 test('I5 (AC9): a moderator write policy calling caller_has_permission with a literal key passes, in every form Postgres prints', () => {
   for (const call of ["caller_has_permission('listings.moderate'::text)", "( SELECT caller_has_permission('listings.moderate'::text) AS caller_has_permission)",
     "public.caller_has_permission('email_templates.manage'::text)", "caller_has_permission( 'reports.delete' )"]) {

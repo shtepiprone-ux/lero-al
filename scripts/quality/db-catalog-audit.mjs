@@ -70,6 +70,7 @@ export const DEFINER_EXECUTE_ALLOWED = {
   listing_owner_profile: 'returns the one profile row of a listing\'s owner to a signed-in session, only for a listing that session may read (active account, the listings read rule); an empty search path (Task 980)',
   chat_side: 'answers which side of one chat the caller is (the visitor, the owner once the first message is there, else nothing) and reads nothing else; used inside the chat policies and the chat triggers; an empty search path (Task 1234)',
   chat_writable: 'answers yes or no whether the caller may write to one chat now (a side, no block, an open listing, both accounts active) and reads nothing else; used inside the chat policies and by the file route; an empty search path (Task 1234)',
+  chat_partner: 'returns one row, the name, company, picture and type of the other side of one chat, only to an active caller who is a side of it (chat_side), and never an id; a deleted account has no name; used by the messages pages and chat_inbox; an empty search path (Task 1235)',
 };
 
 /** `users` columns a session must never write directly: set by the server, by Auth or by an administrator only. */

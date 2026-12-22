@@ -14,6 +14,7 @@ import { HeaderView } from '@/components/layout/HeaderView'
 import { AuthSheet, type AuthView } from '@/modules/auth/components/AuthSheet'
 import { AUTH_SHEET_EVENT, AUTH_SHEET_CLOSED_EVENT } from '@/lib/auth/authSheet'
 import { NotificationBell } from '@/modules/notifications/components/NotificationBell'
+import { ChatHeaderButton } from '@/modules/chats/components/ChatHeaderButton'
 import { resolvePostSignOutPath } from '@/lib/auth/postSignOut'
 
 /** Task 989: `logoUrl` is the saved logo the site layout accepted (`isBrandImageUrl`), `siteName` its text alternative; both go to `HeaderView` unchanged. */
@@ -105,6 +106,7 @@ export function Header({ logoUrl = null, siteName }: { logoUrl?: string | null; 
       onCloseMobile={() => setMobileOpen(false)}
       logoUrl={logoUrl}
       siteName={siteName}
+      chatSlot={headerUser ? <ChatHeaderButton userId={user?.id ?? null} /> : undefined}
       notificationSlot={headerUser ? <NotificationBell userId={user?.id ?? null} /> : undefined}
       authSheetSlot={
         <AuthSheet

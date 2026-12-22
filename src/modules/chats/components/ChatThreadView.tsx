@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { ActionIcon, Alert, Anchor, Avatar, Box, Button, FileButton, Group, Stack, Text, Textarea, useMantineTheme } from '@mantine/core'
 import { EllipsisVertical, Paperclip, SendHorizontal } from 'lucide-react'
@@ -11,6 +11,7 @@ import { MantineTooltip } from '@/design-system/mantine/patterns/MantineTooltip'
 import { RelativeTime } from '@/components/shared/RelativeTime'
 import type { ChatListItem, ChatMessageItem } from '../lib/messagesPage'
 import type { ChatNoticeKey } from '../lib/chatNotice'
+import { messageParts } from '../lib/messageLinks'
 
 /** what the chat menu asks the page to do */
 export type ChatMenuAction = 'mark_unread' | 'archive' | 'unarchive' | 'block' | 'unblock'
@@ -34,6 +35,8 @@ export interface ChatThreadViewProps {
   onPickFile: (file: File) => void
   onLoadEarlier: () => void
   onAction: (action: ChatMenuAction) => void
+  /** the card under a text message that holds a web address; the page reads it, the view only places it */
+  renderLinkPreview?: (message: ChatMessageItem) => ReactNode
 }
 
 /** the file types the route accepts (Task 1234); the route decides by the bytes, this only filters the picker */
@@ -44,9 +47,10 @@ const MAX_BODY = 4000
 /**
  * The open chat (Task 1235): the other side and the listing, the chat menu, the messages oldest first, the one notice of a read-only chat and the composer. Every message and file name
  * is a React child, so markup in it is shown as text (OWASP React_Security); a file is a link to `/api/chats/files/<id>`, which checks the row and signs the address.
+ * A web address in a message is a link (owner, 2026-12-22): its text is exactly what the person wrote and its `href` only `http` or `https` (`messageParts`).
  * The composer sticks to the bottom of the pane (below 640 px: of the screen) and is off while a notice is shown.
  */
-export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierState, sending, sendError, draft, onDraftChange, onSend, onPickFile, onLoadEarlier, onAction }: ChatThreadViewProps) {
+export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierState, sending, sendError, draft, onDraftChange, onSend, onPickFile, onLoadEarlier, onAction, renderLinkPreview }: ChatThreadViewProps) {
   const t = useTranslations('chats')
   const locale = useLocale()
   const theme = useMantineTheme()
@@ -113,7 +117,14 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
                     </Group>
                   </Anchor>
                 )
-                : message.body}
+                : (
+                  <>
+                    {messageParts(message.body).map((part, at) => (part.href
+                      ? <Anchor key={at} href={part.href} target="_blank" rel="noopener noreferrer nofollow" underline="always" c="inherit" inherit>{part.text}</Anchor>
+                      : part.text))}
+                    {renderLinkPreview?.(message)}
+                  </>
+                )}
             </MantineChatBubble>
           </Box>
         ))}

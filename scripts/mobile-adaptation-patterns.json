@@ -80,6 +80,7 @@
         "src/design-system/mantine/patterns/MantineDashboardWorkList.tsx",
         "src/design-system/mantine/patterns/MantineDataTableToCards.tsx",
         "src/design-system/mantine/patterns/MantineDetailList.tsx",
+        "src/design-system/mantine/patterns/MantineLinkPreviewCard.tsx",
         "src/design-system/mantine/patterns/MantineListingCardPattern.tsx",
         "src/design-system/mantine/patterns/MantineListingDetailPattern.tsx",
         "src/design-system/mantine/patterns/MantineListingPrice.tsx",

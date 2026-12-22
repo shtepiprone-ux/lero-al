@@ -32,6 +32,7 @@
   "src/modules/listings/components/ListingBackButton.tsx",
   "src/modules/listings/components/ListingStatusBanner.tsx",
   "src/modules/listings/components/SimilarListingsView.tsx",
+  "src/modules/listings/components/SpeculationRulesScript.tsx",
   "src/modules/listings/components/RecentlyViewedGridView.tsx",
   "src/design-system/mantine/patterns/MantineListingCardTrack.tsx",
   "src/modules/listings/components/FavoritesShell.tsx",
@@ -195,7 +196,9 @@
   "src/components/admin/AdminUserAvatarField.tsx",
   "src/modules/cabinet/components/CabinetPasswordSection.tsx",
   "src/design-system/mantine/patterns/MantineChatBubble.tsx",
+  "src/design-system/mantine/patterns/MantineLinkPreviewCard.tsx",
   "src/modules/chats/components/ChatHeaderButtonView.tsx",
+  "src/modules/chats/components/ChatLinkPreview.tsx",
   "src/modules/chats/components/ChatThreadView.tsx",
   "src/modules/chats/components/MessagesPageView.tsx"
 ]

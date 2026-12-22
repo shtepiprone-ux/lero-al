@@ -92,9 +92,23 @@ describe('messages are text (T4, AC6)', () => {
     expect(getComputedStyle(bubble).whiteSpace).toBe('pre-wrap')
   })
 
-  it('does not turn a web address of a message into a link', () => {
+  it('a web address of a message is a link that shows exactly what was written, opens a new tab and hands the other site nothing (owner, 2026-12-22)', () => {
     renderApp(<ChatThreadView {...props({ messages: [text('m1', 'see https://evil.example/x now', false)] })} />)
-    expect(screen.queryByRole('link', { name: /evil\.example/ })).toBeNull()
+    const link = screen.getByRole('link', { name: 'https://evil.example/x' })
+    expect(link.getAttribute('href')).toBe('https://evil.example/x')
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer nofollow')
+    expect(link.parentElement?.textContent).toBe('see https://evil.example/x now')
+  })
+
+  it.each(['javascript:alert(1)', 'java\tscript:alert(1)', 'data:text/html,<script>alert(1)</script>', 'https://user:pass@evil.example/'])('%s stays text', (body) => {
+    renderApp(<ChatThreadView {...props({ messages: [text('m1', body, false)] })} />)
+    expect(screen.queryAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/en/listings/two-rooms-tirana-abc'])
+  })
+
+  it('places the card of the page under a text message only', () => {
+    renderApp(<ChatThreadView {...props({ renderLinkPreview: (message) => <span>card of {message.id}</span> })} />)
+    expect(screen.getAllByText(/^card of/).map((card) => card.textContent)).toEqual(['card of m1', 'card of m3'])
   })
 
   it('a message of the person stands right and the other side\'s left, each with its time', () => {

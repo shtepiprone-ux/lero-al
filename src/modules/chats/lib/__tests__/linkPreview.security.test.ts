@@ -1,0 +1,72 @@
+// @vitest-environment node
+/**
+ * The card of a page (`readLinkPreview`): plain text from the page's own tags and a picture this server drew. Markup of the page never reaches the card, a file that is no picture by its
+ * bytes is never decoded, and a page that cannot be read gives no card. The double is the outbound call; the HTML parser and the image library are real.
+ */
+import sharp from 'sharp'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const h = vi.hoisted(() => ({ pages: {} as Record<string, { contentType: string; body: Uint8Array }>, asked: [] as string[] }))
+vi.mock('server-only', () => ({}))
+vi.mock('@/lib/security/publicFetch', () => ({
+  fetchPublic: async (url: string) => {
+    h.asked.push(url)
+    return h.pages[url] ? { url, ...h.pages[url] } : null
+  },
+}))
+
+import { readLinkPreview } from '../linkPreview'
+
+const PAGE = 'https://a.example/flat/1'
+const page = (html: string, contentType = 'text/html; charset=utf-8') => { h.pages[PAGE] = { contentType, body: new TextEncoder().encode(html) } }
+
+beforeEach(() => {
+  h.pages = {}
+  h.asked = []
+})
+
+describe('readLinkPreview', () => {
+  it('reads the Open Graph tags and draws the picture again as WebP', async () => {
+    page('<html><head><title>Other</title><meta property="og:title" content="Two rooms &amp; a &quot;view&quot;"><meta property="og:description" content="Near\n the lake"><meta property="og:image" content="/p.png"></head>')
+    h.pages['https://a.example/p.png'] = { contentType: 'image/png', body: await sharp({ create: { width: 1200, height: 630, channels: 3, background: '#478dec' } }).png().toBuffer() }
+    const card = await readLinkPreview(PAGE)
+    expect(card).toMatchObject({ title: 'Two rooms & a "view"', description: 'Near the lake' })
+    const drawn = await sharp(Buffer.from(card!.image!.replace('data:image/webp;base64,', ''), 'base64')).metadata()
+    expect([drawn.format, drawn.width, drawn.height]).toEqual(['webp', 640, 336])
+  })
+
+  it('falls back to the title of the page, its entities decoded', async () => {
+    page('<title>Flats &amp; houses</title><p>text</p>')
+    expect(await readLinkPreview(PAGE)).toEqual({ title: 'Flats & houses', description: null, image: null })
+  })
+
+  it('keeps no control or bidirectional character and cuts a long text', async () => {
+    page(`<meta property="og:title" content="a${String.fromCharCode(0x202e)}b${'x'.repeat(500)}">`)
+    const title = (await readLinkPreview(PAGE))!.title
+    expect(title.startsWith('abx')).toBe(true)
+    expect(title).toHaveLength(100)
+    expect(title.endsWith('x…')).toBe(true)
+  })
+
+  it('an SVG and a GIF the image library could draw, a text file and a broken picture give a card without a picture', async () => {
+    const head = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+    const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>')
+    const gif = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#478dec' } }).gif().toBuffer()
+    expect([(await sharp(svg).metadata()).format, (await sharp(gif).metadata()).format]).toEqual(['svg', 'gif'])
+    for (const body of [svg, gif, new TextEncoder().encode('text'), new Uint8Array([...head, 1, 2, 3])]) {
+      page('<meta property="og:title" content="T"><meta property="og:image" content="https://a.example/p">')
+      h.pages['https://a.example/p'] = { contentType: 'image/png', body }
+      expect(await readLinkPreview(PAGE)).toEqual({ title: 'T', description: null, image: null })
+    }
+  })
+
+  it.each([['no title', '<p>x</p>', 'text/html'], ['a page that is not HTML', '<title>x</title>', 'application/json'], ['an empty page', '', 'text/html']])('%s gives no card', async (_name, html, type) => {
+    page(html, type)
+    expect(await readLinkPreview(PAGE)).toBeNull()
+  })
+
+  it('a page that cannot be opened gives no card and asks for no picture', async () => {
+    expect(await readLinkPreview(PAGE)).toBeNull()
+    expect(h.asked).toEqual([PAGE])
+  })
+})

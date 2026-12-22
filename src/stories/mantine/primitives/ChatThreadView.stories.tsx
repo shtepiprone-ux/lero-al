@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import { MantineLinkPreviewCard } from '@/design-system/mantine/patterns/MantineLinkPreviewCard'
 import { ChatThreadView, type ChatThreadViewProps } from '@/modules/chats/components/ChatThreadView'
 import { chatItem, chatMessages } from '../../fixtures/chats.fixture'
 import { storyT } from '../../_storyI18n'
@@ -55,6 +56,13 @@ function stateOf(make: (locale: string) => StateProps): Story {
 
 /** a writable chat: the other side's name and the listing link, four messages (text, own, multi-line, a file), the composer */
 export const Default: Story = stateOf(() => ({}))
+/** a web address in a message is a link, with the card of its page below, in the other side's bubble and in the person's own */
+export const WithLink: Story = stateOf((locale) => ({
+  messages: chatMessages(locale).slice(0, 2).map((message) => ({ ...message, body: `${message.body} https://example.com/flat` })),
+  renderLinkPreview: () => (
+    <MantineLinkPreviewCard href="https://example.com/flat" host="example.com" preview={{ title: storyT(locale, 'storybook.chats.listing'), description: storyT(locale, 'storybook.chats.company'), image: '/og-default.png' }} />
+  ),
+}))
 /** the other side is an agent with a company */
 export const WithCompany: Story = stateOf((locale) => ({ chat: chatItem(locale, { partnerCompany: storyT(locale, 'storybook.chats.company') }) }))
 /** earlier messages exist: the button above the first message */

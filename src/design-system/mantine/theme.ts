@@ -360,6 +360,8 @@ declare module '@mantine/core' {
       otherBubbleBg: string     // the other side's bubble: the site's light grey
       unreadDot: string         // O1234-10: the unread dot is yellow
       bubbleMaxWidth: string    // a bubble never takes more than this of the thread's width
+      linkCardWidth: string     // the card of a shared web address inside a bubble; it narrows with the bubble
+      linkCardRatio: number     // its picture: the 1200×630 of an Open Graph image
     }
     // Task 891 review 5 (F13 item 1, GR-0 EXTEND): `RangeDatePicker`'s own raw-value role group.
     // Every value already existed as a literal in that file with recorded provenance (cited per
@@ -949,6 +951,8 @@ export const theme = createTheme({
       otherBubbleBg: 'var(--mantine-color-gray-0)',
       unreadDot: 'var(--mantine-color-yellow-5)',
       bubbleMaxWidth: '80%',
+      linkCardWidth: '20rem',
+      linkCardRatio: 1200 / 630,
     },
     // Task 891 review 5 (F13 item 1) — see the `MantineThemeOther` augmentation above for each
     // key's provenance. Every value is the exact pre-existing `RangeDatePicker.tsx` literal it

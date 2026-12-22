@@ -10,9 +10,11 @@ import { sendChatMessage } from '../actions/sendChatMessage'
 import { useChatLive } from '../hooks/useChatLive'
 import { MESSAGE_COLUMNS, MESSAGES_PER_READ, messageItemOf, type ChatMessageItem, type MessageRow } from '../lib/chatMessages'
 import { dispatchChatsChanged } from '../lib/chatsChanged'
+import { previewUrlOf } from '../lib/messageLinks'
 import { messagesHref } from '../lib/messagesHref'
 import type { MessagesPageData, SelectedChat } from '../lib/messagesPage'
 import { sendChatFile } from '../lib/sendChatFile'
+import { ChatLinkPreview } from './ChatLinkPreview'
 import { ChatThreadView, type ChatMenuAction, type ChatSendError } from './ChatThreadView'
 import { MessagesPageView } from './MessagesPageView'
 
@@ -150,6 +152,10 @@ function Thread({ selected, viewerId, listHref }: { selected: SelectedChat; view
       onPickFile={pickFile}
       onLoadEarlier={loadEarlier}
       onAction={act}
+      renderLinkPreview={(message) => {
+        const url = previewUrlOf(message.body)
+        return url && <ChatLinkPreview messageId={message.id} url={url} />
+      }}
     />
   )
 }

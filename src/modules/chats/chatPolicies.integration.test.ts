@@ -11,7 +11,10 @@
  *  - SEC-1234-RATE-DENY: the 31st message of a minute is refused;
  *  - SEC-1234-FILE-ATOMIC-DENY: the 21st file of an hour is refused and leaves no file message behind; a file message with no file row is refused at commit (the forged-field case);
  *  - SEC-1234-REALTIME-OTHER-DENY and SEC-1234-REALTIME-SIDE-ALLOW: a Realtime subscriber who is not a side gets no INSERT of `chat_messages`, a side gets it;
- *  - 1235-FILE-EMBED-ALLOW (Task 1235 R2-1): each side reads a file message with its file, by `MESSAGE_COLUMNS` and `messageItemOf`, which the messages pages use.
+ *  - 1235-FILE-EMBED-ALLOW (Task 1235 R2-1): each side reads a file message with its file, by `MESSAGE_COLUMNS` and `messageItemOf`, which the messages pages use;
+ *  - SEC-1235-READ-SIGNAL-ALLOW (Task 1235 R5-1, after `*_task1235_read_signal.sql`): a person's second session gets the private `read` broadcast when the first marks a chat read, its
+ *    payload holding no chat, person or time; SEC-1235-READ-SIGNAL-OTHER-DENY: the other side, a stranger and an anonymous client do not join the topic, the same topic as a public
+ *    channel gets nothing and a person's own session cannot send there; 1235-READ-SIGNAL-NONE: a mark "unread", an archive and a write of the same read time send nothing.
  * Run: SECURITY_TEST_TARGET=development SECURITY_TEST_PROJECT_REF=<ref> npm run test:security-integration -- src/modules/chats/chatPolicies.integration.test.ts
  */
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -348,14 +351,20 @@ it('[1235-FILE-EMBED-ALLOW] each side reads a file message with its file, by the
   }
 }, 60_000)
 
-/** a Realtime subscription of `user` to the INSERTs of chat_messages; resolves with the ids it received and a way to stop */
+/** a Realtime subscription of `user` to the INSERTs of chat_messages, ready once the server listens to the database; resolves with the ids it received and a way to stop */
 async function listen(user: SyntheticUser, name: string) {
   const received: string[] = []
+  let listening = false
   // A channel joins with the token the Realtime client holds at that moment and the policy is checked with the role in it: the token is set first (as `useChatUnread`).
   await user.client.realtime.setAuth()
-  const channel = user.client.channel(`${run.RUN}-${name}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, (payload) => {
-    received.push((payload.new as { id: string }).id)
-  })
+  const channel = user.client
+    .channel(`${run.RUN}-${name}`)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, (payload) => {
+      received.push((payload.new as { id: string }).id)
+    })
+    .on('system', {}, (payload: { extension?: unknown; status?: unknown }) => {
+      if (payload.extension === 'postgres_changes' && payload.status === 'ok') listening = true
+    })
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`${name}: the channel was not subscribed in time`)), 15_000)
     channel.subscribe((status) => {
@@ -363,6 +372,11 @@ async function listen(user: SyntheticUser, name: string) {
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') { clearTimeout(timer); reject(new Error(`${name}: ${status}`)) }
     })
   })
+  // `SUBSCRIBED` comes before that: a message written in between is never delivered, so a subscriber that "received nothing" would have proved nothing
+  if (!(await waitFor(() => listening, 30_000))) {
+    await user.client.removeChannel(channel)
+    throw new Error(`${name}: the server did not start listening to the database in time`)
+  }
   return { received, stop: () => user.client.removeChannel(channel) }
 }
 
@@ -392,3 +406,121 @@ it('[SEC-1234-REALTIME-OTHER-DENY] [SEC-1234-REALTIME-SIDE-ALLOW] a subscriber w
     await other.stop()
   }
 }, 60_000)
+
+/** the topic of the read signal of a person (Task 1235 R5-1), as `useChatUnread` names it */
+const readsOf = (user: SyntheticUser) => `chat-reads:user:${user.id}`
+const pause = (ms: number) => new Promise((resolveWait) => setTimeout(resolveWait, ms))
+
+/** a channel of `topic` on `client`, private or public: what it received on the broadcast `read`, how its join ended and a way to stop */
+async function joinReads(client: SupabaseClient, topic: string, isPrivate: boolean) {
+  const received: { payload?: Record<string, unknown> }[] = []
+  await client.realtime.setAuth()
+  const channel = client.channel(topic, { config: { private: isPrivate } }).on('broadcast', { event: 'read' }, (message) => {
+    received.push(message as { payload?: Record<string, unknown> })
+  })
+  const status = await new Promise<string>((resolve) => {
+    const timer = setTimeout(() => resolve('NO_ANSWER'), 15_000)
+    channel.subscribe((state) => {
+      if (state === 'SUBSCRIBED' || state === 'CHANNEL_ERROR' || state === 'TIMED_OUT') { clearTimeout(timer); resolve(state) }
+    })
+  })
+  return { received, status, channel, stop: () => client.removeChannel(channel) }
+}
+
+/** the person's read row of a chat written as `writeReadState` of the actions writes it: made when missing, then updated with their own session */
+async function writeRead(user: SyntheticUser, chat: string, patch: Record<string, unknown>) {
+  const made = await user.client.from('chat_reads').upsert({ chat_id: chat, user_id: user.id }, { onConflict: 'chat_id,user_id', ignoreDuplicates: true })
+  expect(made.error, 'the read row is there').toBeNull()
+  const changed = await user.client.from('chat_reads').update(patch).eq('chat_id', chat).eq('user_id', user.id).select('chat_id')
+  expect(changed.error, 'the read row is written').toBeNull()
+  expect(changed.data, 'one row changed').toHaveLength(1)
+}
+
+/** a later read time for each call, so each mark is a change */
+const readAt = (step: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, step)).toISOString()
+
+it('[SEC-1235-READ-SIGNAL-ALLOW] the person\'s second session gets the signal of a read and of a cleared mark, and its payload names no chat, person or time', async () => {
+  const { chat } = await seed('read-signal')
+  const second = (await run.signIn(visitor.email, visitor.password)).client
+  const device = await joinReads(second, readsOf(visitor), true)
+  try {
+    expect(device.status, 'the person joins their own topic').toBe('SUBSCRIBED')
+
+    await writeRead(visitor, chat, { last_read_at: readAt(1), marked_unread: false })
+    expect(await waitFor(() => device.received.length === 1, 15_000), 'the first read of a chat arrives').toBe(true)
+    await writeRead(visitor, chat, { marked_unread: true })
+    await writeRead(visitor, chat, { last_read_at: readAt(1), marked_unread: false })
+    expect(await waitFor(() => device.received.length === 2, 15_000), 'a cleared mark arrives with the read time unchanged').toBe(true)
+
+    for (const message of device.received) {
+      expect(Object.keys(message.payload ?? {}), 'the payload holds the id realtime.send adds and nothing else').toEqual(['id'])
+      const text = JSON.stringify(message)
+      expect(text, 'no chat').not.toContain(chat)
+      expect(text, 'no person').not.toContain(visitor.id)
+      expect(text, 'no time').not.toMatch(/\d{4}-\d{2}-\d{2}T/)
+    }
+  } finally {
+    await device.stop()
+  }
+}, 90_000)
+
+it('[SEC-1235-READ-SIGNAL-OTHER-DENY] the other side, a stranger and an anonymous client join no topic of the person, a public channel gets nothing and nobody sends there', async () => {
+  const { chat } = await seed('read-signal-other')
+  const second = (await run.signIn(visitor.email, visitor.password)).client
+  const third = (await run.signIn(visitor.email, visitor.password)).client
+  const device = await joinReads(second, readsOf(visitor), true)
+  const anonymous = run.anonymousClient()
+  const others = [
+    ['the other side', await joinReads(owner.client, readsOf(visitor), true)],
+    ['a stranger', await joinReads(stranger.client, readsOf(visitor), true)],
+    ['an anonymous client', await joinReads(anonymous, readsOf(visitor), true)],
+  ] as const
+  const openStranger = await joinReads((await run.signIn(stranger.email, stranger.password)).client, readsOf(visitor), false)
+  const openAnonymous = await joinReads(run.anonymousClient(), readsOf(visitor), false)
+  const ownSender = await joinReads(third, readsOf(visitor), true)
+  try {
+    expect(device.status, 'the person\'s own session is listening').toBe('SUBSCRIBED')
+    for (const [label, other] of others) expect(other.status, `${label} is refused the private topic`).toBe('CHANNEL_ERROR')
+
+    // nobody sends there: the person's own session on the private channel, and a stranger on the public channel of the same name
+    expect(ownSender.status).toBe('SUBSCRIBED')
+    expect([openStranger.status, openAnonymous.status], 'the public channels are listening, so their silence means something').toEqual(['SUBSCRIBED', 'SUBSCRIBED'])
+    await ownSender.channel.send({ type: 'broadcast', event: 'read', payload: { forged: true } })
+    await openStranger.channel.send({ type: 'broadcast', event: 'read', payload: { forged: true } })
+    await pause(3_000)
+    expect(device.received, 'a forged signal reaches no device of the person').toEqual([])
+
+    // a real read: the person's devices get it (so the silence of the others means something), nobody else does
+    await writeRead(visitor, chat, { last_read_at: readAt(2), marked_unread: false })
+    expect(await waitFor(() => device.received.length === 1, 15_000), 'the person\'s device gets the real signal').toBe(true)
+    await pause(2_000)
+    for (const [label, other] of others) expect(other.received, `${label} receives nothing`).toEqual([])
+    for (const [label, open] of [['a stranger', openStranger], ['an anonymous client', openAnonymous]] as const) {
+      expect(open.received.filter((message) => !message.payload?.forged), `${label} on a public channel of the same name gets no signal`).toEqual([])
+    }
+  } finally {
+    for (const each of [device, ownSender, openStranger, openAnonymous, ...others.map(([, other]) => other)]) await each.stop()
+  }
+}, 150_000)
+
+it('[1235-READ-SIGNAL-NONE] a mark "unread", an archive and a write of the same read time send nothing', async () => {
+  const { chat } = await seed('read-signal-none')
+  await writeRead(visitor, chat, { last_read_at: readAt(3), marked_unread: false })
+  const second = (await run.signIn(visitor.email, visitor.password)).client
+  const device = await joinReads(second, readsOf(visitor), true)
+  try {
+    expect(device.status).toBe('SUBSCRIBED')
+    await writeRead(visitor, chat, { marked_unread: true })
+    await writeRead(visitor, chat, { archived_at: readAt(3) })
+    await writeRead(visitor, chat, { archived_at: null })
+    await writeRead(visitor, chat, { last_read_at: readAt(3) })
+    await pause(3_000)
+    expect(device.received, 'no write above made the chat read').toEqual([])
+
+    // the same channel does hear a read, so the silence above is the trigger's condition
+    await writeRead(visitor, chat, { last_read_at: readAt(4), marked_unread: false })
+    expect(await waitFor(() => device.received.length === 1, 15_000), 'a later read time arrives').toBe(true)
+  } finally {
+    await device.stop()
+  }
+}, 90_000)

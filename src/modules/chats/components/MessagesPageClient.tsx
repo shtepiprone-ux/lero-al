@@ -56,7 +56,6 @@ function Thread({ selected, viewerId, listHref, readAt }: { selected: SelectedCh
     } else if (left.length > 0) setEarlier((previous) => [...previous, ...left])
   }
 
-  const newestId = selected.messages.length > 0 ? selected.messages[selected.messages.length - 1].id : null
   const messages = useMemo(() => {
     const known = new Set(selected.messages.map((message) => message.id))
     return [...earlier.filter((message) => !known.has(message.id)), ...selected.messages]
@@ -69,12 +68,15 @@ function Thread({ selected, viewerId, listHref, readAt }: { selected: SelectedCh
     firstShownRef.current = firstShownId
   }, [firstShownId])
 
-  // Opening an unread chat reads it (O1234-10: the dot goes when the chat is opened), once for each newest message; a failed mark leaves the dot and the next newest message tries again.
+  // The key of a mark is the time of the newest message the chat's row knows: it comes with `unread` from one query, while the messages are read after it and may already hold a newer one.
+  // Opening an unread chat reads it (O1234-10: the dot goes when the chat is opened), and so does a message that arrives in it while it is shown; a mark "unread" made on another device
+  // stays (owner, 2026-12-22). A failed mark leaves the dot and the next message tries again.
+  const lastAt = chat.lastMessage?.at ?? null
   useEffect(() => {
-    if (!chat.unread) return
-    const key = `${chat.id}:${newestId}`
+    const key = `${chat.id}:${lastAt}`
     if (markedFor.current === key) return
     markedFor.current = key
+    if (!chat.unread) return
     const forget = () => { if (markedFor.current === key) markedFor.current = null }
     // the header asks again after either answer: it skipped this chat's messages while the mark was on its way
     const failed = () => { forget(); dispatchChatsChanged() }
@@ -84,7 +86,7 @@ function Thread({ selected, viewerId, listHref, readAt }: { selected: SelectedCh
         router.refresh()
       } else failed()
     }, failed)
-  }, [chat.id, chat.unread, newestId, router])
+  }, [chat.id, chat.unread, lastAt, router])
 
   // While the chat is on the screen the header does not count its new messages; when it is left, the count is asked again.
   useEffect(() => {

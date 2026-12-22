@@ -6,6 +6,8 @@ import { createClient } from '@/lib/supabase/client'
 export type CabinetListingRealtimeEvent =
   | { type: 'UPDATE'; listingId: string; patch: CabinetListingPatch }
   | { type: 'DELETE'; listingId: string }
+  /** the server listens to the database: a change made before this moment was not delivered, so the list is to be read again */
+  | { type: 'READY' }
 
 // Only scalar fields safely mergeable from postgres_changes payload.new.
 // Joined relations (listing_images) are absent from realtime payloads.
@@ -90,6 +92,10 @@ export function useCabinetListingsRealtime({ userId, onEvent }: Options) {
           }
         },
       )
+      // `SUBSCRIBED` comes before the server listens to the database.
+      .on('system', {}, (payload: { extension?: unknown; status?: unknown }) => {
+        if (!cancelled && payload?.extension === 'postgres_changes' && payload.status === 'ok') onEventRef.current({ type: 'READY' })
+      })
       .subscribe((status: string, err?: Error) => {
         if (err) {
           console.error('[CabinetListingsRealtime] subscription error', { error: err, userId, status })

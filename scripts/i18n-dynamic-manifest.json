@@ -159,14 +159,14 @@
     },
     {
       "id": "cabinet-filter-visibility",
-      "site": "src/modules/cabinet/components/ListingsTab.tsx:174",
+      "site": "src/modules/cabinet/components/ListingsTab.tsx:176",
       "namespace": "cabinet",
       "keys": ["filter_ALL", "filter_VISIBLE", "filter_HIDDEN", "filter_ARCHIVED", "filter_CLOSED"],
       "note": "VALID_VISIBILITY_GROUPS (5) — audit §2 site #43. 'cabinet.filter_PREMIUM' exists in messages but is out-of-family (audit §7.1 row 18 — used via a separate static t('filter_PREMIUM') call, not this dynamic enum)."
     },
     {
       "id": "cabinet-no-listings",
-      "site": "src/modules/cabinet/components/ListingsTab.tsx:240",
+      "site": "src/modules/cabinet/components/ListingsTab.tsx:242",
       "namespace": "cabinet",
       "keys": ["no_listings_VISIBLE", "no_listings_HIDDEN", "no_listings_ARCHIVED", "no_listings_CLOSED", "no_listings_PREMIUM"],
       "note": "audit §2 site #56."

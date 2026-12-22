@@ -2,12 +2,14 @@
 
 import { useEffect, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { CHATS_READ_ELSEWHERE_EVENT } from '../lib/chatsChanged'
 
 /**
  * Calls `onChange` when the chats of the signed-in person may have changed (Task 1235 S7, R3-11): one Realtime channel on the INSERT of `chat_messages` with no filter, so a message of
  * any chat counts and the list can put that chat first. Realtime sends an INSERT only to a subscriber whose role can read the row, so a person gets the events of their own chats only; the
  * event is a signal to read the data again, never the data. Delivery is not guaranteed, so `onChange` is also called when the server says it is listening (the first time, which covers
- * what arrived between the page's read and the subscription, and after a lost connection) and when the tab is shown again. The token is set before the channel is made (a channel joins
+ * what arrived between the page's read and the subscription, and after a lost connection) and when the tab is shown again. A chat read on another device sends no message, so the hook
+ * also listens to the window event `useChatUnread` dispatches for it (R5-1). The token is set before the channel is made (a channel joins
  * with the token held at that moment). A callback that changes on each render is read through a ref, so it never re-opens the channel.
  */
 export function useChatLive(userId: string, onChange: () => void): void {
@@ -38,11 +40,14 @@ export function useChatLive(userId: string, onChange: () => void): void {
       if (document.visibilityState === 'visible') callback.current()
     }
     document.addEventListener('visibilitychange', onVisible)
+    const onReadElsewhere = () => { callback.current() }
+    window.addEventListener(CHATS_READ_ELSEWHERE_EVENT, onReadElsewhere)
 
     return () => {
       cancelled = true
       if (channel) void supabase.removeChannel(channel)
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener(CHATS_READ_ELSEWHERE_EVENT, onReadElsewhere)
     }
   }, [userId])
 }

@@ -2,7 +2,9 @@
  * useChatLive (Task 1235 S7, R3-11) — the messages page reads its data again when a message is added to any chat of the person, so the chat with the newest one stands first.
  *  - one channel, joined after `setAuth`, on the INSERT of `chat_messages` with no filter: row security decides which rows reach this person;
  *  - also when the server confirms it is listening (the first time and after a lost connection) and when the tab is shown again, so a missed event does not leave the list old;
- *  - nothing for another system message or for a hidden tab; the channel is removed on unmount.
+ *  - nothing for another system message or for a hidden tab; the channel is removed on unmount;
+ *  - R5-1 (AC21): also on the window event `lero:chats-read-elsewhere`, which `useChatUnread` dispatches when a chat was read on another device of the person; not on this tab's
+ *    own `lero:chats-changed`, whose page reads its data itself.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
@@ -75,5 +77,23 @@ describe('useChatLive', () => {
     unmount()
     act(() => shown('visible'))
     expect(changed).toHaveBeenCalledTimes(3)
+  })
+
+  it('[1235-READ-ELSEWHERE] calls back once when a chat was read on another device, and not after unmount', async () => {
+    const changed = vi.fn()
+    const read = () => window.dispatchEvent(new Event('lero:chats-read-elsewhere'))
+    const { rerender, unmount } = renderHook(({ id }: { id: string }) => useChatLive(id, changed), { initialProps: { id: USER } })
+    await waitFor(() => expect(calls.channels).toHaveLength(1))
+    act(() => { read() })
+    expect(changed).toHaveBeenCalledTimes(1)
+    act(() => { window.dispatchEvent(new Event('lero:chats-changed')) })
+    expect(changed).toHaveBeenCalledTimes(1)
+    // another person: the listener of the one before is gone, so one event is one call
+    rerender({ id: '22222222-2222-4222-8222-222222222222' })
+    act(() => { read() })
+    expect(changed).toHaveBeenCalledTimes(2)
+    unmount()
+    act(() => { read() })
+    expect(changed).toHaveBeenCalledTimes(2)
   })
 })

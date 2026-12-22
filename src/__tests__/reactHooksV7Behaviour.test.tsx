@@ -13,7 +13,7 @@ const state = vi.hoisted(() => ({
   locale: 'en',
   user: null as { id: string } | null,
   companies: vi.fn(),
-  channels: [] as Array<{ name: string; handler: (payload: unknown) => void }>,
+  channels: [] as Array<{ name: string; handler: (payload: unknown) => void; system: (payload: unknown) => void }>,
   removed: [] as string[],
   notificationRows: vi.fn(),
 }))
@@ -24,10 +24,10 @@ vi.mock('@/lib/supabase/client', () => ({
   createClient: () => ({
     realtime: { setAuth: async () => {} },
     channel: (name: string) => {
-      const entry = { name, handler: (_payload: unknown) => {} }
+      const entry = { name, handler: (_payload: unknown) => {}, system: (_payload: unknown) => {} }
       state.channels.push(entry)
       const builder = {
-        on: (_type: string, _filter: unknown, handler: (payload: unknown) => void) => { entry.handler = handler; return builder },
+        on: (type: string, _filter: unknown, handler: (payload: unknown) => void) => { if (type === 'system') entry.system = handler; else entry.handler = handler; return builder },
         subscribe: () => builder,
       }
       return builder
@@ -461,6 +461,19 @@ describe('useCabinetListingsRealtime', () => {
     unmount()
     expect(state.removed).toHaveLength(1)
   })
+
+  it('says READY when the server listens to the database, and for no other system message', () => {
+    const onEvent = vi.fn()
+    const { unmount } = renderHook(() => useCabinetListingsRealtime({ userId: 'u1', onEvent }))
+    state.channels[0].system({ extension: 'postgres_changes', status: 'error' })
+    state.channels[0].system({ extension: 'broadcast', status: 'ok' })
+    expect(onEvent).not.toHaveBeenCalled()
+    state.channels[0].system({ extension: 'postgres_changes', status: 'ok' })
+    expect(onEvent).toHaveBeenCalledExactlyOnceWith({ type: 'READY' })
+    unmount()
+    state.channels[0].system({ extension: 'postgres_changes', status: 'ok' })
+    expect(onEvent).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('useFavoritesRealtime', () => {
@@ -482,6 +495,20 @@ describe('useFavoritesRealtime', () => {
     renderHook(() => useFavoritesRealtime({ userId: 'u1', displayedIdsRef: ids, onEvent }))
     await state.channels[0].handler({ eventType: 'INSERT', new: { listing_id: 'l1' }, old: {} })
     expect(onEvent).not.toHaveBeenCalled()
+  })
+
+  it('says READY when the server listens to the database, and for no other system message', () => {
+    const onEvent = vi.fn()
+    const ids = { current: new Set<string>() as ReadonlySet<string> }
+    const { unmount } = renderHook(() => useFavoritesRealtime({ userId: 'u1', displayedIdsRef: ids, onEvent }))
+    state.channels[0].system({ extension: 'postgres_changes', status: 'error' })
+    state.channels[0].system({ extension: 'broadcast', status: 'ok' })
+    expect(onEvent).not.toHaveBeenCalled()
+    state.channels[0].system({ extension: 'postgres_changes', status: 'ok' })
+    expect(onEvent).toHaveBeenCalledExactlyOnceWith({ type: 'READY' })
+    unmount()
+    state.channels[0].system({ extension: 'postgres_changes', status: 'ok' })
+    expect(onEvent).toHaveBeenCalledTimes(1)
   })
 })
 

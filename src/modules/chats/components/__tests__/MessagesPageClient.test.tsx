@@ -113,6 +113,47 @@ describe('the header and the chat on the screen (R3-7)', () => {
   })
 })
 
+describe('a chat is read when it is opened or a message arrives in it (owner, 2026-12-22)', () => {
+  /** the page of the chat with the messages `1..shown`; its row says `unread` and knows the messages up to `inRow` (the row is read before the messages) */
+  function view(unread: boolean, inRow: number, shown = inRow) {
+    const given = data(span(1, shown))
+    if (given.failed || !given.selected) throw new Error('the fixture holds an open chat')
+    const chat = { ...given.selected.chat, unread, lastMessage: { kind: 'text' as const, body: `message ${inRow};`, mine: false, at: item(inRow).createdAt } }
+    return <MessagesPageClient box="active" locale="en" viewerId="11111111-1111-4111-8111-111111111111" data={{ ...given, selected: { ...given.selected, chat } }} />
+  }
+  const open = (element: React.ReactElement) => render(element, { wrapper: Providers })
+
+  beforeEach(() => {
+    vi.mocked(markChatRead).mockClear()
+  })
+
+  it('[1235-UNREAD-ELSEWHERE] a mark "unread" made on another device is not undone by the chat open here', async () => {
+    const { rerender } = open(view(false, 2))
+    await act(async () => rerender(view(true, 2)))
+    expect(markChatRead).not.toHaveBeenCalled()
+  })
+
+  it('a chat opened unread is read once; a mark "unread" after it stays', async () => {
+    const { rerender } = open(view(true, 2))
+    await act(async () => rerender(view(false, 2)))
+    await act(async () => rerender(view(true, 2)))
+    expect(markChatRead).toHaveBeenCalledTimes(1)
+  })
+
+  it('a message that arrives in the open chat is read', async () => {
+    const { rerender } = open(view(false, 2))
+    await act(async () => rerender(view(true, 3)))
+    expect(markChatRead).toHaveBeenCalledTimes(1)
+  })
+
+  it('[1235-UNREAD-BETWEEN-READS] a message that came between the read of the row and of the messages is read with the next read of the page', async () => {
+    const { rerender } = open(view(false, 2))
+    await act(async () => rerender(view(false, 2, 3)))
+    await act(async () => rerender(view(true, 3)))
+    expect(markChatRead).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('the thread keeps what it showed (R3-4)', () => {
   it('a message that leaves the window of the newest ones stays in the thread, in its place', () => {
     const { rerender } = render(page(span(1, 20)), { wrapper: Providers })

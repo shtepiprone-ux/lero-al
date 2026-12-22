@@ -142,6 +142,9 @@
     "src/app/[locale]/(site)/layout.tsx :: src/modules/auth/context/AuthContext.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
+    "src/app/[locale]/(site)/layout.tsx :: src/modules/chats/components/ChatHeaderButton.tsx :: tier1-unenrolled-or-unstoried": {
+      "reasonCode": "tier1-unenrolled-or-unstoried"
+    },
     "src/app/[locale]/(site)/layout.tsx :: src/modules/notifications/components/NotificationBell.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
@@ -167,6 +170,12 @@
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
     "src/app/[locale]/(site)/listings/page.tsx :: src/modules/listings/components/ListingsShell.tsx :: tier1-unenrolled-or-unstoried": {
+      "reasonCode": "tier1-unenrolled-or-unstoried"
+    },
+    "src/app/[locale]/(site)/messages/archive/page.tsx :: src/app/[locale]/(site)/messages/archive/page.tsx :: tier1-unenrolled-or-unstoried": {
+      "reasonCode": "tier1-unenrolled-or-unstoried"
+    },
+    "src/app/[locale]/(site)/messages/page.tsx :: src/app/[locale]/(site)/messages/page.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
     "src/app/[locale]/(site)/not-found.tsx :: src/app/[locale]/(site)/not-found.tsx :: tier1-unenrolled-or-unstoried": {
@@ -445,6 +454,9 @@
     "src/app/[locale]/guest/layout.tsx :: src/modules/auth/context/AuthContext.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
+    "src/app/[locale]/guest/layout.tsx :: src/modules/chats/components/ChatHeaderButton.tsx :: tier1-unenrolled-or-unstoried": {
+      "reasonCode": "tier1-unenrolled-or-unstoried"
+    },
     "src/app/[locale]/guest/layout.tsx :: src/modules/notifications/components/NotificationBell.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
@@ -672,6 +684,12 @@
     },
     "src/components/ui/useAdaptiveImageConfig.ts :: src/components/ui/useAdaptiveImageConfig.ts :: tier2-legacy-primitive": {
       "reasonCode": "tier2-legacy-primitive"
+    },
+    "src/modules/chats/lib/messagesRoute.tsx :: src/modules/chats/components/MessagesPageClient.tsx :: tier1-unenrolled-or-unstoried": {
+      "reasonCode": "tier1-unenrolled-or-unstoried"
+    },
+    "src/modules/chats/lib/messagesRoute.tsx :: src/modules/chats/lib/messagesRoute.tsx :: tier1-unenrolled-or-unstoried": {
+      "reasonCode": "tier1-unenrolled-or-unstoried"
     },
     "src/modules/listings/components/FeaturedListingsView.tsx :: src/components/shared/ViewAllLink.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"

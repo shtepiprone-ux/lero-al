@@ -2,7 +2,10 @@ import { storyT } from '../_storyI18n'
 import type { ChatListItem, ChatMessageItem } from '@/modules/chats/lib/messagesPage'
 
 /** the chats of the Stories of Task 1235: labelled data, locale-backed text (`storybook.chats.*`), fixed times, no Supabase and no clock */
-const AT = '2026-12-20T10:00:00.000Z'
+// Every time is before Storybook's frozen clock (`.storybook/preview-head.html`, 2026-07-30T00:00:00.000Z), so the Stories read minutes, hours and days ago.
+const AT = '2026-07-29T23:56:00.000Z'
+const HOURS_BEFORE = '2026-07-29T21:00:00.000Z'
+const DAYS_BEFORE = '2026-07-27T10:00:00.000Z'
 
 export const CHAT_IDS = ['33333333-3333-4333-8333-333333333331', '33333333-3333-4333-8333-333333333332', '33333333-3333-4333-8333-333333333333'] as const
 
@@ -34,8 +37,8 @@ export function chatItems(locale: string): ChatListItem[] {
   const s = (key: string) => storyT(locale, `storybook.chats.${key}`)
   return [
     chatItem(locale, { unread: true }),
-    chatItem(locale, { id: CHAT_IDS[1], lastMessage: { kind: 'text', body: s('outgoing'), mine: true, at: AT } }),
-    chatItem(locale, { id: CHAT_IDS[2], accountDeleted: true, partnerName: null, writable: false, lastMessage: { kind: 'file', body: '', mine: false, at: AT } }),
+    chatItem(locale, { id: CHAT_IDS[1], lastMessage: { kind: 'text', body: s('outgoing'), mine: true, at: HOURS_BEFORE }, lastActivityAt: HOURS_BEFORE }),
+    chatItem(locale, { id: CHAT_IDS[2], accountDeleted: true, partnerName: null, writable: false, lastMessage: { kind: 'file', body: '', mine: false, at: DAYS_BEFORE }, lastActivityAt: DAYS_BEFORE }),
   ]
 }
 
@@ -43,9 +46,9 @@ export function chatItems(locale: string): ChatListItem[] {
 export function chatMessages(locale: string): ChatMessageItem[] {
   const s = (key: string) => storyT(locale, `storybook.chats.${key}`)
   return [
-    { id: 'm1', kind: 'text', body: s('incoming'), mine: false, createdAt: '2026-12-20T09:58:00.000Z', file: null },
-    { id: 'm2', kind: 'text', body: s('outgoing'), mine: true, createdAt: '2026-12-20T09:59:00.000Z', file: null },
-    { id: 'm3', kind: 'text', body: s('multiline'), mine: false, createdAt: AT, file: null },
+    { id: 'm1', kind: 'text', body: s('incoming'), mine: false, createdAt: DAYS_BEFORE, file: null },
+    { id: 'm2', kind: 'text', body: s('outgoing'), mine: true, createdAt: HOURS_BEFORE, file: null },
+    { id: 'm3', kind: 'text', body: s('multiline'), mine: false, createdAt: '2026-07-29T23:50:00.000Z', file: null },
     { id: 'm4', kind: 'file', body: '', mine: true, createdAt: AT, file: { id: '44444444-4444-4444-8444-444444444444', filename: s('file'), contentType: 'application/pdf', size: 120000 } },
   ]
 }

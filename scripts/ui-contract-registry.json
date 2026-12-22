@@ -1225,7 +1225,8 @@
         {
           "element": "chat bubble: other side, own, multi-line text, a long word and a file link",
           "storyExports": [
-            "Default",
+            "Incoming",
+            "Outgoing",
             "Multiline",
             "LongWord",
             "FileLink"

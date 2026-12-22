@@ -330,6 +330,8 @@ it('[SEC-1234-FILE-ATOMIC-DENY] the 20th file of an hour passes and the 21st is 
 /** a Realtime subscription of `user` to the INSERTs of chat_messages; resolves with the ids it received and a way to stop */
 async function listen(user: SyntheticUser, name: string) {
   const received: string[] = []
+  // A channel joins with the token the Realtime client holds at that moment and the policy is checked with the role in it: the token is set first (as `useChatUnread`).
+  await user.client.realtime.setAuth()
   const channel = user.client.channel(`${run.RUN}-${name}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, (payload) => {
     received.push((payload.new as { id: string }).id)
   })

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { Anchor, Stack } from '@mantine/core'
+import { Anchor } from '@mantine/core'
 import { StoryPageGutter } from '@/stories/_StoryPageGutter'
 import { storyT } from '@/stories/_storyI18n'
 import { MantineChatBubble } from '@/design-system/mantine/patterns/MantineChatBubble'
@@ -17,21 +17,26 @@ const meta: Meta<typeof MantineChatBubble> = {
 export default meta
 type Story = StoryObj<typeof MantineChatBubble>
 
-const AT = '2026-12-20T10:00:00.000Z'
+// Every time is before Storybook's frozen clock (`.storybook/preview-head.html`, 2026-07-30T00:00:00.000Z), so the Stories read minutes, hours and days ago.
+const AT = '2026-07-29T23:56:00.000Z'
+const HOURS_BEFORE = '2026-07-29T21:00:00.000Z'
+const DAYS_BEFORE = '2026-07-27T10:00:00.000Z'
 const localeOf = (globals: Record<string, unknown> | undefined) => (globals?.locale as string) ?? 'en'
 
-export const Default: Story = {
-  render: (_args, context) => {
-    const s = (key: string) => storyT(localeOf(context?.globals), `storybook.chats.${key}`)
-    return (
-      <StoryPageGutter>
-        <Stack gap="xs">
-          <MantineChatBubble own={false} meta={<RelativeTime date={AT} focusable={false} />}>{s('incoming')}</MantineChatBubble>
-          <MantineChatBubble own meta={<RelativeTime date={AT} focusable={false} />}>{s('outgoing')}</MantineChatBubble>
-        </Stack>
-      </StoryPageGutter>
-    )
-  },
+export const Incoming: Story = {
+  render: (_args, context) => (
+    <StoryPageGutter>
+      <MantineChatBubble own={false} meta={<RelativeTime date={DAYS_BEFORE} focusable={false} />}>{storyT(localeOf(context?.globals), 'storybook.chats.incoming')}</MantineChatBubble>
+    </StoryPageGutter>
+  ),
+}
+
+export const Outgoing: Story = {
+  render: (_args, context) => (
+    <StoryPageGutter>
+      <MantineChatBubble own meta={<RelativeTime date={HOURS_BEFORE} focusable={false} />}>{storyT(localeOf(context?.globals), 'storybook.chats.outgoing')}</MantineChatBubble>
+    </StoryPageGutter>
+  ),
 }
 
 export const Multiline: Story = {

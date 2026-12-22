@@ -138,7 +138,8 @@ export async function loadMessagesPage(input: { box: 'active' | 'archive'; chat?
     if (row) {
       const messageRead = await db.from('chat_messages').select(MESSAGE_COLUMNS).eq('chat_id', chatId).order('created_at', { ascending: false }).limit(MESSAGES_PER_READ + 1)
       if (messageRead.error || !Array.isArray(messageRead.data)) return { failed: true }
-      const newestFirst = messageRead.data as MessageRow[]
+      // the client has no generated types, so it guesses a list for the embedded file; the database gives one object (`MessageRow`)
+      const newestFirst = messageRead.data as unknown as MessageRow[]
       const chat = chatItemOf(row)
       selected = {
         chat,

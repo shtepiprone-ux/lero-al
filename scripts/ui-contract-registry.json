@@ -1311,6 +1311,64 @@
           ]
         }
       ]
+    },
+    {
+      "id": "mantine-link-preview-card",
+      "component": "src/design-system/mantine/patterns/MantineLinkPreviewCard.tsx",
+      "stories": [
+        "src/stories/patterns/mantine/LinkPreviewCard.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "card of a shared web address: with and without a picture, title only, loading, long text",
+          "storyExports": [
+            "Default",
+            "WithoutImage",
+            "TitleOnly",
+            "Loading",
+            "LongText"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chat-link-preview",
+      "component": "src/modules/chats/components/ChatLinkPreview.tsx",
+      "stories": [
+        "src/stories/mantine/primitives/ChatLinkPreview.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "card of the web address of a chat message, as the container reads it",
+          "storyExports": [
+            "Default"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "speculation-rules-script",
+      "component": "src/modules/listings/components/SpeculationRulesScript.tsx",
+      "stories": [
+        "src/stories/mantine/primitives/SimilarListingsView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "similar listings block followed by its speculation rules, which show nothing",
+          "storyExports": [
+            "WithSpeculationRules"
+          ]
+        }
+      ]
     }
   ]
 }

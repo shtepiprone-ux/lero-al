@@ -54,13 +54,28 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
   const t = useTranslations('chats')
   const locale = useLocale()
   const theme = useMantineTheme()
+  const endRef = useRef<HTMLDivElement>(null)
   const newestRef = useRef<HTMLDivElement>(null)
   const newestId = messages.length > 0 ? messages[messages.length - 1].id : null
   const locked = notice !== null
 
-  // The newest message comes into view when the chat opens and when a newer one arrives; earlier ones loaded above it leave the view where it is.
+  // The end of the thread comes into view when the chat opens and when a newer message arrives; earlier ones loaded above leave the view where it is.
+  // The scrolled element stands after the composer, not on the newest message: the sticky composer makes no room for itself and would cover what is aligned with the bottom edge.
   useEffect(() => {
-    newestRef.current?.scrollIntoView?.({ block: 'end' })
+    endRef.current?.scrollIntoView?.({ block: 'end' })
+  }, [newestId])
+
+  // What grows after that scroll is followed too: the card of a web address arrives from another request and would end under the composer. Only the newest message is watched.
+  useEffect(() => {
+    const newest = newestRef.current
+    if (!newest) return
+    let height = newest.offsetHeight
+    const observer = new ResizeObserver(() => {
+      if (newest.offsetHeight > height) endRef.current?.scrollIntoView?.({ block: 'end' })
+      height = newest.offsetHeight
+    })
+    observer.observe(newest)
+    return () => observer.disconnect()
   }, [newestId])
 
   const items: DropdownMenuItemDef[] = [
@@ -105,8 +120,8 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
       )}
 
       <Stack gap="xs">
-        {messages.map((message, index) => (
-          <Box key={message.id} ref={index === messages.length - 1 ? newestRef : undefined}>
+        {messages.map((message) => (
+          <Box key={message.id} ref={message.id === newestId ? newestRef : undefined}>
             <MantineChatBubble own={message.mine} meta={<RelativeTime date={message.createdAt} focusable={false} />}>
               {message.kind === 'file' && message.file
                 ? (
@@ -164,6 +179,7 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
           </MantineTooltip>
         </Group>
       </Box>
+      <Box ref={endRef} />
     </Stack>
   )
 }

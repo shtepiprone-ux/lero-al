@@ -165,8 +165,9 @@ describe('loadMessagesPage — the search (AC3, T5, OWASP Input_Validation)', ()
 describe('loadMessagesPage — the open chat (AC3, T1, IDOR)', () => {
   it('a UUID is sent as p_chat once, then that chat\'s newest 51 messages with their files are read, by its id only', async () => {
     state.messages = [
-      { id: 'm2', chat_id: CHAT, sender_id: OTHER, kind: 'text', body: 'second', created_at: '2026-12-20T10:00:00.000Z', chat_files: [] },
-      { id: 'm1', chat_id: CHAT, sender_id: VIEWER, kind: 'file', body: '', created_at: '2026-12-19T10:00:00.000Z', chat_files: [{ id: FILE, filename: 'plan.pdf', content_type: 'application/pdf', size: 1200 }] },
+      { id: 'm2', chat_id: CHAT, sender_id: OTHER, kind: 'text', body: 'second', created_at: '2026-12-20T10:00:00.000Z', chat_files: null },
+      // `chat_files.message_id` is unique, so the database gives the embedded file as one object, never a list
+      { id: 'm1', chat_id: CHAT, sender_id: VIEWER, kind: 'file', body: '', created_at: '2026-12-19T10:00:00.000Z', chat_files: { id: FILE, filename: 'plan.pdf', content_type: 'application/pdf', size: 1200 } },
     ]
     const answer = await load({ chat: CHAT })
     expect(chatCalls()).toEqual([{ name: 'chat_inbox', args: { p_box: null, p_search: null, p_chat: CHAT, p_limit: 1, p_offset: 0 } }])
@@ -183,7 +184,7 @@ describe('loadMessagesPage — the open chat (AC3, T1, IDOR)', () => {
   })
 
   it('51 rows read mean earlier messages exist: 50 are shown', async () => {
-    state.messages = Array.from({ length: 51 }, (_, i) => ({ id: `m${i}`, chat_id: CHAT, sender_id: OTHER, kind: 'text', body: `b${i}`, created_at: new Date(Date.UTC(2026, 11, 20, 10, 51 - i)).toISOString(), chat_files: [] }))
+    state.messages = Array.from({ length: 51 }, (_, i) => ({ id: `m${i}`, chat_id: CHAT, sender_id: OTHER, kind: 'text', body: `b${i}`, created_at: new Date(Date.UTC(2026, 11, 20, 10, 51 - i)).toISOString(), chat_files: null }))
     const selected = ((await load({ chat: CHAT })) as { selected: { messages: unknown[]; hasEarlier: boolean } }).selected
     expect(selected.messages).toHaveLength(50)
     expect(selected.hasEarlier).toBe(true)
@@ -212,7 +213,7 @@ describe('loadMessagesPage — the open chat (AC3, T1, IDOR)', () => {
   })
 
   it('no id of another person and no storage key is in the answer', async () => {
-    state.messages = [{ id: 'm1', chat_id: CHAT, sender_id: OTHER, kind: 'text', body: 'hi', created_at: '2026-12-20T10:00:00.000Z', chat_files: [] }]
+    state.messages = [{ id: 'm1', chat_id: CHAT, sender_id: OTHER, kind: 'text', body: 'hi', created_at: '2026-12-20T10:00:00.000Z', chat_files: null }]
     const text = JSON.stringify(await load({ chat: CHAT }))
     expect(text).not.toContain(OTHER)
     for (const key of ['sender_id', 'owner_id', 'visitor_id', 'user_id', 'r2_key', 'blocked_by"']) expect(text, key).not.toContain(key)

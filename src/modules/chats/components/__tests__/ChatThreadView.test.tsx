@@ -270,4 +270,36 @@ describe('the chat menu and the earlier messages (AC6)', () => {
     renderApp(<ChatThreadView {...props()} />)
     expect(scroll).toHaveBeenCalled()
   })
+
+  it('what is scrolled to stands after the composer, so the sticky composer covers no message', () => {
+    renderApp(<ChatThreadView {...props()} />)
+    const target = scroll.mock.contexts[0] as Element
+    // exactly "follows": neither inside the composer nor before it
+    expect(screen.getByRole('button', { name: t.send }).compareDocumentPosition(target)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('follows a newest message that grows after the scroll, as a link card does when it arrives, and watches no earlier one', () => {
+    const watched: { target: Element; report: () => void }[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly report: () => void) {}
+      observe(target: Element) { watched.push({ target, report: () => this.report() }) }
+      unobserve() {}
+      disconnect() {}
+    })
+    renderApp(<ChatThreadView {...props()} />)
+    const ofMessages = watched.filter(({ target }) => target.querySelector('[data-own]'))
+    expect(ofMessages.map(({ target }) => target.textContent?.includes('line one')), 'one message is watched, the newest').toEqual([true])
+    const [newest] = ofMessages
+    const grownTo = (height: number) => {
+      Object.defineProperty(newest.target, 'offsetHeight', { configurable: true, value: height })
+      newest.report()
+    }
+    scroll.mockClear()
+    grownTo(209)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    // the same height again, and a smaller one, move nothing
+    grownTo(209)
+    grownTo(100)
+    expect(scroll).toHaveBeenCalledTimes(1)
+  })
 })

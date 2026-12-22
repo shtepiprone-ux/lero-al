@@ -24,12 +24,13 @@ export interface MessageRow {
   kind: string
   body: string
   created_at: string
-  chat_files: { id: string; filename: string; content_type: string; size: number }[] | null
+  /** one object or none, not a list: `chat_files.message_id` is unique, so the database embeds the file as a to-one row */
+  chat_files: { id: string; filename: string; content_type: string; size: number } | null
 }
 
 /** one message row of the database as the view shows it; `mine` is decided here, so no sender id leaves */
 export function messageItemOf(row: MessageRow, viewerId: string): ChatMessageItem {
-  const file = row.chat_files?.[0] ?? null
+  const file = row.chat_files
   return {
     id: row.id,
     kind: row.kind === 'file' ? 'file' : 'text',

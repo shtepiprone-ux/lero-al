@@ -10,12 +10,14 @@
  *  - SEC-1234-READONLY-DENY: a message to the chat of a sold listing, of a deleted listing, of a blocked chat and to a person whose account is blocked is refused, the chat staying readable;
  *  - SEC-1234-RATE-DENY: the 31st message of a minute is refused;
  *  - SEC-1234-FILE-ATOMIC-DENY: the 21st file of an hour is refused and leaves no file message behind; a file message with no file row is refused at commit (the forged-field case);
- *  - SEC-1234-REALTIME-OTHER-DENY and SEC-1234-REALTIME-SIDE-ALLOW: a Realtime subscriber who is not a side gets no INSERT of `chat_messages`, a side gets it.
+ *  - SEC-1234-REALTIME-OTHER-DENY and SEC-1234-REALTIME-SIDE-ALLOW: a Realtime subscriber who is not a side gets no INSERT of `chat_messages`, a side gets it;
+ *  - 1235-FILE-EMBED-ALLOW (Task 1235 R2-1): each side reads a file message with its file, by `MESSAGE_COLUMNS` and `messageItemOf`, which the messages pages use.
  * Run: SECURITY_TEST_TARGET=development SECURITY_TEST_PROJECT_REF=<ref> npm run test:security-integration -- src/modules/chats/chatPolicies.integration.test.ts
  */
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { escapeLike } from '@/lib/postgrest/escape'
+import { MESSAGE_COLUMNS, messageItemOf, type MessageRow } from '@/modules/chats/lib/chatMessages'
 import { createRun, type Run, type SyntheticUser } from '@/tests/integration/fixtures'
 
 let run: Run
@@ -326,6 +328,25 @@ it('[SEC-1234-FILE-ATOMIC-DENY] the 20th file of an hour passes and the 21st is 
   expect(fileMessages.count, 'twenty file messages are stored: the refused one rolled back with its file row').toBe(20)
   expect(fileRows.count, 'every file message has its file row').toBe(20)
 }, 180_000)
+
+it('[1235-FILE-EMBED-ALLOW] each side reads a file message with its file, by the columns and the mapping of the messages pages', async () => {
+  const { chat } = await seed('file-embed')
+  const sent = await sendFile(visitor, chat, 'plan.png')
+  expect(sent.error, 'the visitor sent a file').toBeNull()
+  const fileId = sent.data as string
+  const text = await say(owner, chat, `${run.RUN} a text beside the file`)
+  expect(text.error, 'the owner wrote').toBeNull()
+  const textId = (text.data as { id: string }).id
+
+  for (const [label, user] of [['the visitor', visitor], ['the owner', owner]] as const) {
+    const read = await user.client.from('chat_messages').select(MESSAGE_COLUMNS).eq('chat_id', chat)
+    expect(read.error, `${label} reads the messages`).toBeNull()
+    const items = (read.data as unknown as MessageRow[]).map((row) => messageItemOf(row, user.id))
+    expect(items.find((item) => item.id === fileId)?.file, `${label} gets the file's name, type and size`).toEqual({ id: expect.any(String), filename: 'plan.png', contentType: 'image/png', size: 10 })
+    expect(items.find((item) => item.id === textId), `${label} reads the text message`).toBeDefined()
+    expect(items.find((item) => item.id === textId)?.file, `${label}: a text message has no file`).toBeNull()
+  }
+}, 60_000)
 
 /** a Realtime subscription of `user` to the INSERTs of chat_messages; resolves with the ids it received and a way to stop */
 async function listen(user: SyntheticUser, name: string) {

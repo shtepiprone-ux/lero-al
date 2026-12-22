@@ -1,10 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { ActionIcon, Alert, Anchor, Avatar, Box, Button, FileButton, Group, Stack, Text, Textarea, useMantineTheme } from '@mantine/core'
-import { EllipsisVertical, Paperclip, SendHorizontal } from 'lucide-react'
+import { ActionIcon, Alert, Anchor, Avatar, Box, Button, FileButton, Group, Loader, Stack, Text, Textarea, VisuallyHidden, useMantineTheme } from '@mantine/core'
+import { useIsomorphicEffect } from '@mantine/hooks'
+import { ArrowDown, ChevronDown, EllipsisVertical, Paperclip, SendHorizontal } from 'lucide-react'
+import { GalleryNavActionIcon } from '@/design-system/mantine/patterns/GalleryNavActionIcon'
 import { MantineChatBubble } from '@/design-system/mantine/patterns/MantineChatBubble'
 import { MantineDropdownMenu, type DropdownMenuItemDef } from '@/design-system/mantine/patterns/MantineDropdownMenu'
 import { MantineTooltip } from '@/design-system/mantine/patterns/MantineTooltip'
@@ -37,6 +39,8 @@ export interface ChatThreadViewProps {
   onAction: (action: ChatMenuAction) => void
   /** the card under a text message that holds a web address; the page reads it, the view only places it */
   renderLinkPreview?: (message: ChatMessageItem) => ReactNode
+  /** the instant the messages' "… ago" times are counted from; without it each renderer reads its own clock */
+  now?: string
 }
 
 /** the file types the route accepts (Task 1234); the route decides by the bytes, this only filters the picker */
@@ -44,38 +48,110 @@ const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp'
 /** the longest message, in characters; the table's check `char_length(body) between 1 and 4000` and `sendChatMessage` say the same */
 const MAX_BODY = 4000
 
+/** what scrolls `node`: the nearest box around it that holds more than it shows (the pane), else the window */
+function scrollerOf(node: Element): Pick<Element, 'scrollBy'> {
+  for (let box = node.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight) return box
+  }
+  return window
+}
+
 /**
  * The open chat (Task 1235): the other side and the listing, the chat menu, the messages oldest first, the one notice of a read-only chat and the composer. Every message and file name
  * is a React child, so markup in it is shown as text (OWASP React_Security); a file is a link to `/api/chats/files/<id>`, which checks the row and signs the address.
  * A web address in a message is a link (owner, 2026-12-22): its text is exactly what the person wrote and its `href` only `http` or `https` (`messageParts`).
  * The composer sticks to the bottom of the pane (below 640 px: of the screen) and is off while a notice is shown.
  */
-export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierState, sending, sendError, draft, onDraftChange, onSend, onPickFile, onLoadEarlier, onAction, renderLinkPreview }: ChatThreadViewProps) {
+export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierState, sending, sendError, draft, onDraftChange, onSend, onPickFile, onLoadEarlier, onAction, renderLinkPreview, now }: ChatThreadViewProps) {
   const t = useTranslations('chats')
   const locale = useLocale()
   const theme = useMantineTheme()
   const endRef = useRef<HTMLDivElement>(null)
+  const threadRef = useRef<HTMLDivElement>(null)
   const newestRef = useRef<HTMLDivElement>(null)
+  const topRef = useRef<HTMLDivElement>(null)
+  const firstRef = useRef<{ node: Element; top: number } | null>(null)
+  /** whether the newest message was in view when last looked at: true until the person scrolls up from it */
+  const atEndRef = useRef(true)
+  /** a message of the other side arrived below what the person reads, and is not yet seen */
+  const unseenRef = useRef(false)
+  const [offerNewest, setOfferNewest] = useState(false)
+  /** the newest message is out of view: the button with the down arrow leads to it */
+  const [away, setAway] = useState(false)
   const newestId = messages.length > 0 ? messages[messages.length - 1].id : null
+  const newestMine = messages.length > 0 && messages[messages.length - 1].mine
+  const firstId = messages.length > 0 ? messages[0].id : null
   const locked = notice !== null
 
-  // The end of the thread comes into view when the chat opens and when a newer message arrives; earlier ones loaded above leave the view where it is.
-  // The scrolled element stands after the composer, not on the newest message: the sticky composer makes no room for itself and would cover what is aligned with the bottom edge.
+  // Messages put above what a person reads would push it down: the screen is scrolled by as much as the first message moved, so what is read stays where it was.
+  useIsomorphicEffect(() => {
+    const first = threadRef.current?.firstElementChild
+    const kept = firstRef.current
+    if (first && kept && kept.node !== first && kept.node.isConnected) {
+      const moved = kept.node.getBoundingClientRect().top - kept.top
+      if (moved !== 0) scrollerOf(kept.node).scrollBy({ top: moved, behavior: 'instant' })
+    }
+    firstRef.current = first ? { node: first, top: first.getBoundingClientRect().top } : null
+  })
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: 'end' })
-  }, [newestId])
+    const note = () => { const kept = firstRef.current; if (kept) kept.top = kept.node.getBoundingClientRect().top }
+    document.addEventListener('scroll', note, { capture: true, passive: true })
+    return () => document.removeEventListener('scroll', note, { capture: true })
+  }, [])
 
-  // What grows after that scroll is followed too: the card of a web address arrives from another request and would end under the composer. Only the newest message is watched.
+  // The scrolled element stands after the composer, not on the newest message: the sticky composer makes no room for itself and would cover what is aligned with the bottom edge.
+  // The scroll is instant: during a smooth one the top of the thread is still on screen, and the earlier messages would be asked for though nobody scrolled up.
+  const toEnd = () => endRef.current?.scrollIntoView?.({ block: 'end', behavior: 'instant' })
+  const toNewest = () => {
+    toEnd()
+    // the pressed button goes away: the focus moves to what it led to
+    newestRef.current?.focus({ preventScroll: true })
+  }
+
+  // The end of the thread comes into view when the chat opens, when the person sends and when a message arrives while they are at the end; earlier ones loaded above leave the view where it is.
+  // A person who reads above is not moved by a new message: a button offers it (owner, 2026-12-22).
   useEffect(() => {
-    const newest = newestRef.current
-    if (!newest) return
-    let height = newest.offsetHeight
-    const observer = new ResizeObserver(() => {
-      if (newest.offsetHeight > height) endRef.current?.scrollIntoView?.({ block: 'end' })
-      height = newest.offsetHeight
+    unseenRef.current = !newestMine && !atEndRef.current
+    if (!unseenRef.current) toEnd()
+  }, [newestId, newestMine])
+
+  // Earlier messages load by themselves when the top of the thread comes into view (owner, 2026-12-22). A failed read waits for the button, so it is never asked again by itself.
+  useEffect(() => {
+    const top = topRef.current
+    if (!top || earlierState !== 'idle') return
+    const view = new IntersectionObserver((entries) => {
+      if (!entries[entries.length - 1].isIntersecting) return
+      view.disconnect()
+      onLoadEarlier()
     })
-    observer.observe(newest)
-    return () => observer.disconnect()
+    view.observe(top)
+    return () => view.disconnect()
+  }, [hasEarlier, earlierState, firstId, onLoadEarlier])
+
+  // What grows after that scroll is followed too: the card of a web address arrives from another request and, under any message, pushes the newest one under the composer.
+  // The thread is followed only while the newest message is in view, so a person who reads above is not moved.
+  useEffect(() => {
+    const thread = threadRef.current
+    const newest = newestRef.current
+    if (!thread || !newest) return
+    let height = thread.offsetHeight
+    // the button is set only from what is seen, so it never shows for a moment to a person who is taken to the end
+    const view = new IntersectionObserver((entries) => {
+      atEndRef.current = entries[entries.length - 1].isIntersecting
+      if (atEndRef.current) unseenRef.current = false
+      setOfferNewest(unseenRef.current)
+      setAway(!atEndRef.current)
+    })
+    const size = new ResizeObserver(() => {
+      if (atEndRef.current && thread.offsetHeight > height) endRef.current?.scrollIntoView?.({ block: 'end' })
+      height = thread.offsetHeight
+    })
+    view.observe(newest)
+    size.observe(thread)
+    return () => {
+      size.disconnect()
+      view.disconnect()
+    }
   }, [newestId])
 
   const items: DropdownMenuItemDef[] = [
@@ -91,7 +167,8 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
   const partnerName = chat.accountDeleted || chat.partnerName === null ? t('deleted_account') : chat.partnerName
 
   return (
-    <Stack gap="md">
+    // fills the height its pane gives (R3-9), so the composer is at the bottom however few the messages are
+    <Stack gap="md" flex="1 0 auto">
       <Group wrap="nowrap" align="flex-start" gap="sm">
         <Avatar src={chat.partnerAvatarUrl ?? undefined} name={chat.accountDeleted ? undefined : chat.partnerName ?? undefined} color="brand" size={theme.other.iconSize.banner} />
         <Box flex="1 1 0%" miw={0}>
@@ -113,16 +190,26 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
       </Group>
 
       {hasEarlier && (
-        <Stack gap="xs" align="center">
-          {earlierState === 'failed' && <Text size="sm" c="red.7" role="alert">{t('earlier_failed')}</Text>}
-          <Button variant="default" loading={earlierState === 'loading'} onClick={onLoadEarlier}>{t('earlier')}</Button>
+        <Stack ref={topRef} data-testid="chat-earlier" gap="xs" align="center" justify="center" mih={theme.other.touchTarget}>
+          {earlierState === 'loading' && (
+            <Box role="status">
+              <Loader size="sm" aria-hidden />
+              <VisuallyHidden>{t('earlier_loading')}</VisuallyHidden>
+            </Box>
+          )}
+          {earlierState === 'failed' && (
+            <>
+              <Text size="sm" c="red.7" role="alert">{t('earlier_failed')}</Text>
+              <Button variant="default" onClick={onLoadEarlier}>{t('earlier')}</Button>
+            </>
+          )}
         </Stack>
       )}
 
-      <Stack gap="xs">
+      <Stack ref={threadRef} gap="xs" mt="auto">
         {messages.map((message) => (
-          <Box key={message.id} ref={message.id === newestId ? newestRef : undefined}>
-            <MantineChatBubble own={message.mine} meta={<RelativeTime date={message.createdAt} focusable={false} />}>
+          <Box key={message.id} ref={message.id === newestId ? newestRef : undefined} tabIndex={message.id === newestId ? -1 : undefined}>
+            <MantineChatBubble own={message.mine} meta={<RelativeTime date={message.createdAt} baseDate={now} focusable={false} />}>
               {message.kind === 'file' && message.file
                 ? (
                   <Anchor href={`/api/chats/files/${message.file.id}`} target="_blank" rel="noopener noreferrer" size="sm">
@@ -148,6 +235,14 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
       {notice && <Alert variant="light">{t(`notice_${notice}`)}</Alert>}
 
       <Box pos="sticky" bottom={0} bg="var(--mantine-color-body)" pt="xs">
+        {/* over the messages and as wide as the button only, so it moves nothing and blocks no click beside it */}
+        <Box aria-live="polite" pos="absolute" bottom="100%" left={0} right={0} w="max-content" maw="100%" mx="auto">
+          {offerNewest && !newestMine && (
+            <Button mb="xs" rightSection={<ArrowDown size={theme.other.iconSize.compact} aria-hidden />} onClick={toNewest}>
+              {t('new_messages')}
+            </Button>
+          )}
+        </Box>
         <Group wrap="nowrap" align="flex-end" gap="xs">
           <FileButton onChange={(file) => { if (file) onPickFile(file) }} accept={ACCEPT} disabled={locked}>
             {(fileProps) => (
@@ -172,14 +267,23 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
             error={sendError ? t(`error_${sendError}`) : undefined}
             onChange={(event) => onDraftChange(event.currentTarget.value)}
           />
-          <MantineTooltip label={t('send')}>
-            <ActionIcon aria-label={t('send')} loading={sending} disabled={locked || draft.trim() === ''} onClick={onSend} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
-              <SendHorizontal size={theme.other.iconSize.roomy} />
-            </ActionIcon>
-          </MantineTooltip>
+          <Box pos="relative" display="flex" flex="none">
+            <MantineTooltip label={t('send')}>
+              <ActionIcon aria-label={t('send')} loading={sending} disabled={locked || draft.trim() === ''} onClick={onSend} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
+                <SendHorizontal size={theme.other.iconSize.roomy} />
+              </ActionIcon>
+            </MantineTooltip>
+            {/* right above the send button, after it in the Tab order; outside the live region, so scrolling up announces nothing */}
+            {away && (
+              <GalleryNavActionIcon ariaLabel={t('scroll_to_newest')} placement={{ right: 0, bottom: 'calc(100% + var(--mantine-spacing-xs))' }} onClick={toNewest}>
+                <ChevronDown size={theme.other.iconSize.roomy} aria-hidden />
+              </GalleryNavActionIcon>
+            )}
+          </Box>
         </Group>
       </Box>
-      <Box ref={endRef} />
+      {/* what is scrolled to; it takes back the gap before it, so the composer stands at the same place at the end and scrolled up */}
+      <Box ref={endRef} mt="-md" />
     </Stack>
   )
 }

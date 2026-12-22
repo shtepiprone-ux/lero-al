@@ -8,11 +8,14 @@
  *  - SEC-1235-INBOX-BOX-ALLOW: a chat is in `archive` when blocked, when archived by hand and quiet since, and when quiet for a month; a new message brings it back to `active`;
  *  - SEC-1235-SEARCH-ESCAPE-DENY: a search for `0%` matches only the message that holds `0%`, a search for `x_` only the one that holds `x_`; a search outside 2-100 characters is refused;
  *  - SEC-1235-UNREAD-ALLOW: `unread` and `chat_unread_count` follow the rule: the other side's newest message after the reading, a mark, never the person's own message.
+ *  - SEC-1235-ARCHIVE-COUNT-ALLOW: `chat_unread_archive_count` (R3-3, after `*_task1235_archive_count.sql`) counts the caller's unread chats of the archive only; a stranger counts none, an anonymous client may not execute it.
+ *  - 1235-EARLIER-SAME-TIME: `earlierMessages`, the open chat's read of older messages, returns every message before the oldest one shown, those with its very time included.
  * Run: SECURITY_TEST_TARGET=development SECURITY_TEST_PROJECT_REF=<ref> npm run test:security-integration -- src/modules/chats/chatInbox.integration.test.ts
  */
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { escapeLike } from '@/lib/postgrest/escape'
+import { MESSAGE_COLUMNS, earlierMessages, messageItemOf, type MessageRow } from '@/modules/chats/lib/chatMessages'
 import { createRun, type Run, type SyntheticUser } from '@/tests/integration/fixtures'
 
 interface InboxRow {
@@ -219,6 +222,44 @@ it('[SEC-1235-SEARCH-ESCAPE-DENY] a wildcard of the search is a character, and t
   expect((await inbox(visitor.client, { box: 'active', search: 'a'.repeat(101) })).error, '101 characters are refused').not.toBeNull()
   expect((await inbox(visitor.client, { box: 'active', search: 'a'.repeat(100) })).error, '100 characters are allowed').toBeNull()
 }, 120_000)
+
+it('[SEC-1235-ARCHIVE-COUNT-ALLOW] the archive count holds the caller\'s unread chats of the archive only', async () => {
+  const count = async (user: SyntheticUser) => {
+    const answer = await user.client.rpc('chat_unread_archive_count')
+    expect(answer.error).toBeNull()
+    return answer.data as number
+  }
+  const before = await count(owner)
+  const { chat } = await seed('archive-count')
+  expect(await count(owner), 'unread, but in the active box').toBe(before)
+
+  expect((await visitor.client.from('chats').update({ blocked_by: visitor.id }).eq('id', chat).select('id')).data, 'prepared: blocked, so in the archive').toHaveLength(1)
+  expect(await count(owner), 'unread and in the archive').toBe(before + 1)
+  expect(await count(stranger), 'a stranger counts no chat of this pair').toBe(0)
+  expect((await run.anonymousClient().rpc('chat_unread_archive_count')).error, 'an anonymous client may not execute it').not.toBeNull()
+
+  const newest = await run.admin.from('chat_messages').select('created_at').eq('chat_id', chat).order('created_at', { ascending: false }).limit(1).single()
+  expect(newest.error, 'prepared: the newest message of the chat').toBeNull()
+  const read = await owner.client.from('chat_reads').insert({ chat_id: chat, user_id: owner.id, last_read_at: (newest.data as { created_at: string }).created_at })
+  expect(read.error, 'the owner reads it').toBeNull()
+  expect(await count(owner), 'read').toBe(before)
+}, 120_000)
+
+it('[1235-EARLIER-SAME-TIME] messages written by one request share their time, and reading the earlier ones leaves none of them out', async () => {
+  const { chat } = await seed('earlier-tie', { first: false })
+  const made = await visitor.client.from('chat_messages').insert([1, 2, 3].map((n) => ({ chat_id: chat, sender_id: visitor.id, kind: 'text', body: `${run.RUN} tie ${n}` }))).select('id, created_at')
+  expect(made.error, 'a side writes three messages in one request').toBeNull()
+  const written = made.data as { id: string; created_at: string }[]
+  expect(new Set(written.map((row) => row.created_at)).size, 'the premise: one request, one time').toBe(1)
+
+  // the oldest message a page shows, by the order of its reads; then the read of what is before it
+  const newest = await visitor.client.from('chat_messages').select(MESSAGE_COLUMNS).eq('chat_id', chat).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(1).single()
+  expect(newest.error).toBeNull()
+  const oldestShown = messageItemOf(newest.data as unknown as MessageRow, visitor.id)
+  const earlier = await earlierMessages(visitor.client, chat, oldestShown)
+  expect(earlier.error).toBeNull()
+  expect((earlier.data as unknown as MessageRow[]).map((row) => row.id).sort()).toEqual(written.map((row) => row.id).filter((id) => id !== oldestShown.id).sort())
+}, 60_000)
 
 it('[SEC-1235-UNREAD-ALLOW] unread follows the other side\'s newest message, the reading and the mark', async () => {
   const { chat } = await seed('unread')

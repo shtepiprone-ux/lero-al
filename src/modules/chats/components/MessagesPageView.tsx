@@ -34,16 +34,22 @@ export interface MessagesPageViewProps {
   selectedId: string | null
   /** the open chat, built by the page's client; `null` when the chat was not found */
   thread: ReactNode
+  /** the unread chats of the archive: their number on the `Archive` action of the messages page */
+  archiveUnread?: number
+  /** the instant the rows' "… ago" times are counted from; without it each renderer reads its own clock */
+  now?: string
 }
 
 /** the shortest search the database accepts, in characters */
 const MIN_SEARCH = 2
 
-function ChatRow({ chat, href, active }: { chat: ChatListItem; href: string; active: boolean }) {
+function ChatRow({ chat, href, active, now }: { chat: ChatListItem; href: string; active: boolean; now?: string }) {
   const t = useTranslations('chats')
   const theme = useMantineTheme()
   const partner = chat.accountDeleted || chat.partnerName === null ? t('deleted_account') : chat.partnerName
   const last = chat.lastMessage
+  // The open chat is on the screen and is marked read as its messages arrive: its row carries no unread mark in between.
+  const unread = chat.unread && !active
 
   return (
     <Anchor component={Link} href={href} aria-current={active ? 'true' : undefined} display="block" underline="never" c="inherit">
@@ -56,7 +62,7 @@ function ChatRow({ chat, href, active }: { chat: ChatListItem; href: string; act
         bg={active ? 'var(--mantine-color-default-hover)' : undefined}
       >
         <Box flex="1 1 0%" miw={0}>
-          <Text size="sm" fw={chat.unread ? 500 : undefined} style={{ overflowWrap: 'anywhere' }}>{chat.title}</Text>
+          <Text size="sm" fw={unread ? 500 : undefined} style={{ overflowWrap: 'anywhere' }}>{chat.title}</Text>
           <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{partner}</Text>
           {last && (
             <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
@@ -64,10 +70,10 @@ function ChatRow({ chat, href, active }: { chat: ChatListItem; href: string; act
             </Text>
           )}
           <Text fz="micro" c="dimmed" mt="tight">
-            <RelativeTime date={chat.lastActivityAt} focusable={false} />
+            <RelativeTime date={chat.lastActivityAt} baseDate={now} focusable={false} />
           </Text>
         </Box>
-        {chat.unread && (
+        {unread && (
           <Box
             role="img"
             aria-label={t('unread_label')}
@@ -89,7 +95,7 @@ function ChatRow({ chat, href, active }: { chat: ChatListItem; href: string; act
  * both columns from 640 px, one at a time below it). The address is the state of the page: `?chat=`, `?q=` and `?page=` are links and `router.push` targets, so Back and a shared link work.
  * The heading action opens the other box. The pane is built by the page's client and handed over as `thread`.
  */
-export function MessagesPageView({ box, failed, chats, total, page, perPage, search, chatGiven, selectedId, thread }: MessagesPageViewProps) {
+export function MessagesPageView({ box, failed, chats, total, page, perPage, search, chatGiven, selectedId, thread, archiveUnread = 0, now }: MessagesPageViewProps) {
   const t = useTranslations('chats')
   const tc = useTranslations('common')
   const locale = useLocale()
@@ -100,6 +106,8 @@ export function MessagesPageView({ box, failed, chats, total, page, perPage, sea
 
   const href = (parts: { chat?: string; q?: string; page?: number }) => messagesHref(locale, box, parts)
 
+  // the action that opens the archive says how many of its chats are unread: the header counts them too
+  const unreadThere = box === 'active' ? archiveUnread : 0
   const heading = (
     <MantinePageHeaderWithActions
       title={box === 'archive' ? t('archive_title') : t('title')}
@@ -107,6 +115,8 @@ export function MessagesPageView({ box, failed, chats, total, page, perPage, sea
         label: box === 'archive' ? t('open_messages') : t('open_archive'),
         variant: 'outline',
         onClick: () => router.push(messagesHref(locale, box === 'archive' ? 'active' : 'archive')),
+        count: unreadThere,
+        ariaLabel: unreadThere > 0 ? t('open_archive_unread', { count: unreadThere }) : undefined,
       }]}
     />
   )
@@ -151,7 +161,7 @@ export function MessagesPageView({ box, failed, chats, total, page, perPage, sea
           {chats.map((chat, index) => (
             <Box key={chat.id}>
               {index > 0 && <Divider />}
-              <ChatRow chat={chat} href={href({ chat: chat.id, q: search, page })} active={selectedId === chat.id} />
+              <ChatRow chat={chat} href={href({ chat: chat.id, q: search, page })} active={selectedId === chat.id} now={now} />
             </Box>
           ))}
         </Box>
@@ -187,6 +197,7 @@ export function MessagesPageView({ box, failed, chats, total, page, perPage, sea
         listWidth={theme.other.layout.notificationPanelWidth}
         backLabel={t('back')}
         onBack={() => router.push(href({ q: search, page }))}
+        fill={thread !== null}
       />
     </>
   )

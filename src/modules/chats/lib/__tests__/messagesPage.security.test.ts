@@ -4,9 +4,10 @@
  *  - every read goes through the SESSION client (`@/lib/supabase/server`), never the service-role client (T1, T5; OWASP Multi_Tenant_Security);
  *  - `chat` is sent as `p_chat` only when it is a UUID, `q` as `p_search` only when its trimmed length is 2-100 characters, `page` is a safe integer of at least 1 (OWASP Input_Validation);
  *  - a malformed `chat` is "given but not found": no second read, no row (SEC-1235-PAGE-MALFORMED-DENY);
- *  - the open chat's messages are the newest 50 (one more is read to know whether earlier ones exist), oldest first, with their files; `mine` is decided here, no sender id leaves;
+ *  - the open chat's messages are the newest 20 (R3-4; one more is read to know whether earlier ones exist), oldest first, with their files; `mine` is decided here, no sender id leaves;
  *  - a failed read of the list, of the chat or of the messages is the error state, never a half answer;
- *  - nothing that names another person (an id, a key) is in the answer (Nextjs_Security: only authorized result fields).
+ *  - nothing that names another person (an id, a key) is in the answer (Nextjs_Security: only authorized result fields);
+ *  - on the messages page the number of unread chats of the archive is read with the same session (R3-3); a failed read shows none, never the error state.
  * The REAL loader runs; the Supabase client is a double that records every call. Every id is synthetic.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,7 +19,7 @@ const FILE = '44444444-4444-4444-8444-444444444444'
 
 const state = vi.hoisted(() => ({
   rpcs: [] as { name: string; args: Record<string, unknown> }[],
-  froms: [] as { table: string; select: string; eq: [string, unknown][]; order: [string, unknown] | null; limit: number | null }[],
+  froms: [] as { table: string; select: string; eq: [string, unknown][]; order: [string, unknown][]; limit: number | null }[],
   clientsMade: 0,
   adminUsed: false,
   list: [] as Record<string, unknown>[],
@@ -27,6 +28,8 @@ const state = vi.hoisted(() => ({
   failList: false,
   failChat: false,
   failMessages: false,
+  archiveUnread: 0 as unknown,
+  failCount: false,
 }))
 
 function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -60,18 +63,19 @@ function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
 function makeClient() {
   return {
     rpc: async (name: string, args: Record<string, unknown>) => {
-      state.rpcs.push({ name, args })
+      state.rpcs.push({ name, args: args ?? {} })
+      if (name === 'chat_unread_archive_count') return state.failCount ? { data: null, error: { code: 'P0001', message: 'down' } } : { data: state.archiveUnread, error: null }
       if (name !== 'chat_inbox') return { data: null, error: { message: 'unknown function' } }
       if (args.p_chat) return state.failChat ? { data: null, error: { code: 'P0001', message: 'down' } } : { data: state.chat, error: null }
       return state.failList ? { data: null, error: { code: 'P0001', message: 'down' } } : { data: state.list, error: null }
     },
     from: (table: string) => {
-      const call = { table, select: '', eq: [] as [string, unknown][], order: null as [string, unknown] | null, limit: null as number | null }
+      const call = { table, select: '', eq: [] as [string, unknown][], order: [] as [string, unknown][], limit: null as number | null }
       state.froms.push(call)
       const q: Record<string, unknown> = {}
       q.select = (cols: string) => { call.select = cols; return q }
       q.eq = (column: string, value: unknown) => { call.eq.push([column, value]); return q }
-      q.order = (column: string, options: unknown) => { call.order = [column, options]; return q }
+      q.order = (column: string, options: unknown) => { call.order.push([column, options]); return q }
       q.limit = (count: number) => { call.limit = count; return q }
       q.then = (resolve: (value: unknown) => void) => resolve(state.failMessages ? { data: null, error: { message: 'down' } } : { data: state.messages, error: null })
       return q
@@ -86,7 +90,8 @@ import { loadMessagesPage } from '../messagesPage'
 
 const load = (input: { box?: 'active' | 'archive'; chat?: unknown; q?: unknown; page?: unknown } = {}) =>
   loadMessagesPage({ box: 'active', viewerId: VIEWER, ...input } as Parameters<typeof loadMessagesPage>[0])
-const listCalls = () => state.rpcs.filter((call) => !call.args.p_chat)
+const listCalls = () => state.rpcs.filter((call) => call.name === 'chat_inbox' && !call.args.p_chat)
+const countCalls = () => state.rpcs.filter((call) => call.name === 'chat_unread_archive_count')
 const chatCalls = () => state.rpcs.filter((call) => call.args.p_chat)
 
 beforeEach(() => {
@@ -100,17 +105,45 @@ beforeEach(() => {
   state.failList = false
   state.failChat = false
   state.failMessages = false
+  state.archiveUnread = 0
+  state.failCount = false
 })
 
 describe('loadMessagesPage — what is read, and with which client (AC3)', () => {
-  it('the list is one call of chat_inbox for the box, 30 a page, through the session client only', async () => {
+  it('the list is one call of chat_inbox for the box, 30 a page, and one count of the archive, through the session client only', async () => {
     const page = await load()
     expect(state.adminUsed).toBe(false)
     expect(state.clientsMade).toBe(1)
-    expect(state.rpcs).toEqual([{ name: 'chat_inbox', args: { p_box: 'active', p_search: null, p_chat: null, p_limit: 30, p_offset: 0 } }])
+    expect(state.rpcs).toEqual([
+      { name: 'chat_inbox', args: { p_box: 'active', p_search: null, p_chat: null, p_limit: 30, p_offset: 0 } },
+      { name: 'chat_unread_archive_count', args: {} },
+    ])
     expect(state.froms).toEqual([])
     expect(page).toMatchObject({ failed: false, total: 1, page: 1, perPage: 30, search: '', chatGiven: false, selected: null })
     expect((page as { chats: unknown[] }).chats).toHaveLength(1)
+  })
+
+  it('[1235-ARCHIVE-UNREAD-ALLOW] the messages page carries the number of unread chats of the archive', async () => {
+    state.archiveUnread = 2
+    expect(await load()).toMatchObject({ failed: false, archiveUnread: 2 })
+    expect(countCalls()).toHaveLength(1)
+    expect(state.adminUsed).toBe(false)
+  })
+
+  it('the archive page does not ask for that number', async () => {
+    state.archiveUnread = 2
+    expect(await load({ box: 'archive' })).toMatchObject({ failed: false, archiveUnread: 0 })
+    expect(countCalls()).toEqual([])
+  })
+
+  it.each([
+    ['a failed read', true, 2],
+    ['an answer that is not a number', false, '2'],
+  ])('[1235-ARCHIVE-UNREAD-DENY] %s of that number shows none, never the error state', async (_name, fail, answer) => {
+    state.failCount = fail
+    state.archiveUnread = answer
+    expect(await load()).toMatchObject({ failed: false, total: 1, archiveUnread: 0 })
+    expect(countCalls()).toHaveLength(1)
   })
 
   it('the archive box is asked for by name', async () => {
@@ -163,7 +196,7 @@ describe('loadMessagesPage — the search (AC3, T5, OWASP Input_Validation)', ()
 })
 
 describe('loadMessagesPage — the open chat (AC3, T1, IDOR)', () => {
-  it('a UUID is sent as p_chat once, then that chat\'s newest 51 messages with their files are read, by its id only', async () => {
+  it('a UUID is sent as p_chat once, then that chat\'s newest 21 messages with their files are read, by its id only', async () => {
     state.messages = [
       { id: 'm2', chat_id: CHAT, sender_id: OTHER, kind: 'text', body: 'second', created_at: '2026-12-20T10:00:00.000Z', chat_files: null },
       // `chat_files.message_id` is unique, so the database gives the embedded file as one object, never a list
@@ -172,7 +205,7 @@ describe('loadMessagesPage — the open chat (AC3, T1, IDOR)', () => {
     const answer = await load({ chat: CHAT })
     expect(chatCalls()).toEqual([{ name: 'chat_inbox', args: { p_box: null, p_search: null, p_chat: CHAT, p_limit: 1, p_offset: 0 } }])
     expect(state.froms).toHaveLength(1)
-    expect(state.froms[0]).toMatchObject({ table: 'chat_messages', eq: [['chat_id', CHAT]], order: ['created_at', { ascending: false }], limit: 51 })
+    expect(state.froms[0]).toMatchObject({ table: 'chat_messages', eq: [['chat_id', CHAT]], order: [['created_at', { ascending: false }], ['id', { ascending: false }]], limit: 21 })
     expect(state.froms[0].select).toContain('chat_files(id, filename, content_type, size)')
     expect(state.adminUsed).toBe(false)
     const selected = (answer as { selected: { messages: { id: string; mine: boolean; file: unknown }[]; hasEarlier: boolean } }).selected
@@ -183,10 +216,10 @@ describe('loadMessagesPage — the open chat (AC3, T1, IDOR)', () => {
     expect(answer).toMatchObject({ chatGiven: true })
   })
 
-  it('51 rows read mean earlier messages exist: 50 are shown', async () => {
-    state.messages = Array.from({ length: 51 }, (_, i) => ({ id: `m${i}`, chat_id: CHAT, sender_id: OTHER, kind: 'text', body: `b${i}`, created_at: new Date(Date.UTC(2026, 11, 20, 10, 51 - i)).toISOString(), chat_files: null }))
+  it('21 rows read mean earlier messages exist: 20 are shown', async () => {
+    state.messages = Array.from({ length: 21 }, (_, i) => ({ id: `m${i}`, chat_id: CHAT, sender_id: OTHER, kind: 'text', body: `b${i}`, created_at: new Date(Date.UTC(2026, 11, 20, 10, 21 - i)).toISOString(), chat_files: null }))
     const selected = ((await load({ chat: CHAT })) as { selected: { messages: unknown[]; hasEarlier: boolean } }).selected
-    expect(selected.messages).toHaveLength(50)
+    expect(selected.messages).toHaveLength(20)
     expect(selected.hasEarlier).toBe(true)
   })
 
@@ -217,6 +250,24 @@ describe('loadMessagesPage — the open chat (AC3, T1, IDOR)', () => {
     const text = JSON.stringify(await load({ chat: CHAT }))
     expect(text).not.toContain(OTHER)
     for (const key of ['sender_id', 'owner_id', 'visitor_id', 'user_id', 'r2_key', 'blocked_by"']) expect(text, key).not.toContain(key)
+  })
+})
+
+describe('loadMessagesPage — the instant the times are counted from (R3-6)', () => {
+  it("is the server's now, or the newest time shown when the database's clock runs ahead of it", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-21T00:00:00.000Z'))
+      expect(await load()).toMatchObject({ readAt: '2026-12-21T00:00:00.000Z' })
+
+      vi.setSystemTime(new Date('2026-12-20T09:59:58.000Z'))
+      expect(await load()).toMatchObject({ readAt: '2026-12-20T10:00:00.000Z' })
+
+      state.messages = [{ id: 'm1', chat_id: CHAT, sender_id: OTHER, kind: 'text', body: 'hi', created_at: '2026-12-20T10:00:01.000Z', chat_files: null }]
+      expect(await load({ chat: CHAT })).toMatchObject({ readAt: '2026-12-20T10:00:01.000Z' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

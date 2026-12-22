@@ -11,7 +11,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 const calls = vi.hoisted(() => ({
   rpc: [] as string[],
   order: [] as string[],
-  channels: [] as { name: string; handler: (() => void) | null; filter: unknown; removed: boolean }[],
+  channels: [] as { name: string; handler: ((payload?: unknown) => void) | null; filter: unknown; removed: boolean }[],
 }))
 const answer = vi.hoisted(() => ({ value: { data: 3, error: null } as { data: unknown; error: { message: string } | null } }))
 
@@ -25,10 +25,10 @@ vi.mock('@/lib/supabase/client', () => ({
     realtime: { setAuth: async () => { calls.order.push('setAuth') } },
     channel: (name: string) => {
       calls.order.push('channel')
-      const entry = { name, handler: null as (() => void) | null, filter: null as unknown, removed: false }
+      const entry = { name, handler: null as ((payload?: unknown) => void) | null, filter: null as unknown, removed: false }
       calls.channels.push(entry)
       const chain = {
-        on: (_type: string, filter: unknown, handler: () => void) => { entry.filter = filter; entry.handler = handler; return chain },
+        on: (_type: string, filter: unknown, handler: (payload?: unknown) => void) => { entry.filter = filter; entry.handler = handler; return chain },
         subscribe: () => chain,
       }
       return chain
@@ -38,9 +38,11 @@ vi.mock('@/lib/supabase/client', () => ({
 }))
 
 import { useChatUnread } from '../useChatUnread'
-import { CHATS_CHANGED_EVENT, dispatchChatsChanged } from '../../lib/chatsChanged'
+import { CHATS_CHANGED_EVENT, dispatchChatsChanged, holdOpenChat } from '../../lib/chatsChanged'
 
 const USER = '11111111-1111-4111-8111-111111111111'
+const CHAT = '33333333-3333-4333-8333-333333333333'
+const OTHER_CHAT = '44444444-4444-4444-8444-444444444444'
 
 beforeEach(() => {
   calls.rpc = []
@@ -101,6 +103,20 @@ describe('useChatUnread — signed in', () => {
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
     await waitFor(() => expect(result.current).toBe(6))
     expect(calls.rpc).toHaveLength(4)
+  })
+
+  it('a message of the chat that is open on the screen reads no count: the page marks it read and asks then', async () => {
+    const { result } = renderHook(() => useChatUnread(USER))
+    await waitFor(() => expect(result.current).toBe(3))
+    await waitFor(() => expect(calls.channels).toHaveLength(1))
+    const release = holdOpenChat(CHAT)
+    await act(async () => { calls.channels[0].handler?.({ new: { chat_id: CHAT } }) })
+    expect(calls.rpc).toHaveLength(1)
+    await act(async () => { calls.channels[0].handler?.({ new: { chat_id: OTHER_CHAT } }) })
+    expect(calls.rpc).toHaveLength(2)
+    release()
+    await act(async () => { calls.channels[0].handler?.({ new: { chat_id: CHAT } }) })
+    expect(calls.rpc).toHaveLength(3)
   })
 
   it('does not read when the tab is hidden', async () => {

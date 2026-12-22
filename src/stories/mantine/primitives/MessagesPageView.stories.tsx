@@ -70,6 +70,8 @@ function stateOf(make: (locale: string) => StateProps): Story {
 
 /** the list: an unread chat with a dot, an own last message with "You:", a deleted account with a file; the pane asks to choose a chat */
 export const List: Story = stateOf(() => ({}))
+/** unread chats in the archive: their number on the `Archive` action */
+export const ArchiveUnread: Story = stateOf(() => ({ archiveUnread: 2 }))
 /** a chat open next to the list; below 640 px the chat alone under Back */
 export const Selected: Story = {
   render: (_args, context) => {

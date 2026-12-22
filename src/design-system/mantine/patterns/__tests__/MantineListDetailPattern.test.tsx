@@ -20,9 +20,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function pattern(hasSelection: boolean, onBack: () => void = () => {}) {
+function pattern(hasSelection: boolean, onBack: () => void = () => {}, fill?: boolean) {
   return (
     <MantineListDetailPattern
+      fill={fill}
       list={<div data-testid="the-list">list</div>}
       detail={<div data-testid="the-pane">pane</div>}
       hasSelection={hasSelection}
@@ -33,8 +34,8 @@ function pattern(hasSelection: boolean, onBack: () => void = () => {}) {
   )
 }
 
-function serverMarkup(hasSelection: boolean): string {
-  return renderToString(<MantineProvider theme={theme} env="test">{pattern(hasSelection)}</MantineProvider>)
+function serverMarkup(hasSelection: boolean, fill?: boolean): string {
+  return renderToString(<MantineProvider theme={theme} env="test">{pattern(hasSelection, undefined, fill)}</MantineProvider>)
 }
 
 /** The element's opening tag of the first element in the markup whose opening tag contains `marker`. */
@@ -112,6 +113,16 @@ describe('MantineListDetailPattern — the server markup is the final layout', (
     const markup = serverMarkup(true)
     expect(markup.indexOf('Back to the list')).toBeGreaterThan(-1)
     expect(markup.indexOf('Back to the list')).toBeLessThan(markup.indexOf('data-testid="the-pane"'))
+  })
+})
+
+describe('MantineListDetailPattern — fill (Task 1235 R3-9)', () => {
+  it('[1235-FILL] takes the height its page gives: no bounded column, the pane a column that holds its item; without fill as before', () => {
+    expect(serverMarkup(true)).toContain('70dvh')
+    expect(serverMarkup(true, true)).not.toContain('70dvh')
+    expect(displayRules(serverMarkup(true, true), 'the-pane')).toEqual({ below: 'flex', from: 'flex' })
+    expect(displayRules(serverMarkup(false, true), 'the-pane').below).toBe('none')
+    expect(displayRules(serverMarkup(true, true), 'the-list')).toEqual(displayRules(serverMarkup(true), 'the-list'))
   })
 })
 

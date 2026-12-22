@@ -27,6 +27,8 @@ const h = vi.hoisted(() => {
     }
     const chain: Record<string, unknown> = {
       select: () => chain,
+      order: () => chain,
+      limit: () => chain,
       insert: (payload: unknown) => { call.op = 'insert'; call.payload = payload; return chain },
       update: (payload: unknown) => { call.op = 'update'; call.payload = payload; return chain },
       upsert: (payload: unknown, options: unknown) => { call.op = 'upsert'; call.payload = payload; call.options = options; return chain },

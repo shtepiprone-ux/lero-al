@@ -4,11 +4,14 @@
  *  - each notice is the theme `Alert` with its own text, and a chat with a notice has a disabled composer (O1234-7, O1234-10, O1234-12, O1234-13);
  *  - a failed send keeps the text in the field and names what to do (`sendError`), a successful state of the draft is the page's;
  *  - the chat menu offers mark unread, archive or return, block or unblock, by keyboard and mouse; every icon button has an `aria-label`;
- *  - the newest message is scrolled into view; earlier messages load on request with their own loading and failed states.
+ *  - the newest message is scrolled into view; earlier messages load by themselves when the top of the thread comes into view (R3-4), with their own loading and failed states, and what the person reads stays where it was.
  */
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { MantineProvider } from '@mantine/core'
+import { NextIntlClientProvider } from 'next-intl'
+import { theme } from '@/design-system/mantine/theme'
 import { renderApp, setViewport } from '@/design-system/mantine/patterns/__tests__/viewportKit'
 import messages from '../../../../../messages/en.json'
 import type { ChatListItem, ChatMessageItem } from '@/modules/chats/lib/messagesPage'
@@ -69,6 +72,8 @@ beforeEach(() => {
   setViewport(1280)
   Element.prototype.scrollIntoView = scroll
   scroll.mockReset()
+  // jsdom has no IntersectionObserver
+  vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} })
 })
 afterEach(() => {
   cleanup()
@@ -250,20 +255,103 @@ describe('the chat menu and the earlier messages (AC6)', () => {
     expect(screen.queryByText(t.menu_unblock)).toBeNull()
   })
 
-  it('the earlier messages button shows only with earlier messages, calls onLoadEarlier, shows loading and a failed state', () => {
+  /** the observers the view makes, so a case can say what came into view */
+  function observers() {
+    const made: { see: (isIntersecting: boolean) => void; watched: Element[]; gone: boolean }[] = []
+    vi.stubGlobal('IntersectionObserver', class {
+      self: (typeof made)[number]
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        this.self = { see: (isIntersecting) => callback([{ isIntersecting }]), watched: [], gone: false }
+        made.push(this.self)
+      }
+      observe(element: Element) { this.self.watched.push(element) }
+      unobserve() {}
+      disconnect() { this.self.gone = true }
+    })
+    /** the observer that watches the place above the thread: it is the one whose element holds no message */
+    const top = () => made.filter((each) => !each.gone && each.watched[0]?.getAttribute('data-testid') === 'chat-earlier')
+    return { top }
+  }
+
+  it('[1235-EARLIER-AUTO] earlier messages load when the top of the thread comes into view, with no button to press', () => {
+    const { top } = observers()
     const onLoadEarlier = vi.fn()
-    const { unmount } = renderApp(<ChatThreadView {...props({ hasEarlier: false })} />)
+    renderApp(<ChatThreadView {...props({ hasEarlier: true, onLoadEarlier })} />)
     expect(screen.queryByRole('button', { name: t.earlier })).toBeNull()
-    unmount()
-    const second = renderApp(<ChatThreadView {...props({ hasEarlier: true, onLoadEarlier })} />)
+    expect(top()).toHaveLength(1)
+    top()[0].see(false)
+    expect(onLoadEarlier).not.toHaveBeenCalled()
+    top()[0].see(true)
+    expect(onLoadEarlier).toHaveBeenCalledTimes(1)
+    expect(top(), 'one sight of the top asks once').toHaveLength(0)
+  })
+
+  it('with no earlier message nothing watches the top, and while they load a status says so', () => {
+    const { top } = observers()
+    const first = renderApp(<ChatThreadView {...props({ hasEarlier: false })} />)
+    expect(top()).toHaveLength(0)
+    expect(screen.queryByTestId('chat-earlier')).toBeNull()
+    first.unmount()
+    renderApp(<ChatThreadView {...props({ hasEarlier: true, earlierState: 'loading' })} />)
+    expect(screen.getByRole('status').textContent).toBe(t.earlier_loading)
+    expect(top()).toHaveLength(0)
+  })
+
+  it('a failed read says so, asks again only on the button and never by itself', () => {
+    const { top } = observers()
+    const onLoadEarlier = vi.fn()
+    renderApp(<ChatThreadView {...props({ hasEarlier: true, earlierState: 'failed', onLoadEarlier })} />)
+    expect(screen.getByText(t.earlier_failed)).toBeTruthy()
+    expect(top()).toHaveLength(0)
     fireEvent.click(screen.getByRole('button', { name: t.earlier }))
     expect(onLoadEarlier).toHaveBeenCalledTimes(1)
-    second.unmount()
-    const third = renderApp(<ChatThreadView {...props({ hasEarlier: true, earlierState: 'loading' })} />)
-    expect(screen.getByRole('button', { name: t.earlier }).hasAttribute('data-loading')).toBe(true)
-    third.unmount()
-    renderApp(<ChatThreadView {...props({ hasEarlier: true, earlierState: 'failed' })} />)
-    expect(screen.getByText(t.earlier_failed)).toBeTruthy()
+  })
+
+  /** the providers of `renderApp` as a `wrapper`, so `rerender` keeps them */
+  const Providers = ({ children }: { children: React.ReactNode }) => (
+    <NextIntlClientProvider locale="en" messages={messages as never} timeZone="Europe/Tirane"><MantineProvider theme={theme} env="test">{children}</MantineProvider></NextIntlClientProvider>
+  )
+  const again = (node: React.ReactElement) => render(node, { wrapper: Providers })
+  /** puts a message `top` pixels down the screen, as jsdom lays nothing out */
+  const put = (node: Element, top: number) => { node.getBoundingClientRect = () => ({ top }) as DOMRect }
+  const OLDER = [text('m0', 'older', false), ...MESSAGES]
+
+  it('[1235-EARLIER-KEPT] messages put above are scrolled past, so the one read stays where it was, also after the person scrolled', () => {
+    const scrollBy = vi.fn()
+    vi.stubGlobal('scrollBy', scrollBy)
+    const { rerender } = again(<ChatThreadView {...props({ hasEarlier: true })} />)
+    const read = screen.getByText(XSS).closest('[data-own]')!.parentElement!
+    put(read, 120)
+    fireEvent.scroll(document)
+    put(read, 420)
+    rerender(<ChatThreadView {...props({ messages: OLDER })} />)
+    expect(scrollBy).toHaveBeenCalledTimes(1)
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: 300, behavior: 'instant' })
+  })
+
+  it('a newer message moves nothing that way', () => {
+    const scrollBy = vi.fn()
+    vi.stubGlobal('scrollBy', scrollBy)
+    const { rerender } = again(<ChatThreadView {...props()} />)
+    put(screen.getByText(XSS).closest('[data-own]')!.parentElement!, 300)
+    rerender(<ChatThreadView {...props({ messages: [...MESSAGES, text('m4', 'newer', false)] })} />)
+    expect(scrollBy).not.toHaveBeenCalled()
+  })
+
+  it('in a pane that scrolls, the pane is scrolled and not the window', () => {
+    const scrollBy = vi.fn()
+    vi.stubGlobal('scrollBy', scrollBy)
+    const { rerender } = again(<ChatThreadView {...props()} />)
+    const pane = screen.getByRole('button', { name: t.menu_label }).closest('.mantine-Stack-root') as HTMLElement
+    const inPane = vi.fn()
+    pane.style.overflowY = 'auto'
+    Object.defineProperty(pane, 'scrollHeight', { value: 900 })
+    Object.defineProperty(pane, 'clientHeight', { value: 400 })
+    pane.scrollBy = inPane
+    put(screen.getByText(XSS).closest('[data-own]')!.parentElement!, 200)
+    rerender(<ChatThreadView {...props({ messages: OLDER })} />)
+    expect(inPane).toHaveBeenLastCalledWith({ top: 200, behavior: 'instant' })
+    expect(scrollBy).not.toHaveBeenCalled()
   })
 
   it('the newest message is scrolled into view', () => {
@@ -278,28 +366,123 @@ describe('the chat menu and the earlier messages (AC6)', () => {
     expect(screen.getByRole('button', { name: t.send }).compareDocumentPosition(target)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
-  it('follows a newest message that grows after the scroll, as a link card does when it arrives, and watches no earlier one', () => {
-    const watched: { target: Element; report: () => void }[] = []
+  it('follows the thread when any message of it grows while the newest one is in view, and leaves it where it is when not', () => {
+    const sizes: { target: Element; report: () => void }[] = []
+    const views: { target: Element; report: (isIntersecting: boolean[]) => void }[] = []
+    const disconnected: string[] = []
     vi.stubGlobal('ResizeObserver', class {
       constructor(private readonly report: () => void) {}
-      observe(target: Element) { watched.push({ target, report: () => this.report() }) }
+      observe(target: Element) { sizes.push({ target, report: () => this.report() }) }
       unobserve() {}
-      disconnect() {}
+      disconnect() { disconnected.push('size') }
     })
-    renderApp(<ChatThreadView {...props()} />)
-    const ofMessages = watched.filter(({ target }) => target.querySelector('[data-own]'))
-    expect(ofMessages.map(({ target }) => target.textContent?.includes('line one')), 'one message is watched, the newest').toEqual([true])
-    const [newest] = ofMessages
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(private readonly report: (entries: { isIntersecting: boolean }[]) => void) {}
+      observe(target: Element) { views.push({ target, report: (values) => this.report(values.map((isIntersecting) => ({ isIntersecting }))) }) }
+      unobserve() {}
+      disconnect() { disconnected.push('view') }
+    })
+    const { unmount } = renderApp(<ChatThreadView {...props()} />)
+
+    // the observers of the messages: the autosize field of the composer may observe its own size
+    const ofMessages = sizes.filter(({ target }) => target.querySelector('[data-own]'))
+    expect(ofMessages.map(({ target }) => target.querySelectorAll('[data-own]').length), 'the watched element holds every message').toEqual([MESSAGES.length])
+    expect(views.map(({ target }) => [target.querySelectorAll('[data-own]').length, target.textContent?.includes('line one')]), 'the newest message is the one watched for being in view').toEqual([[1, true]])
+    const [thread] = ofMessages
+    const [newest] = views
     const grownTo = (height: number) => {
-      Object.defineProperty(newest.target, 'offsetHeight', { configurable: true, value: height })
-      newest.report()
+      Object.defineProperty(thread.target, 'offsetHeight', { configurable: true, value: height })
+      thread.report()
     }
     scroll.mockClear()
+    // in view from the start, before the observer has reported anything
     grownTo(209)
     expect(scroll).toHaveBeenCalledTimes(1)
+    expect(scroll.mock.contexts[0], 'the end of the thread is scrolled to').toBe(thread.target.parentElement?.lastElementChild)
     // the same height again, and a smaller one, move nothing
     grownTo(209)
     grownTo(100)
     expect(scroll).toHaveBeenCalledTimes(1)
+    // the person reads above: the newest message is out of view, and the last of the reported entries counts
+    newest.report([true, false])
+    grownTo(400)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    newest.report([false, true])
+    grownTo(500)
+    expect(scroll).toHaveBeenCalledTimes(2)
+    unmount()
+    expect(disconnected).toEqual(expect.arrayContaining(['size', 'view']))
+  })
+
+  /** says whether the newest message is in view, through the observer that watches it now */
+  function newestInView() {
+    const made: ((isIntersecting: boolean) => void)[] = []
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(private readonly report: (entries: { isIntersecting: boolean }[]) => void) {}
+      observe(target: Element) { if (target.querySelector('[data-own]')) made.push((isIntersecting) => this.report([{ isIntersecting }])) }
+      unobserve() {}
+      disconnect() {}
+    })
+    return (isIntersecting: boolean) => act(() => made[made.length - 1](isIntersecting))
+  }
+  const newer = (id: string, mine: boolean) => [...MESSAGES, text(id, `newer ${id}`, mine)]
+  const offer = () => screen.queryByRole('button', { name: t.new_messages })
+
+  it('[1235-NEW-BELOW] a message of the other side that arrives while the person reads above moves nothing and is offered by a button (owner, 2026-12-22)', () => {
+    const see = newestInView()
+    const { rerender, container } = again(<ChatThreadView {...props()} />)
+    see(false)
+    expect(offer(), 'reading above with nothing new offers nothing').toBeNull()
+    const region = container.querySelector('[aria-live="polite"]')
+    expect(region, 'the live region is there before the button').not.toBeNull()
+    scroll.mockClear()
+    rerender(<ChatThreadView {...props({ messages: newer('m4', false) })} />)
+    see(false)
+    expect(scroll).not.toHaveBeenCalled()
+    expect(region?.contains(offer())).toBe(true)
+    fireEvent.click(offer()!)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(document.activeElement?.textContent, 'the focus goes to the newest message').toContain('newer m4')
+    see(true)
+    expect(offer()).toBeNull()
+    see(false)
+    expect(offer(), 'seen once, it is not offered again').toBeNull()
+  })
+
+  it('[1235-SCROLL-DOWN] while the newest message is out of view a button with a down arrow takes the person to it, beside the button of new messages (owner, 2026-12-22)', () => {
+    const see = newestInView()
+    const { rerender, container } = again(<ChatThreadView {...props()} />)
+    const down = () => screen.queryByRole('button', { name: t.scroll_to_newest })
+    see(true)
+    expect(down(), 'at the end there is nothing to scroll to').toBeNull()
+    see(false)
+    expect(down()).not.toBeNull()
+    expect(container.querySelector('[aria-live="polite"]')?.contains(down()), 'scrolling up announces nothing').toBe(false)
+    expect(offer()).toBeNull()
+    rerender(<ChatThreadView {...props({ messages: newer('m4', false) })} />)
+    see(false)
+    expect([down() !== null, offer() !== null], 'a new message adds its button and takes none away').toEqual([true, true])
+    scroll.mockClear()
+    fireEvent.click(down()!)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(document.activeElement?.textContent).toContain('newer m4')
+    see(true)
+    expect([down(), offer()]).toEqual([null, null])
+  })
+
+  it('[1235-NEW-FOLLOWED] a person at the end, and one who sends a message from above, are taken to the end with no button', () => {
+    const see = newestInView()
+    const { rerender } = again(<ChatThreadView {...props()} />)
+    see(true)
+    scroll.mockClear()
+    rerender(<ChatThreadView {...props({ messages: newer('m4', false) })} />)
+    see(true)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(offer()).toBeNull()
+    see(false)
+    rerender(<ChatThreadView {...props({ messages: newer('m5', true) })} />)
+    expect(scroll).toHaveBeenCalledTimes(2)
+    see(false)
+    expect(offer()).toBeNull()
   })
 })

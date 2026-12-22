@@ -18,6 +18,11 @@ export interface MantineListDetailPatternProps {
   backLabel: string
   /** Called by the Back button. */
   onBack: () => void
+  /**
+   * `true` takes the height the page gives (a column `Flex` with a definite height from 640px, a minimum height below it) instead of the bounded 70dvh, and makes the pane a column, so
+   * what it shows can stand at its bottom (Task 1235 R3-9, the open chat). Default `false`.
+   */
+  fill?: boolean
 }
 
 /**
@@ -29,30 +34,33 @@ export interface MantineListDetailPatternProps {
  * layout on every width: no media-query hook, no first render in the wide layout, no layout shift on a phone. Both columns are always in the markup; the one that
  * does not apply below 640px is `display: none` there, and so is out of the focus order and the accessibility tree.
  */
-export function MantineListDetailPattern({ list, detail, hasSelection, listWidth, backLabel, onBack }: MantineListDetailPatternProps) {
+export function MantineListDetailPattern({ list, detail, hasSelection, listWidth, backLabel, onBack, fill = false }: MantineListDetailPatternProps) {
   const theme = useMantineTheme()
+  const bounded = fill ? undefined : { sm: '70dvh' }
+  // a `Stack` is a column flex box with no rules of its own; unfilled, the pane stays the plain block it was
+  const Pane = fill ? Stack : Box
 
   return (
-    <Flex direction={{ base: 'column', sm: 'row' }} align={{ sm: 'flex-start' }} gap="lg" wrap="nowrap">
+    <Flex direction={{ base: 'column', sm: 'row' }} align={{ sm: fill ? 'stretch' : 'flex-start' }} gap="lg" wrap="nowrap" flex={fill ? { base: '1 0 auto', sm: '1 1 0%' } : undefined} mih={fill ? { sm: 0 } : undefined}>
       <Box
         display={{ base: hasSelection ? 'none' : 'block', sm: 'block' }}
         w={{ sm: listWidth }}
         maw={{ sm: '50%' }}
         miw={0}
-        mah={{ sm: '70dvh' }}
+        mah={bounded}
         flex={{ sm: '0 0 auto' }}
         className={classes.scroll}
       >
         {list}
       </Box>
-      <Box
-        display={{ base: hasSelection ? 'block' : 'none', sm: 'block' }}
-        flex={{ sm: '1 1 0%' }}
+      <Pane
+        display={{ base: hasSelection ? (fill ? 'flex' : 'block') : 'none', sm: fill ? 'flex' : 'block' }}
+        flex={{ base: fill ? '1 0 auto' : undefined, sm: '1 1 0%' }}
         miw={0}
-        mah={{ sm: '70dvh' }}
+        mah={bounded}
         className={classes.scroll}
       >
-        <Stack gap="md" align="stretch">
+        <Stack gap="md" align="stretch" flex={fill ? '1 0 auto' : undefined}>
           {hasSelection && (
             <Button
               hiddenFrom="sm"
@@ -66,7 +74,7 @@ export function MantineListDetailPattern({ list, detail, hasSelection, listWidth
           )}
           {detail}
         </Stack>
-      </Box>
+      </Pane>
     </Flex>
   )
 }

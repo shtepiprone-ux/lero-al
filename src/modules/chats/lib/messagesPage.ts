@@ -49,6 +49,10 @@ export type MessagesPageData =
       /** `?chat=` was given, valid or not: below 640px the pane shows, and with no `selected` it says "not found" */
       chatGiven: boolean
       selected: SelectedChat | null
+      /** the unread chats of the archive, for the `Archive` button of the messages page; 0 on the archive page and when the count cannot be read */
+      archiveUnread: number
+      /** the instant the page's "… ago" times are counted from, by the server and the browser alike: the server's now, or the newest time shown when the database's clock runs ahead */
+      readAt: string
     }
 
 interface InboxRow {
@@ -118,6 +122,7 @@ function searchOf(raw: unknown): string {
  * Reads what `/<locale>/messages` and `/<locale>/messages/archive` show (Task 1235), with the viewer's own session only, so row-level security decides every row (OWASP Multi_Tenant_Security: no
  * RLS-bypassing role on a request path of one person's data). The list is one call of `chat_inbox` for the box (30 rows a page); `chat` is sent only when it is a UUID, and then that chat alone is read,
  * from any box, with its newest messages and their files. A malformed or unknown chat is "given but not found", never a row. A failed read of the list, the chat or the messages is the error state.
+ * On the messages page `chat_unread_archive_count` gives the number of unread chats of the archive (R3-3).
  */
 export async function loadMessagesPage(input: { box: 'active' | 'archive'; chat?: unknown; q?: unknown; page?: unknown; viewerId: string }): Promise<MessagesPageData> {
   const page = pageOf(input.page)
@@ -130,13 +135,17 @@ export async function loadMessagesPage(input: { box: 'active' | 'archive'; chat?
   if (listRead.error || !Array.isArray(listRead.data)) return { failed: true }
   const rows = listRead.data as InboxRow[]
 
+  // the number only decorates a button, so a failed read shows none and leaves the page as it is
+  const countRead = input.box === 'active' ? await db.rpc('chat_unread_archive_count') : null
+  const archiveUnread = countRead && !countRead.error && typeof countRead.data === 'number' ? countRead.data : 0
+
   let selected: SelectedChat | null = null
   if (chatId) {
     const chatRead = await db.rpc('chat_inbox', { p_box: null, p_search: null, p_chat: chatId, p_limit: 1, p_offset: 0 })
     if (chatRead.error || !Array.isArray(chatRead.data)) return { failed: true }
     const row = (chatRead.data as InboxRow[])[0]
     if (row) {
-      const messageRead = await db.from('chat_messages').select(MESSAGE_COLUMNS).eq('chat_id', chatId).order('created_at', { ascending: false }).limit(MESSAGES_PER_READ + 1)
+      const messageRead = await db.from('chat_messages').select(MESSAGE_COLUMNS).eq('chat_id', chatId).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(MESSAGES_PER_READ + 1)
       if (messageRead.error || !Array.isArray(messageRead.data)) return { failed: true }
       // the client has no generated types, so it guesses a list for the embedded file; the database gives one object (`MessageRow`)
       const newestFirst = messageRead.data as unknown as MessageRow[]
@@ -150,15 +159,20 @@ export async function loadMessagesPage(input: { box: 'active' | 'archive'; chat?
     }
   }
 
+  const chats = rows.map(chatItemOf)
+  const shown = [...chats.map((chat) => chat.lastActivityAt), ...(selected?.messages.map((message) => message.createdAt) ?? [])]
+
   return {
     failed: false,
     box: input.box,
-    chats: rows.map(chatItemOf),
+    chats,
+    readAt: new Date(Math.max(Date.now(), ...shown.map((time) => Date.parse(time)))).toISOString(),
     total: rows.length > 0 ? Number(rows[0].total) : 0,
     page,
     perPage: CHATS_PER_PAGE,
     search,
     chatGiven,
     selected,
+    archiveUnread,
   }
 }

@@ -8,8 +8,8 @@ import { createClient } from '@/lib/supabase/client'
 import { archiveChat, blockChat, markChatRead, markChatUnread, unarchiveChat, unblockChat } from '../actions/chatState'
 import { sendChatMessage } from '../actions/sendChatMessage'
 import { useChatLive } from '../hooks/useChatLive'
-import { MESSAGE_COLUMNS, MESSAGES_PER_READ, messageItemOf, type ChatMessageItem, type MessageRow } from '../lib/chatMessages'
-import { dispatchChatsChanged } from '../lib/chatsChanged'
+import { MESSAGES_PER_READ, earlierMessages, messageItemOf, type ChatMessageItem, type MessageRow } from '../lib/chatMessages'
+import { dispatchChatsChanged, holdOpenChat } from '../lib/chatsChanged'
 import { previewUrlOf } from '../lib/messageLinks'
 import { messagesHref } from '../lib/messagesHref'
 import type { MessagesPageData, SelectedChat } from '../lib/messagesPage'
@@ -30,7 +30,7 @@ const STATE_ACTIONS = {
  * The open chat with its state and its calls (Task 1235). It is mounted per chat (`key`), so the draft, the errors and the earlier messages of one chat never reach the next.
  * The server's newest messages come as a prop and follow `router.refresh()`; the earlier ones the person asked for are kept here and read through the browser client under row security.
  */
-function Thread({ selected, viewerId, listHref }: { selected: SelectedChat; viewerId: string; listHref: string }) {
+function Thread({ selected, viewerId, listHref, readAt }: { selected: SelectedChat; viewerId: string; listHref: string; readAt: string }) {
   const t = useTranslations('chats')
   const router = useRouter()
   const { chat, notice } = selected
@@ -41,6 +41,19 @@ function Thread({ selected, viewerId, listHref }: { selected: SelectedChat; view
   const [earlierMore, setEarlierMore] = useState<boolean | null>(null)
   const [earlierState, setEarlierState] = useState<'idle' | 'loading' | 'failed'>('idle')
   const markedFor = useRef<string | null>(null)
+
+  // The server's newest messages are a window of a fixed size: what leaves it as newer ones arrive is kept with the earlier ones, so the thread never loses a message it showed.
+  // With none of the old window left, more arrived than one window holds: what lies between is not here, so the thread starts again from the new window and no hole stands in it.
+  const [newest, setNewest] = useState(selected.messages)
+  if (newest !== selected.messages) {
+    const now = new Set(selected.messages.map((message) => message.id))
+    const left = newest.filter((message) => !now.has(message.id))
+    setNewest(selected.messages)
+    if (newest.length > 0 && left.length === newest.length) {
+      setEarlier([])
+      setEarlierMore(null)
+    } else if (left.length > 0) setEarlier((previous) => [...previous, ...left])
+  }
 
   const newestId = selected.messages.length > 0 ? selected.messages[selected.messages.length - 1].id : null
   const messages = useMemo(() => {
@@ -55,16 +68,24 @@ function Thread({ selected, viewerId, listHref }: { selected: SelectedChat; view
     if (markedFor.current === key) return
     markedFor.current = key
     const forget = () => { if (markedFor.current === key) markedFor.current = null }
+    // the header asks again after either answer: it skipped this chat's messages while the mark was on its way
+    const failed = () => { forget(); dispatchChatsChanged() }
     markChatRead(chat.id).then((answer) => {
       if ('ok' in answer) {
         dispatchChatsChanged()
         router.refresh()
-      } else forget()
-    }, forget)
+      } else failed()
+    }, failed)
   }, [chat.id, chat.unread, newestId, router])
 
-  // A message of the other side comes into the open chat at once (S7): the page's data is read again.
-  useChatLive(chat.id, () => router.refresh())
+  // While the chat is on the screen the header does not count its new messages; when it is left, the count is asked again.
+  useEffect(() => {
+    const release = holdOpenChat(chat.id)
+    return () => {
+      release()
+      dispatchChatsChanged()
+    }
+  }, [chat.id])
 
   async function send() {
     const body = draft.trim()
@@ -117,13 +138,7 @@ function Thread({ selected, viewerId, listHref }: { selected: SelectedChat; view
     if (!oldest || earlierState === 'loading') return
     setEarlierState('loading')
     try {
-      const { data, error } = await createClient()
-        .from('chat_messages')
-        .select(MESSAGE_COLUMNS)
-        .eq('chat_id', chat.id)
-        .lt('created_at', oldest.createdAt)
-        .order('created_at', { ascending: false })
-        .limit(MESSAGES_PER_READ + 1)
+      const { data, error } = await earlierMessages(createClient(), chat.id, oldest)
       if (error || !Array.isArray(data)) {
         setEarlierState('failed')
         return
@@ -141,6 +156,7 @@ function Thread({ selected, viewerId, listHref }: { selected: SelectedChat; view
     <ChatThreadView
       chat={chat}
       notice={notice}
+      now={readAt}
       messages={messages}
       hasEarlier={earlierMore ?? selected.hasEarlier}
       earlierState={earlierState}
@@ -162,6 +178,10 @@ function Thread({ selected, viewerId, listHref }: { selected: SelectedChat; view
 
 /** The client of `/<locale>/messages` and `/<locale>/messages/archive` (Task 1235): hands the server's data to the page view and builds the open chat's pane. */
 export function MessagesPageClient({ box, locale, viewerId, data }: { box: 'active' | 'archive'; locale: string; viewerId: string; data: MessagesPageData }) {
+  const router = useRouter()
+  // A message of any chat of the person reads the page's data again (S7, R3-11): it comes into the open chat at once, and its chat, or a new one, takes its place at the top of the list.
+  useChatLive(viewerId, () => router.refresh())
+
   if (data.failed) {
     return <MessagesPageView box={box} failed chats={[]} total={0} page={1} perPage={30} search="" chatGiven={false} selectedId={null} thread={null} />
   }
@@ -177,8 +197,10 @@ export function MessagesPageClient({ box, locale, viewerId, data }: { box: 'acti
       perPage={data.perPage}
       search={data.search}
       chatGiven={data.chatGiven}
+      archiveUnread={data.archiveUnread}
+      now={data.readAt}
       selectedId={data.selected?.chat.id ?? null}
-      thread={data.selected ? <Thread key={data.selected.chat.id} selected={data.selected} viewerId={viewerId} listHref={listHref} /> : null}
+      thread={data.selected ? <Thread key={data.selected.chat.id} selected={data.selected} viewerId={viewerId} listHref={listHref} readAt={data.readAt} /> : null}
     />
   )
 }

@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import { within } from 'storybook/test'
 import { MantineLinkPreviewCard } from '@/design-system/mantine/patterns/MantineLinkPreviewCard'
 import { ChatThreadView, type ChatThreadViewProps } from '@/modules/chats/components/ChatThreadView'
 import { chatItem, chatMessages } from '../../fixtures/chats.fixture'
@@ -65,10 +66,35 @@ export const WithLink: Story = stateOf((locale) => ({
 }))
 /** the other side is an agent with a company */
 export const WithCompany: Story = stateOf((locale) => ({ chat: chatItem(locale, { partnerCompany: storyT(locale, 'storybook.chats.company') }) }))
-/** earlier messages exist: the button above the first message */
+/** earlier messages exist: they load when the top of the thread comes into view, so nothing is pressed */
 export const WithEarlier: Story = stateOf(() => ({ hasEarlier: true }))
 export const EarlierLoading: Story = stateOf(() => ({ hasEarlier: true, earlierState: 'loading' }))
 export const EarlierFailed: Story = stateOf(() => ({ hasEarlier: true, earlierState: 'failed' }))
+/** the other side writes once, while the person reads at the top: the Story's "read earlier" brings no earlier message but this newer one */
+function WritingHarness({ locale }: { locale: string }) {
+  const [older, incoming] = chatMessages(locale)
+  const [messages, setMessages] = useState(() => Array.from({ length: 24 }, (_, at) => ({ ...(at % 2 ? incoming : older), id: `n${at}` })))
+  // the first message is the other side's, so its copy is what that side writes
+  const write = useCallback(() => {
+    setTimeout(() => setMessages((now) => (now.some((each) => each.id === 'new') ? now : [...now, { ...now[0], id: 'new' }])), 200)
+  }, [])
+  return (
+    <Harness chat={chatItem(locale)} notice={null} messages={messages} hasEarlier earlierState="idle" sending={false} sendError={null} onSend={() => {}} onPickFile={() => {}} onLoadEarlier={write} onAction={() => {}} />
+  )
+}
+/** a message arrives while the person reads above: the thread stays where it is and a button offers the new message */
+export const NewMessageBelow: Story = {
+  render: (_args, context) => (
+    <MantineStoryShell>
+      <WritingHarness locale={localeOf(context?.globals)} />
+    </MantineStoryShell>
+  ),
+  play: async ({ canvasElement, globals }) => {
+    canvasElement.querySelector('[data-own]')?.scrollIntoView({ block: 'center' })
+    await within(canvasElement).findByRole('button', { name: storyT(localeOf(globals), 'chats.new_messages') }, { timeout: 5000 })
+    await within(canvasElement).findByRole('button', { name: storyT(localeOf(globals), 'chats.scroll_to_newest') })
+  },
+}
 /** a message is being sent */
 export const Sending: Story = stateOf(() => ({ sending: true, initialDraft: '…' }))
 /** a failed send keeps the text and names what to do */

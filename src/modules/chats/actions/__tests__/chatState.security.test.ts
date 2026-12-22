@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => {
   type Failure = { code?: string; message?: string } | null
   type Answer = { data: unknown; error: Failure }
-  type Call = { table: string; op: 'select' | 'insert' | 'update' | 'upsert'; payload?: unknown; options?: unknown; filters: [string, unknown][] }
+  type Call = { table: string; op: 'select' | 'insert' | 'update' | 'upsert'; payload?: unknown; options?: unknown; filters: [string, unknown][]; columns?: unknown; order?: unknown[]; limit?: number }
   const state = {
     viewer: { ok: false, reason: 'unauthenticated' } as { ok: true; userId: string; role: string } | { ok: false; reason: 'unauthenticated' | 'lookup_failed' },
     created: 0,
@@ -26,7 +26,9 @@ const h = vi.hoisted(() => {
       return Promise.resolve(state.answer(call))
     }
     const chain: Record<string, unknown> = {
-      select: () => chain,
+      select: (columns: unknown) => { if (call.op === 'select') call.columns = columns; return chain },
+      order: (column: string, options: unknown) => { call.order = [column, options]; return chain },
+      limit: (count: number) => { call.limit = count; return chain },
       insert: (payload: unknown) => { call.op = 'insert'; call.payload = payload; return chain },
       update: (payload: unknown) => { call.op = 'update'; call.payload = payload; return chain },
       upsert: (payload: unknown, options: unknown) => { call.op = 'upsert'; call.payload = payload; call.options = options; return chain },
@@ -115,8 +117,12 @@ describe('SEC-1234-STATE-DENY', () => {
 describe('SEC-1234-STATE-ALLOW', () => {
   it.each(READ_STATE)('[SEC-1234-STATE-ALLOW] %s: makes the viewer\'s read row, then updates it by chat and viewer', async (name) => {
     expect(await withExtra(ACTIONS[name], CHAT, OTHER)).toEqual({ ok: true })
-    const [made, changed] = h.state.calls
-    expect(h.state.calls).toHaveLength(2)
+    // `markChatRead` and `archiveChat` first read the time of the chat's newest message (Task 1235 R3-2); `markChatUnread` and `unarchiveChat` read nothing
+    const reads = h.state.calls.filter((call) => call.table === 'chat_messages')
+    expect(reads.map((call) => [call.op, call.filters])).toEqual(name === 'markChatRead' || name === 'archiveChat' ? [['select', [['chat_id', CHAT]]]] : [])
+    const written = h.state.calls.filter((call) => call.table !== 'chat_messages')
+    const [made, changed] = written
+    expect(written).toHaveLength(2)
     expect(made).toMatchObject({ table: 'chat_reads', op: 'upsert', payload: { chat_id: CHAT, user_id: VIEWER } })
     expect(made.options).toMatchObject({ onConflict: 'chat_id,user_id', ignoreDuplicates: true })
     expect(changed).toMatchObject({ table: 'chat_reads', op: 'update' })
@@ -139,6 +145,24 @@ describe('SEC-1234-STATE-ALLOW', () => {
     expect(Object.keys(archived)).toEqual(['archived_at'])
     expect(Number.isNaN(Date.parse(String(archived.archived_at)))).toBe(false)
     expect(await written('unarchiveChat')).toEqual({ archived_at: null })
+  })
+
+  // Task 1235 R3-2: a message is unread when it is later than `last_read_at`, a chat is archived when `archived_at` is not earlier than its newest message; both are the database's clock.
+  // The value written is the database's own string with its microseconds, so this server's clock, behind or ahead, decides nothing.
+  const NEWEST = '2026-12-22T10:22:05.797123+00:00'
+  const hasMessage = (call: { table: string; op: string }) => (call.table === 'chat_messages' ? { data: { created_at: NEWEST }, error: null } : changes(call))
+
+  it.each([['markChatRead', 'last_read_at'], ['archiveChat', 'archived_at']] as const)('[1235-READ-CLOCK-ALLOW] %s writes the time of the chat\'s newest message as the database gave it', async (name, column) => {
+    h.state.answer = hasMessage
+    expect(await ACTIONS[name](CHAT)).toEqual({ ok: true })
+    expect((h.state.calls.find((call) => call.op === 'update')!.payload as Record<string, unknown>)[column]).toBe(NEWEST)
+    expect(h.state.calls[0]).toMatchObject({ table: 'chat_messages', op: 'select', columns: 'created_at', filters: [['chat_id', CHAT]], order: ['created_at', { ascending: false }], limit: 1 })
+  })
+
+  it.each(['markChatRead', 'archiveChat'] as const)('[1235-READ-CLOCK-DENY] %s: a newest message that cannot be read writes nothing', async (name) => {
+    h.state.answer = (call) => (call.table === 'chat_messages' ? { data: null, error: { code: 'XX000', message: 'MARKER-DB-MESSAGE' } } : changes(call))
+    expect(await ACTIONS[name](CHAT)).toEqual({ error: 'save_failed' })
+    expect(h.state.calls.filter((call) => call.table === 'chat_reads')).toEqual([])
   })
 
   it('[SEC-1234-STATE-ALLOW] blockChat writes only blocked_by = the viewer of the one chat, and touches no read row', async () => {

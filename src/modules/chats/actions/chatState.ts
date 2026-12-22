@@ -48,13 +48,28 @@ async function writeBlock({ db, userId, chatId }: Started, block: boolean): Prom
   return Array.isArray(changed.data) && changed.data.length > 0 ? { ok: true } : { error: 'forbidden' }
 }
 
+/**
+ * The time of the chat's newest message as the database wrote it (Task 1235 R3-2). A message is unread when it is later than `last_read_at`, and a chat stays archived while
+ * `archived_at` is not earlier than its newest message, so both take the database's clock: this server's clock may run behind it, and a message read at once then stayed unread.
+ * The database's string is passed on with its microseconds. A chat with no message, or one the viewer is not a side of (row-level security answers no row), has no such time: the
+ * app's time is written then, and the policy of `chat_reads` refuses a viewer who is no side.
+ */
+async function newestMessageTime({ db, chatId }: Started): Promise<{ at: string } | { refused: Answer }> {
+  const newest = await db.from('chat_messages').select('created_at').eq('chat_id', chatId).order('created_at', { ascending: false }).limit(1).maybeSingle()
+  if (newest.error) return { refused: { error: chatErrorOf(newest.error) } }
+  const at = (newest.data as { created_at?: unknown } | null)?.created_at
+  return { at: typeof at === 'string' ? at : new Date().toISOString() }
+}
+
 // Each action below calls `begin` itself, so the session check is visible in the action (the scanner of `serverEntryGuards.test.ts` reads one level of helper).
 
-/** the chat is read now: the time of reading is set and a mark "unread" is cleared (O1234-10: the yellow dot goes when the chat is opened) */
+/** the chat is read up to its newest message, and a mark "unread" is cleared (O1234-10: the yellow dot goes when the chat is opened) */
 export async function markChatRead(chatId: string): Promise<Answer> {
   const start = await begin(chatId)
   if ('refused' in start) return start.refused
-  return writeReadState(start, { last_read_at: new Date().toISOString(), marked_unread: false })
+  const newest = await newestMessageTime(start)
+  if ('refused' in newest) return newest.refused
+  return writeReadState(start, { last_read_at: newest.at, marked_unread: false })
 }
 
 /** the viewer marks the chat unread (O1234-10): the dot shows as for a new chat until it is opened */
@@ -68,7 +83,9 @@ export async function markChatUnread(chatId: string): Promise<Answer> {
 export async function archiveChat(chatId: string): Promise<Answer> {
   const start = await begin(chatId)
   if ('refused' in start) return start.refused
-  return writeReadState(start, { archived_at: new Date().toISOString() })
+  const newest = await newestMessageTime(start)
+  if ('refused' in newest) return newest.refused
+  return writeReadState(start, { archived_at: newest.at })
 }
 
 /** the viewer takes the chat out of their archive */

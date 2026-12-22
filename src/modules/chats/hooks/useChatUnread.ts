@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useResetOnChange } from '@/hooks/useStateFromProp'
-import { CHATS_CHANGED_EVENT } from '../lib/chatsChanged'
+import { CHATS_CHANGED_EVENT, isOpenChat } from '../lib/chatsChanged'
 
 /**
  * The number of the person's unread chats, for the header icon (Task 1235). `userId` is the live session's id, passed by the caller (`null` is signed out: 0, no query, no channel).
@@ -50,7 +50,10 @@ export function useChatUnread(userId: string | null): number {
       if (cancelled) return
       channel = supabase
         .channel(`chat-unread:user:${userId}`)
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, () => { void read(userId) })
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, (payload: { new?: { chat_id?: unknown } }) => {
+          // a message of the chat on the screen is being read: counting it here would light the icon until the page's mark lands
+          if (!isOpenChat(payload?.new?.chat_id)) void read(userId)
+        })
         .subscribe()
     }
     void join()

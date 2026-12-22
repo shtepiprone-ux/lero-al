@@ -3,7 +3,7 @@
  *  - a row shows the listing title, the other side's name, the last message (own ones with "You:", a file as "File") and its age; an unread chat has weight 500 and a dot with a label, never the colour alone;
  *  - a deleted account shows the fixed label; the active row is marked `aria-current`;
  *  - the states: failed (error), no chats, an empty archive, no result of a search, no chat chosen (`Choose a chat`), a chat that is not found;
- *  - the heading action opens the other box: `Archive` on the messages page, `Messages` on the archive page;
+ *  - the heading action opens the other box: `Archive` on the messages page, `Messages` on the archive page; `Archive` carries the number of unread chats of the archive (R3-3);
  *  - the search field has a visible label, submits to the address with `q`, and paging keeps `q` (the address is the state of the page).
  */
 import React from 'react'
@@ -96,6 +96,14 @@ describe('the rows (AC9)', () => {
     expect(within(read).queryByLabelText(t.unread_label)).toBeNull()
   })
 
+  it('the row of the chat that is open has no unread mark, though the server still calls it unread', () => {
+    renderApp(view({ selectedId: B, chatGiven: true, thread: <div data-testid="thread" /> }))
+    const open = screen.getByRole('link', { name: /Villa by the sea/, hidden: true })
+    expect(within(open).queryByRole('img', { name: t.unread_label, hidden: true })).toBeNull()
+    const title = within(open).getByText('Villa by the sea')
+    expect(title.getAttribute('data-fw') ?? getComputedStyle(title).fontWeight).not.toMatch(/500/)
+  })
+
   it('the open chat is marked aria-current', () => {
     renderApp(view({ selectedId: A, chatGiven: true, thread: <div data-testid="thread" /> }))
     // jsdom has no media queries: with a chat open the list column carries its below-640px `display: none`, so the rows are asked for with `hidden`
@@ -175,6 +183,24 @@ describe('the heading, the search and the pages (AC9)', () => {
     expect(nav.push).toHaveBeenCalledWith('/en/messages')
   })
 
+  it('unread chats in the archive: the `Archive` action shows their number, and its name says it', () => {
+    renderApp(view({ archiveUnread: 2 }))
+    const action = screen.getByRole('button', { name: 'Archive, 2 unread' })
+    expect(action.textContent).toBe(`${t.open_archive}2`)
+    fireEvent.click(action)
+    expect(nav.push).toHaveBeenCalledWith('/en/messages/archive')
+  })
+
+  it.each([
+    ['none unread in the archive', { archiveUnread: 0 }, 'open_archive'],
+    ['the archive page itself', { box: 'archive' as const, archiveUnread: 2 }, 'open_messages'],
+  ])('%s: the action shows its label alone', (_name, props, key) => {
+    renderApp(view(props))
+    const action = screen.getByRole('button', { name: t[key] })
+    expect(action.textContent).toBe(t[key])
+    expect(action.getAttribute('aria-label')).toBeNull()
+  })
+
   it('the search field has a visible label and submits `q` to the address of the box, back on page 1', () => {
     renderApp(view({ page: 3, total: 100 }))
     const field = screen.getByLabelText(t.search_label)
@@ -203,6 +229,16 @@ describe('the heading, the search and the pages (AC9)', () => {
     renderApp(view({ total: 61, search: 'ab' }))
     fireEvent.click(screen.getByRole('button', { name: messages.common.aria_next_page }))
     expect(nav.push).toHaveBeenCalledWith('/en/messages?q=ab&page=2')
+  })
+
+  it('[1235-PAGE-FILL] the pane of an open chat takes the height of the page, a column; without an open chat it is the plain pane', () => {
+    // the pane is the box around the pattern's own column: a Mantine `Stack` when filled
+    const pane = (testId: string) => screen.getByTestId(testId).parentElement!.parentElement!
+    renderApp(view({ selectedId: A, chatGiven: true, thread: <div data-testid="thread" /> }))
+    expect(pane('thread').classList.contains('mantine-Stack-root')).toBe(true)
+    cleanup()
+    renderApp(view({ chatGiven: true }))
+    expect(pane('chat-pane').classList.contains('mantine-Stack-root')).toBe(false)
   })
 
   it('one page of rows shows no pagination', () => {

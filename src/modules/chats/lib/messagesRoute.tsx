@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
-import { Box } from '@mantine/core'
+import { Box, Flex } from '@mantine/core'
+import { theme } from '@/design-system/mantine/theme'
 import { MantineEmptyLoadingErrorState } from '@/design-system/mantine/patterns/MantineEmptyLoadingErrorState'
 import { MantinePageHeaderWithActions } from '@/design-system/mantine/patterns/MantinePageHeaderWithActions'
 import type { requireViewer } from '@/lib/auth/requireViewer'
@@ -34,5 +35,14 @@ export async function renderMessagesPage(input: { locale: string; box: 'active' 
   const data = await loadMessagesPage({ box, chat: searchParams.chat, q: searchParams.q, page: searchParams.page, viewerId: viewer.userId })
   if (!data.failed && data.chats.length === 0 && data.page > 1) redirect(messagesHref(locale, box, { q: data.search }))
 
-  return frame(<MessagesPageClient box={box} locale={locale} viewerId={viewer.userId} data={data} />)
+  const page = <MessagesPageClient box={box} locale={locale} viewerId={viewer.userId} data={data} />
+  if (data.failed || !data.selected) return frame(page)
+
+  // An open chat takes the whole screen under the site header, so the composer is at its bottom (owner, 2026-12-22). Below 640px it is a minimum: the page itself scrolls a long thread.
+  const screen = `calc(100dvh - ${theme.other!.boxSize!.mainViewportOffset})`
+  return (
+    <Flex className="container-wide" direction="column" pt="xl" pb="md" mih={screen} h={{ sm: screen }}>
+      {page}
+    </Flex>
+  )
 }

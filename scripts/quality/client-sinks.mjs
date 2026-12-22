@@ -45,8 +45,6 @@ export const REVIEWED = [
     why: 'the template preview renders in <iframe sandbox="">: no script, no same-origin access, no form submission' },
   { file: 'src/modules/cms/components/CmsPageView.tsx', line: '__html: sanitizeCmsHtml(', rule: 'K8',
     why: 'the CMS body passes through sanitizeCmsHtml (sanitize-html, allow-listed tags, attributes and schemes) in the same expression' },
-  { file: 'src/modules/listings/components/SimilarListings.tsx', line: 'dangerouslySetInnerHTML={{', rule: 'K8',
-    why: 'a speculation-rules script whose JSON jsonForScript builds from internal listing paths and escapes for a script element' },
   { file: 'src/components/layout/Header.tsx', line: 'router.push(target)', rule: 'K7', why: 'resolvePostSignOutPath returns only /<locale> or null' },
   { file: 'src/components/layout/Header.tsx', line: 'router.push(path)', rule: 'K7', why: 'HeaderView passes the paths of its own navigation items' },
   { file: 'src/hooks/useUnsavedChangesGuard.ts', line: 'router.push(href)', rule: 'K7', why: 'href is the in-app destination the guard intercepted (callers pass literal internal paths)' },

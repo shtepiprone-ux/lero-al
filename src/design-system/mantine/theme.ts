@@ -1379,8 +1379,11 @@ export const theme = createTheme({
     // (`border-2 border-primary`). The card keeps its 1px border (now primary: Paper's `withBorder` colour is its own, so `borderColor` is set here) and the rest of the frame is an outline of the
     // difference (`selectedCard` − `hairline`, 1px) drawn outside it, so a selected card and the others have the same size and a row of cards stays aligned. A card without the variant keeps the
     // flat border above.
+    // Task 1242 Revision 1 (R1-4): every card takes Mantine's focus ring class. `Paper`, the card's root, sets `outline: 0`, which hid the ring of a card that is a link or takes focus; the class
+    // draws it on `:focus-visible` only, so a card that takes no focus does not change.
     Card: {
       defaultProps: { radius: '2xl', padding: 'lg' },
+      classNames: { root: 'mantine-focus-auto' },
       styles: (theme: MantineTheme, props: { variant?: string }) => ({
         root: props.variant === 'selected'
           ? {

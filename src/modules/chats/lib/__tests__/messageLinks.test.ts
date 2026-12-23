@@ -34,6 +34,16 @@ describe('messageParts', () => {
     messageParts(`https://a.example/${')'.repeat(3980)}`)
     expect(performance.now() - started).toBeLessThan(1000)
   })
+
+  it.each([
+    ['one kind', ')'.repeat(200_000)],
+    ['three kinds in turn', ')]}'.repeat(66_667)],
+  ])('an address followed by 200 000 closing brackets of %s is cut in less than a second', (_name, tail) => {
+    const started = performance.now()
+    const parts = messageParts(`https://a.example/${tail}`)
+    expect(performance.now() - started).toBeLessThan(1000)
+    expect(parts.map((part) => part.text)).toEqual(['https://a.example/', tail])
+  })
 })
 
 describe('previewUrlOf', () => {

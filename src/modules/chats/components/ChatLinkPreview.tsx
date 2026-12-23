@@ -6,6 +6,9 @@ import { useInViewport } from '@mantine/hooks'
 import { MantineLinkPreviewCard } from '@/design-system/mantine/patterns/MantineLinkPreviewCard'
 import type { LinkPreview } from '../lib/messageLinks'
 
+/** how long until the next question while the card of a message just sent is still on the way; the server ends the waiting */
+const ASK_AGAIN_MS = 2000
+
 /** the card of the first web address of a message, read once the message is on screen; a page without a card, a refusal or a failure leaves the link in the text alone */
 export function ChatLinkPreview({ messageId, url }: { messageId: string; url: string }) {
   const { ref, inViewport } = useInViewport<HTMLDivElement>()
@@ -16,10 +19,24 @@ export function ChatLinkPreview({ messageId, url }: { messageId: string; url: st
   useEffect(() => {
     if (!seen) return
     const abort = new AbortController()
-    fetch(`/api/chats/link-preview/${messageId}`, { signal: abort.signal })
-      .then(async (response) => (response.ok ? ((await response.json()) as { preview: LinkPreview | null }).preview : null))
-      .then((answer) => setPreview(answer ?? 'none'), () => { if (!abort.signal.aborted) setPreview('none') })
-    return () => abort.abort()
+    let again: ReturnType<typeof setTimeout> | undefined
+    const ask = () => {
+      fetch(`/api/chats/link-preview/${messageId}`, { signal: abort.signal })
+        .then(async (response) => (response.ok ? ((await response.json()) as { preview: LinkPreview | null; pending?: boolean }) : null))
+        .then(
+          (answer) => {
+            if (abort.signal.aborted) return
+            if (answer?.pending) again = setTimeout(ask, ASK_AGAIN_MS)
+            else setPreview(answer?.preview ?? 'none')
+          },
+          () => { if (!abort.signal.aborted) setPreview('none') },
+        )
+    }
+    ask()
+    return () => {
+      abort.abort()
+      clearTimeout(again)
+    }
   }, [seen, messageId])
 
   if (preview === 'none') return null

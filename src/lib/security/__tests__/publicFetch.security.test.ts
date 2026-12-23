@@ -25,6 +25,8 @@ vi.mock('node:https', () => {
     h.requests.push({ url: url.href, options })
     const outgoing = Object.assign(new EventEmitter(), {
       end: () => queueMicrotask(() => {
+        // the real client ends a request whose signal aborted with an error
+        if ((options.signal as AbortSignal | undefined)?.aborted) return outgoing.emit('error', new Error('aborted'))
         const answer = h.answers[url.href]
         if (!answer) return outgoing.emit('error', new Error('unreachable'))
         let gone = false
@@ -101,6 +103,15 @@ describe('[SSRF-REDIRECT-DENY]', () => {
     expect(h.requests).toHaveLength(1)
   })
 
+  it.each([
+    ['an address with a user name', 'https://user@b.example/'],
+    ['an address over 2048 characters', `https://b.example/${'a'.repeat(2048)}`],
+  ])('a redirect to %s is not followed', async (_name, location) => {
+    h.answers['https://a.example/'] = { status: 302, headers: { location } }
+    expect(await open('https://a.example/')).toBeNull()
+    expect(h.requests).toHaveLength(1)
+  })
+
   it('a loop ends after three redirects', async () => {
     h.answers['https://a.example/'] = { status: 302, headers: { location: 'https://a.example/' } }
     expect(await open('https://a.example/')).toBeNull()
@@ -118,6 +129,13 @@ describe('[SSRF-LIMIT]', () => {
   it.each([{ status: 404, chunks: ['x'] }, { headers: { 'content-encoding': 'gzip' }, chunks: ['x'] }, { status: 204 }])('%j gives nothing', async (answer) => {
     h.answers['https://a.example/'] = answer
     expect(await open('https://a.example/')).toBeNull()
+  })
+
+  it('the request gets the caller\'s signal, and an aborted one gives nothing', async () => {
+    h.answers['https://a.example/'] = { chunks: ['ok'] }
+    const signal = AbortSignal.abort()
+    expect(await fetchPublic('https://a.example/', { accept: 'text/html', maxBytes: 10, overflow: 'refuse', signal })).toBeNull()
+    expect(h.requests[0].options.signal).toBe(signal)
   })
 
   it('a connection that fails gives nothing', async () => {

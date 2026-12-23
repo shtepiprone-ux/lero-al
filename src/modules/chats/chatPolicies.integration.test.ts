@@ -14,7 +14,10 @@
  *  - 1235-FILE-EMBED-ALLOW (Task 1235 R2-1): each side reads a file message with its file, by `MESSAGE_COLUMNS` and `messageItemOf`, which the messages pages use;
  *  - SEC-1235-READ-SIGNAL-ALLOW (Task 1235 R5-1, after `*_task1235_read_signal.sql`): a person's second session gets the private `read` broadcast when the first marks a chat read, its
  *    payload holding no chat, person or time; SEC-1235-READ-SIGNAL-OTHER-DENY: the other side, a stranger and an anonymous client do not join the topic, the same topic as a public
- *    channel gets nothing and a person's own session cannot send there; 1235-READ-SIGNAL-NONE: a mark "unread", an archive and a write of the same read time send nothing.
+ *    channel gets nothing and a person's own session cannot send there; 1235-READ-SIGNAL-NONE: a mark "unread", an archive and a write of the same read time send nothing;
+ *  - SEC-1242-PREVIEW-SIDE-ALLOW (Task 1242 R1-2, after `*_task1242.sql`): each side of a chat reads the stored card of its message; SEC-1242-PREVIEW-OTHER-DENY: a stranger, an
+ *    anonymous client and a blocked account read none; SEC-1242-PREVIEW-WRITE-DENY: no session writes one, the service role only inserts and the checks refuse a card out of bounds;
+ *    1242-PREVIEW-GOES-WITH-MESSAGE: the card is removed with its chat's message.
  * Run: SECURITY_TEST_TARGET=development SECURITY_TEST_PROJECT_REF=<ref> npm run test:security-integration -- src/modules/chats/chatPolicies.integration.test.ts
  */
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -30,6 +33,8 @@ let stranger: SyntheticUser
 let blockable: SyntheticUser
 let spammer: SyntheticUser
 let filer: SyntheticUser
+/** the visitor of the card cases, so their messages do not count against the other visitor's limit of a minute */
+let linker: SyntheticUser
 const chatIds: string[] = []
 
 beforeAll(async () => {
@@ -40,13 +45,14 @@ beforeAll(async () => {
   blockable = await run.makeUser('chat-blockable', { role: 'user' })
   spammer = await run.makeUser('chat-spammer', { role: 'user' })
   filer = await run.makeUser('chat-filer', { role: 'user' })
+  linker = await run.makeUser('chat-linker', { role: 'user' })
 }, 120_000)
 
 afterAll(async () => {
   // the chats of the run (their listing and people were set to null by the clean-up, or will be), then the limiter rows of the run's people, then the run itself
   const removed = await run.admin.from('chats').delete().like('listing_title', `${escapeLike(run.RUN)}%`)
   expect(removed.error, 'the chats of the run are removed').toBeNull()
-  const ids = [owner, visitor, stranger, blockable, spammer, filer].filter(Boolean).map((user) => user.id)
+  const ids = [owner, visitor, stranger, blockable, spammer, filer, linker].filter(Boolean).map((user) => user.id)
   await run.admin.from('rate_limit_hits').delete().in('subject', ids)
   const left = await run.admin.from('chats').select('id', { count: 'exact', head: true }).like('listing_title', `${escapeLike(run.RUN)}%`)
   expect(left.count, 'no chat of the run is left').toBe(0)
@@ -524,3 +530,87 @@ it('[1235-READ-SIGNAL-NONE] a mark "unread", an archive and a write of the same 
     await device.stop()
   }
 }, 90_000)
+
+/** a chat of `by` on a listing of the owner and the id of its first message, the card stored for it by the service role as the send does */
+async function seedCard(tag: string, by: SyntheticUser = linker) {
+  const { chat } = await seed(tag, { visitor: by })
+  const message = await run.admin.from('chat_messages').select('id').eq('chat_id', chat).single()
+  const messageId = (message.data as { id: string }).id
+  const card = { message_id: messageId, title: `${run.RUN} a flat`, description: 'two rooms', image: 'data:image/webp;base64,UklGRg==' }
+  const stored = await run.admin.from('chat_link_previews').insert(card)
+  expect(stored.error, `${tag}: the service role stores the card`).toBeNull()
+  return { chat, messageId, card }
+}
+
+/** what a session reads of the card of a message */
+const cardOf = (client: SupabaseClient, messageId: string) => client.from('chat_link_previews').select('message_id, title, description, image').eq('message_id', messageId)
+
+it('[SEC-1242-PREVIEW-SIDE-ALLOW] each side of a chat reads the stored card of its message', async () => {
+  const { messageId, card } = await seedCard('card-side')
+  for (const [label, user] of [['the visitor', linker], ['the owner', owner]] as const) {
+    const read = await cardOf(user.client, messageId)
+    expect(read.error, `${label} reads`).toBeNull()
+    expect(read.data, `${label} gets the card`).toEqual([card])
+  }
+}, 60_000)
+
+it('[SEC-1242-PREVIEW-OTHER-DENY] a stranger, an anonymous client and a blocked account read no card', async () => {
+  const { messageId } = await seedCard('card-other')
+  const byStranger = await cardOf(stranger.client, messageId)
+  expect(byStranger.error, 'the stranger\'s read answered').toBeNull()
+  expect(byStranger.data, 'a stranger reads nothing').toEqual([])
+  const byAnonymous = await cardOf(run.anonymousClient(), messageId)
+  expect(byAnonymous.error?.code, 'an anonymous client has no grant').toBe('42501')
+
+  const person = await run.makeUser('chat-linker-blocked', { role: 'user' })
+  const own = await seedCard('card-blocked', person)
+  expect((await cardOf(person.client, own.messageId)).data, 'before the block the person reads the card').toHaveLength(1)
+  const blocked = await run.admin.from('users').update({ status: 'blocked' }).eq('id', person.id)
+  expect(blocked.error).toBeNull()
+  expect((await cardOf(person.client, own.messageId)).data, 'a blocked account reads nothing').toEqual([])
+}, 90_000)
+
+it('[SEC-1242-PREVIEW-WRITE-DENY] no session writes a card, the service role only inserts, and a card out of bounds is refused', async () => {
+  const { chat, messageId, card } = await seedCard('card-write')
+  for (const [label, user] of [['the visitor', linker], ['the owner', owner], ['a stranger', stranger]] as const) {
+    const made = await user.client.from('chat_link_previews').insert({ ...card, title: 'forged' })
+    expect(made.error?.code, `${label} cannot insert`).toBe('42501')
+    const changed = await user.client.from('chat_link_previews').update({ title: 'forged' }).eq('message_id', messageId)
+    expect(changed.error?.code, `${label} cannot update`).toBe('42501')
+    const removed = await user.client.from('chat_link_previews').delete().eq('message_id', messageId)
+    expect(removed.error?.code, `${label} cannot delete`).toBe('42501')
+  }
+  expect((await run.admin.from('chat_link_previews').update({ title: 'changed' }).eq('message_id', messageId)).error?.code, 'the service role cannot update').toBe('42501')
+  expect((await run.admin.from('chat_link_previews').delete().eq('message_id', messageId)).error?.code, 'the service role cannot delete').toBe('42501')
+  expect((await run.admin.from('chat_link_previews').insert(card)).error?.code, 'one card for a message').toBe('23505')
+
+  // the bounds are the database's: a message with no card yet takes none of these
+  const second = await say(linker, chat, `${run.RUN} second`)
+  expect(second.error, 'the second message').toBeNull()
+  const bare = { message_id: (second.data as { id: string }).id }
+  for (const [label, wrong] of [
+    ['a title of 101 characters', { title: 'a'.repeat(101) }],
+    ['an empty title', { title: '' }],
+    ['a description of 141 characters', { title: 't', description: 'a'.repeat(141) }],
+    ['a picture that is not WebP', { title: 't', image: 'data:image/png;base64,AAAA' }],
+    ['a picture that is an address', { title: 't', image: 'https://a.example/p.webp' }],
+    ['a picture over 400 000 bytes', { title: 't', image: `data:image/webp;base64,${'A'.repeat(400_000)}` }],
+    ['a description without a title', { description: 'two rooms' }],
+    ['a picture without a title', { image: card.image }],
+  ] as const) {
+    const refused = await run.admin.from('chat_link_previews').insert({ ...bare, ...wrong })
+    expect(refused.error?.code, `${label} is refused`).toBe('23514')
+  }
+  const kept = await run.admin.from('chat_link_previews').select('message_id, title', { count: 'exact' }).in('message_id', [messageId, bare.message_id])
+  expect(kept.data, 'only the first card is stored, unchanged').toEqual([{ message_id: messageId, title: card.title }])
+  expect((await run.admin.from('chat_link_previews').insert(bare)).error, '"read, no card" is a row with no title').toBeNull()
+}, 90_000)
+
+it('[1242-PREVIEW-GOES-WITH-MESSAGE] the card is removed with the message it belongs to', async () => {
+  const { chat, messageId } = await seedCard('card-gone')
+  const there = await run.admin.from('chat_link_previews').select('message_id', { count: 'exact', head: true }).eq('message_id', messageId)
+  expect(there.count, 'the card is there').toBe(1)
+  expect((await run.admin.from('chats').delete().eq('id', chat)).error).toBeNull()
+  const gone = await run.admin.from('chat_link_previews').select('message_id', { count: 'exact', head: true }).eq('message_id', messageId)
+  expect(gone.count, 'the card went with its message').toBe(0)
+}, 60_000)

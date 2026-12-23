@@ -20,13 +20,16 @@ const CLOSING: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
 
 /** the punctuation of the sentence around an address is not part of it; a closing bracket is, when the address opened it */
 function withoutTail(address: string): string {
+  // the characters are counted once and the counts are corrected while the end moves back, so a long tail is walked once (a sender chooses the body the other side computes)
+  const counts: Record<string, number> = {}
+  for (const character of address) counts[character] = (counts[character] ?? 0) + 1
   let end = address.length
   while (end > 0) {
     const last = address[end - 1]
-    const kept = address.slice(0, end)
     const open = CLOSING[last]
-    if (open ? kept.split(last).length > kept.split(open).length : '.,;:!?\'*_~»”’…'.includes(last)) end -= 1
-    else break
+    if (!(open ? counts[last] > (counts[open] ?? 0) : '.,;:!?\'*_~»”’…'.includes(last))) break
+    counts[last] -= 1
+    end -= 1
   }
   return address.slice(0, end)
 }

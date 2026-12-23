@@ -42,6 +42,16 @@ const h = vi.hoisted(() => {
   return { state, client: { from } }
 })
 
+/** the card read of the message (Task 1242): `after` of Next.js only keeps the callback here, so a case runs it as the server does after the answer */
+const preview = vi.hoisted(() => ({ later: [] as (() => unknown)[], stored: [] as unknown[][], fails: false }))
+vi.mock('next/server', () => ({ after: (task: () => unknown) => { preview.later.push(task) } }))
+vi.mock('@/modules/chats/lib/storeLinkPreview', () => ({
+  storeLinkPreview: async (...args: unknown[]) => {
+    preview.stored.push(args)
+    if (preview.fails) throw new Error('MARKER-PREVIEW')
+  },
+}))
+
 vi.mock('@/lib/auth/requireViewer', () => ({ requireViewer: async () => h.state.viewer }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => { h.state.created += 1; return h.client } }))
 
@@ -60,6 +70,35 @@ beforeEach(() => {
   h.state.created = 0
   h.state.calls.length = 0
   h.state.answer = stores
+  Object.assign(preview, { later: [], stored: [], fails: false })
+})
+
+describe('1242-PREVIEW-SEND', () => {
+  const BODY = 'see https://a.example/1'
+
+  it('[1242-PREVIEW-SEND] reads the card after the answer, once, with the stored message, its sender and the stored body', async () => {
+    expect(await sendChatMessage({ chatId: CHAT, body: `  ${BODY}  ` })).toEqual({ messageId: MESSAGE })
+    expect(h.state.calls[0]).toMatchObject({ table: 'chat_messages', op: 'insert' })
+    expect([preview.later.length, preview.stored.length], 'the send does not wait for the read').toEqual([1, 0])
+    await preview.later[0]()
+    expect(preview.stored).toEqual([[MESSAGE, VIEWER, BODY]])
+  })
+
+  it.each([
+    ['a refused send', () => { h.state.answer = (call) => (call.table === 'chat_messages' ? { data: null, error: { code: '42501' } } : { data: null, error: null }) }, BODY],
+    ['an anonymous caller', () => { h.state.viewer = { ok: false, reason: 'unauthenticated' } }, BODY],
+    ['an empty body', () => {}, '   '],
+  ])('[1242-PREVIEW-SEND] %s reads no card', async (_name, arrange, body) => {
+    arrange()
+    await sendChatMessage({ chatId: CHAT, body })
+    expect(preview.later).toEqual([])
+  })
+
+  it('[1242-PREVIEW-SEND] a failed read of the card does not fail the send', async () => {
+    preview.fails = true
+    expect(await sendChatMessage({ chatId: CHAT, body: BODY })).toEqual({ messageId: MESSAGE })
+    expect(preview.later).toHaveLength(1)
+  })
 })
 
 describe('SEC-1234-SEND-DENY', () => {

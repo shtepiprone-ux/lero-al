@@ -6,11 +6,12 @@
 import sharp from 'sharp'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const h = vi.hoisted(() => ({ pages: {} as Record<string, { contentType: string; body: Uint8Array }>, asked: [] as string[] }))
+const h = vi.hoisted(() => ({ pages: {} as Record<string, { contentType: string; body: Uint8Array }>, asked: [] as string[], options: [] as { maxBytes: number; overflow: string; signal: AbortSignal }[] }))
 vi.mock('server-only', () => ({}))
 vi.mock('@/lib/security/publicFetch', () => ({
-  fetchPublic: async (url: string) => {
+  fetchPublic: async (url: string, options: { maxBytes: number; overflow: string; signal: AbortSignal }) => {
     h.asked.push(url)
+    h.options.push(options)
     return h.pages[url] ? { url, ...h.pages[url] } : null
   },
 }))
@@ -23,6 +24,7 @@ const page = (html: string, contentType = 'text/html; charset=utf-8') => { h.pag
 beforeEach(() => {
   h.pages = {}
   h.asked = []
+  h.options = []
 })
 
 describe('readLinkPreview', () => {
@@ -58,6 +60,28 @@ describe('readLinkPreview', () => {
       h.pages['https://a.example/p'] = { contentType: 'image/png', body }
       expect(await readLinkPreview(PAGE)).toEqual({ title: 'T', description: null, image: null })
     }
+  })
+
+  it('reads the page and its picture under one deadline of 6 seconds, the page cut at 1 MB and the picture refused over 5 MB', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    page('<meta property="og:title" content="T"><meta property="og:image" content="/p.png">')
+    await readLinkPreview(PAGE)
+    expect(timeout.mock.calls).toEqual([[6000]])
+    expect(h.options.map((options) => [options.maxBytes, options.overflow])).toEqual([[1024 * 1024, 'cut'], [5 * 1024 * 1024, 'refuse']])
+    expect(h.options.filter((options) => options.signal === timeout.mock.results[0].value)).toHaveLength(2)
+    timeout.mockRestore()
+  })
+
+  it('a picture of more than 40 million pixels gives a card without a picture', async () => {
+    page('<meta property="og:title" content="T"><meta property="og:image" content="/big.png">')
+    // 40 008 000 pixels, a small file: one colour
+    h.pages['https://a.example/big.png'] = { contentType: 'image/png', body: await sharp({ create: { width: 8000, height: 5001, channels: 3, background: '#478dec' } }).png().toBuffer() }
+    expect(await readLinkPreview(PAGE)).toEqual({ title: 'T', description: null, image: null })
+  }, 30_000)
+
+  it('cuts a description of 141 characters to 140', async () => {
+    page(`<meta property="og:title" content="T"><meta property="og:description" content="${'y'.repeat(141)}">`)
+    expect((await readLinkPreview(PAGE))!.description).toBe(`${'y'.repeat(139)}…`)
   })
 
   it.each([['no title', '<p>x</p>', 'text/html'], ['a page that is not HTML', '<title>x</title>', 'application/json'], ['an empty page', '', 'text/html']])('%s gives no card', async (_name, html, type) => {

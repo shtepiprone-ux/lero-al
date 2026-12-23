@@ -27,6 +27,9 @@ export const DOC_SITES = [
   'playwright.dev', 'eslint.org', 'typescript-eslint.io', 'docs.npmjs.com', 'rollupjs.org', 'zod.dev', 'supabase.com', 'www.postgresql.org', 'docs.postgrest.org', 'vercel.com', 'upstash.com',
   'redis.io', 'resend.com', 'cloudinary.com', 'developers.cloudflare.com', 'developers.google.com', 'web.dev', 'docs.github.com', 'codeql.github.com', 'docs.zizmor.sh', 'git-scm.com',
   'www.gnu.org', 'learn.microsoft.com', 'code.claude.com', 'platform.claude.com',
+  // Docker's own documentation: the local Supabase stack and its published ports rest on it (owner, 2026-12-23, translated:
+  // "this is a technical question, which you must execute according to the documentation, the development latest best practices, the security latest best practices")
+  'docs.docker.com',
   // Owner, 2026-12-19 (translated), Task 1233's design: "Add the three sites" — the link-preview documentation of Meta, the Open Graph protocol and LinkedIn
   'developers.facebook.com', 'ogp.me', 'www.linkedin.com',
   'raw.githubusercontent.com/OWASP/', 'raw.githubusercontent.com/nodejs/', 'raw.githubusercontent.com/mdn/', 'raw.githubusercontent.com/npm/', 'raw.githubusercontent.com/github/',

@@ -53,3 +53,52 @@ describe('ChatLinkPreview', () => {
     await waitFor(() => expect(screen.queryByRole('link')).toBeNull())
   })
 })
+
+/** Revision 1, R1-2: the card is stored by the send, so a message just sent may have none yet; the browser asks again every 2 seconds while the answer is `pending` */
+describe('ChatLinkPreview while the card is not stored yet', () => {
+  const pending = () => Response.json({ preview: null, pending: true })
+  const answers = (...list: (() => Response)[]) => fetched.mockImplementation(() => Promise.resolve((list.length > 1 ? list.shift()! : list[0])()))
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('asks again every 2 seconds, keeps the place of the card meanwhile, and stops with the card', async () => {
+    answers(pending, pending, () => Response.json({ preview: { title: 'A flat', description: null, image: null } }))
+    mount()
+    act(() => show())
+    await wait(0)
+    expect([fetched.mock.calls.length, screen.getByRole('link').getAttribute('aria-busy')]).toEqual([1, 'true'])
+    await wait(1999)
+    expect(fetched).toHaveBeenCalledTimes(1)
+    await wait(1)
+    expect(fetched).toHaveBeenCalledTimes(2)
+    await wait(2000)
+    expect(screen.getByText('A flat')).toBeTruthy()
+    await wait(60_000)
+    expect(fetched).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([
+    ['no card', () => Response.json({ preview: null })],
+    ['a refusal', () => Response.json({ error: 'read_failed' }, { status: 500 })],
+  ])('pending, then %s: the card goes and nothing more is asked', async (_name, last) => {
+    answers(pending, last)
+    mount()
+    act(() => show())
+    await wait(2000)
+    expect(screen.queryByRole('link')).toBeNull()
+    await wait(60_000)
+    expect(fetched).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks nothing more once the message is gone from the page', async () => {
+    answers(pending)
+    const view = mount()
+    act(() => show())
+    await wait(0)
+    view.unmount()
+    await wait(60_000)
+    expect(fetched).toHaveBeenCalledTimes(1)
+  })
+})

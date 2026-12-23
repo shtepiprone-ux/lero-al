@@ -2057,7 +2057,6 @@
     "download_photo": "Shkarko foton",
     "earlier_failed": "Mesazhet e mëparshme nuk u ngarkuan. Shtyp butonin për të provuar përsëri.",
     "composer_label": "Mesazhi",
-    "composer_placeholder": "Shkruaj një mesazh",
     "send": "Dërgo",
     "attach": "Bashkëngjit një skedar",
     "menu_label": "Veprimet e bisedës",
@@ -2224,6 +2223,7 @@
   "storybook": {
     "chats": {
       "partner": "Ardit Hoxha",
+      "viewer": "Elira Kola",
       "company": "Tirana Homes",
       "listing": "Apartament dy dhoma në Tiranë, pranë liqenit",
       "incoming": "A është ende i lirë apartamenti për një vizitë të shtunën?",

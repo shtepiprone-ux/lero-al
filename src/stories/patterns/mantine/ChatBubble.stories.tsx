@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { Anchor } from '@mantine/core'
+import { Anchor, Stack, Text } from '@mantine/core'
 import { StoryPageGutter } from '@/stories/_StoryPageGutter'
 import { storyT } from '@/stories/_storyI18n'
-import { MantineChatBubble } from '@/design-system/mantine/patterns/MantineChatBubble'
-import { RelativeTime } from '@/components/shared/RelativeTime'
+import { MantineChatBubble, MantineChatFileName } from '@/design-system/mantine/patterns/MantineChatBubble'
+import { chatClock } from '@/modules/chats/lib/chatTime'
+import { CHAT_PDF_ID, CHAT_TIMES, chatViewer } from '../../fixtures/chats.fixture'
 
 const meta: Meta<typeof MantineChatBubble> = {
   title: 'Patterns/Mantine/ChatBubble',
@@ -11,56 +12,87 @@ const meta: Meta<typeof MantineChatBubble> = {
   parameters: {
     skipCanvas: true,
     layout: 'fullscreen',
-    docs: { description: { component: 'Canonical chat bubble (Task 1235, O1234-10): one message of a chat thread. The person\'s own message stands at the end of the row in the own fill, the other side\'s at the start in the light grey; text keeps its line breaks and wraps a long word. A message is text, or a link to a file.' } },
+    sitePage: true,
+    docs: { description: { component: 'Canonical chat bubble (Task 1235, O1234-10): one message of a chat thread. Every message stands at the left, after the picture of its writer, level with the bottom of the bubble; the person\'s own has the own fill, the other side\'s the light grey. Of the messages one person wrote in a row only the lowest has the picture. Under the message stands the clock of its time. Text keeps its line breaks and wraps a long word. A message is text, or a link to a file.' } },
   },
 }
 export default meta
 type Story = StoryObj<typeof MantineChatBubble>
 
-// Every time is before Storybook's frozen clock (`.storybook/preview-head.html`, 2026-07-30T00:00:00.000Z), so the Stories read minutes, hours and days ago.
-const AT = '2026-07-29T23:56:00.000Z'
-const HOURS_BEFORE = '2026-07-29T21:00:00.000Z'
-const DAYS_BEFORE = '2026-07-27T10:00:00.000Z'
 const localeOf = (globals: Record<string, unknown> | undefined) => (globals?.locale as string) ?? 'en'
+/** the other side has no picture stored, so the initials of the name stand for it */
+const partnerOf = (locale: string) => ({ name: storyT(locale, 'storybook.chats.partner'), avatarUrl: null })
+/** the time under a message, as the open chat writes it: the clock */
+const timeOf = (iso: string, locale: string) => <Text component="time" inherit dateTime={iso}>{chatClock(iso, locale)}</Text>
 
 export const Incoming: Story = {
-  render: (_args, context) => (
-    <StoryPageGutter>
-      <MantineChatBubble own={false} meta={<RelativeTime date={DAYS_BEFORE} focusable={false} />}>{storyT(localeOf(context?.globals), 'storybook.chats.incoming')}</MantineChatBubble>
-    </StoryPageGutter>
-  ),
+  render: (_args, context) => {
+    const locale = localeOf(context?.globals)
+    return (
+      <StoryPageGutter>
+        <MantineChatBubble own={false} author={partnerOf(locale)} meta={timeOf(CHAT_TIMES.daysBefore, locale)}>{storyT(locale, 'storybook.chats.incoming')}</MantineChatBubble>
+      </StoryPageGutter>
+    )
+  },
 }
 
 export const Outgoing: Story = {
-  render: (_args, context) => (
-    <StoryPageGutter>
-      <MantineChatBubble own meta={<RelativeTime date={HOURS_BEFORE} focusable={false} />}>{storyT(localeOf(context?.globals), 'storybook.chats.outgoing')}</MantineChatBubble>
-    </StoryPageGutter>
-  ),
+  render: (_args, context) => {
+    const locale = localeOf(context?.globals)
+    return (
+      <StoryPageGutter>
+        <MantineChatBubble own author={chatViewer(locale)} meta={timeOf(CHAT_TIMES.earlierToday, locale)}>{storyT(locale, 'storybook.chats.outgoing')}</MantineChatBubble>
+      </StoryPageGutter>
+    )
+  },
+}
+
+/** two messages in a row from one person: the upper one keeps the place of the picture, so the two line up */
+export const Run: Story = {
+  render: (_args, context) => {
+    const locale = localeOf(context?.globals)
+    return (
+      <StoryPageGutter>
+        <Stack>
+          <MantineChatBubble own={false} meta={timeOf(CHAT_TIMES.justBefore, locale)}>{storyT(locale, 'storybook.chats.incoming')}</MantineChatBubble>
+          <MantineChatBubble own={false} author={partnerOf(locale)} meta={timeOf(CHAT_TIMES.latest, locale)}>{storyT(locale, 'storybook.chats.multiline')}</MantineChatBubble>
+        </Stack>
+      </StoryPageGutter>
+    )
+  },
 }
 
 export const Multiline: Story = {
-  render: (_args, context) => (
-    <StoryPageGutter>
-      <MantineChatBubble own={false} meta={<RelativeTime date={AT} focusable={false} />}>{storyT(localeOf(context?.globals), 'storybook.chats.multiline')}</MantineChatBubble>
-    </StoryPageGutter>
-  ),
+  render: (_args, context) => {
+    const locale = localeOf(context?.globals)
+    return (
+      <StoryPageGutter>
+        <MantineChatBubble own={false} author={partnerOf(locale)} meta={timeOf(CHAT_TIMES.latest, locale)}>{storyT(locale, 'storybook.chats.multiline')}</MantineChatBubble>
+      </StoryPageGutter>
+    )
+  },
 }
 
 export const LongWord: Story = {
-  render: () => (
-    <StoryPageGutter>
-      <MantineChatBubble own meta={<RelativeTime date={AT} focusable={false} />}>{'A'.repeat(300)}</MantineChatBubble>
-    </StoryPageGutter>
-  ),
+  render: (_args, context) => {
+    const locale = localeOf(context?.globals)
+    return (
+      <StoryPageGutter>
+        <MantineChatBubble own author={chatViewer(locale)} meta={timeOf(CHAT_TIMES.latest, locale)}>{'A'.repeat(300)}</MantineChatBubble>
+      </StoryPageGutter>
+    )
+  },
 }
 
 export const FileLink: Story = {
-  render: (_args, context) => (
-    <StoryPageGutter>
-      <MantineChatBubble own meta={<RelativeTime date={AT} focusable={false} />}>
-        <Anchor href="/api/chats/files/44444444-4444-4444-8444-444444444444" size="sm">{storyT(localeOf(context?.globals), 'storybook.chats.file')}</Anchor>
-      </MantineChatBubble>
-    </StoryPageGutter>
-  ),
+  render: (_args, context) => {
+    const locale = localeOf(context?.globals)
+    return (
+      <StoryPageGutter>
+        <MantineChatBubble own author={chatViewer(locale)} meta={timeOf(CHAT_TIMES.latest, locale)}>
+          <Anchor href={`/api/chats/files/${CHAT_PDF_ID}`} target="_blank" rel="noopener noreferrer" size="sm"><MantineChatFileName name={storyT(locale, 'storybook.chats.file')} /></Anchor>
+        </MantineChatBubble>
+      </StoryPageGutter>
+    )
+  },
 }

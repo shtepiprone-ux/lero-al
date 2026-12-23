@@ -6,7 +6,10 @@
  *  - the chat menu offers mark unread, archive or return, block or unblock, by keyboard and mouse; every icon button has an `aria-label`;
  *  - the newest message is scrolled into view; earlier messages load by themselves when the top of the thread comes into view (R3-4), with their own loading and failed states, and what the person reads stays where it was.
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import React from 'react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
@@ -53,6 +56,7 @@ function props(overrides: Partial<ChatThreadViewProps> = {}): ChatThreadViewProp
     chat,
     notice: null,
     messages: MESSAGES,
+    viewer: { name: 'Elira Kola', avatarUrl: null },
     hasEarlier: false,
     earlierState: 'idle',
     sending: false,
@@ -130,6 +134,11 @@ describe('the photos of a chat', () => {
     const download = () => inDialog().getByRole('link', { name: t.download_photo })
     expect(download().getAttribute('href')).toBe('/api/chats/files/photo-1')
     expect(download().querySelector('.lucide-download')).not.toBeNull()
+    // at the bottom right, as in Telegram (owner, 2026-12-23)
+    expect(download().style.right).toContain('spacing-md')
+    expect(download().style.bottom).toContain('spacing-md')
+    expect(download().style.top).toBe('')
+    expect(download().style.left).toBe('')
     fireEvent.click(inDialog().getByRole('button', { name: messages.common.aria_next }))
     expect(download().getAttribute('href')).toBe('/api/chats/files/photo-2')
   })
@@ -207,11 +216,53 @@ describe('messages are text (T4, AC6)', () => {
     expect(container.textContent).not.toMatch(/\bago\b/)
   })
 
-  it('a message of the person stands right and the other side\'s left, each with its time', () => {
+  // the server does not know the reader's time zone: what it writes holds no time and names no day (Task 1245 R2-1)
+  it('[TIME-SERVER] as the server writes it, a message has an empty clock and no day is named', () => {
+    const markup = renderToString(<NextIntlClientProvider locale="en" messages={messages as never} timeZone="Europe/Tirane"><MantineProvider theme={theme} env="test"><ChatThreadView {...props()} /></MantineProvider></NextIntlClientProvider>)
+    const page = new DOMParser().parseFromString(markup, 'text/html')
+    expect([...page.querySelectorAll('time')].map((time) => time.textContent)).toEqual(Array(MESSAGES.length).fill('\u00A0'))
+    expect(page.querySelector('.mantine-Badge-root')).toBeNull()
+  })
+
+  // owner, 2026-12-23: every message stands at the left, as in Telegram
+  it('[BUBBLE-LEFT] every message stands at the left, each with its time; the person\'s own is told by its mark', () => {
     const { container } = renderApp(<ChatThreadView {...props()} />)
     expect(container.querySelectorAll('time').length).toBe(3)
-    expect(container.querySelector('[data-own="true"]')).not.toBeNull()
-    expect(container.querySelector('[data-own="false"]')).not.toBeNull()
+    const rows = [...container.querySelectorAll<HTMLElement>('[data-own]')]
+    expect(rows.map((row) => row.getAttribute('data-own'))).toEqual(['false', 'true', 'true'])
+    expect(rows.map((row) => row.style.justifyContent)).toEqual(['', '', ''])
+  })
+})
+
+// owner, 2026-12-23: a picture beside the messages, one for those one person wrote in a row, level with the lowest
+describe('the pictures beside the messages', () => {
+  const THEM = 'https://res.cloudinary.com/demo/image/upload/v1/them.jpg'
+  const ME = 'https://res.cloudinary.com/demo/image/upload/v1/me.jpg'
+  const rows = () => [...document.querySelectorAll<HTMLElement>('[data-own]')]
+  const initials = () => [...document.querySelectorAll('[data-own] .mantine-Avatar-placeholder')].map((placeholder) => placeholder.textContent)
+
+  it('[AVATAR-RUN] the picture stands once, at the lowest message of a run; another writer and a new day start a new run', () => {
+    const on = (day: number, hours: number) => new Date(2026, 11, day, hours).toISOString()
+    const at = (id: string, mine: boolean, createdAt: string) => ({ ...text(id, id, mine), createdAt })
+    const thread = [at('a', false, on(19, 9)), at('b', false, on(19, 10)), at('c', true, on(19, 11)), at('d', true, on(19, 12)), at('e', true, on(20, 9))]
+    renderApp(<ChatThreadView {...props({ messages: thread, now: on(23, 12) })} />)
+    expect(rows().map((row) => row.querySelector('.mantine-Avatar-root') !== null)).toEqual([false, true, false, true, true])
+    // the column of the picture stands in every row, so the messages of a run line up
+    expect(rows().map((row) => (row.firstElementChild as HTMLElement).style.width)).toEqual(Array(5).fill('calc(2rem * var(--mantine-scale))'))
+  })
+
+  it('[AVATAR-WHOSE] the other side\'s message has the other side\'s picture and the person\'s own has theirs, each named by its writer', () => {
+    renderApp(<ChatThreadView {...props({ chat: { ...chat, partnerAvatarUrl: THEM }, viewer: { name: 'Elira Kola', avatarUrl: ME }, messages: [text('a', 'hi', false), text('b', 'hello', true)] })} />)
+    expect([...document.querySelectorAll('[data-own] img')].map((image) => [image.getAttribute('src'), image.getAttribute('alt')])).toEqual([[THEM, 'Ardit Hoxha'], [ME, 'Elira Kola']])
+  })
+
+  it('[AVATAR-NONE] without a picture it is the initials of the name, and a deleted account has no name in it', () => {
+    const view = renderApp(<ChatThreadView {...props({ messages: [text('a', 'hi', false), text('b', 'hello', true)] })} />)
+    expect(initials()).toEqual(['AH', 'EK'])
+    view.unmount()
+    renderApp(<ChatThreadView {...props({ chat: { ...chat, accountDeleted: true }, messages: [text('a', 'hi', false)] })} />)
+    expect(initials()).toEqual([''])
+    expect(rows()[0].textContent).not.toContain('AH')
   })
 })
 
@@ -240,8 +291,10 @@ describe('the header (AC6)', () => {
     expect(header.contains(screen.getByRole('button', { name: t.menu_label }))).toBe(true)
     const own = [...header.classList].find((name) => name.startsWith('__m__-'))
     const css = [...document.querySelectorAll('style[data-mantine-styles="inline"]')].map((style) => style.textContent).join('')
-    expect(css.match(new RegExp(`(^|\\})\\.${own}\\{[^}]*\\}`))?.[0]).toMatch(/[{;]top:4rem;/)
-    expect(css.match(new RegExp(`@media\\(min-width: 40em\\)\\{\\.${own}\\{[^}]*\\}`))?.[0]).toMatch(/[{;]top:0(rem)?;/)
+    // the class name comes from the page, so it is looked for as text and no pattern is built from it (Task 1245 R2-2)
+    const rules = css.split('}').filter((rule) => rule.includes(`.${own}{`))
+    expect(rules.find((rule) => !rule.startsWith('@media'))).toMatch(/[{;]top:4rem;/)
+    expect(rules.find((rule) => rule.startsWith('@media(min-width: 40em){'))).toMatch(/[{;]top:0(rem)?;/)
   })
 
   // WCAG 2.2 SC 2.4.11: a control the keyboard reaches is not left wholly under the pinned header
@@ -291,12 +344,65 @@ describe('the header (AC6)', () => {
 })
 
 describe('the notice and the composer (AC6)', () => {
-  it('a writable chat has no notice and an enabled composer with a visible label', () => {
+  it('a writable chat has no notice and an enabled composer named for assistive technology', () => {
     renderApp(<ChatThreadView {...props({ draft: 'hello' })} />)
     expect(screen.queryByRole('alert')).toBeNull()
     const field = screen.getByLabelText(t.composer_label) as HTMLTextAreaElement
     expect(field.disabled).toBe(false)
     expect(field.value).toBe('hello')
+  })
+
+  it('[COMPOSER-ONE-LINE] the field is one line at rest: a one-word placeholder, no label above it, both buttons inside its frame, attach before the text and send after it (owner, 2026-12-23, as in Telegram)', () => {
+    const { container } = renderApp(<ChatThreadView {...props()} />)
+    const field = screen.getByLabelText(t.composer_label)
+    // the field takes its height from the placeholder while it is empty, so a long one that wraps makes it two lines
+    expect(field.getAttribute('placeholder')).toBe(t.composer_label)
+    expect(container.querySelector('label')).toBeNull()
+    const frame = field.closest('.mantine-Textarea-wrapper')
+    const attach = screen.getByRole('button', { name: t.attach })
+    const send = screen.getByRole('button', { name: t.send })
+    expect(frame?.contains(attach)).toBe(true)
+    expect(frame?.contains(send)).toBe(true)
+    // the document order is the reading and Tab order: attach, the text, send
+    expect(attach.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(field.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('[COMPOSER-DIM] the field is faded only when it is off itself: the send button, off while the draft is empty, fades nothing', () => {
+    // the selectors of the theme stylesheet that fade a whole Textarea, run against the rendered field (jsdom loads no stylesheet)
+    const css = readFileSync(join(process.cwd(), 'src/design-system/mantine/input-chrome.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const fades = [...css.matchAll(/([^{}]+)\{[^{}]*opacity:\s*0\.5/g)]
+      .flatMap((rule) => rule[1].split(',').map((selector) => selector.trim()))
+      .filter((selector) => selector.startsWith('.mantine-Textarea-root'))
+    expect(fades.length).toBeGreaterThan(0)
+    const faded = () => {
+      const root = screen.getByLabelText(t.composer_label).closest('.mantine-Textarea-root') as Element
+      return fades.some((selector) => root.matches(selector))
+    }
+    renderApp(<ChatThreadView {...props()} />)
+    expect((screen.getByRole('button', { name: t.send }) as HTMLButtonElement).disabled).toBe(true)
+    expect(faded()).toBe(false)
+    cleanup()
+    renderApp(<ChatThreadView {...props({ notice: 'read_only' })} />)
+    expect(faded()).toBe(true)
+  })
+
+  it('[COMPOSER-FOLLOW] a field that grows under the newest message, while that message is in view, keeps it in view', () => {
+    const sizes: { target: Element; report: () => void }[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly report: () => void) {}
+      observe(target: Element) { sizes.push({ target, report: () => this.report() }) }
+      unobserve() {}
+      disconnect() {}
+    })
+    renderApp(<ChatThreadView {...props()} />)
+    const send = screen.getByRole('button', { name: t.send })
+    const composer = sizes.find(({ target }) => target.contains(send) && !target.querySelector('[data-own]'))
+    expect(composer, 'the composer is watched').toBeDefined()
+    scroll.mockClear()
+    Object.defineProperty(composer!.target, 'offsetHeight', { configurable: true, value: 150 })
+    composer!.report()
+    expect(scroll).toHaveBeenCalledTimes(1)
   })
 
   it.each(['blocked_by_me', 'blocked_by_other', 'listing_deleted', 'account_deleted', 'listing_closed', 'read_only'] as const)(

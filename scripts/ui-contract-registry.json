@@ -1223,10 +1223,11 @@
       ],
       "parity": [
         {
-          "element": "chat bubble: other side, own, multi-line text, a long word and a file link",
+          "element": "chat bubble: other side, own, a run of two, multi-line text, a long word and a file link",
           "storyExports": [
             "Incoming",
             "Outgoing",
+            "Run",
             "Multiline",
             "LongWord",
             "FileLink"
@@ -1272,6 +1273,7 @@
             "WithEarlier",
             "EarlierLoading",
             "EarlierFailed",
+            "LongDraft",
             "Sending",
             "SendFailed",
             "FileTooLarge",
@@ -1326,6 +1328,26 @@
           "element": "text button with a left arrow",
           "storyExports": [
             "Default"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mantine-lightbox-view",
+      "component": "src/design-system/mantine/patterns/LightboxView.tsx",
+      "stories": [
+        "src/stories/mantine/primitives/LightboxView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "full-screen gallery with its controls and the download",
+          "storyExports": [
+            "Default",
+            "SwipeTrackMode",
+            "SwipeTrackModeFewPhotos"
           ]
         }
       ]

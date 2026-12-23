@@ -9,8 +9,12 @@
  *    (the address is the state of the page) (owner, 2026-12-23).
  */
 import React from 'react'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { MantineProvider } from '@mantine/core'
+import { NextIntlClientProvider } from 'next-intl'
+import { theme } from '@/design-system/mantine/theme'
 import { renderApp, setViewport } from '@/design-system/mantine/patterns/__tests__/viewportKit'
 import messages from '../../../../../messages/en.json'
 import type { ChatListItem } from '@/modules/chats/lib/messagesPage'
@@ -83,6 +87,13 @@ describe('the rows (AC9)', () => {
     expect(lines.map((line) => line.length)).toEqual([3, 3])
     expect(lines.map((line) => [line[0].textContent, line[1].textContent])).toEqual([['Two rooms in Tirana', 'Ardit Hoxha'], ['Villa by the sea', 'Elira']])
     for (const line of lines) expect(line[2].querySelector('time')?.getAttribute('datetime')).toBe('2026-12-20T10:00:00.000Z')
+  })
+
+  // the server does not know the reader's time zone: what it writes holds no time (Task 1245 R2-1)
+  it('[TIME-SERVER] as the server writes it, a row has an empty time', () => {
+    const markup = renderToString(<NextIntlClientProvider locale="en" messages={messages as never} timeZone="Europe/Tirane"><MantineProvider theme={theme} env="test">{view({ now: '2026-12-20T11:00:00.000Z' })}</MantineProvider></NextIntlClientProvider>)
+    const page = new DOMParser().parseFromString(markup, 'text/html')
+    expect([...page.querySelectorAll('time')].map((time) => time.textContent)).toEqual(['\u00A0', '\u00A0'])
   })
 
   it('a row opens its chat by an address that keeps the box, the search and the page', () => {

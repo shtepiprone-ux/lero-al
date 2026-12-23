@@ -2057,7 +2057,6 @@
     "download_photo": "Download photo",
     "earlier_failed": "Earlier messages could not be loaded. Press the button to try again.",
     "composer_label": "Message",
-    "composer_placeholder": "Write a message",
     "send": "Send",
     "attach": "Attach a file",
     "menu_label": "Chat actions",
@@ -2224,6 +2223,7 @@
   "storybook": {
     "chats": {
       "partner": "Ardit Hoxha",
+      "viewer": "Elira Kola",
       "company": "Tirana Homes",
       "listing": "Two rooms in Tirana, near the lake",
       "incoming": "Is the flat still free for a viewing on Saturday?",

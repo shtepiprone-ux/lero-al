@@ -102,8 +102,8 @@ const features: DetailFeature[] = [
 ]
 
 const detailAttrs: DetailAttribute[] = [
-  { labelKey: 'condition', valueKey: 'condition_new_build' },
-  { labelKey: 'heating', valueKey: 'heating_central' },
+  { labelKey: 'condition_label', valueKey: 'condition_new_build' },
+  { labelKey: 'heating_label', valueKey: 'heating_central' },
 ]
 
 /**

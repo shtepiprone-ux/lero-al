@@ -2,18 +2,18 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { ChatThreadView } from '@/modules/chats/components/ChatThreadView'
 import { MessagesPageView, type MessagesPageViewProps } from '@/modules/chats/components/MessagesPageView'
-import { CHAT_IDS, chatItem, chatItems, chatMessages } from '../../fixtures/chats.fixture'
+import { CHAT_IDS, CHAT_NOW, chatItem, chatItems, chatMessages, chatViewer } from '../../fixtures/chats.fixture'
 import { MantineStoryShell } from '../_MantineStoryShell'
 
 /**
- * Task 1235 — canonical Mantine story for the real production `MessagesPageView` (the body of `/<locale>/messages` and `/<locale>/messages/archive`: the heading with the action to
+ * Task 1235 — canonical Mantine story for the real production `MessagesPageView` (the body of `/<locale>/messages` and `/<locale>/messages/archive`: Back and the button of
  * the other box, the search, the list of chats with its pages, and the pane). Fixtures are labelled data (`chats.fixture.ts`), no Supabase. The open chat is the real `ChatThreadView`.
  * From 640 px the list column and the pane stand side by side; below it one pane at a time (the chat under a Back button). One export per state; locale and viewport come from the toolbar.
  */
 const meta: Meta<typeof MessagesPageView> = {
   title: 'Mantine/Primitives/MessagesPageView',
   component: MessagesPageView,
-  parameters: { skipCanvas: true, layout: 'fullscreen' },
+  parameters: { skipCanvas: true, layout: 'fullscreen', sitePage: true },
 }
 export default meta
 type Story = StoryObj<typeof MessagesPageView>
@@ -27,6 +27,8 @@ function Thread({ locale, archive }: { locale: string; archive: boolean }) {
       chat={chatItem(locale, { box: archive ? 'archive' : 'active' })}
       notice={null}
       messages={chatMessages(locale)}
+      viewer={chatViewer(locale)}
+      now={CHAT_NOW}
       hasEarlier={false}
       earlierState="idle"
       sending={false}
@@ -60,6 +62,7 @@ function stateOf(make: (locale: string) => StateProps): Story {
             chatGiven={false}
             selectedId={null}
             thread={null}
+            now={CHAT_NOW}
             {...make(locale)}
           />
         </MantineStoryShell>
@@ -68,7 +71,7 @@ function stateOf(make: (locale: string) => StateProps): Story {
   }
 }
 
-/** the list: an unread chat with a dot, an own last message with "You:", a deleted account with a file; the pane asks to choose a chat */
+/** the list: an unread chat with a dot and its listing's photo (a clock), one of two days ago (the weekday), a deleted account weeks ago (weekday and date); the pane asks to choose a chat */
 export const List: Story = stateOf(() => ({}))
 /** unread chats in the archive: their number on the `Archive` action */
 export const ArchiveUnread: Story = stateOf(() => ({ archiveUnread: 2 }))
@@ -78,18 +81,18 @@ export const Selected: Story = {
     const locale = localeOf(context?.globals)
     return (
       <MantineStoryShell>
-        <MessagesPageView box="active" failed={false} chats={chatItems(locale)} total={3} page={1} perPage={30} search="" chatGiven selectedId={CHAT_IDS[0]} thread={<Thread locale={locale} archive={false} />} />
+        <MessagesPageView box="active" failed={false} chats={chatItems(locale)} total={3} page={1} perPage={30} search="" chatGiven selectedId={CHAT_IDS[0]} thread={<Thread locale={locale} archive={false} />} now={CHAT_NOW} />
       </MantineStoryShell>
     )
   },
 }
-/** the archive page: the heading `Archive` and the action `Messages` */
+/** the archive page: its title `Archive` in the list column and the button `Messages` */
 export const Archive: Story = {
   render: (_args, context) => {
     const locale = localeOf(context?.globals)
     return (
       <MantineStoryShell>
-        <MessagesPageView box="archive" failed={false} chats={chatItems(locale).map((chat) => ({ ...chat, box: 'archive' as const }))} total={3} page={1} perPage={30} search="" chatGiven={false} selectedId={null} thread={null} />
+        <MessagesPageView box="archive" failed={false} chats={chatItems(locale).map((chat) => ({ ...chat, box: 'archive' as const }))} total={3} page={1} perPage={30} search="" chatGiven={false} selectedId={null} thread={null} now={CHAT_NOW} />
       </MantineStoryShell>
     )
   },

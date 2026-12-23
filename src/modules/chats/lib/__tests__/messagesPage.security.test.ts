@@ -33,6 +33,8 @@ const state = vi.hoisted(() => ({
   failMessages: false,
   archiveUnread: 0 as unknown,
   failCount: false,
+  viewer: null as Record<string, unknown> | null,
+  failViewer: false,
 }))
 
 function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -81,6 +83,7 @@ function makeClient() {
       q.in = (column: string, values: unknown) => { call.in = [column, values]; return q }
       q.order = (column: string, options: unknown) => { call.order.push([column, options]); return q }
       q.limit = (count: number) => { call.limit = count; return q }
+      q.maybeSingle = async () => (state.failViewer ? { data: null, error: { message: 'down' } } : { data: state.viewer, error: null })
       if (table === 'listings') {
         q.then = (resolve: (value: unknown) => void) => resolve(state.failPhotos ? { data: null, error: { message: 'down' } } : { data: state.photos, error: null })
         return q
@@ -117,6 +120,8 @@ beforeEach(() => {
   state.failMessages = false
   state.archiveUnread = 0
   state.failCount = false
+  state.viewer = null
+  state.failViewer = false
 })
 
 describe('loadMessagesPage — what is read, and with which client (AC3)', () => {
@@ -221,7 +226,7 @@ describe('loadMessagesPage — the open chat (AC3, T1, IDOR)', () => {
     ]
     const answer = await load({ chat: CHAT })
     expect(chatCalls()).toEqual([{ name: 'chat_inbox', args: { p_box: null, p_search: null, p_chat: CHAT, p_limit: 1, p_offset: 0 } }])
-    expect(state.froms.map((call) => call.table)).toEqual(['listings', 'chat_messages'])
+    expect(state.froms.map((call) => call.table)).toEqual(['listings', 'chat_messages', 'users'])
     expect(state.froms[1]).toMatchObject({ table: 'chat_messages', eq: [['chat_id', CHAT]], order: [['created_at', { ascending: false }], ['id', { ascending: false }]], limit: 21 })
     expect(state.froms[1].select).toContain('chat_files(id, filename, content_type, size)')
     expect(state.adminUsed).toBe(false)
@@ -267,6 +272,35 @@ describe('loadMessagesPage — the open chat (AC3, T1, IDOR)', () => {
     const text = JSON.stringify(await load({ chat: CHAT }))
     expect(text).not.toContain(OTHER)
     for (const key of ['sender_id', 'owner_id', 'visitor_id', 'user_id', 'r2_key', 'blocked_by"']) expect(text, key).not.toContain(key)
+  })
+})
+
+// owner, 2026-12-23: the person's own picture stands beside their messages
+describe('loadMessagesPage — the name and the picture of the signed-in person', () => {
+  const PICTURE = 'https://res.cloudinary.com/demo/image/upload/v1/avatars/me.jpg'
+
+  it('[VIEWER-ALLOW] with a chat open, one read with the session, of the signed-in person\'s own row and these two columns', async () => {
+    state.viewer = { name: 'Elira Kola', avatar_url: PICTURE }
+    const answer = await load({ chat: CHAT })
+    expect(state.froms.filter((call) => call.table === 'users')).toEqual([{ table: 'users', select: 'name, avatar_url', eq: [['id', VIEWER]], order: [], limit: null }])
+    expect(state.adminUsed).toBe(false)
+    expect(answer).toMatchObject({ selected: { viewer: { name: 'Elira Kola', avatarUrl: PICTURE } } })
+  })
+
+  it.each([
+    ['a failed read', true],
+    ['no row', false],
+  ])('[VIEWER-DENY] %s gives no name and no picture, and the chat still opens', async (_label, fail) => {
+    state.failViewer = fail
+    state.viewer = fail ? { name: 'Elira Kola', avatar_url: PICTURE } : null
+    expect(await load({ chat: CHAT })).toMatchObject({ failed: false, selected: { viewer: { name: null, avatarUrl: null } } })
+  })
+
+  it('[VIEWER-DENY] with no chat open, and with one that is not found, the row is not read', async () => {
+    await load()
+    state.chat = []
+    await load({ chat: OTHER })
+    expect(state.froms.map((call) => call.table)).not.toContain('users')
   })
 })
 

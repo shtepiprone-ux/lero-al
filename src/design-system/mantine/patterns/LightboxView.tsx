@@ -106,8 +106,9 @@ export function LightboxView({
               <X size={theme.other.iconSize.roomy} />
             </GalleryNavActionIcon>
 
+            {/* Download stands at the bottom right, as in Telegram (owner, 2026-12-23); on a phone with several photos it stands above the pagination rail. */}
             {activeImage.downloadHref && labels.download && (
-              <GalleryNavActionIcon href={activeImage.downloadHref} ariaLabel={labels.download} tone="dark" placement={{ top: 'md', left: 'md', raised: true }}>
+              <GalleryNavActionIcon href={activeImage.downloadHref} ariaLabel={labels.download} tone="dark" placement={{ bottom: isMobile && images.length > 1 ? 'calc(var(--mantine-spacing-md) * 2)' : 'md', right: 'md', raised: true }}>
                 <Download size={theme.other.iconSize.roomy} aria-hidden />
               </GalleryNavActionIcon>
             )}

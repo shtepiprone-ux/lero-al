@@ -31,11 +31,19 @@ export interface ChatListItem {
   box: 'active' | 'archive'
 }
 
+/** who wrote a message, as the picture beside it shows them: the name and the stored picture, never an id */
+export interface ChatPerson {
+  name: string | null
+  avatarUrl: string | null
+}
+
 export interface SelectedChat {
   chat: ChatListItem
   notice: ChatNoticeKey | null
   messages: ChatMessageItem[]
   hasEarlier: boolean
+  /** the signed-in person, for the picture beside their own messages (owner, 2026-12-23) */
+  viewer: ChatPerson
 }
 
 export type MessagesPageData =
@@ -155,8 +163,14 @@ export async function loadMessagesPage(input: { box: 'active' | 'archive'; chat?
     if (chatRead.error || !Array.isArray(chatRead.data)) return { failed: true }
     const row = (chatRead.data as InboxRow[])[0]
     if (row) {
-      const messageRead = await db.from('chat_messages').select(MESSAGE_COLUMNS).eq('chat_id', chatId).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(MESSAGES_PER_READ + 1)
+      const [messageRead, viewerRead] = await Promise.all([
+        db.from('chat_messages').select(MESSAGE_COLUMNS).eq('chat_id', chatId).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(MESSAGES_PER_READ + 1),
+        // the person's own row and nobody else's: the id is the session's, and row security gives no other row
+        db.from('users').select('name, avatar_url').eq('id', input.viewerId).maybeSingle(),
+      ])
       if (messageRead.error || !Array.isArray(messageRead.data)) return { failed: true }
+      // the picture only marks a message, so a failed read shows none and leaves the chat as it is
+      const viewer = viewerRead.error ? null : viewerRead.data
       // the client has no generated types, so it guesses a list for the embedded file; the database gives one object (`MessageRow`)
       const newestFirst = messageRead.data as unknown as MessageRow[]
       const chat = chatItemOf(row)
@@ -165,6 +179,7 @@ export async function loadMessagesPage(input: { box: 'active' | 'archive'; chat?
         notice: chatNotice({ writable: chat.writable, blocked: chat.blocked, blockedByMe: chat.blockedByMe, hasListing: chat.hasListing, listingStatus: chat.listingStatus, accountDeleted: chat.accountDeleted }),
         messages: newestFirst.slice(0, MESSAGES_PER_READ).reverse().map((message) => messageItemOf(message, input.viewerId)),
         hasEarlier: newestFirst.length > MESSAGES_PER_READ,
+        viewer: { name: viewer?.name ?? null, avatarUrl: viewer?.avatar_url ?? null },
       }
     }
   }

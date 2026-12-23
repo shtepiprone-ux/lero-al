@@ -1255,6 +1255,11 @@ export const theme = createTheme({
     // Size is NOT baked in here — passed by consumers (40 default, 44 form).
     Avatar: {
       defaultProps: { radius: 'pill' },
+      // Owner, 2026-12-23: initials in the primary colour are readable. Mantine writes them in the index-7 stop on its own
+      // 10% tint, 3.14:1. The index-9 stop keeps 4.5:1 over white and over gray-50 (WCAG 2.2 SC 1.4.3); index 8 does not
+      // over gray-50. Only the text colour of the `light` placeholder changes.
+      vars: (_theme: MantineTheme, props: { color?: string; variant?: string }) =>
+        props.color === 'brand' && (props.variant ?? 'light') === 'light' ? { root: { '--avatar-color': 'var(--mantine-color-brand-9)' } } : { root: {} },
     },
     // ThemeIcon (Task 782, R2/§3.1) — Mantine's own built-in scale tops out at `xl`=44px
     // (`node_modules/@mantine/core/styles/ThemeIcon.css`: --ti-size-xs/sm/md/lg/xl = 18/22/28/34/44)

@@ -177,6 +177,7 @@ function Thread({ selected, viewerId, listHref, readAt }: { selected: SelectedCh
       notice={notice}
       now={readAt}
       messages={messages}
+      viewer={selected.viewer}
       hasEarlier={earlierMore ?? selected.hasEarlier}
       earlierState={earlierState}
       sending={sending}

@@ -151,13 +151,13 @@
 .mantine-TextInput-wrapper:not([data-with-left-section]) .mantine-TextInput-input,
 .mantine-NumberInput-wrapper:not([data-with-left-section]) .mantine-NumberInput-input,
 .mantine-FileInput-wrapper:not([data-with-left-section]) .mantine-FileInput-input,
-.mantine-Textarea-input,
+.mantine-Textarea-wrapper:not([data-with-left-section]) .mantine-Textarea-input,
 .mantine-Select-wrapper:not([data-with-left-section]) .mantine-Select-input {
   padding-inline-start: 1rem; /* §6l 16px */ /* design-tokens-allow: padding-inline-start: 1rem — genuine N1, reserved Task 734, not remediated here per Task 717 R7; an exact project spacing token exists */
 }
 .mantine-TextInput-wrapper:not([data-with-right-section]) .mantine-TextInput-input,
 .mantine-FileInput-wrapper:not([data-with-right-section]) .mantine-FileInput-input,
-.mantine-Textarea-input,
+.mantine-Textarea-wrapper:not([data-with-right-section]) .mantine-Textarea-input,
 .mantine-Select-wrapper:not([data-with-right-section]) .mantine-Select-input {
   padding-inline-end: 1rem; /* §6l 16px */ /* design-tokens-allow: padding-inline-end: 1rem — genuine N1, reserved Task 734, not remediated here per Task 717 R7; an exact project spacing token exists */
 }
@@ -174,14 +174,15 @@
    Part 2: per-element resets Mantine's input-level 0.6 → 1 so root 0.5 is the only multiplier. */
 
 /* Part 1 — Root: uniform fade (label + field + icon all at 0.5 via compositing) */
+/* A Textarea asks its own field, as NumberInput and FileInput do: a button inside the frame that is off by itself (the send button of an empty chat draft) fades nothing. */
 .mantine-TextInput-root:has(:disabled),
 .mantine-TextInput-root:has([data-disabled]),
 .mantine-NumberInput-root:has(.mantine-NumberInput-input:disabled),
 .mantine-NumberInput-root:has(.mantine-NumberInput-input[data-disabled]),
 .mantine-FileInput-root:has(.mantine-FileInput-input:disabled),
 .mantine-FileInput-root:has(.mantine-FileInput-input[data-disabled]),
-.mantine-Textarea-root:has(:disabled),
-.mantine-Textarea-root:has([data-disabled]),
+.mantine-Textarea-root:has(.mantine-Textarea-input:disabled),
+.mantine-Textarea-root:has(.mantine-Textarea-input[data-disabled]),
 .mantine-Select-root:has(:disabled),
 .mantine-Select-root:has([data-disabled]),
 .mantine-PasswordInput-root:has(:disabled),

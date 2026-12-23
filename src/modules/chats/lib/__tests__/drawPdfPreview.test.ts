@@ -15,7 +15,7 @@ import { PDFDocument, rgb } from '@cantoo/pdf-lib'
 import sharp from 'sharp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { drawPdfPreview, previewRuntime } from '../drawPdfPreview'
-import { limitMemory } from '../pdfPreview.worker.mjs'
+import { drawFirstPage, limitMemory } from '../pdfPreview.worker.mjs'
 
 /** what every Worker of this file was started with; the Workers themselves are real */
 const started = vi.hoisted(() => [] as object[])
@@ -53,12 +53,18 @@ describe('drawPdfPreview', () => {
     expect((await pixel(picture!, 160, 200)).every((value) => value > 240), 'the paper is white').toBe(true)
   })
 
-  it('[FILE-PDF-PREVIEW] a wide page is shown whole, and a page of an extreme shape still draws a small picture or none', async () => {
+  it('[FILE-PDF-PREVIEW] a wide page is shown whole, and a page of an extreme shape draws none', async () => {
     const wide = await sharp((await drawPdfPreview(await pdf(800, 400)))!).metadata()
     expect([wide.width, wide.height]).toEqual([320, 160])
-    const tall = await drawPdfPreview(await pdf(10, 14_400))
-    if (tall) expect((await sharp(tall).metadata()).height).toBeLessThanOrEqual(240)
+    // 1280 px of height leave less than one pixel of width
+    expect(await drawPdfPreview(await pdf(10, 14_400))).toBeNull()
     expect(await drawPdfPreview(await pdf(14_400, 3))).toBeNull()
+  })
+
+  // the picture that is stored is cut to 240 px, so the limit of the drawing itself is read where it draws (Task 1245 R2-3)
+  it('[FILE-PDF-LIMIT] a very tall page is drawn at most 1280 px high, narrower rather than taller', async () => {
+    const drawn = await drawFirstPage(await pdf(600, 8000))
+    expect([drawn?.width, drawn?.height]).toEqual([96, 1280])
   })
 
   it.each([['bytes that are no PDF', () => new TextEncoder().encode('not a pdf')], ['empty bytes', () => new Uint8Array(0)]])('[FILE-PDF-PREVIEW] %s give no preview and no error', async (_label, make) => {

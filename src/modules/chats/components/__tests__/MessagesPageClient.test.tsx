@@ -38,7 +38,7 @@ function data(shown: ChatMessageItem[]): MessagesPageData {
     id: CHAT, title: 'Two rooms in Tirana', listingSlug: null, listingStatus: null, hasListing: false, partnerName: 'Ardit', partnerCompany: null, partnerAvatarUrl: null, accountDeleted: false,
     lastMessageAt: null, lastActivityAt: '2026-12-20T10:00:00.000Z', unread: false, blocked: false, blockedByMe: false, writable: true, box: 'active',
   }
-  return { failed: false, box: 'active', chats: [], total: 0, page: 1, perPage: 30, search: '', chatGiven: true, selected: { chat, notice: null, messages: shown, hasEarlier: true }, archiveUnread: 0, readAt: '2026-12-20T10:05:00.000Z' }
+  return { failed: false, box: 'active', chats: [], total: 0, page: 1, perPage: 30, search: '', chatGiven: true, selected: { chat, notice: null, messages: shown, hasEarlier: true, viewer: { name: 'Elira Kola', avatarUrl: null } }, archiveUnread: 0, readAt: '2026-12-20T10:05:00.000Z' }
 }
 
 const Providers = ({ children }: { children: React.ReactNode }) => (
@@ -56,6 +56,13 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+})
+
+describe('the person\'s own picture (owner, 2026-12-23)', () => {
+  it('the open chat is given the name the server read, so an own message shows it', () => {
+    render(page([{ ...item(0), mine: true }]), { wrapper: Providers })
+    expect(document.querySelector('[data-own="true"] .mantine-Avatar-placeholder')?.textContent).toBe('EK')
+  })
 })
 
 describe('the times of the page do not depend on the clock of the machine that renders it (R3-6)', () => {

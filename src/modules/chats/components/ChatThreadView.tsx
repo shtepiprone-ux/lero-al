@@ -8,14 +8,15 @@ import { useIsomorphicEffect, useMounted } from '@mantine/hooks'
 import { ArrowDown, ChevronDown, EllipsisVertical, Paperclip, SendHorizontal } from 'lucide-react'
 import { GalleryNavActionIcon } from '@/design-system/mantine/patterns/GalleryNavActionIcon'
 import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
-import { MantineChatBubble } from '@/design-system/mantine/patterns/MantineChatBubble'
+import { MantineChatBubble, MantineChatFileName } from '@/design-system/mantine/patterns/MantineChatBubble'
 import { MantineDropdownMenu, type DropdownMenuItemDef } from '@/design-system/mantine/patterns/MantineDropdownMenu'
 import { MantineTooltip } from '@/design-system/mantine/patterns/MantineTooltip'
 import { LightboxView } from '@/design-system/mantine/patterns/LightboxView'
 import { chatClock, chatDay } from '../lib/chatTime'
-import type { ChatListItem, ChatMessageItem } from '../lib/messagesPage'
+import type { ChatListItem, ChatMessageItem, ChatPerson } from '../lib/messagesPage'
 import type { ChatNoticeKey } from '../lib/chatNotice'
 import { messageParts } from '../lib/messageLinks'
+import styles from './ChatThreadView.module.css'
 
 /** what the chat menu asks the page to do */
 export type ChatMenuAction = 'mark_unread' | 'archive' | 'unarchive' | 'block' | 'unblock'
@@ -29,6 +30,8 @@ export interface ChatThreadViewProps {
   notice: ChatNoticeKey | null
   /** oldest first */
   messages: ChatMessageItem[]
+  /** the signed-in person, for the picture beside their own messages */
+  viewer: ChatPerson
   hasEarlier: boolean
   earlierState: 'idle' | 'loading' | 'failed'
   sending: boolean
@@ -69,7 +72,7 @@ function scrollerOf(node: Element): Pick<Element, 'scrollBy'> {
  * A web address in a message is a link (owner, 2026-12-22): its text is exactly what the person wrote and its `href` only `http` or `https` (`messageParts`).
  * The composer sticks to the bottom of the pane (below 640 px: of the screen) and is off while a notice is shown.
  */
-export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierState, sending, sendError, draft, onDraftChange, onSend, onPickFile, onLoadEarlier, onAction, renderLinkPreview, previews, now }: ChatThreadViewProps) {
+export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, earlierState, sending, sendError, draft, onDraftChange, onSend, onPickFile, onLoadEarlier, onAction, renderLinkPreview, previews, now }: ChatThreadViewProps) {
   const t = useTranslations('chats')
   const tListing = useTranslations('listing')
   const tCommon = useTranslations('common')
@@ -89,6 +92,7 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
   const newestRef = useRef<HTMLDivElement>(null)
   const topRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
+  const composerRef = useRef<HTMLDivElement>(null)
   /** clears the file input: it keeps its last choice, and the same file chosen again would then change nothing and not be sent */
   const resetFileRef = useRef<() => void>(null)
   const firstRef = useRef<{ node: Element; top: number; hasEarlier: boolean; earlierState: ChatThreadViewProps['earlierState'] } | null>(null)
@@ -151,13 +155,15 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
     return () => view.disconnect()
   }, [hasEarlier, earlierState, firstId, onLoadEarlier])
 
-  // What grows after that scroll is followed too: the card of a web address arrives from another request and, under any message, pushes the newest one under the composer.
-  // The thread is followed only while the newest message is in view, so a person who reads above is not moved.
+  // What grows after that scroll is followed too: the card of a web address arrives from another request and, under any message, pushes the newest one under the composer, and so does
+  // the composer itself as its field grows. Both are followed only while the newest message is in view, so a person who reads above is not moved.
   useEffect(() => {
     const thread = threadRef.current
     const newest = newestRef.current
-    if (!thread || !newest) return
-    let height = thread.offsetHeight
+    const composer = composerRef.current
+    if (!thread || !newest || !composer) return
+    const tall = () => thread.offsetHeight + composer.offsetHeight
+    let height = tall()
     // the button is set only from what is seen, so it never shows for a moment to a person who is taken to the end
     const view = new IntersectionObserver((entries) => {
       atEndRef.current = entries[entries.length - 1].isIntersecting
@@ -166,11 +172,13 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
       setAway(!atEndRef.current)
     })
     const size = new ResizeObserver(() => {
-      if (atEndRef.current && thread.offsetHeight > height) toEnd()
-      height = thread.offsetHeight
+      const next = tall()
+      if (atEndRef.current && next > height) toEnd()
+      height = next
     })
     view.observe(newest)
     size.observe(thread)
+    size.observe(composer)
     return () => {
       size.disconnect()
       view.disconnect()
@@ -183,12 +191,7 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
    */
   const fileOf = (file: NonNullable<ChatMessageItem['file']>) => {
     const href = `/api/chats/files/${file.id}`
-    const name = (
-      <Group component="span" gap="xs" wrap="nowrap" display="inline-flex">
-        <Paperclip size={theme.other.iconSize.compact} aria-hidden />
-        <span>{file.filename}</span>
-      </Group>
-    )
+    const name = <MantineChatFileName name={file.filename} />
     const link = <Anchor href={href} target="_blank" rel="noopener noreferrer" size="sm">{name}</Anchor>
     const url = previews?.[file.id]
     if (file.contentType === 'application/pdf' && url) {
@@ -231,6 +234,9 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
   const mounted = useMounted()
   const today = now ? new Date(now) : new Date()
   const days = messages.map((message) => (mounted ? chatDay(message.createdAt, locale, today) : null))
+  const partner: ChatPerson = { name: chat.accountDeleted ? null : chat.partnerName, avatarUrl: chat.partnerAvatarUrl }
+  /** the last of the messages one person wrote in a row on one day: the one the picture stands beside (owner, 2026-12-23, as in Telegram) */
+  const endsRun = (at: number) => at === messages.length - 1 || messages[at + 1].mine !== messages[at].mine || days[at + 1] !== days[at]
   const listingHref = chat.hasListing && chat.listingSlug ? `/${locale}/listings/${chat.listingSlug}` : null
 
   // A control the keyboard reaches wholly under the pinned header is brought out from under it (WCAG 2.2 SC 2.4.11). A click is left alone, so nothing moves under the pointer.
@@ -298,7 +304,7 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
               </Group>
             )}
             <Box data-message ref={message.id === newestId ? newestRef : undefined} tabIndex={message.id === newestId ? -1 : undefined}>
-              <MantineChatBubble own={message.mine} meta={<Text component="time" inherit dateTime={message.createdAt}>{mounted ? chatClock(message.createdAt, locale) : '\u00A0'}</Text>}>
+              <MantineChatBubble own={message.mine} author={endsRun(at) ? (message.mine ? viewer : partner) : undefined} meta={<Text component="time" inherit dateTime={message.createdAt}>{mounted ? chatClock(message.createdAt, locale) : '\u00A0'}</Text>}>
                 {message.kind === 'file' && message.file
                   ? fileOf(message.file)
                   : (
@@ -317,7 +323,7 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
 
       {notice && <Alert variant="light">{t(`notice_${notice}`)}</Alert>}
 
-      <Box pos="sticky" bottom={0} bg="var(--mantine-color-body)" pt="xs">
+      <Box ref={composerRef} pos="sticky" bottom={0} bg="var(--mantine-color-body)" py="xs">
         {/* over the messages and as wide as the button only, so it moves nothing and blocks no click beside it */}
         <Box aria-live="polite" pos="absolute" bottom="100%" left={0} right={0} w="max-content" maw="100%" mx="auto">
           {offerNewest && !newestMine && (
@@ -326,44 +332,49 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
             </Button>
           )}
         </Box>
-        <Group wrap="nowrap" align="flex-end" gap="xs">
-          <FileButton resetRef={resetFileRef} onChange={(file) => { if (file) onPickFile(file); resetFileRef.current?.() }} accept={ACCEPT} disabled={locked}>
-            {(fileProps) => (
-              <MantineTooltip label={t('attach')}>
-                <ActionIcon {...fileProps} variant="subtle" aria-label={t('attach')} disabled={locked} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
-                  <Paperclip size={theme.other.iconSize.roomy} />
-                </ActionIcon>
-              </MantineTooltip>
-            )}
-          </FileButton>
+        {/* As in Telegram (owner, 2026-12-23): one round frame holds the attach button, the text and the send button, both buttons by the last line. No label is drawn: the placeholder is the
+            field's one word, and its name for assistive technology. The field keeps its own height (`ChatThreadView.module.css`), so `maxRows` is not given. */}
+        <Box pos="relative">
           <Textarea
-            flex="1 1 0%"
-            miw={0}
-            label={t('composer_label')}
-            placeholder={t('composer_placeholder')}
+            aria-label={t('composer_label')}
+            placeholder={t('composer_label')}
+            radius="3xl"
             autosize
             minRows={1}
-            maxRows={6}
             maxLength={MAX_BODY}
             value={draft}
             disabled={locked}
             error={sendError ? t(`error_${sendError}`) : undefined}
             onChange={(event) => onDraftChange(event.currentTarget.value)}
+            classNames={{ wrapper: styles.wrapper, input: styles.field, section: styles.section }}
+            leftSectionPointerEvents="all"
+            leftSection={
+              <FileButton resetRef={resetFileRef} onChange={(file) => { if (file) onPickFile(file); resetFileRef.current?.() }} accept={ACCEPT} disabled={locked}>
+                {(fileProps) => (
+                  <MantineTooltip label={t('attach')}>
+                    <ActionIcon {...fileProps} className={styles.button} variant="subtle" radius="pill" aria-label={t('attach')} disabled={locked} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
+                      <Paperclip size={theme.other.iconSize.roomy} />
+                    </ActionIcon>
+                  </MantineTooltip>
+                )}
+              </FileButton>
+            }
+            rightSectionPointerEvents="all"
+            rightSection={
+              <MantineTooltip label={t('send')}>
+                <ActionIcon className={styles.button} radius="pill" aria-label={t('send')} loading={sending} disabled={locked || draft.trim() === ''} onClick={onSend} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
+                  <SendHorizontal size={theme.other.iconSize.roomy} />
+                </ActionIcon>
+              </MantineTooltip>
+            }
           />
-          <Box pos="relative" display="flex" flex="none">
-            <MantineTooltip label={t('send')}>
-              <ActionIcon aria-label={t('send')} loading={sending} disabled={locked || draft.trim() === ''} onClick={onSend} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
-                <SendHorizontal size={theme.other.iconSize.roomy} />
-              </ActionIcon>
-            </MantineTooltip>
-            {/* right above the send button, after it in the Tab order; outside the live region, so scrolling up announces nothing */}
-            {away && (
-              <GalleryNavActionIcon ariaLabel={t('scroll_to_newest')} placement={{ right: 0, bottom: 'calc(100% + var(--mantine-spacing-xs))' }} onClick={toNewest}>
-                <ChevronDown size={theme.other.iconSize.roomy} aria-hidden />
-              </GalleryNavActionIcon>
-            )}
-          </Box>
-        </Group>
+          {/* above the field, at the send button's side, after it in the Tab order; outside the live region, so scrolling up announces nothing */}
+          {away && (
+            <GalleryNavActionIcon ariaLabel={t('scroll_to_newest')} placement={{ right: 0, bottom: 'calc(100% + var(--mantine-spacing-xs))' }} onClick={toNewest}>
+              <ChevronDown size={theme.other.iconSize.roomy} aria-hidden />
+            </GalleryNavActionIcon>
+          )}
+        </Box>
       </Box>
       {/* what is scrolled to; it takes back the gap before it, so the composer stands at the same place at the end and scrolled up */}
       <Box ref={endRef} mt="-md" />

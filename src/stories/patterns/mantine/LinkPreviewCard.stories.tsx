@@ -1,8 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import { Anchor, Text } from '@mantine/core'
 import { StoryPageGutter } from '@/stories/_StoryPageGutter'
 import { storyT } from '@/stories/_storyI18n'
 import { MantineChatBubble } from '@/design-system/mantine/patterns/MantineChatBubble'
 import { MantineLinkPreviewCard, type MantineLinkPreviewCardProps } from '@/design-system/mantine/patterns/MantineLinkPreviewCard'
+import { chatClock } from '@/modules/chats/lib/chatTime'
+import { CHAT_TIMES } from '../../fixtures/chats.fixture'
 
 const meta: Meta<typeof MantineLinkPreviewCard> = {
   title: 'Patterns/Mantine/LinkPreviewCard',
@@ -10,7 +13,8 @@ const meta: Meta<typeof MantineLinkPreviewCard> = {
   parameters: {
     skipCanvas: true,
     layout: 'fullscreen',
-    docs: { description: { component: 'Canonical card of a shared web address, inside a chat bubble as the site shows it: the page\'s picture, title and description and the site it leads to. The whole card is one link that opens a new tab.' } },
+    sitePage: true,
+    docs:{ description: { component: 'Canonical card of a shared web address, inside a chat bubble as the site shows it: the page\'s picture, title and description and the site it leads to. The whole card is one link that opens a new tab.' } },
   },
 }
 export default meta
@@ -21,10 +25,13 @@ const IMAGE = '/og-default.png'
 function cardOf(preview: (s: (key: string) => string) => MantineLinkPreviewCardProps['preview']): Story {
   return {
     render: (_args, context) => {
-      const s = (key: string) => storyT((context?.globals?.locale as string) ?? 'en', `storybook.chats.${key}`)
+      const locale = (context?.globals?.locale as string) ?? 'en'
+      const s = (key: string) => storyT(locale, `storybook.chats.${key}`)
+      // the whole message, as the open chat draws it: the address as a link in the text, the card under it, the clock
       return (
         <StoryPageGutter>
-          <MantineChatBubble own={false}>
+          <MantineChatBubble own={false} author={{ name: s('partner'), avatarUrl: null }} meta={<Text component="time" inherit dateTime={CHAT_TIMES.latest}>{chatClock(CHAT_TIMES.latest, locale)}</Text>}>
+            <Anchor href="https://example.com/flat" target="_blank" rel="noopener noreferrer nofollow" underline="always" c="inherit" inherit>https://example.com/flat</Anchor>
             <MantineLinkPreviewCard href="https://example.com/flat" host="example.com" preview={preview(s)} />
           </MantineChatBubble>
         </StoryPageGutter>

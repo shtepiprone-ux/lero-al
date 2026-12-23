@@ -4,7 +4,7 @@
  * notification and alert colours. Each is called directly with a merged Mantine theme, so a colour that does not exist in the theme, a size nobody listed or a
  * missing prop gives the documented fallback instead of an `undefined` variable in the page's style.
  */
-import { DEFAULT_THEME, mergeMantineTheme, type MantineTheme } from '@mantine/core'
+import { DEFAULT_THEME, defaultCssVariablesResolver, mergeMantineTheme, type MantineTheme } from '@mantine/core'
 import { describe, expect, it } from 'vitest'
 import { theme } from '../theme'
 
@@ -33,6 +33,33 @@ describe('Badge', () => {
   it('a colour that is not in the theme (a literal) is not turned into a variable that does not exist', () => {
     expect(vars('Badge', { variant: 'light', color: '#ff0000' })).toEqual({ root: {} })
     expect(vars('Badge', { variant: 'light', color: 'rgb(1,2,3)' })).toEqual({ root: {} })
+  })
+})
+
+// WCAG 2.2 SC 1.4.3: the initials of an avatar are small text, so they need 4.5:1 against the tint they stand on.
+describe('Avatar initials in the primary colour', () => {
+  const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const luminance = (rgb: number[]) => {
+    const [r, g, b] = rgb.map((v) => v / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const css = defaultCssVariablesResolver(mantine).light
+
+  it('[AVATAR-CONTRAST] reach 4.5:1 on their tint, over white and over gray-50', () => {
+    const [r, g, b, alpha] = css['--mantine-color-brand-light'].match(/[\d.]+/g)!.map(Number)
+    const written = String(component('Avatar').vars?.(mantine, { color: 'brand' }).root['--avatar-color'] ?? css['--mantine-color-brand-light-color'])
+    const text = luminance(channels(mantine.colors.brand[Number(written.match(/brand-(\d)/)![1])]))
+    for (const page of ['#ffffff', mantine.colors.gray[0]]) {
+      const under = channels(page)
+      const fill = luminance([r, g, b].map((v, i) => v * alpha + under[i] * (1 - alpha)))
+      expect((fill + 0.05) / (text + 0.05)).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  it('leaves another colour and another variant as Mantine draws them', () => {
+    expect(vars('Avatar', { color: 'gray' })).toEqual({ root: {} })
+    expect(vars('Avatar', {})).toEqual({ root: {} })
+    expect(vars('Avatar', { color: 'brand', variant: 'filled' })).toEqual({ root: {} })
   })
 })
 

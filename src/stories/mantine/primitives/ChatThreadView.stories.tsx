@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { within } from 'storybook/test'
 import { MantineLinkPreviewCard } from '@/design-system/mantine/patterns/MantineLinkPreviewCard'
 import { ChatThreadView, type ChatThreadViewProps } from '@/modules/chats/components/ChatThreadView'
-import { CHAT_PDF_ID, CHAT_PHOTO_IDS, chatItem, chatMessages, chatPhotoMessages } from '../../fixtures/chats.fixture'
+import { CHAT_NOW, CHAT_PDF_ID, CHAT_PHOTO_IDS, CHAT_TIMES, chatItem, chatMessages, chatPhotoMessages, chatSeriesMessages, chatViewer } from '../../fixtures/chats.fixture'
 import { storyT } from '../../_storyI18n'
 import { MantineStoryShell } from '../_MantineStoryShell'
 
@@ -15,7 +15,8 @@ import { MantineStoryShell } from '../_MantineStoryShell'
 const meta: Meta<typeof ChatThreadView> = {
   title: 'Mantine/Primitives/ChatThreadView',
   component: ChatThreadView,
-  parameters: { skipCanvas: true, layout: 'fullscreen' },
+  // `sitePage`: the page colour is the site's, so the other side's light bubble shows as it does there
+  parameters: { skipCanvas: true, layout: 'fullscreen', sitePage: true },
 }
 export default meta
 type Story = StoryObj<typeof ChatThreadView>
@@ -39,6 +40,8 @@ function stateOf(make: (locale: string) => StateProps): Story {
             chat={chatItem(locale)}
             notice={null}
             messages={chatMessages(locale)}
+            viewer={chatViewer(locale)}
+            now={CHAT_NOW}
             hasEarlier={false}
             earlierState="idle"
             sending={false}
@@ -57,6 +60,8 @@ function stateOf(make: (locale: string) => StateProps): Story {
 
 /** a writable chat: the other side's name and the listing link, four messages (text, own, multi-line, a file), the composer */
 export const Default: Story = stateOf(() => ({}))
+/** several messages in a row from one person, on two days: every message at the left, one picture for each run, level with its lowest message */
+export const Series: Story = stateOf((locale) => ({ messages: chatSeriesMessages(locale) }))
 /** a web address in a message is a link, with the card of its page below, in the other side's bubble and in the person's own */
 export const WithLink: Story = stateOf((locale) => ({
   messages: chatMessages(locale).slice(0, 2).map((message) => ({ ...message, body: `${message.body} https://example.com/flat` })),
@@ -74,14 +79,15 @@ export const EarlierLoading: Story = stateOf(() => ({ hasEarlier: true, earlierS
 export const EarlierFailed: Story = stateOf(() => ({ hasEarlier: true, earlierState: 'failed' }))
 /** the other side writes once, while the person reads at the top: the Story's "read earlier" brings no earlier message but this newer one */
 function WritingHarness({ locale }: { locale: string }) {
-  const [older, incoming] = chatMessages(locale)
-  const [messages, setMessages] = useState(() => Array.from({ length: 24 }, (_, at) => ({ ...(at % 2 ? incoming : older), id: `n${at}` })))
+  const [theirs, mine] = chatMessages(locale)
+  // one long talk of one day, a minute between the messages
+  const [messages, setMessages] = useState(() => Array.from({ length: 24 }, (_, at) => ({ ...(at % 2 ? mine : theirs), id: `n${at}`, createdAt: new Date(Date.parse(CHAT_TIMES.earlierToday) + at * 60_000).toISOString() })))
   // the first message is the other side's, so its copy is what that side writes
   const write = useCallback(() => {
-    setTimeout(() => setMessages((now) => (now.some((each) => each.id === 'new') ? now : [...now, { ...now[0], id: 'new' }])), 200)
+    setTimeout(() => setMessages((now) => (now.some((each) => each.id === 'new') ? now : [...now, { ...now[0], id: 'new', createdAt: CHAT_TIMES.latest }])), 200)
   }, [])
   return (
-    <Harness chat={chatItem(locale)} notice={null} messages={messages} hasEarlier earlierState="idle" sending={false} sendError={null} onSend={() => {}} onPickFile={() => {}} onLoadEarlier={write} onAction={() => {}} />
+    <Harness chat={chatItem(locale)} notice={null} messages={messages} viewer={chatViewer(locale)} now={CHAT_NOW} hasEarlier earlierState="idle" sending={false} sendError={null} onSend={() => {}} onPickFile={() => {}} onLoadEarlier={write} onAction={() => {}} />
   )
 }
 /** a message arrives while the person reads above: the thread stays where it is and a button offers the new message */
@@ -97,6 +103,8 @@ export const NewMessageBelow: Story = {
     await within(canvasElement).findByRole('button', { name: storyT(localeOf(globals), 'chats.scroll_to_newest') })
   },
 }
+/** a long message being written: the field grew to six lines and a half, the text past its edge fades and scrolls, the attach and send buttons stay by the last line */
+export const LongDraft: Story = stateOf((locale) => ({ initialDraft: ['incoming', 'outgoing', 'multiline', 'incoming', 'outgoing', 'incoming', 'outgoing'].map((key) => storyT(locale, `storybook.chats.${key}`)).join('\n') }))
 /** a message is being sent */
 export const Sending: Story = stateOf(() => ({ sending: true, initialDraft: '…' }))
 /** a failed send keeps the text and names what to do */

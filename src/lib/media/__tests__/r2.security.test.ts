@@ -94,16 +94,16 @@ describe('presignPut', () => {
     expect(url.searchParams.get('X-Amz-Credential')?.endsWith('/auto/s3/aws4_request')).toBe(true)
   })
 
-  it('[SEC-R2-SIGN] the content type, the content length and the cache policy are signed headers', async () => {
+  it('[SEC-R2-SIGN] the content type, the content length, the cache policy and "only when there is no such file" are signed headers, so an address stores one file once (Task 1245)', async () => {
     const url = new URL(await presignPut(KEY, 'image/webp', 1234))
     const signed = (url.searchParams.get('X-Amz-SignedHeaders') as string).split(';')
-    expect(signed).toEqual(['cache-control', 'content-length', 'content-type', 'host'])
+    expect(signed).toEqual(['cache-control', 'content-length', 'content-type', 'host', 'if-none-match'])
     expect(CACHE_CONTROL).toBe('public, max-age=3600, s-maxage=31536000')
   })
 
   it('[SEC-R2-SIGN] the signature is the AWS Signature V4 of the R2 secret over those headers (an independent computation agrees)', async () => {
     const url = new URL(await presignPut(KEY, 'image/webp', 1234))
-    const headers = { 'cache-control': CACHE_CONTROL, 'content-length': '1234', 'content-type': 'image/webp' }
+    const headers = { 'cache-control': CACHE_CONTROL, 'content-length': '1234', 'content-type': 'image/webp', 'if-none-match': '*' }
     expect(url.searchParams.get('X-Amz-Signature')).toBe(expectedSignature(url, headers))
   })
 
@@ -174,6 +174,14 @@ describe('the server calls', () => {
     expect(seen[0].method).toBe('GET')
     expect(seen[0].headers.get('range')).toBe('bytes=0-15')
     expect([...bytes]).toEqual([0x52, 0x49, 0x46, 0x46])
+  })
+
+  it('[SEC-1245-PHOTO-LOCATION] readHead takes the whole of the largest listing photo, 819 200 bytes, and refuses a longer range with no request', async () => {
+    const seen = stubFetch(() => new Response(new Uint8Array(4), { status: 206 }))
+    await readHead(KEY, 819_200)
+    expect(seen[0].headers.get('range')).toBe('bytes=0-819199')
+    for (const length of [0, -1, 1.5, 819_201]) await expect(readHead(KEY, length)).rejects.toThrow('R2 range refused')
+    expect(seen).toHaveLength(1)
   })
 
   it('[SEC-R2-SSRF] readHead throws when the object cannot be read', async () => {
@@ -396,7 +404,11 @@ describe('the stored attachments of received mail (Task 1047)', () => {
 
   function stubFetch(handler: (request: Request) => Response | Promise<Response>) {
     const seen: { request: Request; body: Uint8Array }[] = []
-    vi.stubGlobal('fetch', vi.fn(async (input: Request) => { seen.push({ request: input, body: new Uint8Array(await input.clone().arrayBuffer()) }); return handler(input) }))
+    vi.stubGlobal('fetch', vi.fn(async (input: Request | string, init?: RequestInit) => {
+      const request = new Request(input, init)
+      seen.push({ request, body: new Uint8Array(await request.clone().arrayBuffer()) })
+      return handler(request)
+    }))
     return seen
   }
 
@@ -432,6 +444,30 @@ describe('the stored attachments of received mail (Task 1047)', () => {
     expect(request.headers.get('authorization')).toContain(`Credential=${ENV.R2_MAIL_ACCESS_KEY_ID}/`)
     expect(request.headers.get('authorization')).not.toContain(ENV.R2_ACCESS_KEY_ID)
     expect([...body]).toEqual([...BYTES])
+  })
+
+  it('[SEC-1047-R2-MAIL-PUT] the length of the file reaches R2 through the fetch of Next.js, which sends the body of a Request without one (R2: 411 MissingContentLength)', async () => {
+    const lengths: (number | null)[] = []
+    // `next/dist/server/lib/patch-fetch.js` builds a Request again from its body stream, whose length is unknown; an address with its init goes on as it is
+    vi.stubGlobal('fetch', async (input: Request | string, init?: RequestInit) => {
+      const length = input instanceof Request ? null : (init?.body as Uint8Array).byteLength
+      lengths.push(length)
+      return new Response(null, { status: length === null ? 411 : 200 })
+    })
+    await expect(putMailObject(FILE_KEY, BYTES, OPTIONS)).resolves.toBeUndefined()
+    expect(lengths).toEqual([BYTES.length])
+  })
+
+  it('[SEC-1047-R2-MAIL-PUT] a busy bucket is asked again, three times in all, and a refusal is not', async () => {
+    const answers = [503, 429, 200]
+    const busy = stubFetch(() => new Response(null, { status: answers.shift() }))
+    await expect(putMailObject(FILE_KEY, BYTES, OPTIONS)).resolves.toBeUndefined()
+    expect(busy).toHaveLength(3)
+    for (const [status, calls] of [[503, 3], [403, 1]] as const) {
+      const seen = stubFetch(() => new Response(null, { status }))
+      await expect(putMailObject(FILE_KEY, BYTES, OPTIONS), String(status)).rejects.toThrow(`R2 PUT failed: ${status}`)
+      expect(seen, String(status)).toHaveLength(calls)
+    }
   })
 
   it('[SEC-1047-R2-MAIL-PUT] a non-2xx answer throws', async () => {

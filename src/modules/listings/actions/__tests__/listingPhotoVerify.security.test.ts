@@ -3,10 +3,12 @@
  * Task 1038 (AC4): `createListing` and `updateListing` read an R2 photo back before they attach it.
  *  - SEC-PHOTO-VERIFY: an R2 photo whose `full` or `thumb` object is missing, larger than 819 200 bytes, of a type other than the extension's, or whose first bytes are not that
  *    image, is refused with `images_invalid`, and NOTHING is written (no listing, no image row, no status move, no delete).
+ *  - SEC-1245-PHOTO-LOCATION: a photo that says where it was taken (sent past the page, which takes it off) is refused the same way; other camera or browser fields are no reason to refuse.
  *  - A photo already on the listing is not read again; a Cloudinary photo is not read at all; an unreadable R2 (the read throws) refuses (fail closed).
  * The code under test is the real actions, `verifyListingPhoto` and the address rule. The doubles are the session, the database and the two R2 reads (`headObject`, `readHead`). Synthetic values.
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
+import sharp from 'sharp'
 import { createFakeDb } from '@/tests/fakeSupabase'
 
 let db = createFakeDb()
@@ -50,8 +52,10 @@ import { updateListing } from '../updateListing'
 
 const UUID1 = '44444444-4444-4444-8444-444444444441'
 const UUID2 = '44444444-4444-4444-8444-444444444442'
-const WEBP = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x10, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x20])
-const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1])
+/** real photos: the check reads the metadata of each */
+const drawn = () => sharp({ create: { width: 3, height: 2, channels: 3, background: '#c03020' } })
+const WEBP = new Uint8Array(await drawn().webp().toBuffer())
+const JPEG = new Uint8Array(await drawn().jpeg().toBuffer())
 const HTML = new TextEncoder().encode('<html><script>alert(1)</script>')
 const key = (owner: string, uuid: string, name: 'full' | 'thumb', ext = 'webp') => `${owner}/listings/${uuid}/${name}.${ext}`
 const photo = (owner: string, uuid: string, n: number, ext = 'webp') => ({ url: `https://media.lero.al/${owner}/listings/${uuid}/full.${ext}`, is_cover: n === 0, order: n })
@@ -113,12 +117,46 @@ describe('createListing reads an R2 photo back', () => {
     ['the full bytes are an HTML page declared as image/webp', (o: string) => store.bytes.set(key(o, UUID1, 'full'), HTML)],
     ['the thumb bytes are JPEG while the type and extension are webp', (o: string) => store.bytes.set(key(o, UUID1, 'thumb'), JPEG)],
     ['the full bytes are empty', (o: string) => store.bytes.set(key(o, UUID1, 'full'), new Uint8Array())],
+    ['the full bytes are only the first bytes of a WebP', (o: string) => store.bytes.set(key(o, UUID1, 'full'), WEBP.slice(0, 16))],
   ])('[SEC-PHOTO-VERIFY] %s: images_invalid and nothing is written', async (_label, spoil) => {
     stock('user-b', UUID1)
     spoil('user-b')
     const res = await createListing({ ...base, images: [photo('user-b', UUID1, 0)] } as never)
     expect(res).toEqual({ error: 'images_invalid' })
     expect(writes()).toEqual([])
+  })
+
+  const GPS = { IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '41/1 19/1 39/1', GPSLongitudeRef: 'E', GPSLongitude: '19/1 49/1 8/1' } }
+  const XMP = (inside: string) => `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:exif="http://ns.adobe.com/exif/1.0/" ${inside}/></rdf:RDF></x:xmpmeta>`
+
+  it.each([
+    ['full.webp with a GPS position in its EXIF', 'webp', 'full', () => drawn().withExif(GPS).webp()],
+    ['thumb.webp with a GPS position in its EXIF', 'webp', 'thumb', () => drawn().withExif(GPS).webp()],
+    ['full.jpg with a GPS position in its EXIF', 'jpg', 'full', () => drawn().withExif(GPS).jpeg()],
+    ['full.jpg with a GPS position in its XMP', 'jpg', 'full', () => drawn().withXmp(XMP('exif:GPSLatitude="41,19.65N"')).jpeg()],
+    ['full.webp with a GPS position in its XMP', 'webp', 'full', () => drawn().withXmp(XMP('exif:GPSLatitude="41,19.65N"')).webp()],
+  ] as const)('[SEC-1245-PHOTO-LOCATION] %s: images_invalid and nothing is written', async (_label, ext, name, make) => {
+    stock('user-b', UUID1, ext)
+    store.bytes.set(key('user-b', UUID1, name, ext), new Uint8Array(await make().toBuffer()))
+    expect(await createListing({ ...base, images: [photo('user-b', UUID1, 0, ext)] } as never)).toEqual({ error: 'images_invalid' })
+    expect(writes()).toEqual([])
+  })
+
+  it('[SEC-1245-PHOTO-LOCATION] a GPS position written in the other byte order (big endian) is found too', async () => {
+    stock('user-b', UUID1, 'jpg')
+    // a JPEG with an EXIF block of one entry, the pointer to the GPS block (0x8825)
+    const tiff = [0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 0x88, 0x25, 0, 4, 0, 0, 0, 1, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    const block = [...Buffer.from('Exif'), 0, 0, ...tiff]
+    store.bytes.set(key('user-b', UUID1, 'full', 'jpg'), Uint8Array.from([0xff, 0xd8, 0xff, 0xe1, 0, block.length + 2, ...block, ...JPEG.slice(2)]))
+    expect(await createListing({ ...base, images: [photo('user-b', UUID1, 0, 'jpg')] } as never)).toEqual({ error: 'images_invalid' })
+    expect(writes()).toEqual([])
+  })
+
+  it('[SEC-1245-PHOTO-LOCATION] a JPEG with other EXIF and XMP fields, which a browser may write by itself, is attached', async () => {
+    stock('user-b', UUID1, 'jpg')
+    const bytes = await drawn().withExif({ IFD0: { Software: 'browser' }, IFD2: { ColorSpace: '1' } }).withXmp(XMP('exif:ColorSpace="1"')).jpeg().toBuffer()
+    store.bytes.set(key('user-b', UUID1, 'full', 'jpg'), new Uint8Array(bytes))
+    expect('slug' in (await createListing({ ...base, images: [photo('user-b', UUID1, 0, 'jpg')] } as never))).toBe(true)
   })
 
   it('[SEC-PHOTO-VERIFY] one bad photo among good ones refuses the whole listing and writes nothing', async () => {

@@ -75,13 +75,17 @@ function objectUrl(key: string, store: Store): { url: string; settings: ReturnTy
   return { url: `${s.origin}/${s.bucket}/${key}`, settings: s }
 }
 
+/** how many times a call is sent again after a 429 or a 5xx */
+const RETRIES = 2
+
 function client(s: ReturnType<typeof settings>): AwsClient {
-  return new AwsClient({ accessKeyId: s.accessKeyId, secretAccessKey: s.secretAccessKey, service: 's3', region: 'auto', retries: 2 })
+  return new AwsClient({ accessKeyId: s.accessKeyId, secretAccessKey: s.secretAccessKey, service: 's3', region: 'auto', retries: RETRIES })
 }
 
 /**
- * A presigned PUT address for one object, valid `PRESIGN_EXPIRES_SECONDS`. `Content-Type`, `Content-Length` and `Cache-Control` are SIGNED headers, so R2 accepts the upload only when the
- * browser sends exactly this type, exactly this many bytes and this cache policy; a browser sets `Content-Length` itself from the blob it sends.
+ * A presigned PUT address for one object, valid `PRESIGN_EXPIRES_SECONDS`. `Content-Type`, `Content-Length`, `Cache-Control` and `If-None-Match: *` are SIGNED headers, so R2 accepts the
+ * upload only when the browser sends exactly this type, exactly this many bytes and this cache policy, and only while the key holds no file: a photo the server has checked cannot be exchanged
+ * with the same address (Task 1245). A browser sets `Content-Length` itself from the blob it sends.
  */
 export async function presignPut(key: string, contentType: string, contentLength: number): Promise<string> {
   if (contentType !== 'image/webp' && contentType !== 'image/jpeg') throw new Error('R2 content type refused')
@@ -92,7 +96,7 @@ export async function presignPut(key: string, contentType: string, contentLength
   const signer = new AwsV4Signer({
     method: 'PUT',
     url: address.toString(),
-    headers: { 'Content-Type': contentType, 'Content-Length': String(contentLength), 'Cache-Control': CACHE_CONTROL },
+    headers: { 'Content-Type': contentType, 'Content-Length': String(contentLength), 'Cache-Control': CACHE_CONTROL, 'If-None-Match': '*' },
     accessKeyId: s.accessKeyId,
     secretAccessKey: s.secretAccessKey,
     service: 's3',
@@ -113,9 +117,12 @@ export async function headObject(key: string): Promise<{ contentLength: number; 
   return { contentLength: Number.isFinite(length) ? length : 0, contentType: res.headers.get('content-type') }
 }
 
+/** the longest range `readHead` takes: the largest listing photo (`MAX_PHOTO_BYTES` of `listingPhoto.ts`, which imports this file) */
+const MAX_HEAD_BYTES = 819_200
+
 /** the first `length` bytes of an object (a ranged GET), to read what the file really is */
 export async function readHead(key: string, length: number): Promise<Uint8Array> {
-  if (!Number.isSafeInteger(length) || length < 1 || length > 4096) throw new Error('R2 range refused')
+  if (!Number.isSafeInteger(length) || length < 1 || length > MAX_HEAD_BYTES) throw new Error('R2 range refused')
   const { url, settings: s } = objectUrl(key, 'listing')
   const res = await client(s).fetch(url, { method: 'GET', headers: { Range: `bytes=0-${length - 1}` } })
   if (res.status !== 200 && res.status !== 206) throw new Error(`R2 GET failed: ${res.status}`)
@@ -243,17 +250,21 @@ export async function listMailFolders(): Promise<{ folders: { id: string; newest
 }
 
 /**
- * Stores one attachment of a received mail in the mail bucket (Task 1047). Cloudflare does not list the `response-content-*` overrides of GetObject, so the type and the disposition
- * the browser gets are fixed here, at PUT time; `Cache-Control: private, no-store` goes with them. A non-2xx answer throws.
+ * Stores one file, an attachment of a received mail (Task 1047) or a file of a chat (Task 1234), in the mail bucket. Cloudflare does not list the `response-content-*` overrides of
+ * GetObject, so the type and the disposition the browser gets are fixed here, at PUT time; `Cache-Control: private, no-store` goes with them. A non-2xx answer throws.
+ * The signed call goes out as an address and an init, not as the `Request` of `AwsClient.fetch`: the `fetch` of Next.js builds a `Request` again from its body stream
+ * (`next/dist/server/lib/patch-fetch.js`), the length of the file is lost and R2 answers 411 `MissingContentLength`.
  */
 export async function putMailObject(key: string, bytes: Uint8Array<ArrayBuffer>, options: { contentType: string; contentDisposition: string }): Promise<void> {
   const { url, settings: s } = objectUrl(key, 'mail')
-  const res = await client(s).fetch(url, {
-    method: 'PUT',
-    headers: { 'Content-Type': options.contentType, 'Content-Disposition': options.contentDisposition, 'Cache-Control': MAIL_CACHE_CONTROL },
-    body: bytes,
-  })
-  if (!res.ok) throw new Error(`R2 PUT failed: ${res.status}`)
+  const headers = { 'Content-Type': options.contentType, 'Content-Disposition': options.contentDisposition, 'Cache-Control': MAIL_CACHE_CONTROL }
+  for (let attempt = 0; ; attempt += 1) {
+    const signed = await client(s).sign(url, { method: 'PUT', headers, body: bytes })
+    const res = await fetch(signed.url, { method: 'PUT', headers: signed.headers, body: bytes })
+    if (res.ok) return
+    if (attempt === RETRIES || (res.status < 500 && res.status !== 429)) throw new Error(`R2 PUT failed: ${res.status}`)
+    await new Promise((resolve) => setTimeout(resolve, Math.random() * 50 * 2 ** attempt))
+  }
 }
 
 /** A presigned GET address for one object of the mail bucket, valid `MAIL_GET_EXPIRES_SECONDS` (Task 1047): only the staff route hands it out, after its own checks. */

@@ -47,6 +47,8 @@ const config: StorybookConfig = {
       // affected beyond these two literal import specifiers.
       'next/headers': path.resolve(__dirname, './stubs/next-headers.ts'),
       'crypto': path.resolve(__dirname, './stubs/crypto.ts'),
+      // The photo check of Task 1245 brought `sharp` into the graph of every Story whose component imports a server action; its native loader stops a browser (stubs/sharp.ts).
+      'sharp': path.resolve(__dirname, './stubs/sharp.ts'),
     };
     return config;
   },

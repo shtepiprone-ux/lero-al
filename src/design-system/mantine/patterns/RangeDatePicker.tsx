@@ -986,9 +986,8 @@ export function RangeDatePicker({
           <ActionIcon
             variant="subtle"
             color="gray"
-            size="sm"
-            miw={theme.other.touchTarget}
-            mih={theme.other.touchTarget}
+            // the size of the chat search's clear button: its hover does not reach the field's edges (owner, 2026-12-23)
+            size="md"
             aria-label={t('aria_clear')}
             tabIndex={-1}
             onClick={clearValue}

@@ -4,8 +4,9 @@
  *  - a deleted account shows the fixed label; the active row is marked `aria-current`;
  *  - the states: failed (error), no chats, an empty archive, no result of a search, no chat chosen (`Choose a chat`), a chat that is not found;
  *  - Back goes to the previous screen, or to the home page when there is none; the messages page has its title for screen readers only, the archive shows its own;
- *  - the text button in the row of the search label opens the other box: `Archive` on the messages page, `Messages` on the archive page; `Archive` carries the number of unread chats of the archive (R3-3);
- *  - the search field has a visible label, submits to the address with `q`, and paging keeps `q` (the address is the state of the page).
+ *  - the text button at the end of the row of Back opens the other box: `Archive` on the messages page, `Messages` on the archive page; `Archive` carries the number of unread chats of the archive (R3-3);
+ *  - the search field has no visible label (its placeholder and its name are "Search chats"), has a clear button when it holds text, submits to the address with `q`, and paging keeps `q`
+ *    (the address is the state of the page) (owner, 2026-12-23).
  */
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +14,7 @@ import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { renderApp, setViewport } from '@/design-system/mantine/patterns/__tests__/viewportKit'
 import messages from '../../../../../messages/en.json'
 import type { ChatListItem } from '@/modules/chats/lib/messagesPage'
+import { chatClock } from '@/modules/chats/lib/chatTime'
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), back: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, refresh: vi.fn(), replace: vi.fn(), back: nav.back, prefetch: vi.fn() }) }))
@@ -34,22 +36,21 @@ function item(overrides: Partial<ChatListItem> = {}): ChatListItem {
     partnerCompany: null,
     partnerAvatarUrl: null,
     accountDeleted: false,
-    lastMessage: { kind: 'text', body: 'Is it still free?', mine: false, at: '2026-12-20T10:00:00.000Z' },
+    lastMessageAt: '2026-12-20T10:00:00.000Z',
     lastActivityAt: '2026-12-20T10:00:00.000Z',
     unread: false,
     blocked: false,
     blockedByMe: false,
     writable: true,
     box: 'active',
-    ...overrides,
-  }
+    ...overrides,  }
 }
 
 function view(overrides: Partial<MessagesPageViewProps> = {}) {
   const props: MessagesPageViewProps = {
     box: 'active',
     failed: false,
-    chats: [item(), item({ id: B, title: 'Villa by the sea', partnerName: 'Elira', unread: true, lastMessage: { kind: 'text', body: 'Thanks!', mine: true, at: '2026-12-19T10:00:00.000Z' } })],
+    chats: [item(), item({ id: B, title: 'Villa by the sea', partnerName: 'Elira', unread: true })],
     total: 2,
     page: 1,
     perPage: 30,
@@ -73,12 +74,15 @@ afterEach(() => {
 })
 
 describe('the rows (AC9)', () => {
-  it('each row shows the title, the other side and the last message; an own message starts with "You:"', () => {
-    renderApp(view())
-    expect(screen.getByText('Two rooms in Tirana')).toBeTruthy()
-    expect(screen.getByText('Ardit Hoxha')).toBeTruthy()
-    expect(screen.getByText('Is it still free?')).toBeTruthy()
-    expect(screen.getByText((text) => text.startsWith(t.you) && text.endsWith('Thanks!'))).toBeTruthy()
+  it('[ROW-PARTS] a row has the title, under it the other side and under that the time of the last message; neither the message nor who sent it (owner, 2026-12-23)', () => {
+    renderApp(view({ now: '2026-12-20T11:00:00.000Z' }))
+    const rows = [/Two rooms in Tirana/, /Villa by the sea/].map((name) => screen.getByRole('link', { name }))
+    // the same day as `now`: the clock in the time zone the browser is in (owner, 2026-12-23)
+    for (const row of rows) expect(row.querySelector('time')?.textContent).toBe(chatClock('2026-12-20T10:00:00.000Z', 'en'))
+    const lines = rows.map((row) => [...row.querySelectorAll('p')])
+    expect(lines.map((line) => line.length)).toEqual([3, 3])
+    expect(lines.map((line) => [line[0].textContent, line[1].textContent])).toEqual([['Two rooms in Tirana', 'Ardit Hoxha'], ['Villa by the sea', 'Elira']])
+    for (const line of lines) expect(line[2].querySelector('time')?.getAttribute('datetime')).toBe('2026-12-20T10:00:00.000Z')
   })
 
   it('a row opens its chat by an address that keeps the box, the search and the page', () => {
@@ -109,6 +113,19 @@ describe('the rows (AC9)', () => {
     expect(title.getAttribute('data-fw') ?? getComputedStyle(title).fontWeight).not.toMatch(/500/)
   })
 
+  // owner, 2026-12-23: the open chat stands out in the list, in the brand colour
+  it('[ROW-ACTIVE] the row of the open chat has a light brand fill, a brand bar and dark words; another row keeps its own', () => {
+    renderApp(view({ selectedId: A, chatGiven: true, thread: <div data-testid="thread" /> }))
+    const [open, other] = [/Two rooms in Tirana/, /Villa by the sea/].map((name) => screen.getByRole('link', { name, hidden: true }))
+    const row = open.firstElementChild as HTMLElement
+    expect(row.style.background).toBe('var(--mantine-color-brand-1)')
+    expect(row.style.boxShadow).toBe('inset 4px 0 0 var(--mantine-color-brand-7)')
+    expect([...open.querySelectorAll('p')].map((line) => line.style.color)).toEqual(Array(3).fill('var(--mantine-color-gray-8)'))
+    expect((other.firstElementChild as HTMLElement).style.background).toBe('')
+    expect((other.firstElementChild as HTMLElement).style.boxShadow).toBe('')
+    expect([...other.querySelectorAll('p')].map((line) => line.style.color)).not.toContain('var(--mantine-color-gray-8)')
+  })
+
   it('the open chat is marked aria-current', () => {
     renderApp(view({ selectedId: A, chatGiven: true, thread: <div data-testid="thread" /> }))
     // jsdom has no media queries: with a chat open the list column carries its below-640px `display: none`, so the rows are asked for with `hidden`
@@ -116,10 +133,9 @@ describe('the rows (AC9)', () => {
     expect(screen.getByRole('link', { name: /Villa by the sea/, hidden: true }).getAttribute('aria-current')).toBeNull()
   })
 
-  it('a file message shows "File"; a deleted account shows the fixed label; a long title wraps', () => {
+  it('a deleted account shows the fixed label; a long title wraps', () => {
     const long = 'T'.repeat(255)
-    renderApp(view({ chats: [item({ lastMessage: { kind: 'file', body: '', mine: false, at: '2026-12-20T10:00:00.000Z' }, partnerName: null, accountDeleted: true, title: long })], total: 1 }))
-    expect(screen.getByText(t.file_message)).toBeTruthy()
+    renderApp(view({ chats: [item({ partnerName: null, accountDeleted: true, title: long })], total: 1 }))
     expect(screen.getByText(t.deleted_account)).toBeTruthy()
     expect(getComputedStyle(screen.getByText(long)).overflowWrap).toBe('anywhere')
   })
@@ -137,8 +153,22 @@ describe('the rows (AC9)', () => {
     expect(within(without).getByTestId('media-placeholder').getAttribute('aria-hidden')).toBe('true')
   })
 
-  it('the markup of a title or a message is text', () => {
-    const { container } = renderApp(view({ chats: [item({ title: '<img src=x onerror=alert(1)>', lastMessage: { kind: 'text', body: '<b>hi</b>', mine: false, at: '2026-12-20T10:00:00.000Z' } })], total: 1 }))
+  // From 640px to 767px the list column is 30% of a narrow screen, too narrow for a photo beside the words of a row (Task 1245 R1-4). jsdom computes no layout: the rules are read.
+  it('[ROW-WRAP] the photo of a row stands above its text from 640px to 767px, beside it elsewhere; the unread dot stays at the top of the row', () => {
+    renderApp(view())
+    const row = screen.getByRole('link', { name: /Villa by the sea/ })
+    const flex = row.querySelector('.mantine-Flex-root')
+    const own = [...(flex?.classList ?? [])].find((name) => name.startsWith('__m__-'))
+    const css = [...document.querySelectorAll('style[data-mantine-styles="inline"]')].map((style) => style.textContent).join('')
+    const direction = (value: string) => `.${own}{flex-direction:${value};}`
+    expect(own).toBeTruthy()
+    for (const rule of [direction('row'), `@media(min-width: 40em){${direction('column')}}`, `@media(min-width: 48em){${direction('row')}}`]) expect(css).toContain(rule)
+    const dot = within(row).getByRole('img', { name: t.unread_label })
+    expect([flex?.contains(dot), flex?.parentElement === dot.parentElement]).toEqual([false, true])
+  })
+
+  it('the markup of a title or a name is text', () => {
+    const { container } = renderApp(view({ chats: [item({ title: '<img src=x onerror=alert(1)>', partnerName: '<b>hi</b>' })], total: 1 }))
     expect(container.querySelector('img')).toBeNull()
     expect(container.querySelector('b')).toBeNull()
     expect(screen.getByText('<b>hi</b>')).toBeTruthy()
@@ -206,14 +236,37 @@ describe('the heading, the search and the pages (AC9)', () => {
     expect(nav.push).toHaveBeenCalledWith('/en')
   })
 
-  it('[TOP-IN-LIST] Back, then the search label and the other box in one row stand in the list column: nothing is above the pane, and no title is seen', () => {
+  it('[TOP-IN-LIST] Back and the other box stand in one row at the top of the list column, the search field under it: nothing is above the pane, and no title is seen', () => {
     renderApp(view({ selectedId: A, chatGiven: true, thread: <div data-testid="thread" /> }))
     const list = screen.getByTestId('chat-list')
     const archive = within(list).getByRole('button', { name: t.open_archive, hidden: true })
-    const label = within(list).getByText(t.search_label)
-    expect(label.closest('.mantine-Group-root')).toBe(archive.closest('.mantine-Group-root'))
-    expect(within(list).getByRole('button', { name: messages.listing.form_back, hidden: true }).compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(list).getByRole('heading', { level: 1, hidden: true }).classList.contains('mantine-VisuallyHidden-root')).toBe(true)
+    const back = within(list).getByRole('button', { name: messages.listing.form_back, hidden: true })
+    const row = back.closest('.mantine-Group-root')
+    expect(row).toBe(archive.closest('.mantine-Group-root'))
+    expect(row?.getAttribute('style')).toContain('--group-justify: space-between')
+    // in a column too narrow for both, the other box goes under Back and stays at the right
+    expect(archive.parentElement?.getAttribute('style')).toContain('margin-inline-start: auto')
+    expect(back.compareDocumentPosition(archive) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(archive.compareDocumentPosition(within(list).getByRole('searchbox', { hidden: true })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(list).queryByRole('heading', { level: 1, hidden: true })).toBeNull()
+  })
+
+  // Below 640px an open chat hides the list column, so the page's one heading may not stand in it (Task 1245 R1-2).
+  it.each([
+    ['active, no chat open', {}, t.title],
+    ['active, a chat open', { selectedId: A, chatGiven: true, thread: <div data-testid="thread" /> }, t.title],
+    ['the archive, no chat open', { box: 'archive' as const }, t.archive_title],
+    ['the archive, a chat open', { box: 'archive' as const, selectedId: A, chatGiven: true, thread: <div data-testid="thread" /> }, t.archive_title],
+    ['a chat asked for that is not found', { chatGiven: true }, t.title],
+  ])('[TOP-H1] %s: one h1 is rendered for the width, outside the list column when a chat is open', (_name, props, title) => {
+    renderApp(view(props))
+    const headings = screen.getAllByRole('heading', { level: 1, hidden: true })
+    const list = screen.getByTestId('chat-list')
+    const chatOpen = 'chatGiven' in props
+    // jsdom has no media queries: below 640px a heading inside the list column is not rendered with a chat open, and one with `hiddenFrom="sm"` is rendered
+    const below640 = headings.filter((heading) => !(chatOpen && list.contains(heading)))
+    const from640 = headings.filter((heading) => !heading.closest('.mantine-hidden-from-sm'))
+    for (const rendered of [below640, from640]) expect(rendered.map((heading) => heading.textContent)).toEqual([title])
   })
 
   it.each([
@@ -251,7 +304,41 @@ describe('the heading, the search and the pages (AC9)', () => {
     expect(action.getAttribute('aria-label')).toBeNull()
   })
 
-  it('the search field has a visible label and submits `q` to the address of the box, back on page 1', () => {
+  it('[SEARCH-NAME] the search field has no visible label: its placeholder and its name are the same words', () => {
+    renderApp(view())
+    const field = screen.getByRole('searchbox', { name: t.search_label })
+    expect(field.getAttribute('placeholder')).toBe(t.search_label)
+    expect(screen.queryByText(t.search_label)).toBeNull()
+  })
+
+  it('[SEARCH-CLEAR] an empty field has no clear button; with text it empties the field, keeps the focus there and asks for nothing', () => {
+    renderApp(view())
+    expect(screen.queryByRole('button', { name: messages.common.aria_clear })).toBeNull()
+    const field = screen.getByLabelText(t.search_label) as HTMLInputElement
+    fireEvent.change(field, { target: { value: 'ab' } })
+    fireEvent.click(screen.getByRole('button', { name: messages.common.aria_clear }))
+    expect(field.value).toBe('')
+    expect(document.activeElement).toBe(field)
+    expect(screen.queryByRole('button', { name: messages.common.aria_clear })).toBeNull()
+    expect(nav.push).not.toHaveBeenCalled()
+  })
+
+  // owner, 2026-12-23: 28px on every width, so that it does not fill the field and stick to its edges
+  it('[CLEAR-SIZE] the clear button of the search is the md ActionIcon, with no 44px minimum of its own', () => {
+    renderApp(view({ search: 'ab', box: 'archive' }))
+    const clear = screen.getByRole('button', { name: messages.common.aria_clear })
+    expect(clear.style.getPropertyValue('--ai-size')).toBe('var(--ai-size-md)')
+    expect([clear.style.minWidth, clear.style.minHeight]).toEqual(['', ''])
+  })
+
+  it('[SEARCH-CLEAR] after a search the clear button shows the whole box again', () => {
+    renderApp(view({ search: 'ab', box: 'archive' }))
+    fireEvent.click(screen.getByRole('button', { name: messages.common.aria_clear }))
+    expect((screen.getByLabelText(t.search_label) as HTMLInputElement).value).toBe('')
+    expect(nav.push.mock.calls).toEqual([['/en/messages/archive']])
+  })
+
+  it('the search field submits `q` to the address of the box, back on page 1', () => {
     renderApp(view({ page: 3, total: 100 }))
     const field = screen.getByLabelText(t.search_label)
     fireEvent.change(field, { target: { value: '  ab  ' } })

@@ -31,9 +31,13 @@ const h = vi.hoisted(() => {
     writable: { data: true, error: null } as Answer,
     /** the answer of `chat_send_file`: the id of the new file message, or the database's refusal (both rows in one call, Task 1234 Revision 1 R1-2) */
     sendFile: { data: null, error: null } as Answer,
+    /** the answer of `consume_rate_limit`, the one call the route makes with the service role */
+    limit: { data: true, error: null } as Answer,
     puts: [] as { key: string; bytes: Uint8Array; contentType: string; contentDisposition: string }[],
     deleted: [] as string[][],
     failPut: false,
+    /** only the put of a preview fails */
+    failPreview: false,
     failDelete: false,
   }
   /** a direct read or write of a table: the route must make none (the file message and its row go through `chat_send_file` only) */
@@ -65,10 +69,19 @@ const h = vi.hoisted(() => {
 
 vi.mock('@/lib/auth/requireViewer', () => ({ requireViewer: async () => { h.state.viewerCalls += 1; return h.state.viewer } }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => { h.state.created += 1; return h.client } }))
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => { throw new Error('the service role must not be used for a chat') } }))
+// the service role only counts an attempt: the double has no `from`, so no table of a chat is reachable with it, and any other function throws
+vi.mock('@/lib/supabase/admin', () => ({
+  createAdminClient: () => ({
+    rpc: async (fn: string, args: unknown) => {
+      if (fn !== 'consume_rate_limit') throw new Error('the service role must not be used for a chat')
+      h.state.calls.push({ rpc: fn, args })
+      return h.state.limit
+    },
+  }),
+}))
 vi.mock('@/lib/media/r2', () => ({
   putMailObject: vi.fn(async (key: string, bytes: Uint8Array, options: { contentType: string; contentDisposition: string }) => {
-    if (h.state.failPut) throw new Error(`MARKER-PUT ${key}`)
+    if (h.state.failPut || (h.state.failPreview && key.endsWith('.preview'))) throw new Error(`MARKER-PUT ${key}`)
     h.state.puts.push({ key, bytes, ...options })
   }),
   deleteMailObjects: vi.fn(async (keys: string[]) => {
@@ -127,9 +140,11 @@ beforeEach(() => {
   h.state.calls.length = 0
   h.state.writable = { data: true, error: null }
   h.state.sendFile = { data: MESSAGE, error: null }
+  h.state.limit = { data: true, error: null }
   h.state.puts.length = 0
   h.state.deleted.length = 0
   h.state.failPut = false
+  h.state.failPreview = false
   h.state.failDelete = false
   logs = (['log', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}))
 })
@@ -383,8 +398,8 @@ describe('SEC-1234-FILE-ALLOW', () => {
     const original = await pdf()
     const res = await call(CHAT, form(original, 'contract.pdf', 'application/pdf'))
     expect(res.status).toBe(200)
-    expect(h.state.puts).toHaveLength(1)
     const put = h.state.puts[0]
+    expect(h.state.puts.map((entry) => entry.key), 'the file and its preview').toEqual([put.key, `${put.key}.preview`])
     expect(put.key).toMatch(KEY)
     expect(put.contentType).toBe('application/pdf')
     expect(new TextDecoder().decode(put.bytes.subarray(0, 5))).toBe('%PDF-')
@@ -419,6 +434,83 @@ describe('SEC-1234-FILE-ALLOW', () => {
     const res = await call(CHAT, form(png(4 * MIB)))
     expect(res.status).toBe(200)
     expect(h.state.puts).toHaveLength(1)
+  })
+})
+
+// Task 1245 R1-12: a PDF opens in the browser (it is stored without its active content) and gets a picture of its first page beside it; a photo stays a download.
+describe('the stored PDF and its preview', () => {
+  const sendPdf = async () => call(CHAT, form(await pdf(), 'contract.pdf', 'application/pdf'))
+
+  it('[FILE-PDF-INLINE] a PDF is stored to open in the browser under its name, a photo to download', async () => {
+    expect((await sendPdf()).status).toBe(200)
+    expect(h.state.puts[0].contentDisposition.startsWith('inline; filename="contract.pdf"')).toBe(true)
+    h.state.puts.length = 0
+    expect((await call(CHAT, form(png()))).status).toBe(200)
+    expect(h.state.puts[0].contentDisposition.startsWith('attachment; ')).toBe(true)
+    expect(h.state.puts, 'a photo has no second object').toHaveLength(1)
+  })
+
+  it('[FILE-PDF-PREVIEW] the preview is a WebP picture stored under <key>.preview as a download; the row holds the file alone', async () => {
+    expect((await sendPdf()).status).toBe(200)
+    const [file, preview] = h.state.puts
+    expect([preview.key, preview.contentType, preview.contentDisposition]).toEqual([`${file.key}.preview`, 'image/webp', 'attachment'])
+    expect((await sharp(preview.bytes).metadata()).format).toBe('webp')
+    expect(writes()).toEqual([{ rpc: 'chat_send_file', args: { p_chat_id: CHAT, p_r2_key: file.key, p_filename: 'contract.pdf', p_content_type: 'application/pdf', p_size: file.bytes.length } }])
+  })
+
+  it('[FILE-PDF-PREVIEW] a preview that cannot be stored refuses nothing: the file is sent', async () => {
+    h.state.failPreview = true
+    expect((await sendPdf()).status).toBe(200)
+    expect(h.state.puts).toHaveLength(1)
+    expect(writes()).toHaveLength(1)
+  })
+
+  it('[FILE-PDF-PREVIEW] a refused row deletes the file and its preview', async () => {
+    h.state.sendFile = { data: null, error: { code: '42501', message: 'new row violates row-level security policy' } }
+    expect((await sendPdf()).status).toBe(404)
+    const key = h.state.puts[0].key
+    expect(h.state.deleted).toEqual([[key, `${key}.preview`]])
+  })
+})
+
+// Task 1245 R1-1 (F1): reading, drawing and storing a file cost the server, so each person has a number of attempts an hour, counted before the body is read.
+describe('SEC-1245-FILE-LIMIT', () => {
+  const limited = () => h.state.calls.filter((entry) => 'rpc' in entry && entry.rpc === 'consume_rate_limit')
+  const request = () => new NextRequest(`http://localhost/api/chats/${CHAT}/files`, { method: 'POST', body: form(png()), headers: SAME_ORIGIN })
+  const send = (sent: NextRequest) => POST(sent, { params: Promise.resolve({ chatId: CHAT }) })
+
+  it('[SEC-1245-FILE-LIMIT] under the limit the attempt is counted for the person, after the chat check, and the file passes', async () => {
+    expect((await send(request())).status).toBe(200)
+    expect(limited()).toEqual([{ rpc: 'consume_rate_limit', args: { bucket: 'chat-file-attempt', subject: VIEWER, window_seconds: 3600, max_hits: 60 } }])
+    expect(h.state.calls.map((entry) => ('rpc' in entry ? entry.rpc : entry.table))).toEqual(['chat_writable', 'consume_rate_limit', 'chat_send_file'])
+  })
+
+  it('[SEC-1245-FILE-LIMIT] over the limit is 429 with Retry-After: the body is not read, nothing is stored or written', async () => {
+    h.state.limit = { data: false, error: null }
+    const sent = request()
+    const res = await send(sent)
+    expect(res.status).toBe(429)
+    expect(res.headers.get('retry-after')).toBe('3600')
+    expect(await res.json()).toEqual({ error: 'rate_limited' })
+    expect(sent.bodyUsed).toBe(false)
+    expect(reachedBucket()).toBe(0)
+    expect(writes()).toEqual([])
+  })
+
+  it('[SEC-1245-FILE-LIMIT] a limit that cannot be read is 500 (fail closed): the body is not read, nothing is stored', async () => {
+    h.state.limit = { data: null, error: { code: 'XX000', message: 'MARKER-DB-MESSAGE' } }
+    const sent = request()
+    const res = await send(sent)
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'check_failed' })
+    expect(sent.bodyUsed).toBe(false)
+    expect(reachedBucket()).toBe(0)
+  })
+
+  it('[SEC-1245-FILE-LIMIT] a chat that is not writable counts no attempt', async () => {
+    h.state.writable = { data: false, error: null }
+    expect((await send(request())).status).toBe(404)
+    expect(limited()).toEqual([])
   })
 })
 

@@ -161,7 +161,8 @@ declare module '@mantine/core' {
     // as a plain theme number, not a `var(--z-…)` reference.
     // Task 877 (D71-4): second role `tableStickyColumn` = the legacy `AdminTable`'s `z-[1]` sticky
     // column, local to one table (Mantine has no z-index style prop, so it is read for one `zIndex`).
-    zIndex: Record<'siteHeader' | 'tableStickyColumn', number>
+    // Task 1245 (owner, 2026-12-23): third role `paneHeader` = the pinned header of the open chat, over the positioned content that scrolls under it and below the site header.
+    zIndex: Record<'siteHeader' | 'tableStickyColumn' | 'paneHeader', number>
     // Task 784 Revision 3 (D69-18) — a single shared micro-tracking role for uppercase filter/
     // section headings. Source: the pre-D69-16 `MantineFilterSection.tsx`/`ListingsFilters.tsx`
     // `letterSpacing: '0.05em'` value (identical in both consumers — one shared role, not two).
@@ -359,6 +360,9 @@ declare module '@mantine/core' {
       ownBubbleBg: string       // the person's own bubble: a stop of the owner's `chat` colour (the same colour as the chat button of Task 1236)
       otherBubbleBg: string     // the other side's bubble: the site's light grey
       unreadDot: string         // O1234-10: the unread dot is yellow
+      activeRowBg: string       // the open chat in the list (owner, 2026-12-23): a light stop of the brand, so it stands out
+      activeRowBar: string      // and a brand bar on its left edge
+      activeRowText: string     // every word of that row: the dimmed grey is too light on that fill
       bubbleMaxWidth: string    // a bubble never takes more than this of the thread's width
       linkCardWidth: string     // the card of a shared web address inside a bubble; it narrows with the bubble
       linkCardRatio: number     // its picture: the 1200×630 of an Open Graph image
@@ -754,6 +758,7 @@ export const theme = createTheme({
     zIndex: {
       siteHeader: 30,
       tableStickyColumn: 1, // Task 877: legacy AdminTable `z-[1]` sticky column
+      paneHeader: 1, // Task 1245: the pinned header of the open chat
     },
     // Task 782 — canonical icon/control dimension scale (D69-6). Plain numbers, consumed directly
     // by a lucide `size` prop / Mantine `Avatar`/`Loader` numeric `size` — see the `MantineThemeOther`
@@ -950,6 +955,9 @@ export const theme = createTheme({
       ownBubbleBg: 'var(--mantine-color-chat-0)',
       otherBubbleBg: 'var(--mantine-color-gray-0)',
       unreadDot: 'var(--mantine-color-yellow-5)',
+      activeRowBg: 'var(--mantine-color-brand-1)',
+      activeRowBar: 'inset 4px 0 0 var(--mantine-color-brand-7)',
+      activeRowText: 'var(--mantine-color-gray-8)',
       bubbleMaxWidth: '80%',
       linkCardWidth: '20rem',
       linkCardRatio: 1200 / 630,

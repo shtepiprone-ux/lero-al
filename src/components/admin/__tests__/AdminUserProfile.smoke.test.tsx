@@ -190,6 +190,23 @@ beforeEach(() => {
   mockClearEntity.mockResolvedValue({ cleared: 1 })
 })
 
+// Task 1245 R1-10: beside the Reject button the city field of a location request was a few letters wide at 320px. jsdom computes no layout: the rules are read.
+describe('AdminUserProfile: the location request on a phone', () => {
+  it('[LOC-320] the city field takes the whole width of the card below 640px, and the Reject button the next line', () => {
+    renderProfile({ user: { ...USER, location_request: { city: 'Shkodra', region: 'Shkodër' } } as UserWithLocation })
+    const card = screen.getByText('Shkodra').closest('.mantine-Alert-root') as HTMLElement
+    const field = within(card).getByPlaceholderText(t.placeholders.city_assign)
+    let box = field.parentElement as HTMLElement
+    while (box.parentElement && !box.parentElement.classList.contains('mantine-Group-root')) box = box.parentElement
+    const own = [...box.classList].find((name) => name.startsWith('__m__-'))
+    const css = [...document.querySelectorAll('style[data-mantine-styles="inline"]')].map((style) => style.textContent).join('')
+    expect(own).toBeTruthy()
+    expect(css).toContain(`.${own}{flex:1 0 100%;}`)
+    expect(css).toContain(`@media(min-width: 40em){.${own}{flex:1 1 0%;}}`)
+    expect(within(card).getByRole('button', { name: t.actions.reject_request }).closest('.mantine-Group-root')).toBe(box.parentElement)
+  })
+})
+
 describe('AdminUserProfile (T1–T9)', () => {
   it('T1 — edit a first name and save: updateUserProfileFull gets the new name and the unchanged fields', async () => {
     renderProfile()

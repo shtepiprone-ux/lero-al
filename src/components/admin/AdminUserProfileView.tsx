@@ -576,7 +576,8 @@ export function AdminUserProfileView({
                     {user.location_request.region ? `, ${user.location_request.region}` : ''}
                   </Text>
                   <Group gap="sm" align="center" wrap="wrap">
-                    <Box flex={1} miw={0} opacity={locationRequestLoading ? 0.5 : 1} inert={locationRequestLoading}>
+                    {/* below 640px beside the button the field was a few letters wide (Task 1245 R1-10): it takes the line, the button the next one */}
+                    <Box flex={{ base: '1 0 100%', sm: '1 1 0%' }} miw={0} opacity={locationRequestLoading ? 0.5 : 1} inert={locationRequestLoading}>
                       <LocationCombobox
                         locations={cities}
                         value=""

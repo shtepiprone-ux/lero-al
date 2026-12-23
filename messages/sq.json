@@ -2039,7 +2039,6 @@
     "open_archive_unread": "Arkivi, {count} të palexuara",
     "open_messages": "Mesazhet",
     "search_label": "Kërko në biseda",
-    "search_placeholder": "Titulli, emri, teksti",
     "search_too_short": "Shkruaj të paktën 2 shkronja për të kërkuar.",
     "search_no_results": "Asnjë bisedë nuk përputhet me kërkimin. Provo fjalë të tjera.",
     "empty_active": "Ende nuk ka biseda. Shkruaj pronarit nga faqja e shpalljes.",
@@ -2049,13 +2048,13 @@
     "page_error": "Bisedat nuk u ngarkuan. Rifresko faqen ose provo më vonë.",
     "back": "Kthehu te bisedat",
     "unread_label": "E palexuar",
-    "you": "Ti:",
-    "file_message": "Skedar",
     "deleted_account": "Llogari e fshirë",
     "earlier": "Shfaq mesazhet e mëparshme",
     "earlier_loading": "Po ngarkohen mesazhet e mëparshme",
     "new_messages": "Mesazhe të reja",
     "scroll_to_newest": "Shko te mesazhi i fundit",
+    "photos_viewer": "Fotot e bisedës",
+    "download_photo": "Shkarko foton",
     "earlier_failed": "Mesazhet e mëparshme nuk u ngarkuan. Shtyp butonin për të provuar përsëri.",
     "composer_label": "Mesazhi",
     "composer_placeholder": "Shkruaj një mesazh",
@@ -2230,7 +2229,8 @@
       "incoming": "A është ende i lirë apartamenti për një vizitë të shtunën?",
       "outgoing": "Po. E shtuna në ora 11:00 më përshtatet.",
       "multiline": "Faleminderit.\nDo të sjell dokumentet e mia.",
-      "file": "planimetria.pdf"
+      "file": "planimetria.pdf",
+      "photo": "kuzhina.webp"
     },
     "notifications": {
       "legacy_status_title": "Statusi i listimit u ndryshua"

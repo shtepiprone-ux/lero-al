@@ -24,5 +24,8 @@ function exifHasGps(exif: Buffer): boolean {
  */
 export async function hasLocation(bytes: Uint8Array): Promise<boolean> {
   const { exif, xmp } = await sharp(bytes).metadata()
-  return (exif !== undefined && exifHasGps(exif)) || (xmp !== undefined && xmp.includes('GPSL'))
+  if (exif !== undefined && exifHasGps(exif)) return true
+  // a latitude or a longitude under any namespace and in any case: `exif:GPSLatitude`, `drone-dji:GpsLongitude`
+  const text = xmp?.toString('latin1').toLowerCase() ?? ''
+  return text.includes('gpslat') || text.includes('gpslong')
 }

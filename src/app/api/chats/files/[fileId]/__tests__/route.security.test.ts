@@ -21,6 +21,10 @@ const h = vi.hoisted(() => {
     readError: null as Answer['error'],
     presigned: [] as string[],
     failPresign: false,
+    /** the keys whose bytes were read, and what the store answers: bytes, null (no such object) or a failure */
+    fetched: [] as [string, number][],
+    object: null as Uint8Array | null,
+    failGet: false,
   }
   const client = {
     from: (table: string) => {
@@ -40,6 +44,11 @@ vi.mock('@/lib/auth/requireViewer', () => ({ requireViewer: async () => h.state.
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => { h.state.created += 1; return h.client } }))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => { throw new Error('the service role must not be used for a chat') } }))
 vi.mock('@/lib/media/r2', () => ({
+  getMailObject: vi.fn(async (key: string, maxBytes: number) => {
+    h.state.fetched.push([key, maxBytes])
+    if (h.state.failGet) throw new Error(`MARKER-GET ${key}`)
+    return h.state.object
+  }),
   presignMailGet: vi.fn(async (key: string) => {
     h.state.presigned.push(key)
     if (h.state.failPresign) throw new Error(`MARKER-PRESIGN ${key}`)
@@ -66,11 +75,14 @@ beforeEach(() => {
   h.state.readError = null
   h.state.presigned.length = 0
   h.state.failPresign = false
-  logs = (['log', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}))
+  h.state.fetched.length = 0
+  h.state.object = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+  h.state.failGet = false
+  logs =(['log', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}))
 })
 afterEach(() => {
   const logged = JSON.stringify(logs.map((spy) => spy.mock.calls))
-  for (const secret of ['chat/', 'http', 'r2.cloudflarestorage', 'X-Amz', 'MARKER-PRESIGN', CHAT, FILE]) expect(logged).not.toContain(secret)
+  for (const secret of ['chat/', 'http', 'r2.cloudflarestorage', 'X-Amz', 'MARKER-PRESIGN', 'MARKER-GET', CHAT, FILE]) expect(logged).not.toContain(secret)
   vi.restoreAllMocks()
 })
 
@@ -149,5 +161,59 @@ describe('SEC-1234-FILEGET-ALLOW', () => {
     expect(h.state.reads).toHaveLength(1)
     expect(h.state.reads[0].table).toBe('chat_files')
     expect(h.state.reads[0].filters).toEqual([['id', FILE]])
+  })
+})
+
+// Task 1245 R1-11: the page shows a photo by reading its bytes once. The store keeps no browser copy, so the bytes come through this route, after the same row check.
+const preview = (id: string) => GET(new NextRequest(`http://localhost/api/chats/files/${id}?preview=1`), { params: Promise.resolve({ fileId: id }) })
+
+describe('the preview of a chat photo', () => {
+  it.each(['image/jpeg', 'image/png', 'image/webp'])('[FILE-THUMB] a side gets the bytes of a %s photo, kept by no cache and never rendered as a page', async (type) => {
+    h.state.row = { chat_id: CHAT, r2_key: KEY, content_type: type }
+    const res = await preview(FILE)
+    expect(res.status).toBe(200)
+    expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([0xff, 0xd8, 0xff, 0xd9])
+    expect(res.headers.get('content-type')).toBe(type)
+    expect(res.headers.get('cache-control')).toBe('private, no-store')
+    expect(res.headers.get('content-disposition')).toBe('attachment')
+    expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin')
+    expect(h.state.fetched).toEqual([[KEY, 4 * 1024 * 1024]])
+    expect(h.state.presigned).toEqual([])
+  })
+
+  it('[FILE-PDF-PREVIEW] a side gets the drawing of a PDF\'s first page, stored beside it, and 404 when there is none', async () => {
+    h.state.row = { chat_id: CHAT, r2_key: KEY, content_type: 'application/pdf' }
+    const res = await preview(FILE)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('image/webp')
+    expect(res.headers.get('cache-control')).toBe('private, no-store')
+    expect(res.headers.get('content-disposition')).toBe('attachment')
+    expect(res.headers.get('cross-origin-resource-policy')).toBe('same-origin')
+    expect(h.state.fetched).toEqual([[`${KEY}.preview`, 4 * 1024 * 1024]])
+    h.state.object = null
+    expect((await preview(FILE)).status).toBe(404)
+  })
+
+  it('[FILE-PREVIEW-DENY] without the row, the session or a photo type nothing is read from the store', async () => {
+    h.state.row = null
+    expect((await preview(FILE)).status).toBe(404)
+    h.state.row = { chat_id: CHAT, r2_key: KEY, content_type: 'text/html' }
+    expect((await preview(FILE)).status).toBe(404)
+    h.state.row = { chat_id: CHAT, r2_key: `chat/${OTHER_CHAT}/0f8e4c1a-2b3d-4e5f-9a6b-7c8d9e0f1a2b`, content_type: 'image/jpeg' }
+    expect((await preview(FILE)).status).toBe(404)
+    h.state.row = { chat_id: CHAT, r2_key: KEY, content_type: 'image/jpeg' }
+    h.state.viewer = { ok: false, reason: 'unauthenticated' }
+    expect((await preview(FILE)).status).toBe(404)
+    expect(h.state.fetched).toEqual([])
+  })
+
+  it('[FILE-PREVIEW-DENY] a missing object is 404 and a failed read of the store is 500 with no key in the answer', async () => {
+    h.state.row = { chat_id: CHAT, r2_key: KEY, content_type: 'image/jpeg' }
+    h.state.object = null
+    expect((await preview(FILE)).status).toBe(404)
+    h.state.failGet = true
+    const res = await preview(FILE)
+    expect(res.status).toBe(500)
+    expect(JSON.stringify(await res.json())).not.toContain('MARKER-GET')
   })
 })

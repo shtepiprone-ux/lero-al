@@ -63,3 +63,12 @@ describe('MantineDrawer — useMantineDrawerPresentation', () => {
     expect(reads).toEqual(['sheet', 'sheet'])
   })
 })
+
+// The filters drawer's title is a row with a count badge, both `div` elements. A `p` may not hold them (Task 1245, owner, 2026-12-23).
+describe('MantineDrawer — the bottom sheet title', () => {
+  it('[SHEET-TITLE] a title made of block elements is not put in a paragraph', () => {
+    stubViewport(true)
+    renderInProvider(<MantineDrawer opened onClose={() => {}} title={<div data-testid="title-row">Filters</div>}>body</MantineDrawer>)
+    expect(screen.getByTestId('title-row').closest('p')).toBeNull()
+  })
+})

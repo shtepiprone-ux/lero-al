@@ -38,7 +38,7 @@ import { theme } from '@/design-system/mantine/theme'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { ListingGallery } from '../ListingGallery'
-import lightboxStyles from '../LightboxView.module.css'
+import lightboxStyles from '@/design-system/mantine/patterns/LightboxView.module.css'
 import appImageStyles from '@/design-system/media/AppImage.module.css'
 import { VARIANTS } from '@/design-system/media/appImageConfig'
 
@@ -120,7 +120,8 @@ function renderGallery() {
 
 async function openLightbox() {
   fireEvent.click(screen.getAllByRole('button', { name: /all photos/i })[0])
-  return screen.findByRole('dialog', { name: 'Close gallery' })
+  // the dialog is named by what it shows, the listing (Task 1245, owner decision 2026-12-23), not by its close button
+  return screen.findByRole('dialog', { name: 'Test listing' })
 }
 
 /**

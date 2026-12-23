@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { within } from 'storybook/test'
 import { MantineLinkPreviewCard } from '@/design-system/mantine/patterns/MantineLinkPreviewCard'
 import { ChatThreadView, type ChatThreadViewProps } from '@/modules/chats/components/ChatThreadView'
-import { chatItem, chatMessages } from '../../fixtures/chats.fixture'
+import { CHAT_PDF_ID, CHAT_PHOTO_IDS, chatItem, chatMessages, chatPhotoMessages } from '../../fixtures/chats.fixture'
 import { storyT } from '../../_storyI18n'
 import { MantineStoryShell } from '../_MantineStoryShell'
 
@@ -64,6 +64,8 @@ export const WithLink: Story = stateOf((locale) => ({
     <MantineLinkPreviewCard href="https://example.com/flat" host="example.com" preview={{ title: storyT(locale, 'storybook.chats.listing'), description: storyT(locale, 'storybook.chats.company'), image: '/og-default.png' }} />
   ),
 }))
+/** files with their pictures: a PDF with its first page (one link, a new tab), a photo read (opens the gallery with its download) and one still on its way (the link in the same box) */
+export const WithPhotos: Story = stateOf((locale) => ({ messages: chatPhotoMessages(locale), previews: { [CHAT_PDF_ID]: '/og-default.png', [CHAT_PHOTO_IDS[0]]: '/og-default.png' } }))
 /** the other side is an agent with a company */
 export const WithCompany: Story = stateOf((locale) => ({ chat: chatItem(locale, { partnerCompany: storyT(locale, 'storybook.chats.company') }) }))
 /** earlier messages exist: they load when the top of the thread comes into view, so nothing is pressed */

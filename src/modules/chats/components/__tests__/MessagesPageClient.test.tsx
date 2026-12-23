@@ -12,6 +12,7 @@ import { theme } from '@/design-system/mantine/theme'
 import { setViewport } from '@/design-system/mantine/patterns/__tests__/viewportKit'
 import messages from '../../../../../messages/en.json'
 import type { ChatMessageItem, MessagesPageData, SelectedChat } from '@/modules/chats/lib/messagesPage'
+import { chatClock } from '@/modules/chats/lib/chatTime'
 
 const page1235 = vi.hoisted(() => ({ refresh: vi.fn(), live: [] as { userId: string; onChange: () => void }[] }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: page1235.refresh, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }) }))
@@ -35,7 +36,7 @@ const numbers = (from: number, to: number) => Array.from({ length: to - from + 1
 function data(shown: ChatMessageItem[]): MessagesPageData {
   const chat: SelectedChat['chat'] = {
     id: CHAT, title: 'Two rooms in Tirana', listingSlug: null, listingStatus: null, hasListing: false, partnerName: 'Ardit', partnerCompany: null, partnerAvatarUrl: null, accountDeleted: false,
-    lastMessage: null, lastActivityAt: '2026-12-20T10:00:00.000Z', unread: false, blocked: false, blockedByMe: false, writable: true, box: 'active',
+    lastMessageAt: null, lastActivityAt: '2026-12-20T10:00:00.000Z', unread: false, blocked: false, blockedByMe: false, writable: true, box: 'active',
   }
   return { failed: false, box: 'active', chats: [], total: 0, page: 1, perPage: 30, search: '', chatGiven: true, selected: { chat, notice: null, messages: shown, hasEarlier: true }, archiveUnread: 0, readAt: '2026-12-20T10:05:00.000Z' }
 }
@@ -58,14 +59,14 @@ afterEach(() => {
 })
 
 describe('the times of the page do not depend on the clock of the machine that renders it (R3-6)', () => {
-  it('a row and a message are counted from the instant the server read them, so the server and the browser write the same text', () => {
+  it('a row and a message are dated against the instant the server read them: on that day each shows its clock in the browser\'s zone (owner, 2026-12-23)', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       vi.setSystemTime(new Date('2026-12-25T00:00:00.000Z'))
       const shown = data([item(0)])
       if (shown.failed || !shown.selected) throw new Error('the fixture holds an open chat')
       render(<MessagesPageClient box="active" locale="en" viewerId="11111111-1111-4111-8111-111111111111" data={{ ...shown, chats: [shown.selected.chat], total: 1 }} />, { wrapper: Providers })
-      expect([...document.querySelectorAll('time')].map((time) => time.textContent)).toEqual(['5 minutes ago', '5 minutes ago'])
+      expect([...document.querySelectorAll('time')].map((time) => time.textContent)).toEqual([chatClock('2026-12-20T10:00:00.000Z', 'en'), chatClock('2026-12-20T10:00:00.000Z', 'en')])
     } finally {
       vi.useRealTimers()
     }
@@ -118,7 +119,7 @@ describe('a chat is read when it is opened or a message arrives in it (owner, 20
   function view(unread: boolean, inRow: number, shown = inRow) {
     const given = data(span(1, shown))
     if (given.failed || !given.selected) throw new Error('the fixture holds an open chat')
-    const chat = { ...given.selected.chat, unread, lastMessage: { kind: 'text' as const, body: `message ${inRow};`, mine: false, at: item(inRow).createdAt } }
+    const chat = { ...given.selected.chat, unread, lastMessageAt: item(inRow).createdAt }
     return <MessagesPageClient box="active" locale="en" viewerId="11111111-1111-4111-8111-111111111111" data={{ ...given, selected: { ...given.selected, chat } }} />
   }
   const open = (element: React.ReactElement) => render(element, { wrapper: Providers })

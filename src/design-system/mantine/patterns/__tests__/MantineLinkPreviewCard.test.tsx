@@ -15,11 +15,8 @@ afterEach(() => {
 })
 
 describe('MantineLinkPreviewCard', () => {
-  it.each([
-    ['loading', null],
-    ['read', { title: 'A flat', description: null, image: null }],
-  ])('while %s, the link that is the card holds the focus ring class', (_name, preview) => {
-    renderApp(<MantineLinkPreviewCard href="https://example.com/flat" host="example.com" preview={preview} />)
+  it('the link that is the card holds the focus ring class', () => {
+    renderApp(<MantineLinkPreviewCard href="https://example.com/flat" host="example.com" preview={{ title: 'A flat', description: null, image: null }} />)
     expect(screen.getByRole('link').classList).toContain('mantine-focus-auto')
   })
 })

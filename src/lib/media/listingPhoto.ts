@@ -40,7 +40,7 @@ export function locatePhoto(url: unknown): PhotoLocation | null {
 /**
  * Reads both objects of a photo back before it is attached to a listing: the photo is in the folder of `ownerId`, both objects exist, each is at most `MAX_PHOTO_BYTES`, each is stored
  * with the content type of its extension, the first bytes of each are that image (File_Upload: the type a sender declares is not trusted), and neither says where it was taken (`hasLocation`,
- * Task 1245). An object that cannot be read, because R2 does not answer or the file is damaged, refuses the photo.
+ * Task 1245). An object that cannot be read, because R2 does not answer or its header cannot be read, refuses the photo; the pixels are not decoded, so damage further on is not seen.
  */
 export async function verifyListingPhoto(url: unknown, ownerId: string): Promise<boolean> {
   const photo = locatePhoto(url)

@@ -37,7 +37,5 @@ export const Default: Story = cardOf((s) => ({ title: s('listing'), description:
 /** the page names no picture, or its picture could not be read */
 export const WithoutImage: Story = cardOf((s) => ({ title: s('listing'), description: s('company'), image: null }))
 export const TitleOnly: Story = cardOf((s) => ({ title: s('listing'), description: null, image: null }))
-/** the page is being read: the card keeps its size */
-export const Loading: Story = cardOf(() => null)
 /** the longest texts the server hands over (100 and 140 characters), the title without a space */
 export const LongText: Story = cardOf((s) => ({ title: 'A'.repeat(100), description: `${s('incoming')} `.repeat(6).slice(0, 140), image: IMAGE }))

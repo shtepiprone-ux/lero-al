@@ -158,7 +158,8 @@ export function ResponsiveBottomSheet({
         <Box>
           <DragHandle />
           {header ?? (title && (
-            <Text fw={600} size="sm" c="gray.8">
+            // a `div`, not Text's default `p`: a title may be a row with a badge, which a paragraph cannot hold (owner, 2026-12-23)
+            <Text component="div" fw={600} size="sm" c="gray.8">
               {title}
             </Text>
           ))}

@@ -14,7 +14,8 @@ const meta: Meta<typeof ChatLinkPreview> = {
   component: ChatLinkPreview,
   parameters: { skipCanvas: true, layout: 'fullscreen' },
   args: { messageId: '66666666-6666-4666-8666-666666666666', url: 'https://www.example.com/flat' },
-  render: (args) => <MantineStoryShell><ChatLinkPreview {...args} /></MantineStoryShell>,
+  // a message of its own per language: what was read for a message is kept while the tab is open, and the fixture's texts differ by language
+  render: (args, { globals }) => <MantineStoryShell><ChatLinkPreview key={String(globals?.locale)} {...args} messageId={`${args.messageId}-${globals?.locale ?? 'en'}`} /></MantineStoryShell>,
 }
 export default meta
 type Story = StoryObj<typeof ChatLinkPreview>

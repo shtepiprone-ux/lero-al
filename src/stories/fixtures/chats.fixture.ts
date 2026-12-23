@@ -21,7 +21,7 @@ export function chatItem(locale: string, overrides: Partial<ChatListItem> = {}):
     partnerCompany: null,
     partnerAvatarUrl: null,
     accountDeleted: false,
-    lastMessage: { kind: 'text', body: s('incoming'), mine: false, at: AT },
+    lastMessageAt: AT,
     lastActivityAt: AT,
     unread: false,
     blocked: false,
@@ -32,16 +32,17 @@ export function chatItem(locale: string, overrides: Partial<ChatListItem> = {}):
   }
 }
 
-/** a list of three chats: one unread with the photo of its listing (the others show the placeholder), one read with an own last message, one whose last message is a file */
+/** a list of three chats: one unread with the photo of its listing (the others show the placeholder), one read, one whose other side deleted the account */
 export function chatItems(locale: string): ChatListItem[] {
-  const s = (key: string) => storyT(locale, `storybook.chats.${key}`)
   return [
     chatItem(locale, { unread: true, listingPhotoUrl: '/og-default.png' }),
-    chatItem(locale, { id: CHAT_IDS[1], lastMessage: { kind: 'text', body: s('outgoing'), mine: true, at: HOURS_BEFORE }, lastActivityAt: HOURS_BEFORE }),
-    chatItem(locale, { id: CHAT_IDS[2], accountDeleted: true, partnerName: null, writable: false, lastMessage: { kind: 'file', body: '', mine: false, at: DAYS_BEFORE }, lastActivityAt: DAYS_BEFORE }),
+    chatItem(locale, { id: CHAT_IDS[1], lastMessageAt: HOURS_BEFORE, lastActivityAt: HOURS_BEFORE }),
+    chatItem(locale, { id: CHAT_IDS[2], accountDeleted: true, partnerName: null, writable: false, lastMessageAt: DAYS_BEFORE, lastActivityAt: DAYS_BEFORE }),
   ]
 }
 
+/** the file id of the PDF of `chatMessages` */
+export const CHAT_PDF_ID = '44444444-4444-4444-8444-444444444444'
 /** the open chat's messages, oldest first: the other side's, the person's, a multi-line one and a file */
 export function chatMessages(locale: string): ChatMessageItem[] {
   const s = (key: string) => storyT(locale, `storybook.chats.${key}`)
@@ -49,6 +50,17 @@ export function chatMessages(locale: string): ChatMessageItem[] {
     { id: 'm1', kind: 'text', body: s('incoming'), mine: false, createdAt: DAYS_BEFORE, file: null },
     { id: 'm2', kind: 'text', body: s('outgoing'), mine: true, createdAt: HOURS_BEFORE, file: null },
     { id: 'm3', kind: 'text', body: s('multiline'), mine: false, createdAt: '2026-07-29T23:50:00.000Z', file: null },
-    { id: 'm4', kind: 'file', body: '', mine: true, createdAt: AT, file: { id: '44444444-4444-4444-8444-444444444444', filename: s('file'), contentType: 'application/pdf', size: 120000 } },
+    { id: 'm4', kind: 'file', body: '', mine: true, createdAt: AT, file: { id: CHAT_PDF_ID, filename: s('file'), contentType: 'application/pdf', size: 120000 } },
+  ]
+}
+
+/** two photos of the chat, one from each side, after the messages above; `CHAT_PHOTO_IDS[0]` is the one the Story has read */
+export const CHAT_PHOTO_IDS = ['55555555-5555-4555-8555-555555555551', '55555555-5555-4555-8555-555555555552'] as const
+export function chatPhotoMessages(locale: string): ChatMessageItem[] {
+  const filename = storyT(locale, 'storybook.chats.photo')
+  return [
+    ...chatMessages(locale),
+    { id: 'm5', kind: 'file', body: '', mine: false, createdAt: AT, file: { id: CHAT_PHOTO_IDS[0], filename, contentType: 'image/webp', size: 90000 } },
+    { id: 'm6', kind: 'file', body: '', mine: true, createdAt: AT, file: { id: CHAT_PHOTO_IDS[1], filename, contentType: 'image/webp', size: 90000 } },
   ]
 }

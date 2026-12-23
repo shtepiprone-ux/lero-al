@@ -36,7 +36,7 @@ vi.mock('@/modules/chats/components/MessagesPageClient', () => ({
 
 // the view reads its texts from the browser's provider, which no page double gives; what matters here is that the page asks for its error state
 vi.mock('@/modules/chats/components/MessagesPageView', () => ({
-  MessagesPageView: (props: { failed: boolean; chats: unknown[] }) => <div>{props.failed && props.chats.length === 0 ? 'page_error' : 'a list'}</div>,
+  MessagesPageView: (props: { failed: boolean; chats: unknown[] }) => <div>{`view:${props.failed && props.chats.length === 0 ? 'failed' : 'list'}`}</div>,
 }))
 
 import MessagesPage, { generateMetadata as messagesMetadata } from '../page'
@@ -72,7 +72,7 @@ describe.each(PAGES)('the %s page', (_name, Page, box, path) => {
   it('a failed lookup of the account renders the error state and reads nothing (fail closed)', async () => {
     state.viewer = { ok: false, reason: 'lookup_failed' }
     const html = await render(Page)
-    expect(html).toContain('page_error')
+    expect(html).toContain('view:failed')
     expect(html).not.toContain('data-testid="client"')
     expect(state.loaded).toEqual([])
   })

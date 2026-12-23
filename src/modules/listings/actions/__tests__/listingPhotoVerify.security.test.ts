@@ -135,6 +135,9 @@ describe('createListing reads an R2 photo back', () => {
     ['full.jpg with a GPS position in its EXIF', 'jpg', 'full', () => drawn().withExif(GPS).jpeg()],
     ['full.jpg with a GPS position in its XMP', 'jpg', 'full', () => drawn().withXmp(XMP('exif:GPSLatitude="41,19.65N"')).jpeg()],
     ['full.webp with a GPS position in its XMP', 'webp', 'full', () => drawn().withXmp(XMP('exif:GPSLatitude="41,19.65N"')).webp()],
+    // Task 1245 R1-3: a longitude alone says where too, and a camera of its own may write the names in another case
+    ['full.jpg with a longitude alone in its XMP', 'jpg', 'full', () => drawn().withXmp(XMP('exif:GPSLongitude="19,49.13E"')).jpeg()],
+    ['full.jpg with a drone\'s own GpsLatitude in its XMP', 'jpg', 'full', () => drawn().withXmp(XMP('xmlns:drone-dji="http://www.dji.com/drone-dji/1.0/" drone-dji:GpsLatitude="41.3275"')).jpeg()],
   ] as const)('[SEC-1245-PHOTO-LOCATION] %s: images_invalid and nothing is written', async (_label, ext, name, make) => {
     stock('user-b', UUID1, ext)
     store.bytes.set(key('user-b', UUID1, name, ext), new Uint8Array(await make().toBuffer()))
@@ -150,6 +153,15 @@ describe('createListing reads an R2 photo back', () => {
     store.bytes.set(key('user-b', UUID1, 'full', 'jpg'), Uint8Array.from([0xff, 0xd8, 0xff, 0xe1, 0, block.length + 2, ...block, ...JPEG.slice(2)]))
     expect(await createListing({ ...base, images: [photo('user-b', UUID1, 0, 'jpg')] } as never)).toEqual({ error: 'images_invalid' })
     expect(writes()).toEqual([])
+  })
+
+  it('[SEC-1245-PHOTO-LOCATION] a JPEG whose big-endian EXIF has no pointer to a GPS block is attached', async () => {
+    stock('user-b', UUID1, 'jpg')
+    // the same block of one entry as above, its tag the orientation (0x0112) instead of the GPS pointer
+    const tiff = [0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0]
+    const block = [...Buffer.from('Exif'), 0, 0, ...tiff]
+    store.bytes.set(key('user-b', UUID1, 'full', 'jpg'), Uint8Array.from([0xff, 0xd8, 0xff, 0xe1, 0, block.length + 2, ...block, ...JPEG.slice(2)]))
+    expect('slug' in (await createListing({ ...base, images: [photo('user-b', UUID1, 0, 'jpg')] } as never))).toBe(true)
   })
 
   it('[SEC-1245-PHOTO-LOCATION] a JPEG with other EXIF and XMP fields, which a browser may write by itself, is attached', async () => {

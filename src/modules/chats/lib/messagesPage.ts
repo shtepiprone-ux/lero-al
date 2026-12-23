@@ -21,7 +21,8 @@ export interface ChatListItem {
   partnerCompany: string | null
   partnerAvatarUrl: string | null
   accountDeleted: boolean
-  lastMessage: { kind: 'text' | 'file'; body: string; mine: boolean; at: string } | null
+  /** when the newest message was written; its text is not sent: the list shows none (owner, 2026-12-23) */
+  lastMessageAt: string | null
   lastActivityAt: string
   unread: boolean
   blocked: boolean
@@ -71,9 +72,6 @@ interface InboxRow {
   partner_company_name: string | null
   partner_avatar_url: string | null
   partner_account_deleted: boolean
-  last_message_kind: string | null
-  last_message_body: string | null
-  last_message_mine: boolean | null
   last_message_at: string | null
   unread: boolean
   box: string
@@ -103,9 +101,7 @@ function chatItemOf(row: InboxRow): ChatListItem {
     partnerCompany: row.partner_company_name,
     partnerAvatarUrl: row.partner_avatar_url,
     accountDeleted: row.partner_account_deleted,
-    lastMessage: row.last_message_at === null
-      ? null
-      : { kind: row.last_message_kind === 'file' ? 'file' : 'text', body: row.last_message_body ?? '', mine: row.last_message_mine === true, at: row.last_message_at },
+    lastMessageAt: row.last_message_at,
     lastActivityAt: row.last_activity_at,
     unread: row.unread,
     blocked: row.blocked,

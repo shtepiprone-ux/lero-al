@@ -2,7 +2,7 @@
 
 import { useRef } from 'react'
 import { Modal, Center, Box, Stack, Group, useMantineTheme, useMatches } from '@mantine/core'
-import { X } from 'lucide-react'
+import { Download, X } from 'lucide-react'
 import { AppImage } from '@/design-system/media/AppImage'
 import { GalleryNavActionIcon, resolveGalleryOffset } from '@/design-system/mantine/patterns/GalleryNavActionIcon'
 import { GalleryDesktopNavigation } from '@/design-system/mantine/patterns/GalleryDesktopNavigation'
@@ -14,12 +14,17 @@ import styles from './LightboxView.module.css'
 
 interface LightboxImage {
   url: string
+  /** The image's own name (a chat photo: its file name, Task 1245 R1-11); without it the title and the number name it. */
+  alt?: string
+  /** Where the shown image is downloaded from; with it and `labels.download` the gallery has a download control. */
+  downloadHref?: string
 }
 
 export interface LightboxViewLabels {
   close: string
   prev: string
   next: string
+  download?: string
   counter: (index: number, total: number) => string
 }
 
@@ -93,13 +98,19 @@ export function LightboxView({
           scrim let the page text behind the dialog show through at 5%. Set with the Mantine `bg` style
           prop (an inline style, so it beats `Paper`'s unlayered `background-color`, which a className
           could not). `--overlay` is the single source token this surface reads. */}
-      <Modal.Content aria-label={labels.close} bg="var(--overlay)">
+      <Modal.Content aria-label={title} bg="var(--overlay)">
         <Modal.Body h="100%" className={styles.body}>
           <Center pos="relative" w="100%" h="100%">
             {/* Close */}
             <GalleryNavActionIcon onClick={onClose} ariaLabel={labels.close} tone="dark" placement={{ top: 'md', right: 'md', raised: true }}>
               <X size={theme.other.iconSize.roomy} />
             </GalleryNavActionIcon>
+
+            {activeImage.downloadHref && labels.download && (
+              <GalleryNavActionIcon href={activeImage.downloadHref} ariaLabel={labels.download} tone="dark" placement={{ top: 'md', left: 'md', raised: true }}>
+                <Download size={theme.other.iconSize.roomy} aria-hidden />
+              </GalleryNavActionIcon>
+            )}
 
             {/* Prev/next — desktop only; mobile browses by swiping/dragging/arrow-keying the image itself. */}
             <GalleryDesktopNavigation
@@ -148,7 +159,7 @@ export function LightboxView({
                     the thumbnail strip below, sized only by the flex column (`.fill`: flex 1, min-height 0) and
                     clipping (`.clip`) whatever it holds, so a photo can never paint outside its own bounds. */}
                 <Box pos="relative" w="100%" className={cn(styles.fill, styles.clip)}>
-                  <AppImage variant="lightbox" src={activeImage.url} alt={`${title} ${activeIndex + 1}`} />
+                  <AppImage variant="lightbox" src={activeImage.url} alt={activeImage.alt ?? `${title} ${activeIndex + 1}`} />
                 </Box>
                 {/* Thumbnail strip — desktop only, one canonical square per photo, in normal flow
                     beneath the media region (not an absolute overlay — see the comment above).
@@ -185,7 +196,7 @@ export function LightboxView({
                   <div ref={trackRef} style={mobileTrackStyle}>
                     {buildWrappedSlides(images).map((img, i) => (
                       <Box key={i} pos="relative" h="100%" style={mobileSlideStyle} className={styles.noShrink}>
-                        <AppImage variant="lightbox" src={img.url} alt={title} />
+                        <AppImage variant="lightbox" src={img.url} alt={img.alt ?? title} />
                       </Box>
                     ))}
                   </div>

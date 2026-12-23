@@ -32,7 +32,7 @@ const chat: ChatListItem = {
   partnerCompany: null,
   partnerAvatarUrl: null,
   accountDeleted: false,
-  lastMessage: null,
+  lastMessageAt: null,
   lastActivityAt: '2026-12-20T10:00:00.000Z',
   unread: false,
   blocked: false,
@@ -80,6 +80,85 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+// Task 1245 R1-11 (the owner: a photo of a chat is shown, and a click opens it instead of downloading it)
+describe('the photos of a chat', () => {
+  const photo = (id: string, fileId: string, filename: string): ChatMessageItem => ({ id, kind: 'file', body: '', mine: false, createdAt: '2026-12-20T10:02:00.000Z', file: { id: fileId, filename, contentType: 'image/webp', size: 1200 } })
+  const PHOTOS = [...MESSAGES, photo('p1', 'photo-1', 'kitchen.webp'), photo('p2', 'photo-2', 'balcony.webp')]
+  const read = { 'photo-1': 'blob:https://lero.al/one', 'photo-2': 'blob:https://lero.al/two' }
+  const thumb = (name: string) => screen.getByRole('button', { name })
+  const inDialog = () => within(screen.getByRole('dialog'))
+
+  it('[FILE-THUMB] a photo is a picture in a box of one size, named by the file; until it is read the box holds the link, and a PDF stays a link', () => {
+    const view = renderApp(<ChatThreadView {...props({ messages: PHOTOS })} />)
+    const boxes = () => view.container.querySelectorAll('.mantine-AspectRatio-root')
+    expect(boxes()).toHaveLength(2)
+    // one width, 240px, whatever the picture: without it the box takes the size of its content and the thread jumps
+    const widths = () => [...boxes()].map((box) => (box as HTMLElement).style.width)
+    expect(widths()).toEqual(Array(2).fill('calc(15rem * var(--mantine-scale))'))
+    expect(screen.getByRole('link', { name: 'kitchen.webp' }).getAttribute('href')).toBe('/api/chats/files/photo-1')
+    expect(view.container.querySelector('img')).toBeNull()
+    view.unmount()
+    const shown = renderApp(<ChatThreadView {...props({ messages: PHOTOS, previews: read })} />)
+    expect(shown.container.querySelectorAll('.mantine-AspectRatio-root')).toHaveLength(2)
+    const image = within(thumb('kitchen.webp')).getByRole('img', { name: 'kitchen.webp' })
+    expect(image.getAttribute('src')).toBe('blob:https://lero.al/one')
+    expect(screen.queryByRole('link', { name: 'kitchen.webp' })).toBeNull()
+    expect(screen.getByRole('link', { name: (name) => name.includes(FILE_NAME) })).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('[FILE-THUMB] a photo that could not be read stays the link to the file', () => {
+    renderApp(<ChatThreadView {...props({ messages: PHOTOS, previews: { 'photo-1': null } })} />)
+    expect(screen.getByRole('link', { name: 'kitchen.webp' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'kitchen.webp' })).toBeNull()
+  })
+
+  it('[FILE-LIGHTBOX] a click opens the gallery on that photo with the photos of the thread, and nothing is downloaded by it', async () => {
+    renderApp(<ChatThreadView {...props({ messages: PHOTOS, previews: read })} />)
+    fireEvent.click(thumb('balcony.webp'))
+    expect(await screen.findByRole('dialog', { name: t.photos_viewer }), 'the dialog is named by the gallery, not by its close button').toBeTruthy()
+    expect(inDialog().getByText('2 / 2')).toBeTruthy()
+    expect(inDialog().getAllByRole('img', { name: 'balcony.webp' }).length).toBeGreaterThan(0)
+    fireEvent.click(inDialog().getByRole('button', { name: messages.common.aria_next }))
+    expect(inDialog().getByText('1 / 2')).toBeTruthy()
+  })
+
+  it('[FILE-DOWNLOAD] the gallery has a download link of the photo it shows', async () => {
+    renderApp(<ChatThreadView {...props({ messages: PHOTOS, previews: read })} />)
+    fireEvent.click(thumb('kitchen.webp'))
+    await screen.findByRole('dialog')
+    const download = () => inDialog().getByRole('link', { name: t.download_photo })
+    expect(download().getAttribute('href')).toBe('/api/chats/files/photo-1')
+    expect(download().querySelector('.lucide-download')).not.toBeNull()
+    fireEvent.click(inDialog().getByRole('button', { name: messages.common.aria_next }))
+    expect(download().getAttribute('href')).toBe('/api/chats/files/photo-2')
+  })
+})
+
+// Task 1245 R1-12 (the owner: a PDF has a preview, and a click opens it in a new tab to read and download)
+describe('a PDF of a chat', () => {
+  const href = `/api/chats/files/${FILE_ID}`
+  const pdfLink = () => screen.getByRole('link', { name: (name) => name.includes(FILE_NAME) })
+
+  it('[FILE-PDF-PREVIEW] with a picture of its first page it is one link to the file in a new tab, the picture over the name', () => {
+    const { container } = renderApp(<ChatThreadView {...props({ previews: { [FILE_ID]: 'blob:https://lero.al/page' } })} />)
+    const link = pdfLink()
+    expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]).toEqual([href, '_blank', 'noopener noreferrer'])
+    expect(link.querySelector('img')?.getAttribute('src')).toBe('blob:https://lero.al/page')
+    expect(link.querySelector('img')?.getAttribute('alt')).toBe('')
+    expect(container.querySelectorAll(`a[href="${href}"]`)).toHaveLength(1)
+    expect((link as HTMLElement).style.width, 'the picture of the page has the width of a photo').toBe('calc(15rem * var(--mantine-scale))')
+    expect(container.querySelector('b'), 'the name stays text').toBeNull()
+    expect(screen.queryByRole('button', { name: FILE_NAME }), 'a PDF is not a photo of the gallery').toBeNull()
+  })
+
+  it.each([['on its way', {}], ['not there', { [FILE_ID]: null }]])('[FILE-PDF-PREVIEW] with the picture %s it is the name alone, a link in a new tab', (_label, previews) => {
+    const { container } = renderApp(<ChatThreadView {...props({ previews })} />)
+    expect([pdfLink().getAttribute('href'), pdfLink().getAttribute('target')]).toEqual([href, '_blank'])
+    expect(container.querySelector('.mantine-AspectRatio-root')).toBeNull()
+  })
+})
+
 describe('messages are text (T4, AC6)', () => {
   it('a body with markup is a string, not an element, and a file name with markup is a link text', () => {
     const { container } = renderApp(<ChatThreadView {...props()} />)
@@ -116,6 +195,18 @@ describe('messages are text (T4, AC6)', () => {
     expect(screen.getAllByText(/^card of/).map((card) => card.textContent)).toEqual(['card of m1', 'card of m3'])
   })
 
+  // owner, 2026-12-23: the time as Telegram shows it, in the browser's own time zone
+  it('[TIME-THREAD] a message has its clock time, and each day is named once over its first message', () => {
+    const on = (day: number, hours: number, minutes: number) => new Date(2026, 11, day, hours, minutes).toISOString()
+    const thread = [{ ...text('a', 'first', false), createdAt: on(19, 9, 5) }, { ...text('b', 'second', true), createdAt: on(19, 18, 0) }, { ...text('c', 'third', false), createdAt: on(20, 16, 11) }]
+    const { container } = renderApp(<ChatThreadView {...props({ messages: thread, now: on(23, 12, 0) })} />)
+    expect([...container.querySelectorAll('time')].map((time) => time.textContent)).toEqual(['09:05 AM', '06:00 PM', '04:11 PM'])
+    expect(screen.getAllByText(/^December \d+$/).map((day) => day.textContent)).toEqual(['December 19', 'December 20'])
+    // the day stands apart from the words of the messages: in a pill, as in Telegram (owner, 2026-12-23)
+    expect(screen.getAllByText(/^December \d+$/).map((day) => day.closest('.mantine-Badge-root') !== null)).toEqual([true, true])
+    expect(container.textContent).not.toMatch(/\bago\b/)
+  })
+
   it('a message of the person stands right and the other side\'s left, each with its time', () => {
     const { container } = renderApp(<ChatThreadView {...props()} />)
     expect(container.querySelectorAll('time').length).toBe(3)
@@ -130,6 +221,56 @@ describe('the header (AC6)', () => {
     expect(screen.getByText('Ardit Hoxha')).toBeTruthy()
     const listing = screen.getByRole('link', { name: 'Two rooms in Tirana' })
     expect(listing.getAttribute('href')).toBe('/en/listings/two-rooms-tirana-abc')
+  })
+
+  // jsdom computes no layout: the mark Mantine's one-line rule hangs on is read
+  it('[HEADER-LINK] the listing link of the header is one line with an ellipsis at every width (owner, 2026-12-23)', () => {
+    renderApp(<ChatThreadView {...props()} />)
+    const listing = screen.getByRole('link', { name: 'Two rooms in Tirana' })
+    expect(listing.getAttribute('data-truncate')).toBe('end')
+    expect([listing.classList.contains('mantine-hidden-from-sm'), listing.classList.contains('mantine-visible-from-sm')]).toEqual([false, false])
+  })
+
+  // jsdom computes no layout: the rules of the header are read
+  it('[HEADER-PIN] the header stays in view over the thread: under the site header below 640px, at the top of the pane from 640px (owner, 2026-12-23)', () => {
+    renderApp(<ChatThreadView {...props()} />)
+    const header = screen.getByTestId('chat-header')
+    expect([header.style.position, header.style.zIndex, header.style.background]).toEqual(['sticky', String(theme.other!.zIndex!.paneHeader), 'var(--mantine-color-body)'])
+    expect(header.contains(screen.getByText('Ardit Hoxha'))).toBe(true)
+    expect(header.contains(screen.getByRole('button', { name: t.menu_label }))).toBe(true)
+    const own = [...header.classList].find((name) => name.startsWith('__m__-'))
+    const css = [...document.querySelectorAll('style[data-mantine-styles="inline"]')].map((style) => style.textContent).join('')
+    expect(css.match(new RegExp(`(^|\\})\\.${own}\\{[^}]*\\}`))?.[0]).toMatch(/[{;]top:4rem;/)
+    expect(css.match(new RegExp(`@media\\(min-width: 40em\\)\\{\\.${own}\\{[^}]*\\}`))?.[0]).toMatch(/[{;]top:0(rem)?;/)
+  })
+
+  // WCAG 2.2 SC 2.4.11: a control the keyboard reaches is not left wholly under the pinned header
+  it('[HEADER-UNCOVER] a control reached by the keyboard wholly under the header is scrolled out from under it; one partly in view, one clicked and one of the header are left alone', () => {
+    const scrollBy = vi.fn()
+    vi.stubGlobal('scrollBy', scrollBy)
+    renderApp(<ChatThreadView {...props()} />)
+    const rect = (top: number, bottom: number) => ({ top, bottom }) as DOMRect
+    const header = screen.getByTestId('chat-header')
+    vi.spyOn(header, 'getBoundingClientRect').mockReturnValue(rect(0, 80))
+    const link = screen.getByRole('link', { name: (name) => name.includes(FILE_NAME) })
+    const box = vi.spyOn(link, 'getBoundingClientRect')
+    const keyboard = vi.spyOn(link, 'matches').mockImplementation((selector) => selector === ':focus-visible')
+
+    box.mockReturnValue(rect(20, 40))
+    fireEvent.focusIn(link)
+    expect(scrollBy.mock.calls).toEqual([[{ top: -60, behavior: 'instant' }]])
+
+    scrollBy.mockClear()
+    box.mockReturnValue(rect(70, 120))
+    fireEvent.focusIn(link)
+    box.mockReturnValue(rect(20, 40))
+    keyboard.mockImplementation(() => false)
+    fireEvent.focusIn(link)
+    const menu = screen.getByRole('button', { name: t.menu_label })
+    vi.spyOn(menu, 'matches').mockImplementation((selector) => selector === ':focus-visible')
+    vi.spyOn(menu, 'getBoundingClientRect').mockReturnValue(rect(20, 64))
+    fireEvent.focusIn(menu)
+    expect(scrollBy).not.toHaveBeenCalled()
   })
 
   it('a deleted account has the fixed label, not a name', () => {

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Button } from '@mantine/core'
 import { useTranslations } from 'next-intl'
-import { LightboxView } from '@/modules/listings/components/LightboxView'
+import { LightboxView } from '@/design-system/mantine/patterns/LightboxView'
 
 const FIXTURE_IMAGES = [{ url: '/og-default.png' }]
 

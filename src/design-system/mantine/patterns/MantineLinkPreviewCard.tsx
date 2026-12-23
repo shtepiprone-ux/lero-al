@@ -1,14 +1,14 @@
 'use client'
 
-import { AspectRatio, Card, Image, Skeleton, Stack, Text, useMantineTheme } from '@mantine/core'
+import { AspectRatio, Card, Image, Stack, Text, useMantineTheme } from '@mantine/core'
 
 export interface MantineLinkPreviewCardProps {
   /** Where the card leads: an address the caller has checked. */
   href: string
   /** The site the address leads to, taken from `href` itself, never from the page. */
   host: string
-  /** `null` while the page is being read: the card keeps its size, so the thread does not jump. */
-  preview: { title: string; description: string | null; image: string | null } | null
+  /** What the page said of itself. There is no card before it is known (owner, 2026-12-23): the caller shows nothing until then. */
+  preview: { title: string; description: string | null; image: string | null }
 }
 
 /**
@@ -19,17 +19,17 @@ export function MantineLinkPreviewCard({ href, host, preview }: MantineLinkPrevi
   const theme = useMantineTheme()
   const { linkCardWidth, linkCardRatio } = theme.other.chat
   return (
-    <Card component="a" href={href} target="_blank" rel="noopener noreferrer nofollow" withBorder radius="md" padding="xs" w={linkCardWidth} maw="100%" mt="xs" aria-busy={preview === null}>
-      {(preview === null || preview.image) && (
+    <Card component="a" href={href} target="_blank" rel="noopener noreferrer nofollow" withBorder radius="md" padding="xs" w={linkCardWidth} maw="100%" mt="xs">
+      {preview.image && (
         <Card.Section>
           <AspectRatio ratio={linkCardRatio}>
-            {preview?.image ? <Image src={preview.image} alt="" /> : <Skeleton radius={0} />}
+            <Image src={preview.image} alt="" />
           </AspectRatio>
         </Card.Section>
       )}
       <Stack gap="tight" pt="xs">
-        {preview ? <Text size="sm" fw={500}>{preview.title}</Text> : <Skeleton height="1lh" />}
-        {preview?.description && <Text size="xs" c="dimmed">{preview.description}</Text>}
+        <Text size="sm" fw={500}>{preview.title}</Text>
+        {preview.description && <Text size="xs" c="dimmed">{preview.description}</Text>}
         <Text size="xs" c="dimmed">{host}</Text>
       </Stack>
     </Card>

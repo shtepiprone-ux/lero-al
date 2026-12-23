@@ -68,6 +68,27 @@ test('the repository: vercel.json runs the functions in lhr1 only', () => {
   assert.deepEqual(vercelRegionProblems(JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'))), []);
 });
 
+/** Task 1245: `.nvmrc` names the Node.js version of every CI job, so a computer that follows it runs what CI runs. */
+export function nodeVersionProblems(nvmrc, workflow) {
+  const versions = [...workflow.matchAll(/^\s*node-version:\s*["']?([\w.]+)/gm)].map((m) => m[1]);
+  if (versions.length === 0) return ['ci.yml names no node-version'];
+  const wanted = nvmrc.trim();
+  return [...new Set(versions)].filter((v) => v !== wanted).map((v) => `ci.yml runs Node ${v}, .nvmrc says ${wanted}`);
+}
+
+test('the repository: .nvmrc names the Node version CI runs', () => {
+  const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+  assert.deepEqual(nodeVersionProblems(read('.nvmrc'), read('.github/workflows/ci.yml')), []);
+});
+
+test('fails when .nvmrc names another version, one job differs, or ci.yml names none', () => {
+  const job = 'with:\n  node-version: "22.22.3"\n';
+  assert.deepEqual(nodeVersionProblems('20\n', job), ['ci.yml runs Node 22.22.3, .nvmrc says 20']);
+  assert.deepEqual(nodeVersionProblems('22.22.3\n', `${job}  node-version: 24\n`), ['ci.yml runs Node 24, .nvmrc says 22.22.3']);
+  assert.deepEqual(nodeVersionProblems('22.22.3\n', ''), ['ci.yml names no node-version']);
+  assert.deepEqual(nodeVersionProblems('22.22.3\n', job), []);
+});
+
 test('fails when vercel.json names no region, another region, several regions, none or a string', () => {
   const problem = ['vercel.json does not run the functions in lhr1, the database\'s region'];
   assert.deepEqual(vercelRegionProblems({ buildCommand: 'npm run build' }), problem);

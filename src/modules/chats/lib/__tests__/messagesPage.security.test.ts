@@ -133,6 +133,13 @@ describe('loadMessagesPage — what is read, and with which client (AC3)', () =>
     expect((page as { chats: unknown[] }).chats).toHaveLength(1)
   })
 
+  // owner, 2026-12-23: the list shows no message, so none is sent to the browser with it
+  it('[LIST-NO-BODY] a chat of the list carries the time of its newest message and none of its text', async () => {
+    const page = await load()
+    expect((page as { chats: unknown[] }).chats[0]).toMatchObject({ lastMessageAt: '2026-12-20T10:00:00.000Z' })
+    expect(JSON.stringify(page)).not.toContain('Hello')
+  })
+
   it('[1235-ARCHIVE-UNREAD-ALLOW] the messages page carries the number of unread chats of the archive', async () => {
     state.archiveUnread = 2
     expect(await load()).toMatchObject({ failed: false, archiveUnread: 2 })

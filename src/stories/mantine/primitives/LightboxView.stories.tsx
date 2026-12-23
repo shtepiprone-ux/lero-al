@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Stack, Text, Button } from '@mantine/core'
 import { within, userEvent } from 'storybook/test'
 import { storyT } from '../../_storyI18n'
-import { LightboxView } from '@/modules/listings/components/LightboxView'
+import { LightboxView } from '@/design-system/mantine/patterns/LightboxView'
 import { MantineStoryShell } from '../_MantineStoryShell'
 
 /**

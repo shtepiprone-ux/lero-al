@@ -1,5 +1,6 @@
 /**
- * ChatLinkPreview: the card of the first web address of a message is asked for once the message is on screen, by the message id only; no card and every failure leave nothing behind.
+ * ChatLinkPreview: the card of the first web address of a message is asked for as soon as the chat shows the message, by the message id only. Nothing is shown until there is a card: no
+ * placeholder that goes again and moves the thread (owner, 2026-12-23, Task 1245); no card and every failure leave the link in the text alone. What was read is kept while the tab is open.
  */
 import React from 'react'
 import { act, cleanup, screen, waitFor } from '@testing-library/react'
@@ -7,35 +8,35 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderApp, setViewport } from '@/design-system/mantine/patterns/__tests__/viewportKit'
 import { ChatLinkPreview } from '../ChatLinkPreview'
 
-let show: () => void
 const fetched = vi.fn()
 
 beforeEach(() => {
   setViewport(1280)
   fetched.mockReset()
   vi.stubGlobal('fetch', fetched)
-  vi.stubGlobal('IntersectionObserver', class {
-    constructor(notify: (entries: { isIntersecting: boolean }[]) => void) { show = () => notify([{ isIntersecting: true }]) }
-    observe() {}
-    disconnect() {}
-  })
 })
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
 
-const mount = () => renderApp(<ChatLinkPreview messageId="m1" url="https://www.example.com/flat" />)
+/** each test has a message of its own: what was read stays for the whole tab, and this file is one */
+let messages = 0
+const mount = (id = `m${++messages}`) => ({ id, ...renderApp(<ChatLinkPreview messageId={id} url="https://www.example.com/flat" />) })
+/** neither a card nor a placeholder of one */
+const shown = () => [screen.queryByRole('link'), document.querySelector('.mantine-Skeleton-root')]
+const NOTHING = [null, null]
+const card = { title: 'A flat', description: 'Near the lake', image: null }
+/** the request and what follows it are done */
+const settle = () => act(async () => {})
 
 describe('ChatLinkPreview', () => {
-  it('asks once, when the message comes on screen, and names no address to the server', async () => {
-    fetched.mockResolvedValue(Response.json({ preview: { title: 'A flat', description: 'Near the lake', image: null } }))
-    mount()
-    expect(fetched).not.toHaveBeenCalled()
-    act(() => show())
+  it('asks once, as soon as the message is shown, and names no address to the server', async () => {
+    fetched.mockResolvedValue(Response.json({ preview: card }))
+    const { id } = mount()
+    expect(shown()).toEqual(NOTHING)
     expect(await screen.findByText('A flat')).toBeTruthy()
-    act(() => show())
-    expect(fetched.mock.calls.map(([address]) => address)).toEqual(['/api/chats/link-preview/m1'])
+    expect(fetched.mock.calls.map(([address]) => address)).toEqual([`/api/chats/link-preview/${id}`])
     const link = screen.getByRole('link')
     expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]).toEqual(['https://www.example.com/flat', '_blank', 'noopener noreferrer nofollow'])
     expect(link.textContent).toBe('A flatNear the lakeexample.com')
@@ -45,12 +46,39 @@ describe('ChatLinkPreview', () => {
     ['no card', () => Promise.resolve(Response.json({ preview: null }))],
     ['a refusal', () => Promise.resolve(Response.json({ error: 'rate_limited' }, { status: 429 }))],
     ['a failed request', () => Promise.reject(new Error('offline'))],
-  ])('%s leaves no card', async (_name, answer) => {
+  ])('%s leaves no card, and nothing stood there meanwhile', async (_name, answer) => {
     fetched.mockImplementation(answer)
     mount()
-    expect(screen.getByRole('link')).toBeTruthy()
-    act(() => show())
-    await waitFor(() => expect(screen.queryByRole('link')).toBeNull())
+    expect(shown()).toEqual(NOTHING)
+    await waitFor(() => expect(fetched).toHaveBeenCalledTimes(1))
+    await settle()
+    expect(shown()).toEqual(NOTHING)
+  })
+
+  it('[PREVIEW-ONCE] a card read before in this tab is there at once and is not asked again', async () => {
+    fetched.mockResolvedValue(Response.json({ preview: card }))
+    const first = mount()
+    expect(await screen.findByText('A flat')).toBeTruthy()
+    first.unmount()
+    mount(first.id)
+    expect(screen.getByText('A flat')).toBeTruthy()
+    await settle()
+    expect(fetched).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['"no card" is kept', () => Response.json({ preview: null }), 1],
+    ['a refusal is asked again', () => Response.json({ error: 'rate_limited' }, { status: 429 }), 2],
+  ])('[PREVIEW-ONCE] %s when the chat is opened again', async (_name, answer, requests) => {
+    fetched.mockImplementation(() => Promise.resolve(answer()))
+    const first = mount()
+    await waitFor(() => expect(fetched).toHaveBeenCalledTimes(1))
+    await settle()
+    first.unmount()
+    mount(first.id)
+    await settle()
+    expect(fetched).toHaveBeenCalledTimes(requests)
+    expect(shown()).toEqual(NOTHING)
   })
 })
 
@@ -63,12 +91,11 @@ describe('ChatLinkPreview while the card is not stored yet', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
 
-  it('asks again every 2 seconds, keeps the place of the card meanwhile, and stops with the card', async () => {
+  it('asks again every 2 seconds, shows nothing meanwhile, and stops with the card', async () => {
     answers(pending, pending, () => Response.json({ preview: { title: 'A flat', description: null, image: null } }))
     mount()
-    act(() => show())
     await wait(0)
-    expect([fetched.mock.calls.length, screen.getByRole('link').getAttribute('aria-busy')]).toEqual([1, 'true'])
+    expect([fetched.mock.calls.length, ...shown()]).toEqual([1, null, null])
     await wait(1999)
     expect(fetched).toHaveBeenCalledTimes(1)
     await wait(1)
@@ -85,7 +112,6 @@ describe('ChatLinkPreview while the card is not stored yet', () => {
   ])('pending, then %s: the card goes and nothing more is asked', async (_name, last) => {
     answers(pending, last)
     mount()
-    act(() => show())
     await wait(2000)
     expect(screen.queryByRole('link')).toBeNull()
     await wait(60_000)
@@ -95,7 +121,6 @@ describe('ChatLinkPreview while the card is not stored yet', () => {
   it('asks nothing more once the message is gone from the page', async () => {
     answers(pending)
     const view = mount()
-    act(() => show())
     await wait(0)
     view.unmount()
     await wait(60_000)

@@ -9,7 +9,6 @@
   "src/components/admin/AdminPopularLocationsManager.tsx": "complex admin manager; requires live Supabase data + auth session; no safe mock — future per-area task",
   "src/components/admin/AdminSearchInput.tsx": "thin admin-scoped search Input; one-off wrapper used only in AdminTable toolbar; no standalone reuse",
   "src/components/admin/AdminShell.tsx": "top-level admin layout shell; requires auth session + router — one-off page wrapper with no reuse potential",
-  "src/components/admin/AdminUserCreate.tsx": "complex admin form; requires live Supabase mutation + auth session; no safe mock",
   "src/components/auth/CaptchaWidget.tsx": "wraps Cloudflare Turnstile CAPTCHA; requires live third-party widget integration; cannot be safely mocked in Storybook",
   "src/components/layout/Footer.tsx": "full-page footer; one-off app-shell layout element; no reuse potential outside app shell",
   "src/components/layout/Header.tsx": "full-page header with Next.js router + auth session; one-off app-shell element; no safe static mock",

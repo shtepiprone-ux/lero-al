@@ -9,6 +9,7 @@ import { createClient } from '@/lib/supabase/client'
 import { archiveChat, blockChat, markChatRead, markChatUnread, unarchiveChat, unblockChat } from '../actions/chatState'
 import { sendChatMessage } from '../actions/sendChatMessage'
 import { useChatLive } from '../hooks/useChatLive'
+import { useChatPreviews } from '../lib/useChatPreviews'
 import { MESSAGES_PER_READ, earlierMessages, messageItemOf, type ChatMessageItem, type MessageRow } from '../lib/chatMessages'
 import { dispatchChatsChanged, holdOpenChat } from '../lib/chatsChanged'
 import { previewUrlOf } from '../lib/messageLinks'
@@ -61,6 +62,9 @@ function Thread({ selected, viewerId, listHref, readAt }: { selected: SelectedCh
     return [...earlier.filter((message) => !known.has(message.id)), ...selected.messages]
   }, [earlier, selected.messages])
 
+  // the pictures of the thread's photos and PDFs, read once per tab and shown from memory (Task 1245 R1-11, R1-12)
+  const previews = useChatPreviews(messages.flatMap((message) => (message.file && (message.file.contentType.startsWith('image/') || message.file.contentType === 'application/pdf') ? [message.file.id] : [])))
+
   // the first message of the thread as it stands now, for a read of earlier ones that answers later; in place with the thread itself, so no answer comes between
   const firstShownId = messages.length > 0 ? messages[0].id : null
   const firstShownRef = useRef(firstShownId)
@@ -71,7 +75,7 @@ function Thread({ selected, viewerId, listHref, readAt }: { selected: SelectedCh
   // The key of a mark is the time of the newest message the chat's row knows: it comes with `unread` from one query, while the messages are read after it and may already hold a newer one.
   // Opening an unread chat reads it (O1234-10: the dot goes when the chat is opened), and so does a message that arrives in it while it is shown; a mark "unread" made on another device
   // stays (owner, 2026-12-22). A failed mark leaves the dot and the next message tries again.
-  const lastAt = chat.lastMessage?.at ?? null
+  const lastAt = chat.lastMessageAt
   useEffect(() => {
     const key = `${chat.id}:${lastAt}`
     if (markedFor.current === key) return
@@ -183,6 +187,7 @@ function Thread({ selected, viewerId, listHref, readAt }: { selected: SelectedCh
       onPickFile={pickFile}
       onLoadEarlier={loadEarlier}
       onAction={act}
+      previews={previews}
       renderLinkPreview={(message) => {
         const url = previewUrlOf(message.body)
         return url && <ChatLinkPreview messageId={message.id} url={url} />

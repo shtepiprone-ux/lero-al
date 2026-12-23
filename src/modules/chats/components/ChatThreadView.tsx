@@ -1,16 +1,18 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { ActionIcon, Alert, Anchor, Avatar, Box, Button, FileButton, Group, Loader, Stack, Text, Textarea, VisuallyHidden, useMantineTheme } from '@mantine/core'
-import { useIsomorphicEffect } from '@mantine/hooks'
+import { ActionIcon, Alert, Anchor, AspectRatio, Avatar, Box, Button, Center, FileButton, Group, Image, Loader, Stack, Text, Textarea, UnstyledButton, VisuallyHidden, useMantineTheme } from '@mantine/core'
+import { useIsomorphicEffect, useMounted } from '@mantine/hooks'
 import { ArrowDown, ChevronDown, EllipsisVertical, Paperclip, SendHorizontal } from 'lucide-react'
 import { GalleryNavActionIcon } from '@/design-system/mantine/patterns/GalleryNavActionIcon'
+import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
 import { MantineChatBubble } from '@/design-system/mantine/patterns/MantineChatBubble'
 import { MantineDropdownMenu, type DropdownMenuItemDef } from '@/design-system/mantine/patterns/MantineDropdownMenu'
 import { MantineTooltip } from '@/design-system/mantine/patterns/MantineTooltip'
-import { RelativeTime } from '@/components/shared/RelativeTime'
+import { LightboxView } from '@/design-system/mantine/patterns/LightboxView'
+import { chatClock, chatDay } from '../lib/chatTime'
 import type { ChatListItem, ChatMessageItem } from '../lib/messagesPage'
 import type { ChatNoticeKey } from '../lib/chatNotice'
 import { messageParts } from '../lib/messageLinks'
@@ -39,6 +41,8 @@ export interface ChatThreadViewProps {
   onAction: (action: ChatMenuAction) => void
   /** the card under a text message that holds a web address; the page reads it, the view only places it */
   renderLinkPreview?: (message: ChatMessageItem) => ReactNode
+  /** the pictures the page has read, by file id: a photo's own, or a PDF's first page (Task 1245 R1-11, R1-12); null for a file there is none of */
+  previews?: Readonly<Record<string, string | null>>
   /** the instant the messages' "… ago" times are counted from; without it each renderer reads its own clock */
   now?: string
 }
@@ -47,6 +51,9 @@ export interface ChatThreadViewProps {
 const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp'
 /** the longest message, in characters; the table's check `char_length(body) between 1 and 4000` and `sendChatMessage` say the same */
 const MAX_BODY = 4000
+
+/** the box of a photo in a message, in px; its height follows from 4:3, so the thread does not move when the photo arrives */
+const PHOTO_WIDTH = 240
 
 /** what scrolls `node`: the nearest box around it that holds more than it shows (the pane), else the window */
 function scrollerOf(node: Element): Pick<Element, 'scrollBy'> {
@@ -62,14 +69,26 @@ function scrollerOf(node: Element): Pick<Element, 'scrollBy'> {
  * A web address in a message is a link (owner, 2026-12-22): its text is exactly what the person wrote and its `href` only `http` or `https` (`messageParts`).
  * The composer sticks to the bottom of the pane (below 640 px: of the screen) and is off while a notice is shown.
  */
-export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierState, sending, sendError, draft, onDraftChange, onSend, onPickFile, onLoadEarlier, onAction, renderLinkPreview, now }: ChatThreadViewProps) {
+export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierState, sending, sendError, draft, onDraftChange, onSend, onPickFile, onLoadEarlier, onAction, renderLinkPreview, previews, now }: ChatThreadViewProps) {
   const t = useTranslations('chats')
+  const tListing = useTranslations('listing')
+  const tCommon = useTranslations('common')
+  /** the photos of the loaded thread the gallery goes through, oldest first */
+  const gallery = messages.flatMap((message) => {
+    const url = message.file?.contentType.startsWith('image/') ? previews?.[message.file.id] : undefined
+    return message.file && url ? [{ id: message.file.id, url, alt: message.file.filename, downloadHref: `/api/chats/files/${message.file.id}` }] : []
+  })
+  /** the photo the gallery is open on, by its file id, so earlier messages loaded meanwhile do not change it */
+  const [viewed, setViewed] = useState<string | null>(null)
+  const viewedAt = gallery.findIndex((photo) => photo.id === viewed)
+  const view = (at: number) => setViewed(gallery[(at + gallery.length) % gallery.length].id)
   const locale = useLocale()
   const theme = useMantineTheme()
   const endRef = useRef<HTMLDivElement>(null)
   const threadRef = useRef<HTMLDivElement>(null)
   const newestRef = useRef<HTMLDivElement>(null)
   const topRef = useRef<HTMLDivElement>(null)
+  const headerRef = useRef<HTMLDivElement>(null)
   /** clears the file input: it keeps its last choice, and the same file chosen again would then change nothing and not be sent */
   const resetFileRef = useRef<() => void>(null)
   const firstRef = useRef<{ node: Element; top: number; hasEarlier: boolean; earlierState: ChatThreadViewProps['earlierState'] } | null>(null)
@@ -86,9 +105,10 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
   const locked = notice !== null
 
   // Messages put above what a person reads would push it down, and so would the place above them when it appears or grows with a failed read (when it goes or
-  // shrinks, it pulls them up): the screen is scrolled by as much as the first message moved, so what is read stays where it was.
+  // shrinks, it pulls them up): the screen is scrolled by as much as the first message moved, so what is read stays where it was. The message is measured, not the
+  // name of its day above it: that name moves up to the messages put above.
   useIsomorphicEffect(() => {
-    const first = threadRef.current?.firstElementChild
+    const first = threadRef.current?.querySelector('[data-message]')
     const kept = firstRef.current
     if (first && kept && (kept.node !== first || kept.hasEarlier !== hasEarlier || kept.earlierState !== earlierState) && kept.node.isConnected) {
       const moved = kept.node.getBoundingClientRect().top - kept.top
@@ -157,6 +177,45 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
     }
   }, [newestId])
 
+  /**
+   * A file of a message. A photo is a picture that opens the gallery. A PDF with a picture of its first page is that picture over its name, one link that opens it in a new tab. Anything
+   * else (and a picture not read) is the name alone, a link to the file.
+   */
+  const fileOf = (file: NonNullable<ChatMessageItem['file']>) => {
+    const href = `/api/chats/files/${file.id}`
+    const name = (
+      <Group component="span" gap="xs" wrap="nowrap" display="inline-flex">
+        <Paperclip size={theme.other.iconSize.compact} aria-hidden />
+        <span>{file.filename}</span>
+      </Group>
+    )
+    const link = <Anchor href={href} target="_blank" rel="noopener noreferrer" size="sm">{name}</Anchor>
+    const url = previews?.[file.id]
+    if (file.contentType === 'application/pdf' && url) {
+      return (
+        <Anchor href={href} target="_blank" rel="noopener noreferrer" size="sm" display="block" w={PHOTO_WIDTH} maw="100%">
+          <AspectRatio ratio={4 / 3} mb="xs">
+            <Image src={url} alt="" radius="sm" />
+          </AspectRatio>
+          {name}
+        </Anchor>
+      )
+    }
+    if (!file.contentType.startsWith('image/')) return link
+    return (
+      <AspectRatio ratio={4 / 3} w={PHOTO_WIDTH} maw="100%">
+        {url
+          ? (
+            // a block: an inline button adds the line's room under the picture, and the box would grow by it when the photo arrives
+            <UnstyledButton display="block" onClick={() => setViewed(file.id)}>
+              <Image src={url} alt={file.filename} w="100%" h="100%" radius="sm" />
+            </UnstyledButton>
+          )
+          : <Center>{link}</Center>}
+      </AspectRatio>
+    )
+  }
+
   const items: DropdownMenuItemDef[] = [
     { label: t('menu_mark_unread'), onClick: () => onAction('mark_unread') },
     chat.box === 'archive'
@@ -168,29 +227,49 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
   ]
 
   const partnerName = chat.accountDeleted || chat.partnerName === null ? t('deleted_account') : chat.partnerName
+  // the browser's time zone is known only in the browser: before that no day is named and no clock is written
+  const mounted = useMounted()
+  const today = now ? new Date(now) : new Date()
+  const days = messages.map((message) => (mounted ? chatDay(message.createdAt, locale, today) : null))
+  const listingHref = chat.hasListing && chat.listingSlug ? `/${locale}/listings/${chat.listingSlug}` : null
+
+  // A control the keyboard reaches wholly under the pinned header is brought out from under it (WCAG 2.2 SC 2.4.11). A click is left alone, so nothing moves under the pointer.
+  const uncover = (event: FocusEvent<HTMLElement>) => {
+    const header = headerRef.current
+    const target = event.target
+    if (!header || header.contains(target) || !target.matches(':focus-visible')) return
+    const box = target.getBoundingClientRect()
+    const edge = header.getBoundingClientRect().bottom
+    if (box.bottom <= edge) scrollerOf(target).scrollBy({ top: box.top - edge, behavior: 'instant' })
+  }
 
   return (
     // fills the height its pane gives (R3-9), so the composer is at the bottom however few the messages are
-    <Stack gap="md" flex="1 0 auto">
-      <Group wrap="nowrap" align="flex-start" gap="sm">
-        <Avatar src={chat.partnerAvatarUrl ?? undefined} name={chat.accountDeleted ? undefined : chat.partnerName ?? undefined} color="brand" size={theme.other.iconSize.banner} />
-        <Box flex="1 1 0%" miw={0}>
-          <Text size="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>{partnerName}</Text>
-          {chat.partnerCompany && <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{chat.partnerCompany}</Text>}
-          {chat.hasListing && chat.listingSlug
-            ? <Anchor component={Link} href={`/${locale}/listings/${chat.listingSlug}`} size="sm" style={{ overflowWrap: 'anywhere' }}>{chat.title}</Anchor>
-            : <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{chat.title}</Text>}
-        </Box>
-        <MantineDropdownMenu
-          iconOnlyTrigger
-          items={items}
-          trigger={
-            <ActionIcon variant="subtle" aria-label={t('menu_label')} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
-              <EllipsisVertical size={theme.other.iconSize.roomy} />
-            </ActionIcon>
-          }
-        />
-      </Group>
+    <Stack gap="md" flex="1 0 auto" onFocus={uncover}>
+      {/* Stays in view while the thread scrolls (owner, 2026-12-23): at the top of the pane, which scrolls from 640 px; below it the page scrolls, so under the site header.
+          The padding is taken back by the margin, so nothing moves from where it was. */}
+      <Box ref={headerRef} data-testid="chat-header" pos="sticky" top={{ base: theme.other.boxSize.siteHeaderBar, sm: 0 }} bg="var(--mantine-color-body)" pt={{ base: 'xs', sm: 0 }} mt={{ base: '-xs', sm: 0 }} pb="xs" mb="-xs" style={{ zIndex: theme.other.zIndex.paneHeader }}>
+        <Group wrap="nowrap" align="flex-start" gap="sm">
+          <Avatar src={chat.partnerAvatarUrl ?? undefined} name={chat.accountDeleted ? undefined : chat.partnerName ?? undefined} color="brand" size={theme.other.iconSize.banner} />
+          <Box flex="1 1 0%" miw={0}>
+            <Text size="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>{partnerName}</Text>
+            {chat.partnerCompany && <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{chat.partnerCompany}</Text>}
+            {/* the link is one line with an ellipsis, so the pinned header stays low (owner, 2026-12-23) */}
+            {listingHref
+              ? <Anchor component={Link} href={listingHref} size="sm" truncate="end" display="block" w="fit-content" maw="100%">{chat.title}</Anchor>
+              : <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{chat.title}</Text>}
+          </Box>
+          <MantineDropdownMenu
+            iconOnlyTrigger
+            items={items}
+            trigger={
+              <ActionIcon variant="subtle" aria-label={t('menu_label')} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
+                <EllipsisVertical size={theme.other.iconSize.roomy} />
+              </ActionIcon>
+            }
+          />
+        </Group>
+      </Box>
 
       {hasEarlier && (
         <Stack ref={topRef} data-testid="chat-earlier" gap="xs" align="center" justify="center" mih={theme.other.touchTarget}>
@@ -210,28 +289,29 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
       )}
 
       <Stack ref={threadRef} gap="xs" mt="auto">
-        {messages.map((message) => (
-          <Box key={message.id} ref={message.id === newestId ? newestRef : undefined} tabIndex={message.id === newestId ? -1 : undefined}>
-            <MantineChatBubble own={message.mine} meta={<RelativeTime date={message.createdAt} baseDate={now} focusable={false} />}>
-              {message.kind === 'file' && message.file
-                ? (
-                  <Anchor href={`/api/chats/files/${message.file.id}`} target="_blank" rel="noopener noreferrer" size="sm">
-                    <Group component="span" gap="xs" wrap="nowrap" display="inline-flex">
-                      <Paperclip size={theme.other.iconSize.compact} aria-hidden />
-                      <span>{message.file.filename}</span>
-                    </Group>
-                  </Anchor>
-                )
-                : (
-                  <>
-                    {messageParts(message.body).map((part, at) => (part.href
-                      ? <Anchor key={at} href={part.href} target="_blank" rel="noopener noreferrer nofollow" underline="always" c="inherit" inherit>{part.text}</Anchor>
-                      : part.text))}
-                    {renderLinkPreview?.(message)}
-                  </>
-                )}
-            </MantineChatBubble>
-          </Box>
+        {messages.map((message, at) => (
+          <Fragment key={message.id}>
+            {/* the day, once, over its first message, in a pill that stands apart from the words (owner, 2026-12-23, as in Telegram) */}
+            {days[at] !== null && days[at] !== days[at - 1] && (
+              <Group justify="center">
+                <MantineBadge variant="tone" tone="neutral">{days[at]}</MantineBadge>
+              </Group>
+            )}
+            <Box data-message ref={message.id === newestId ? newestRef : undefined} tabIndex={message.id === newestId ? -1 : undefined}>
+              <MantineChatBubble own={message.mine} meta={<Text component="time" inherit dateTime={message.createdAt}>{mounted ? chatClock(message.createdAt, locale) : '\u00A0'}</Text>}>
+                {message.kind === 'file' && message.file
+                  ? fileOf(message.file)
+                  : (
+                    <>
+                      {messageParts(message.body).map((part, partAt) => (part.href
+                        ? <Anchor key={partAt} href={part.href} target="_blank" rel="noopener noreferrer nofollow" underline="always" c="inherit" inherit>{part.text}</Anchor>
+                        : part.text))}
+                      {renderLinkPreview?.(message)}
+                    </>
+                  )}
+              </MantineChatBubble>
+            </Box>
+          </Fragment>
         ))}
       </Stack>
 
@@ -287,6 +367,17 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
       </Box>
       {/* what is scrolled to; it takes back the gap before it, so the composer stands at the same place at the end and scrolled up */}
       <Box ref={endRef} mt="-md" />
+      <LightboxView
+        opened={viewedAt >= 0}
+        images={gallery}
+        activeIndex={Math.max(viewedAt, 0)}
+        title={t('photos_viewer')}
+        labels={{ close: tListing('close_gallery'), prev: tCommon('aria_prev'), next: tCommon('aria_next'), download: t('download_photo'), counter: (index, total) => `${index} / ${total}` }}
+        onClose={() => setViewed(null)}
+        onPrev={() => view(viewedAt - 1)}
+        onNext={() => view(viewedAt + 1)}
+        onSelect={view}
+      />
     </Stack>
   )
 }

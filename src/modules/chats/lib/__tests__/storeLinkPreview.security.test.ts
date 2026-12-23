@@ -77,7 +77,7 @@ describe('[PREVIEW-STORE-LIMIT]', () => {
 describe('[PREVIEW-STORE-ALLOW]', () => {
   it('counts the sender, opens the first address once and stores its card', async () => {
     await run()
-    expect(h.limited).toEqual([['consume_rate_limit', { bucket: 'chat-link-preview-10m', window_seconds: 600, max_hits: 120, subject: SENDER }]])
+    expect(h.limited).toEqual([['consume_rate_limit', { bucket: 'chat-link-preview-day', window_seconds: 86400, max_hits: 100, subject: SENDER }]])
     expect(h.opened).toEqual(['https://a.example/1'])
     expect(h.inserted).toEqual([['chat_link_previews', { message_id: MESSAGE, title: 'T', description: 'D', image: `${IMAGE}AAAA` }]])
   })

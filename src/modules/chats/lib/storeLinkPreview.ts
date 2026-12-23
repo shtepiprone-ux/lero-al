@@ -3,8 +3,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { readLinkPreview } from './linkPreview'
 import { previewUrlOf } from './messageLinks'
 
-/** how many pages one person makes the server open */
-const LIMIT = { bucket: 'chat-link-preview-10m', window_seconds: 600, max_hits: 120 }
+/** how many pages one person makes the server open in a day; the count also holds what one person's pictures take in the database */
+const LIMIT = { bucket: 'chat-link-preview-day', window_seconds: 86400, max_hits: 100 }
 /** the longest picture the table takes, in bytes (the check of `chat_link_previews.image`; a `data:` address is ASCII, so its length is its bytes) */
 const MAX_IMAGE = 400_000
 

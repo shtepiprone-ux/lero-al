@@ -2083,6 +2083,7 @@
     "error_validation": "Një mesazh duhet të ketë 1 deri në 4000 shkronja. Shkurtoje dhe dërgoje përsëri.",
     "error_too_large": "Skedari është më i madh se 4 MB. Zgjidh një skedar më të vogël.",
     "error_unsupported_type": "Mund të dërgohen vetëm skedarë PDF, JPG, PNG ose WebP. Zgjidh një skedar tjetër.",
+    "error_file_failed": "Skedari nuk u dërgua. Zgjidhe përsëri.",
     "action_failed": "Veprimi nuk u krye. Provo përsëri.",
     "header_unread": "Mesazhet, {count} të palexuara"
   },

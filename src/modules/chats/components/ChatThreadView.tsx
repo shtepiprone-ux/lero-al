@@ -19,7 +19,7 @@ import { messageParts } from '../lib/messageLinks'
 export type ChatMenuAction = 'mark_unread' | 'archive' | 'unarchive' | 'block' | 'unblock'
 
 /** the key of a refused send (`chats.error_<key>`): a refusal of a message or of a file */
-export type ChatSendError = 'forbidden' | 'not_found' | 'own_listing' | 'listing_closed' | 'read_only' | 'rate_limited' | 'validation' | 'too_large' | 'unsupported_type' | 'save_failed'
+export type ChatSendError = 'forbidden' | 'not_found' | 'own_listing' | 'listing_closed' | 'read_only' | 'rate_limited' | 'validation' | 'too_large' | 'unsupported_type' | 'file_failed' | 'save_failed'
 
 export interface ChatThreadViewProps {
   chat: ChatListItem
@@ -70,6 +70,8 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
   const threadRef = useRef<HTMLDivElement>(null)
   const newestRef = useRef<HTMLDivElement>(null)
   const topRef = useRef<HTMLDivElement>(null)
+  /** clears the file input: it keeps its last choice, and the same file chosen again would then change nothing and not be sent */
+  const resetFileRef = useRef<() => void>(null)
   const firstRef = useRef<{ node: Element; top: number; hasEarlier: boolean; earlierState: ChatThreadViewProps['earlierState'] } | null>(null)
   /** whether the newest message was in view when last looked at: true until the person scrolls up from it */
   const atEndRef = useRef(true)
@@ -245,7 +247,7 @@ export function ChatThreadView({ chat, notice, messages, hasEarlier, earlierStat
           )}
         </Box>
         <Group wrap="nowrap" align="flex-end" gap="xs">
-          <FileButton onChange={(file) => { if (file) onPickFile(file) }} accept={ACCEPT} disabled={locked}>
+          <FileButton resetRef={resetFileRef} onChange={(file) => { if (file) onPickFile(file); resetFileRef.current?.() }} accept={ACCEPT} disabled={locked}>
             {(fileProps) => (
               <MantineTooltip label={t('attach')}>
                 <ActionIcon {...fileProps} variant="subtle" aria-label={t('attach')} disabled={locked} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>

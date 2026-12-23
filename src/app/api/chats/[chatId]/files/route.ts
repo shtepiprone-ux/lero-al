@@ -7,12 +7,13 @@ import { deleteMailObjects, putMailObject } from '@/lib/media/r2'
 import { isUuid } from '@/lib/security/inputs'
 import { createClient } from '@/lib/supabase/server'
 import { chatErrorOf } from '@/modules/chats/lib/chatErrors'
+import { redrawPhoto } from '@/modules/chats/lib/redrawPhoto'
 import { admitAttachment } from '@/modules/contacts/lib/attachmentPolicy'
 
 // POST /api/chats/<chat id>/files (Task 1234), one multipart field `file`: one PDF or photo of a chat, stored in the private bucket under `chat/<chat id>/<uuid>`, then added to the chat
 // as a `file` message with its `chat_files` row. A Route Handler and not a Server Action: the body of a Server Action is capped at 1 MB for every action of the site.
 // In this order: the origin of the request (500 when the configuration has none, 403 for another site's), the session (401, 500), the chat id (404), whether the chat is writable for the viewer, asked
-// of the database (404, 500), the size by the header (413) and by the body as it is read (413), the form (400), the file's size (413), the file check by its BYTES (415), the bucket (500), the
+// of the database (404, 500), the size by the header (413) and by the body as it is read (413), the form (400), the file's size (413), the file check by its BYTES (415), a photo drawn again without its metadata (415, Task 1245), the bucket (500), the
 // file message and its row in ONE database call under the viewer's own session (a refused call deletes the object). The name keeps a safe base and the extension of the detected type.
 // The service role is not used: the database's policies and triggers decide the side, the state and the limits. Log lines carry the outcome code only: never a key, a name or an id.
 
@@ -149,12 +150,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return refuse(500, 'check_failed')
   }
   if (!admission.kept || !ALLOWED_TYPES.has(admission.contentType)) return refuse(415, 'unsupported_type')
-  if (admission.bytes.length > MAX_FILE_BYTES) return refuse(413, 'too_large')
+  // a PDF comes rebuilt from the file check; a photo is drawn again here, whoever sent it
+  const bytes = admission.contentType === 'application/pdf' ? admission.bytes : await redrawPhoto(admission.bytes, admission.contentType)
+  if (!bytes) return refuse(415, 'unsupported_type')
+  if (bytes.length > MAX_FILE_BYTES) return refuse(413, 'too_large')
 
   const name = cleanName(file.name, admission.contentType)
   const key = `chat/${chatId}/${randomUUID()}`
   try {
-    await putMailObject(key, admission.bytes, { contentType: admission.contentType, contentDisposition: contentDisposition(name) })
+    await putMailObject(key, bytes, { contentType: admission.contentType, contentDisposition: contentDisposition(name) })
   } catch {
     console.error('[chat-file]', { outcome: 'upload_failed' })
     return refuse(500, 'upload_failed')
@@ -162,7 +166,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   // the file message and its `chat_files` row are ONE call of the database function `chat_send_file`, one transaction: a refused row rolls the message back with it (Task 1234 R1-2).
   // The function runs with the viewer's own rights and takes the sender from `auth.uid()`: the route sends none.
-  const sent = await db.rpc('chat_send_file', { p_chat_id: chatId, p_r2_key: key, p_filename: name, p_content_type: admission.contentType, p_size: admission.bytes.length })
+  const sent = await db.rpc('chat_send_file', { p_chat_id: chatId, p_r2_key: key, p_filename: name, p_content_type: admission.contentType, p_size: bytes.length })
   if (sent.error) {
     await discard(key)
     return refusedRow(sent.error)

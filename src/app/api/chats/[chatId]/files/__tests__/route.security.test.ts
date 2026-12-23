@@ -6,12 +6,15 @@
  *    that is not one `file` field 400; a failed upload 500 with no row; a failed row deletes the object, and a rate limit is 429;
  *  - SEC-1234-FILE-ALLOW: a PNG and a PDF are stored under `chat/<chat id>/<uuid>` with `attachment` and the RFC 6266 name, then the `file` message and its `chat_files` row of exactly
  *    the viewer, the chat, the key, the clean name, the checked type and the stored size are written through the session client; the answer is `{ messageId }`.
+ *  - SEC-1245-PHOTO-REDRAW: a photo is drawn again by the server whoever sent it, so its metadata and any bytes hidden in it are never stored; a photo that cannot be drawn, or larger than the
+ *    page ever sends, is 415 (owner decision 2026-12-23).
  * The route and the real file check (`admitAttachment`, the PDF rebuild included) run. The doubles are the session identity, the scripted database client and the bucket calls.
  * Every file is synthetic and built in the test; no log line holds a key or a file name.
  */
 import { NextRequest } from 'next/server'
 import { strToU8, zipSync } from 'fflate'
 import { PDFDocument } from '@cantoo/pdf-lib'
+import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => {
@@ -83,9 +86,15 @@ const MIB = 1024 * 1024
 const KEY = /^chat\/33333333-3333-4333-8333-333333333333\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
-const png = (size = 64) => {
-  const bytes = new Uint8Array(size)
-  bytes.set(PNG_SIGNATURE)
+/** real photos, because the server draws each one again: 3 px wide, 2 px high */
+const drawn = (width = 3, height = 2) => sharp({ create: { width, height, channels: 3, background: '#c03020' } })
+const PNG = await drawn().png().toBuffer()
+const JPEG = await drawn().jpeg().toBuffer()
+const WEBP = await drawn().webp().toBuffer()
+/** a photo followed by zeros up to `size` bytes */
+const png = (size = 0) => {
+  const bytes = new Uint8Array(Math.max(size, PNG.length))
+  bytes.set(PNG)
   return bytes
 }
 async function pdf(): Promise<Uint8Array> {
@@ -93,8 +102,8 @@ async function pdf(): Promise<Uint8Array> {
   doc.addPage([100, 100])
   return doc.save()
 }
-const jpeg = () => Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01])
-const webp = () => Uint8Array.from([...Buffer.from('RIFF'), 0x1a, 0, 0, 0, ...Buffer.from('WEBPVP8 '), 0, 0, 0, 0])
+const jpeg = () => new Uint8Array(JPEG)
+const webp = () => new Uint8Array(WEBP)
 const docx = () => zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'word/document.xml': strToU8('<w:document/>') })
 const exe = () => Uint8Array.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00])
 const gif = () => Uint8Array.from([...Buffer.from('GIF89a'), 1, 0, 1, 0, 0, 0, 0])
@@ -349,8 +358,7 @@ describe('SEC-1234-FILE-CSRF-DENY (R1-3)', () => {
 
 describe('SEC-1234-FILE-ALLOW', () => {
   it('[SEC-1234-FILE-ALLOW] a PNG is stored under chat/<chat id>/<uuid> as an attachment, then the message and its file row are written for the viewer only', async () => {
-    const bytes = png(200)
-    const res = await call(CHAT, form(bytes, 'plan.png', 'image/png'))
+    const res = await call(CHAT, form(png(200), 'plan.png', 'image/png'))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ messageId: MESSAGE })
     expect(res.headers.get('cache-control')).toBe('no-store')
@@ -362,10 +370,11 @@ describe('SEC-1234-FILE-ALLOW', () => {
     expect(put.contentDisposition.startsWith('attachment;')).toBe(true)
     expect(put.contentDisposition).toContain('filename="plan.png"')
     expect(put.contentDisposition).toContain("filename*=UTF-8''plan.png")
-    expect(Array.from(put.bytes)).toEqual(Array.from(bytes))
+    expect(Array.from(put.bytes.subarray(0, 8))).toEqual(PNG_SIGNATURE)
+    expect(await sharp(put.bytes).raw().toBuffer(), 'the same picture').toEqual(await sharp(PNG).raw().toBuffer())
 
     // the file message and its row are one call of the database function (R1-2); the sender is the function's own `auth.uid()`, so the route sends no sender
-    expect(writes()).toEqual([{ rpc: 'chat_send_file', args: { p_chat_id: CHAT, p_r2_key: put.key, p_filename: 'plan.png', p_content_type: 'image/png', p_size: 200 } }])
+    expect(writes()).toEqual([{ rpc: 'chat_send_file', args: { p_chat_id: CHAT, p_r2_key: put.key, p_filename: 'plan.png', p_content_type: 'image/png', p_size: put.bytes.length } }])
     expect(tableCalls(), 'no direct write of a chat table').toEqual([])
     expect(h.state.deleted).toEqual([])
   })
@@ -410,6 +419,52 @@ describe('SEC-1234-FILE-ALLOW', () => {
     const res = await call(CHAT, form(png(4 * MIB)))
     expect(res.status).toBe(200)
     expect(h.state.puts).toHaveLength(1)
+  })
+})
+
+// Task 1245 (owner decision 2026-12-23): the page takes the metadata off a photo, but a person can post to the route without the page, so the server draws every photo again.
+describe('SEC-1245-PHOTO-REDRAW', () => {
+  const HIDDEN = '<script>alert(1)</script>'
+  const formats = ['jpeg', 'png', 'webp'] as const
+
+  it.each(formats)('[SEC-1245-PHOTO-REDRAW] a %s sent past the page with a GPS position, a phone and bytes after its end is stored as the picture alone, turned upright', async (format) => {
+    const photo = await drawn(30, 20)
+      .withExif({ IFD0: { Make: 'TestPhone' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '41/1 19/1 39/1' } })
+      .withXmp('<x:xmpmeta xmlns:x="adobe:ns:meta/"><!-- TestPhone --></x:xmpmeta>')
+      .withMetadata({ orientation: 6 })
+      .toFormat(format).toBuffer()
+    const before = await sharp(photo).metadata()
+    expect([before.orientation, before.exif === undefined], 'the photo sent does carry metadata').toEqual([6, false])
+    const res = await call(CHAT, form(new Uint8Array(Buffer.concat([photo, Buffer.from(HIDDEN)])), 'flat.jpg', `image/${format}`))
+    expect(res.status).toBe(200)
+    const put = h.state.puts[0]
+    const after = await sharp(put.bytes).metadata()
+    expect([after.format, after.width, after.height]).toEqual([format, 20, 30])
+    expect([after.exif, after.xmp, after.iptc, after.icc, after.orientation]).toEqual([undefined, undefined, undefined, undefined, undefined])
+    const stored = Buffer.from(put.bytes).toString('latin1')
+    for (const trace of ['TestPhone', 'Exif', HIDDEN]) expect(stored).not.toContain(trace)
+    expect(put.contentType).toBe(`image/${format}`)
+    expect((writes()[0] as { args: Record<string, unknown> }).args.p_size).toBe(put.bytes.length)
+  })
+
+  it.each([
+    ['only the first bytes of a PNG', () => Uint8Array.from([...PNG_SIGNATURE, 0, 0, 0, 0])],
+    ['a JPEG cut in the middle', () => new Uint8Array(JPEG.subarray(0, JPEG.length - 40))],
+  ])('[SEC-1245-PHOTO-REDRAW] %s cannot be drawn: 415, neither stored nor written', async (_label, make) => {
+    const res = await call(CHAT, form(make(), 'photo.png', 'image/png'))
+    expect(res.status).toBe(415)
+    expect(await res.json()).toEqual({ error: 'unsupported_type' })
+    expect(reachedBucket()).toBe(0)
+    expect(writes()).toEqual([])
+  })
+
+  it('[SEC-1245-PHOTO-REDRAW] a photo of 1920 x 1920, the largest the page sends, passes; one row of pixels more is 415 and is not drawn', async () => {
+    const largest = await drawn(1920, 1920).png().toBuffer()
+    expect((await call(CHAT, form(new Uint8Array(largest)))).status).toBe(200)
+    h.state.puts.length = 0
+    const larger = await drawn(1920, 1921).png().toBuffer()
+    expect((await call(CHAT, form(new Uint8Array(larger)))).status).toBe(415)
+    expect(reachedBucket()).toBe(0)
   })
 })
 

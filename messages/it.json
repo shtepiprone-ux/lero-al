@@ -2083,6 +2083,7 @@
     "error_validation": "Un messaggio deve avere da 1 a 4000 caratteri. Accorcialo e invia di nuovo.",
     "error_too_large": "Il file supera i 4 MB. Scegli un file più piccolo.",
     "error_unsupported_type": "Si possono inviare solo file PDF, JPG, PNG o WebP. Scegli un altro file.",
+    "error_file_failed": "Il file non è stato inviato. Sceglilo di nuovo.",
     "action_failed": "L’azione non è stata eseguita. Riprova.",
     "header_unread": "Messaggi, {count} non letti"
   },

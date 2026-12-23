@@ -194,6 +194,24 @@ describe('the notice and the composer (AC6)', () => {
     expect(screen.getByText(t.error_too_large)).toBeTruthy()
   })
 
+  it('a file that was not sent is named as a file and asks to choose it again, not to press Send', () => {
+    renderApp(<ChatThreadView {...props({ sendError: 'file_failed' })} />)
+    expect(screen.getByText('The file was not sent. Choose it again.')).toBeTruthy()
+  })
+
+  it('the choice of a file is cleared once it is handed over, so the same file can be chosen again', () => {
+    const onPickFile = vi.fn()
+    const { container } = renderApp(<ChatThreadView {...props({ onPickFile })} />)
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+    const plan = new File(['x'], 'plan.pdf', { type: 'application/pdf' })
+    const cleared = vi.fn()
+    Object.defineProperty(input, 'files', { value: [plan], configurable: true })
+    Object.defineProperty(input, 'value', { set: cleared, get: () => 'plan.pdf', configurable: true })
+    fireEvent.change(input)
+    expect(onPickFile).toHaveBeenCalledExactlyOnceWith(plan)
+    expect(cleared).toHaveBeenCalledExactlyOnceWith('')
+  })
+
   it('the send button shows loading while sending', () => {
     renderApp(<ChatThreadView {...props({ draft: 'x', sending: true })} />)
     expect(screen.getByRole('button', { name: t.send }).hasAttribute('data-loading')).toBe(true)

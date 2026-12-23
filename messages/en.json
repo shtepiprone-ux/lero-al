@@ -2083,6 +2083,7 @@
     "error_validation": "A message must have 1 to 4000 characters. Shorten it and send again.",
     "error_too_large": "The file is larger than 4 MB. Choose a smaller file.",
     "error_unsupported_type": "Only PDF, JPG, PNG or WebP files can be sent. Choose another file.",
+    "error_file_failed": "The file was not sent. Choose it again.",
     "action_failed": "The action was not done. Try again.",
     "header_unread": "Messages, {count} unread"
   },

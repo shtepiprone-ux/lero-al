@@ -96,7 +96,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ loca
   const images = Array.isArray(row.images) ? row.images : []
   const cover = images.find((image) => image.is_cover) ?? [...images].sort((a, b) => a.order - b.order)[0]
   const coverUrl = cover && isTrustedImageUrl(cover.url) ? toOgImageUrl(cover.url) : null
-  // the logo of the settings (a failed read gives '': the card shows the name of the site); only an image of the account's own Cloudinary, at the height the card draws it
+  // the logo of the settings (a failed read gives '': the card shows the name of the site); only an image of the brand, one of Cloudinary at the height the card draws it
   const logoPromise = getSetting('logo_url', '').then((value) => fetchPicture(isBrandImageUrl(value) ? value.replace('/upload/', '/upload/h_96,f_png/') : null))
   const [t, coverBytes, logoBytes] = await Promise.all([getTranslations({ locale, namespace: 'listing' }), fetchPicture(coverUrl).then(coverAsJpeg), logoPromise])
 

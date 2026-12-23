@@ -339,6 +339,16 @@ describe('Task 1224 AC3 — the pictures are fetched only from checked addresses
     expect(settings.getSetting).toHaveBeenCalledWith('logo_url', '')
   })
 
+  it('[SEC-BRAND-MEDIA-ALLOW] a logo of the brand folder on the media host is fetched at its own address and drawn', async () => {
+    const logo = 'https://media.lero.al/general-media/logotype/logo.png'
+    db.result = { data: listing({ images: [] }), error: null }
+    settings.values = { logo_url: logo }
+    const { images, texts: shown } = await draw('en')
+    expect(fetchedUrls()).toEqual([logo])
+    expect(images).toHaveLength(1)
+    expect(shown).not.toContain('Lero.al')
+  })
+
   it.each([
     'https://evil.example/x.png',
     'http://media.lero.al/0b6f5c8e-1c2d-4e3f-8a9b-0c1d2e3f4a5b/listings/1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d/full.webp',

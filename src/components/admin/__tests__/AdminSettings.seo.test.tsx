@@ -36,6 +36,30 @@ beforeAll(() => setViewport(1280))
 beforeEach(() => mockSave.mockReset().mockResolvedValue({}))
 afterEach(cleanup)
 
+// Owner, 2026-12-23: the form saved a logo address the site does not show and said "Saved"; the field now says which addresses the site shows.
+describe('an image address the site does not show', () => {
+  const REFUSED = 'https://example.com/logo.png'
+  const BRAND = 'https://media.lero.al/general-media/logotype/logo.png'
+
+  it.each([
+    [t.tab_brand, t.field_logo_url],
+    [t.tab_brand, t.field_favicon_url],
+    [t.tab_seo, t.field_og_image],
+  ])('%s: the field "%s" names the error, and an accepted or empty address clears it', (tab, label) => {
+    renderSeo()
+    fireEvent.click(screen.getByRole('tab', { name: tab }))
+    const field = screen.getByLabelText(label)
+    for (const accepted of [BRAND, '']) {
+      fireEvent.change(field, { target: { value: REFUSED } })
+      expect(field).toHaveAccessibleDescription(t.error_image_url)
+      expect(field).toBeInvalid()
+      fireEvent.change(field, { target: { value: accepted } })
+      expect(field).not.toBeInvalid()
+      expect(screen.queryByText(t.error_image_url)).toBeNull()
+    }
+  })
+})
+
 describe('Task 989 — the SEO section has a tab per language', () => {
   it('shows four language tabs and only the title and description of the chosen one', () => {
     renderSeo()

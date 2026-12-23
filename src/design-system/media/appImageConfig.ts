@@ -87,7 +87,7 @@ export interface VariantConfig {
 //   lightbox      lightbox full screen (caller is max-h-[85vh] container)
 //
 // Natural width — the image keeps its own aspect ratio inside a caller-sized height.
-//   brand-logo    the saved site logo in the header (Task 989; caller sets the height
+//   brand-logo    the saved site logo in the header, the footer and the admin (Task 989; caller sets the height
 //                 `theme.other.boxSize.siteLogo`, 28px); Cloudinary fits it into 84px of
 //                 height (3× DPR) and keeps its width; no srcset (the width is the logo's own)
 

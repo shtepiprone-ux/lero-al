@@ -9,7 +9,7 @@ import { AdminSidebar } from '@/components/admin/AdminSidebar'
 import { AdminHeader } from '@/components/admin/AdminHeader'
 import { MantineAppShellFoundation } from '@/design-system/mantine/patterns/MantineAppShellFoundation'
 
-export function AdminShell({ children, siteName, allowedPaths }: { children: React.ReactNode; siteName?: string; locale?: string; allowedPaths?: readonly string[] }) {
+export function AdminShell({ children, siteName, logoUrl, allowedPaths }: { children: React.ReactNode; siteName?: string; logoUrl?: string | null; locale?: string; allowedPaths?: readonly string[] }) {
   usePresence()
   useAdminPageFreshness()
   const theme = useMantineTheme()
@@ -23,8 +23,8 @@ export function AdminShell({ children, siteName, allowedPaths }: { children: Rea
       navbarBreakpoint="lg"
       opened={opened}
       onToggle={toggle}
-      headerContent={<AdminHeader opened={opened} onOpen={toggle} siteName={siteName} />}
-      navbarContent={<AdminSidebar onNavigate={close} siteName={siteName} allowedPaths={allowedPaths} />}
+      headerContent={<AdminHeader opened={opened} onOpen={toggle} siteName={siteName} logoUrl={logoUrl} />}
+      navbarContent={<AdminSidebar onNavigate={close} siteName={siteName} logoUrl={logoUrl} allowedPaths={allowedPaths} />}
       mainBg="gray.0"
       padding={0}
       drawerCloseLabel={t('aria_close')}

@@ -260,8 +260,9 @@ type FormState = FooterLocalePayload
 
 function buildInitialForm(row: SiteFooter | null): FormState {
   return {
+    // no field: the logo and the site name of the settings are the one source (owner, 2026-12-23); the stored text goes back unchanged, so a save does not erase it
     brand_title:          row?.brand_title          ?? '',
-    tagline:              row?.tagline              ?? '',
+    tagline:             row?.tagline              ?? '',
     nav_section_title:    row?.nav_section_title    ?? '',
     nav_links:            row?.nav_links            ?? [],
     info_section_title:   row?.info_section_title   ?? '',
@@ -291,7 +292,6 @@ function LocaleTab({
       <SimpleGrid cols={{ base: 1, md: 2, xl: 3 }} spacing="lg" verticalSpacing="lg">
         <MantineFormSection title={t('section_brand')}>
           <Stack gap="md">
-            <TextInput label={t('field_brand_title')} value={data.brand_title} onChange={e => onChange('brand_title', e.target.value)} maxLength={SETTING_MAX_LENGTH} disabled={isPending} />
             <TextInput label={t('field_tagline')} value={data.tagline} onChange={e => onChange('tagline', e.target.value)} maxLength={SETTING_MAX_LENGTH} disabled={isPending} />
             <TextInput
               label={t('field_copyright_template')}

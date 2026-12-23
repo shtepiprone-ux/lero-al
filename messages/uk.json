@@ -1197,7 +1197,6 @@
       "tab_en": "Англійська",
       "tab_uk": "Українська",
       "tab_it": "Італійська",
-      "field_brand_title": "Назва бренду",
       "field_tagline": "Текст футера",
       "field_nav_links": "Навігаційні посилання",
       "field_info_links": "Інформаційні посилання",
@@ -1592,7 +1591,8 @@
       "save_error": "Помилка збереження",
       "field_meta_title": "Мета-заголовок",
       "field_meta_desc": "Мета-опис",
-      "field_og_image": "URL зображення OG"
+      "field_og_image": "URL зображення OG",
+      "error_image_url": "Сайт показує лише зображення зі свого Cloudinary або з media.lero.al/general-media. Вставте таке посилання."
     },
     "legal": {
       "modal_title_new": "Новий документ",

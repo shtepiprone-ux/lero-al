@@ -99,7 +99,6 @@ describe('Task 989 AC5 — the shared block of the Footer page', () => {
     renderManager()
     const panel = screen.getByRole('tabpanel')
     expect(within(panel).queryByDisplayValue('https://www.facebook.com/lero.al')).toBeNull()
-    expect(within(panel).getByDisplayValue('Brand sq')).toBeInTheDocument()
     expect(within(panel).getByDisplayValue('Text sq')).toBeInTheDocument()
   })
 
@@ -126,7 +125,12 @@ describe('Task 989 AC5 — the shared block of the Footer page', () => {
 
   // Revision 2, F7: the form carries the bounds of the two actions (`withinFooterBounds`), so a value the save would refuse cannot be typed or added; a language
   // tab refused with `validation` says the save failed, not the contacts message of the shared block
-  it('the link label, link address and the six text fields of a language tab carry the bounds of the actions as maxLength', () => {
+  it('a language tab has no brand title: the logo and the site name of the settings are the one source (owner, 2026-12-23)', () => {
+    renderManager()
+    expect(screen.queryByDisplayValue('Brand sq')).toBeNull()
+  })
+
+  it('the link label, link address and the five text fields of a language tab carry the bounds of the actions as maxLength', () => {
     renderManager()
     const maxLength = (inputs: HTMLElement[]) => inputs.map((input) => input.getAttribute('maxlength'))
     const labels = screen.getAllByLabelText(t.field_label)
@@ -135,10 +139,10 @@ describe('Task 989 AC5 — the shared block of the Footer page', () => {
     expect(maxLength(labels).every((v) => v === '200'), String(maxLength(labels))).toBe(true)
     expect(maxLength(urls).every((v) => v === '2048'), String(maxLength(urls))).toBe(true)
     const panel = screen.getByRole('tabpanel')
-    const texts = [t.field_brand_title, t.field_tagline, t.field_copyright_template, t.field_social_section_title].map((name) => within(panel).getByLabelText(name))
+    const texts = [t.field_tagline, t.field_copyright_template, t.field_social_section_title].map((name) => within(panel).getByLabelText(name))
     texts.push(...within(panel).getAllByLabelText(t.field_section_title))
-    expect(texts).toHaveLength(6)
-    expect(maxLength(texts)).toEqual(['5000', '5000', '5000', '5000', '5000', '5000'])
+    expect(texts).toHaveLength(5)
+    expect(maxLength(texts)).toEqual(['5000', '5000', '5000', '5000', '5000'])
   })
 
   it('"add link" is disabled in a list of 50 links and enabled in a list of 49', () => {

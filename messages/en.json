@@ -1197,7 +1197,6 @@
       "tab_en": "English",
       "tab_uk": "Ukrainian",
       "tab_it": "Italian",
-      "field_brand_title": "Brand Title",
       "field_tagline": "Footer text",
       "field_nav_links": "Navigation Links",
       "field_info_links": "Information Links",
@@ -1592,7 +1591,8 @@
       "save_error": "Save error",
       "field_meta_title": "Meta title",
       "field_meta_desc": "Meta description",
-      "field_og_image": "OG Image URL"
+      "field_og_image": "OG Image URL",
+      "error_image_url": "The site shows only images from its Cloudinary or from media.lero.al/general-media. Paste such a link."
     },
     "legal": {
       "modal_title_new": "New document",

@@ -1197,7 +1197,6 @@
       "tab_en": "Inglese",
       "tab_uk": "Ucraino",
       "tab_it": "Italiano",
-      "field_brand_title": "Titolo del brand",
       "field_tagline": "Testo del piè di pagina",
       "field_nav_links": "Link di navigazione",
       "field_info_links": "Link informativi",
@@ -1592,7 +1591,8 @@
       "save_error": "Errore di salvataggio",
       "field_meta_title": "Titolo Meta",
       "field_meta_desc": "Descrizione Meta",
-      "field_og_image": "URL immagine OG"
+      "field_og_image": "URL immagine OG",
+      "error_image_url": "Il sito mostra solo immagini dal proprio Cloudinary o da media.lero.al/general-media. Incolla un link di questo tipo."
     },
     "legal": {
       "modal_title_new": "Nuovo documento",

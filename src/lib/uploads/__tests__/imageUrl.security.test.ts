@@ -3,9 +3,48 @@
  * Security (Task 923 Revision 7, finding S21): which image addresses a browser may send to the listing actions.
  */
 import { describe, expect, it } from 'vitest'
-import { allImagesTrusted, isOwnedListingImageUrl, isTrustedImageUrl, isValidImagePayload } from '../imageUrl'
+import { allImagesTrusted, isBrandImageUrl, isOwnedListingImageUrl, isTrustedImageUrl, isValidImagePayload } from '../imageUrl'
 
 const CLOUD = 'lero-cloud'
+
+// Owner, 2026-12-23: the logo and the favicon may also be a file of the brand folder `general-media/` on the media host, where only the owner puts files.
+describe('isBrandImageUrl', () => {
+  const BRAND = 'https://media.lero.al/general-media/logotype/lero-color-logotype-dark.png'
+
+  it('[SEC-BRAND-MEDIA-ALLOW] accepts a file of the brand folder and an image of the project cloud', () => {
+    expect(isBrandImageUrl(BRAND, CLOUD)).toBe(true)
+    expect(isBrandImageUrl('https://media.lero.al/general-media/favicon.svg', CLOUD)).toBe(true)
+    expect(isBrandImageUrl('https://res.cloudinary.com/lero-cloud/image/upload/v1/logo.svg', CLOUD)).toBe(true)
+  })
+
+  it.each([
+    ['a listing photo of a user', 'https://media.lero.al/0b6f5c8e-1c2d-4e3f-8a9b-0c1d2e3f4a5b/listings/1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d/full.webp'],
+    ['another folder', 'https://media.lero.al/other/logo.png'],
+    ['a folder that only starts like it', 'https://media.lero.al/general-media-evil/logo.png'],
+    ['the folder itself', 'https://media.lero.al/general-media/'],
+    ['a dot segment out of the folder', 'https://media.lero.al/general-media/../other/logo.png'],
+    ['an encoded dot segment', 'https://media.lero.al/general-media/%2e%2e/other/logo.png'],
+    ['an encoded slash', 'https://media.lero.al/general-media/..%2fother/logo.png'],
+    ['a backslash', 'https://media.lero.al/general-media\\logo.png'],
+    ['a query', `${BRAND}?x=1`],
+    ['a fragment', `${BRAND}#x`],
+    ['a line break', `${BRAND}\n`],
+    ['plain http', 'http://media.lero.al/general-media/logo.png'],
+    ['a port', 'https://media.lero.al:8443/general-media/logo.png'],
+    ['credentials', 'https://user:pw@media.lero.al/general-media/logo.png'],
+    ['a host that only starts like it', 'https://media.lero.al.evil.example/general-media/logo.png'],
+    ['a very long address', `https://media.lero.al/general-media/${'a'.repeat(3000)}.png`],
+  ])('[SEC-BRAND-MEDIA-DENY] refuses %s', (_label, url) => {
+    expect(isBrandImageUrl(url, CLOUD)).toBe(false)
+  })
+
+  it('[SEC-BRAND-MEDIA-DENY] a brand file is no listing photo: the listing rules stay as they were', () => {
+    expect(isTrustedImageUrl(BRAND, CLOUD)).toBe(false)
+    expect(allImagesTrusted([{ url: BRAND }])).toBe(false)
+    expect(isOwnedListingImageUrl(BRAND, 'general-media', CLOUD)).toBe(false)
+    expect(isOwnedListingImageUrl('https://media.lero.al/general-media/listings/logo.png', 'general-media', CLOUD)).toBe(false)
+  })
+})
 
 describe('isTrustedImageUrl', () => {
   it.each([

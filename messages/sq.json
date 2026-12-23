@@ -1197,7 +1197,6 @@
       "tab_en": "Anglisht",
       "tab_uk": "Ukrainisht",
       "tab_it": "Italisht",
-      "field_brand_title": "Titulli i brandit",
       "field_tagline": "Teksti i fundfaqes",
       "field_nav_links": "Lidhjet e navigimit",
       "field_info_links": "Lidhjet e informacionit",
@@ -1592,7 +1591,8 @@
       "save_error": "Gabim gjatë ruajtjes",
       "field_meta_title": "Titulli Meta",
       "field_meta_desc": "Përshkrimi Meta",
-      "field_og_image": "URL-ja e Imazhit OG"
+      "field_og_image": "URL-ja e Imazhit OG",
+      "error_image_url": "Faqja shfaq vetëm imazhe nga Cloudinary i saj ose nga media.lero.al/general-media. Vendosni një lidhje të tillë."
     },
     "legal": {
       "modal_title_new": "Dokument i ri",

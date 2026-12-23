@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "9b44ea2c3c0cda4ae91bfb46874151cdf60c2dd0",
- "fetchedOn": "2026-12-21T06:15:58.413Z",
+ "commit": "43afc3e61edbd454d7ac72597a95602bd13d16f0",
+ "fetchedOn": "2026-12-23T06:32:06.712Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -22,7 +22,7 @@
    "name": "AI_Agent_Security",
    "file": "AI_Agent_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html",
-   "sha": "57d2211a0ce183860ca14c3d5a4818b584a4d7d4",
+   "sha": "8023cf199d3e3dd6587079000f8fd974cd8b10af",
    "title": "AI Agent Security Cheat Sheet"
   },
   {
@@ -155,7 +155,7 @@
    "name": "CI_CD_Security",
    "file": "CI_CD_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/CI_CD_Security_Cheat_Sheet.html",
-   "sha": "b8975e4f69630f1e10155336dd6cad62620c354e",
+   "sha": "0d3ad957f7fb6634782ba85a2ff9eb052eb57f59",
    "title": "CI/CD Security Cheat Sheet"
   },
   {
@@ -211,7 +211,7 @@
    "name": "Cross-Site_Request_Forgery_Prevention",
    "file": "Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
-   "sha": "6c40b18615136832144b0655eaf236b770ea767a",
+   "sha": "ed6837e182c3230dd7547ec312036d7ecb6d68b7",
    "title": "Cross-Site Request Forgery Prevention Cheat Sheet"
   },
   {
@@ -358,7 +358,7 @@
    "name": "HTML5_Security",
    "file": "HTML5_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html",
-   "sha": "ee4a2274e6a0e076c87c386a7ceb5712952df5f6",
+   "sha": "011a7283c87dbec9424b6d01800909d397d3f1f9",
    "title": "HTML5 Security Cheat Sheet"
   },
   {
@@ -701,7 +701,7 @@
    "name": "REST_Security",
    "file": "REST_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html",
-   "sha": "5d1743082562eaa789b31d709890dd70aebde4ce",
+   "sha": "d33166b43e9c1a814303a0a6a7470d2ca6c74bc5",
    "title": "REST Security Cheat Sheet"
   },
   {
@@ -813,7 +813,7 @@
    "name": "Software_Supply_Chain_Security",
    "file": "Software_Supply_Chain_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html",
-   "sha": "0f21868b77533bf778887257f0f2910d07bb0977",
+   "sha": "790e8ec6ec1bf1d8cbe99072da9158245b149100",
    "title": "Software Supply Chain Security"
   },
   {
@@ -897,7 +897,7 @@
    "name": "Unvalidated_Redirects_and_Forwards",
    "file": "Unvalidated_Redirects_and_Forwards_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html",
-   "sha": "77fabf15dbd93bc730c9a6923dd85f8bf73de8f1",
+   "sha": "a59be35dd1b11729cf2076e4fd94047d9bb94df3",
    "title": "Unvalidated Redirects and Forwards Cheat Sheet"
   },
   {

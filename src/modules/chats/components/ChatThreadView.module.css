@@ -1,13 +1,14 @@
 /* The message field of an open chat (owner, 2026-12-23, as in Telegram): one round frame with the attach button on the left, the text, and the send button on the right. One line at rest,
    it grows line by line, after six lines and part of the seventh it stops and scrolls, and text that passes its top or bottom edge fades. `react-textarea-autosize` sets the height from the text;
    `max-height`, counted in lines of the field itself (`lh`), is what stops it. */
-/* The buttons never touch the frame (owner, 2026-12-23): 8px of air on every side of what is drawn, while each keeps its touch target of 2.75rem. Half of the air is around the
+/* The buttons never touch the frame (owner, 2026-12-23): 8px of air on every side of what is drawn, while each keeps its touch target of 44px. Half of the air is around the
    target, half is a clear border inside it. */
 .wrapper {
+  --frame: calc(0.0625rem * var(--mantine-scale)); /* the border Mantine gives an input */
   --button-inset: calc(var(--mantine-spacing-xs) / 2);
-  --field-height: calc(2.75rem + 2 * var(--button-inset)); /* one line */
-  --input-left-section-width: calc(var(--field-height) - 0.125rem); /* the target stands the inset away from the frame's outer edge */
-  --input-right-section-width: calc(var(--field-height) - 0.125rem);
+  --field-height: calc(var(--homepage-runtime-space-11) + 2 * var(--button-inset)); /* one line */
+  --input-left-section-width: calc(var(--field-height) - 2 * var(--frame)); /* the target stands the inset away from the frame's outer edge */
+  --input-right-section-width: calc(var(--field-height) - 2 * var(--frame));
 }
 
 .wrapper .button {
@@ -17,7 +18,7 @@
 
 .wrapper .field {
   min-height: var(--field-height);
-  padding-block: calc((var(--field-height) - 1lh) / 2 - 0.0625rem); /* the one line stands in the middle of the frame, whose border takes the rest */
+  padding-block: calc((var(--field-height) - 1lh) / 2 - var(--frame)); /* the one line stands in the middle of the frame, whose border takes the rest */
   max-height: calc(5lh + var(--field-height)); /* six lines fit whole; of the seventh the part in the bottom padding shows */
   overflow-y: auto; /* Mantine hides the overflow of an autosize field with no `maxRows`, which would leave a long draft unreachable by wheel or finger */
   scroll-padding-block: var(--mantine-spacing-sm); /* the line being typed is scrolled clear of the fades */
@@ -27,7 +28,7 @@
 /* The buttons stay by the last line. Mantine stacks a section above the positioned fades below. */
 .wrapper .section {
   align-items: flex-end;
-  padding-block-end: calc(var(--button-inset) - 0.0625rem);
+  padding-block-end: calc(var(--button-inset) - var(--frame));
 }
 
 /* A fade over the padding of the field, so nothing is faded while the text fits: only text that has scrolled under an edge is. Each is as tall as the field's radius (the `radius` given to the field), with the same curve

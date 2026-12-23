@@ -368,6 +368,13 @@ describe('the notice and the composer (AC6)', () => {
     expect(field.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  // the height follows the text only once the scripts run: until then the field is as tall as its `rows`, and with none the browser gives it two (Task 1245 R3-3)
+  it('[COMPOSER-SERVER-LINE] as the server writes it, the field asks for one line', () => {
+    const markup = renderToString(<NextIntlClientProvider locale="en" messages={messages as never} timeZone="Europe/Tirane"><MantineProvider theme={theme} env="test"><ChatThreadView {...props()} /></MantineProvider></NextIntlClientProvider>)
+    const page = new DOMParser().parseFromString(markup, 'text/html')
+    expect(page.querySelector('textarea')?.getAttribute('rows')).toBe('1')
+  })
+
   it('[COMPOSER-DIM] the field is faded only when it is off itself: the send button, off while the draft is empty, fades nothing', () => {
     // the selectors of the theme stylesheet that fade a whole Textarea, run against the rendered field (jsdom loads no stylesheet)
     const css = readFileSync(join(process.cwd(), 'src/design-system/mantine/input-chrome.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')

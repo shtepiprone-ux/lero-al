@@ -14,7 +14,7 @@ const meta: Meta<typeof MantineLinkPreviewCard> = {
     skipCanvas: true,
     layout: 'fullscreen',
     sitePage: true,
-    docs:{ description: { component: 'Canonical card of a shared web address, inside a chat bubble as the site shows it: the page\'s picture, title and description and the site it leads to. The whole card is one link that opens a new tab.' } },
+    docs: { description: { component: 'Canonical card of a shared web address, inside a chat bubble as the site shows it: the page\'s picture, title and description and the site it leads to. The whole card is one link that opens a new tab.' } },
   },
 }
 export default meta

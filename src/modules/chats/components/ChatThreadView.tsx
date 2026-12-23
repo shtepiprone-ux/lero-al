@@ -340,6 +340,7 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
             placeholder={t('composer_label')}
             radius="3xl"
             autosize
+            rows={1}
             minRows={1}
             maxLength={MAX_BODY}
             value={draft}

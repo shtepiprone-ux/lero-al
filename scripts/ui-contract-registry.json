@@ -1313,6 +1313,24 @@
       ]
     },
     {
+      "id": "mantine-back-button",
+      "component": "src/design-system/mantine/patterns/MantineBackButton.tsx",
+      "stories": [
+        "src/stories/patterns/mantine/BackButton.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "text button with a left arrow",
+          "storyExports": [
+            "Default"
+          ]
+        }
+      ]
+    },
+    {
       "id": "mantine-link-preview-card",
       "component": "src/design-system/mantine/patterns/MantineLinkPreviewCard.tsx",
       "stories": [

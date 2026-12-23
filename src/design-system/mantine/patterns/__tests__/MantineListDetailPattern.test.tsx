@@ -27,7 +27,6 @@ function pattern(hasSelection: boolean, onBack: () => void = () => {}, fill?: bo
       list={<div data-testid="the-list">list</div>}
       detail={<div data-testid="the-pane">pane</div>}
       hasSelection={hasSelection}
-      listWidth={320}
       backLabel="Back to the list"
       onBack={onBack}
     />
@@ -106,6 +105,19 @@ describe('MantineListDetailPattern — the server markup is the final layout', (
       const css = ruleOf(markup, testId)
       expect(css.fromRule, testId).toContain('max-height:70dvh')
       expect(css.baseRule, testId).not.toContain('max-height')
+    }
+  })
+
+  it('[LIST-30] from 640px the list column is 30% of the row and the pane takes the rest; below it neither has a width of its own', () => {
+    for (const fill of [undefined, true]) {
+      const list = ruleOf(serverMarkup(true, fill), 'the-list')
+      expect(list.fromRule).toContain('width:30%')
+      expect(list.fromRule).toContain('flex:0 0 auto')
+      expect(list.baseRule).not.toContain('width:30%')
+      expect(ruleOf(serverMarkup(true, fill), 'the-pane').fromRule).toContain('flex:1 1 0%')
+      const line = openingTag(serverMarkup(true, fill), 'mantine-Divider-root')
+      expect(line).toContain('data-orientation="vertical"')
+      expect(line).toContain('mantine-visible-from-sm')
     }
   })
 

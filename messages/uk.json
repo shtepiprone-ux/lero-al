@@ -3,7 +3,7 @@
     "home": "Головна",
     "listings": "Оголошення",
     "favorites": "Обране",
-    "messages": "Листування",
+    "messages": "Чати",
     "profile": "Профіль",
     "statistics": "Статистика",
     "my_listings": "Мої оголошення",
@@ -2033,11 +2033,11 @@
     }
   },
   "chats": {
-    "title": "Листування",
+    "title": "Чати",
     "archive_title": "Архів",
     "open_archive": "Архів",
     "open_archive_unread": "Архів, непрочитаних: {count}",
-    "open_messages": "Листування",
+    "open_messages": "Чати",
     "search_label": "Пошук чатів",
     "search_placeholder": "Назва, ім’я, текст",
     "search_too_short": "Для пошуку введіть щонайменше 2 символи.",
@@ -2084,7 +2084,7 @@
     "error_too_large": "Файл більший за 4 МБ. Оберіть менший файл.",
     "error_unsupported_type": "Можна надсилати лише файли PDF, JPG, PNG або WebP. Оберіть інший файл.",
     "action_failed": "Дію не виконано. Спробуйте ще раз.",
-    "header_unread": "Листування, непрочитаних: {count}"
+    "header_unread": "Чати, непрочитаних: {count}"
   },
   "notifications": {
     "title": "Сповіщення",

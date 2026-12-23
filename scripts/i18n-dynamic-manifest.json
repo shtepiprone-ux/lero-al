@@ -117,14 +117,14 @@
     },
     {
       "id": "admin-user-profile-profile-types",
-      "site": "src/components/admin/AdminUserCreate.tsx:113",
+      "site": "src/components/admin/AdminUserCreate.tsx:114",
       "namespace": "admin.user_profile.profile_types",
       "keys": ["admin", "moderator", "private", "agent", "developer"],
       "note": "PROFILE_TYPES (5) — audit §2 site #28."
     },
     {
       "id": "admin-user-profile-validation-phone",
-      "site": "src/components/admin/AdminUserCreate.tsx:153",
+      "site": "src/components/admin/AdminUserCreate.tsx:154",
       "namespace": "admin.user_profile.validation",
       "keys": ["error_phone_invalid", "error_phone_no_country_code", "error_phone_digits_only"],
       "note": "PhoneErrorKey (3 reachable) — audit §2 sites #29-34. 'error_phone_country_mismatch' is deliberately EXCLUDED — dead union member, never reaches t() (audit §1a)."

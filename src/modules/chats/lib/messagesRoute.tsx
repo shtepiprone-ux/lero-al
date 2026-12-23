@@ -2,10 +2,9 @@ import { redirect } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
 import { Box, Flex } from '@mantine/core'
 import { theme } from '@/design-system/mantine/theme'
-import { MantineEmptyLoadingErrorState } from '@/design-system/mantine/patterns/MantineEmptyLoadingErrorState'
-import { MantinePageHeaderWithActions } from '@/design-system/mantine/patterns/MantinePageHeaderWithActions'
 import type { requireViewer } from '@/lib/auth/requireViewer'
 import { MessagesPageClient } from '../components/MessagesPageClient'
+import { MessagesPageView } from '../components/MessagesPageView'
 import { messagesHref } from './messagesHref'
 import { loadMessagesPage } from './messagesPage'
 
@@ -25,11 +24,10 @@ export async function messagesMetadata(locale: string, box: 'active' | 'archive'
  */
 export async function renderMessagesPage(input: { locale: string; box: 'active' | 'archive'; viewer: Viewer; searchParams: SearchParams }) {
   const { locale, box, viewer, searchParams } = input
-  const t = await getTranslations({ locale, namespace: 'chats' })
   const frame = (content: React.ReactNode) => <Box className="container-wide" py="xl">{content}</Box>
 
   if (!viewer.ok) {
-    return frame(<><MantinePageHeaderWithActions title={t(box === 'archive' ? 'archive_title' : 'title')} /><MantineEmptyLoadingErrorState state="error" description={t('page_error')} /></>)
+    return frame(<MessagesPageView box={box} failed chats={[]} total={0} page={1} perPage={30} search="" chatGiven={false} selectedId={null} thread={null} />)
   }
 
   const data = await loadMessagesPage({ box, chat: searchParams.chat, q: searchParams.q, page: searchParams.page, viewerId: viewer.userId })

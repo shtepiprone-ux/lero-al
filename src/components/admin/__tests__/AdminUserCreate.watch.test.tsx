@@ -47,6 +47,15 @@ async function chooseFrom(triggerName: string | RegExp, optionName: string | Reg
 }
 
 describe('AdminUserCreate', () => {
+  it('[BACK] the back button is the shared one of the site and leads to the users', () => {
+    mount()
+    const back = screen.getByRole('button', { name: t.actions.back_to_users })
+    expect(back).toHaveAttribute('data-variant', 'transparent')
+    expect(back.querySelector('.lucide-arrow-left')).not.toBeNull()
+    fireEvent.click(back)
+    expect(mocks.push).toHaveBeenCalledWith('/en/admin/users')
+  })
+
   it('shows the chosen profile type', async () => {
     mount()
     expect(screen.getByRole('button', { name: t['profile_types'].private })).toBeInTheDocument()

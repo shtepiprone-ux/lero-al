@@ -133,7 +133,6 @@ export function NotificationsPageView({ failed, notifications, total, page, perP
   const tc = useTranslations('common')
   const locale = useLocale()
   const router = useRouter()
-  const theme = useMantineTheme()
 
   if (failed) return <MantineEmptyLoadingErrorState state="error" description={t('page_error')} />
   if (notifications.length === 0 && total === 0 && !idGiven) return <MantineEmptyLoadingErrorState state="empty" title={t('page_empty')} />
@@ -177,7 +176,6 @@ export function NotificationsPageView({ failed, notifications, total, page, perP
       list={list}
       detail={detail}
       hasSelection={idGiven}
-      listWidth={theme.other.layout.notificationPanelWidth}
       backLabel={t('page_back')}
       onBack={() => router.push(pageHref(locale, page))}
     />

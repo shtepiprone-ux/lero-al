@@ -197,6 +197,7 @@
   "src/modules/cabinet/components/CabinetPasswordSection.tsx",
   "src/design-system/mantine/patterns/MantineChatBubble.tsx",
   "src/design-system/mantine/patterns/MantineLinkPreviewCard.tsx",
+  "src/design-system/mantine/patterns/MantineBackButton.tsx",
   "src/modules/chats/components/ChatHeaderButtonView.tsx",
   "src/modules/chats/components/ChatLinkPreview.tsx",
   "src/modules/chats/components/ChatThreadView.tsx",

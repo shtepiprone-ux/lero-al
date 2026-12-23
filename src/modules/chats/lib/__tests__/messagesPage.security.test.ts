@@ -8,6 +8,7 @@
  *  - a failed read of the list, of the chat or of the messages is the error state, never a half answer;
  *  - nothing that names another person (an id, a key) is in the answer (Nextjs_Security: only authorized result fields);
  *  - on the messages page the number of unread chats of the archive is read with the same session (R3-3); a failed read shows none, never the error state.
+ *  - the rows' photos are one more read with the same session, of the listed chats' listings only and one photo each; a listing the person may not read has none, and a failed read shows none.
  * The REAL loader runs; the Supabase client is a double that records every call. Every id is synthetic.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,12 +20,14 @@ const FILE = '44444444-4444-4444-8444-444444444444'
 
 const state = vi.hoisted(() => ({
   rpcs: [] as { name: string; args: Record<string, unknown> }[],
-  froms: [] as { table: string; select: string; eq: [string, unknown][]; order: [string, unknown][]; limit: number | null }[],
+  froms: [] as { table: string; select: string; in?: [string, unknown]; eq: [string, unknown][]; order: [string, unknown][]; limit: number | null }[],
   clientsMade: 0,
   adminUsed: false,
   list: [] as Record<string, unknown>[],
   chat: [] as Record<string, unknown>[],
   messages: [] as Record<string, unknown>[],
+  photos: [] as Record<string, unknown>[],
+  failPhotos: false,
   failList: false,
   failChat: false,
   failMessages: false,
@@ -70,13 +73,18 @@ function makeClient() {
       return state.failList ? { data: null, error: { code: 'P0001', message: 'down' } } : { data: state.list, error: null }
     },
     from: (table: string) => {
-      const call = { table, select: '', eq: [] as [string, unknown][], order: [] as [string, unknown][], limit: null as number | null }
+      const call: (typeof state.froms)[number] = { table, select: '', eq: [], order: [], limit: null }
       state.froms.push(call)
       const q: Record<string, unknown> = {}
       q.select = (cols: string) => { call.select = cols; return q }
       q.eq = (column: string, value: unknown) => { call.eq.push([column, value]); return q }
+      q.in = (column: string, values: unknown) => { call.in = [column, values]; return q }
       q.order = (column: string, options: unknown) => { call.order.push([column, options]); return q }
       q.limit = (count: number) => { call.limit = count; return q }
+      if (table === 'listings') {
+        q.then = (resolve: (value: unknown) => void) => resolve(state.failPhotos ? { data: null, error: { message: 'down' } } : { data: state.photos, error: null })
+        return q
+      }
       q.then = (resolve: (value: unknown) => void) => resolve(state.failMessages ? { data: null, error: { message: 'down' } } : { data: state.messages, error: null })
       return q
     },
@@ -102,6 +110,8 @@ beforeEach(() => {
   state.list = [row()]
   state.chat = [row()]
   state.messages = []
+  state.photos = []
+  state.failPhotos = false
   state.failList = false
   state.failChat = false
   state.failMessages = false
@@ -118,7 +128,7 @@ describe('loadMessagesPage — what is read, and with which client (AC3)', () =>
       { name: 'chat_inbox', args: { p_box: 'active', p_search: null, p_chat: null, p_limit: 30, p_offset: 0 } },
       { name: 'chat_unread_archive_count', args: {} },
     ])
-    expect(state.froms).toEqual([])
+    expect(state.froms.map((call) => call.table), 'only the photos of the listed chats').toEqual(['listings'])
     expect(page).toMatchObject({ failed: false, total: 1, page: 1, perPage: 30, search: '', chatGiven: false, selected: null })
     expect((page as { chats: unknown[] }).chats).toHaveLength(1)
   })
@@ -204,9 +214,9 @@ describe('loadMessagesPage — the open chat (AC3, T1, IDOR)', () => {
     ]
     const answer = await load({ chat: CHAT })
     expect(chatCalls()).toEqual([{ name: 'chat_inbox', args: { p_box: null, p_search: null, p_chat: CHAT, p_limit: 1, p_offset: 0 } }])
-    expect(state.froms).toHaveLength(1)
-    expect(state.froms[0]).toMatchObject({ table: 'chat_messages', eq: [['chat_id', CHAT]], order: [['created_at', { ascending: false }], ['id', { ascending: false }]], limit: 21 })
-    expect(state.froms[0].select).toContain('chat_files(id, filename, content_type, size)')
+    expect(state.froms.map((call) => call.table)).toEqual(['listings', 'chat_messages'])
+    expect(state.froms[1]).toMatchObject({ table: 'chat_messages', eq: [['chat_id', CHAT]], order: [['created_at', { ascending: false }], ['id', { ascending: false }]], limit: 21 })
+    expect(state.froms[1].select).toContain('chat_files(id, filename, content_type, size)')
     expect(state.adminUsed).toBe(false)
     const selected = (answer as { selected: { messages: { id: string; mine: boolean; file: unknown }[]; hasEarlier: boolean } }).selected
     expect(selected.messages.map((message) => message.id), 'oldest first').toEqual(['m1', 'm2'])
@@ -233,7 +243,7 @@ describe('loadMessagesPage — the open chat (AC3, T1, IDOR)', () => {
   ])('[SEC-1235-PAGE-MALFORMED-DENY] %s is not a UUID: given but not found, no read by it', async (_label, raw) => {
     const answer = await load({ chat: raw })
     expect(chatCalls()).toEqual([])
-    expect(state.froms).toEqual([])
+    expect(state.froms.map((call) => call.table), 'only the photos of the listed chats').toEqual(['listings'])
     expect(answer).toMatchObject({ failed: false, chatGiven: true, selected: null })
   })
 
@@ -241,7 +251,7 @@ describe('loadMessagesPage — the open chat (AC3, T1, IDOR)', () => {
     state.chat = []
     const answer = await load({ chat: OTHER })
     expect(chatCalls()).toHaveLength(1)
-    expect(state.froms).toEqual([])
+    expect(state.froms.map((call) => call.table), 'only the photos of the listed chats').toEqual(['listings'])
     expect(answer).toMatchObject({ failed: false, chatGiven: true, selected: null })
   })
 
@@ -290,5 +300,44 @@ describe('loadMessagesPage — a failed read is the error state (AC3, OWASP Auth
   it('a database answer that is not a list is a failed read', async () => {
     state.list = null as unknown as Record<string, unknown>[]
     expect(await load()).toMatchObject({ failed: true })
+  })
+})
+
+describe('the photos of the rows', () => {
+  const LISTING = '55555555-5555-4555-8555-555555555555'
+  const PHOTO = 'https://res.cloudinary.com/demo/image/upload/v1/listings/one.jpg'
+
+  it("[ROW-PHOTO-ALLOW] one read with the session, of the listed chats' listings only: the cover, else the first photo, one for each listing", async () => {
+    state.list = [row(), row({ id: OTHER }), row({ id: FILE, listing_id: null })]
+    state.photos = [{ id: LISTING, listing_images: [{ url: PHOTO }] }]
+    const data = await load()
+    if (data.failed) throw new Error('failed')
+    expect(data.chats.map((chat) => chat.listingPhotoUrl)).toEqual([PHOTO, PHOTO, null])
+    expect(state.froms).toEqual([{
+      table: 'listings',
+      select: 'id, listing_images(url)',
+      in: ['id', [LISTING]],
+      eq: [],
+      order: [['is_cover', { referencedTable: 'listing_images', ascending: false, nullsFirst: false }], ['order', { referencedTable: 'listing_images' }]],
+      limit: 1,
+    }])
+    expect(state.adminUsed).toBe(false)
+  })
+
+  it('[ROW-PHOTO-DENY] a listing the database does not return, and one with no photo, have none', async () => {
+    expect(await load()).toMatchObject({ failed: false, chats: [{ listingPhotoUrl: null }] })
+    state.photos = [{ id: LISTING, listing_images: [] }]
+    expect(await load()).toMatchObject({ failed: false, chats: [{ listingPhotoUrl: null }] })
+  })
+
+  it('a failed read of the photos leaves the page as it is, without photos', async () => {
+    state.failPhotos = true
+    expect(await load()).toMatchObject({ failed: false, chats: [{ id: CHAT, listingPhotoUrl: null }] })
+  })
+
+  it('no chat with a listing: no read', async () => {
+    state.list = [row({ listing_id: null })]
+    await load()
+    expect(state.froms).toEqual([])
   })
 })

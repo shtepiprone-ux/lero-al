@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { useLocale, useTranslations } from 'next-intl'
-import { Box, NavLink, Stack, Text, Title, useMantineTheme } from '@mantine/core'
+import { Box, NavLink, Stack, Text, Title } from '@mantine/core'
 import { MantineListDetailPattern } from '@/design-system/mantine/patterns/MantineListDetailPattern'
 import { StoryPageGutter } from '@/stories/_StoryPageGutter'
 import { MantineStoryFillColumn } from '@/stories/mantine/_MantineStoryShell'
@@ -31,7 +31,6 @@ type Story = StoryObj<typeof MantineListDetailPattern>
 function ListDetailDemo({ fill = false }: { fill?: boolean }) {
   const t = useTranslations('notifications')
   const locale = useLocale()
-  const theme = useMantineTheme()
   const rows = [longReportRow(locale), ...notificationRows(locale).slice(0, 5)]
   const [selectedId, setSelectedId] = useState<string | null>(fill ? rows[1].id : null)
   const selected = rows.find(row => row.id === selectedId) ?? null
@@ -53,7 +52,6 @@ function ListDetailDemo({ fill = false }: { fill?: boolean }) {
         ) : null
       }
       hasSelection={selected !== null}
-      listWidth={theme.other.layout.notificationPanelWidth}
       backLabel={t('page_back')}
       onBack={() => setSelectedId(null)}
       fill={fill}

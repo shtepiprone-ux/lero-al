@@ -2,14 +2,17 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { Anchor, Box, Divider, Group, Stack, Text, TextInput, useMantineTheme } from '@mantine/core'
+import { Anchor, Box, Divider, Group, Input, Stack, Text, TextInput, Title, VisuallyHidden, useMantineTheme } from '@mantine/core'
 import { Search } from 'lucide-react'
+import { AppImage } from '@/design-system/media/AppImage'
+import { MantineBackButton } from '@/design-system/mantine/patterns/MantineBackButton'
+import { MantineCountButton } from '@/design-system/mantine/patterns/MantineCountButton'
 import { MantineEmptyLoadingErrorState } from '@/design-system/mantine/patterns/MantineEmptyLoadingErrorState'
 import { MantineListDetailPattern } from '@/design-system/mantine/patterns/MantineListDetailPattern'
-import { MantinePageHeaderWithActions } from '@/design-system/mantine/patterns/MantinePageHeaderWithActions'
 import { MantinePagination } from '@/design-system/mantine/patterns/MantinePagination'
+import { TITLE_FZ } from '@/design-system/mantine/typography'
 import { RelativeTime } from '@/components/shared/RelativeTime'
 import { useStateFromProp } from '@/hooks/useStateFromProp'
 import { messagesHref } from '../lib/messagesHref'
@@ -57,10 +60,14 @@ function ChatRow({ chat, href, active, now }: { chat: ChatListItem; href: string
         wrap="nowrap"
         align="flex-start"
         gap="sm"
-        px="md"
+        px="sm"
         py="sm"
         bg={active ? 'var(--mantine-color-default-hover)' : undefined}
       >
+        {/* the title follows in the same link, so the photo has no name of its own */}
+        <Box w={theme.other.boxSize.dashboardListingThumb} h={theme.other.boxSize.dashboardListingThumb} bg="gray.1" flex="0 0 auto">
+          <AppImage variant="listing-thumb" src={chat.listingPhotoUrl} alt="" />
+        </Box>
         <Box flex="1 1 0%" miw={0}>
           <Text size="sm" fw={unread ? 500 : undefined} style={{ overflowWrap: 'anywhere' }}>{chat.title}</Text>
           <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{partner}</Text>
@@ -93,37 +100,57 @@ function ChatRow({ chat, href, active, now }: { chat: ChatListItem; href: string
 /**
  * `/<locale>/messages` and `/<locale>/messages/archive` (Task 1235): the list of chats with its search and pages, and the open chat in the pane (the canonical list-and-pane pattern:
  * both columns from 640 px, one at a time below it). The address is the state of the page: `?chat=`, `?q=` and `?page=` are links and `router.push` targets, so Back and a shared link work.
- * The heading action opens the other box. The pane is built by the page's client and handed over as `thread`.
+ * Back to the previous screen stands at the top of the list column and the button of the other box in the row of the search label, so an open chat has the whole height of the page (owner, 2026-12-23). The pane is built by the page's client and handed over as `thread`.
  */
 export function MessagesPageView({ box, failed, chats, total, page, perPage, search, chatGiven, selectedId, thread, archiveUnread = 0, now }: MessagesPageViewProps) {
   const t = useTranslations('chats')
   const tc = useTranslations('common')
+  const tl = useTranslations('listing')
   const locale = useLocale()
   const router = useRouter()
   const theme = useMantineTheme()
   const [query, setQuery] = useStateFromProp(search)
+  const searchId = useId()
   const [tooShort, setTooShort] = useState(false)
 
   const href = (parts: { chat?: string; q?: string; page?: number }) => messagesHref(locale, box, parts)
 
-  // the action that opens the archive says how many of its chats are unread: the header counts them too
-  const unreadThere = box === 'active' ? archiveUnread : 0
-  const heading = (
-    <MantinePageHeaderWithActions
-      title={box === 'archive' ? t('archive_title') : t('title')}
-      actions={[{
-        label: box === 'archive' ? t('open_messages') : t('open_archive'),
-        variant: 'outline',
-        onClick: () => router.push(messagesHref(locale, box === 'archive' ? 'active' : 'archive')),
-        count: unreadThere,
-        ariaLabel: unreadThere > 0 ? t('open_archive_unread', { count: unreadThere }) : undefined,
-      }]}
-    />
+  // the previous screen; an address opened directly has no earlier entry, and going back would leave the site (as the Back of the listing form)
+  function goBack() {
+    if (window.history.length > 1) router.back()
+    else router.push(`/${locale}`)
+  }
+
+  const top = (
+    <>
+      <MantineBackButton label={tl('form_back')} onClick={goBack} />
+      {/* the messages page shows no title (owner, 2026-12-23); its name stays for screen readers. The archive shows its own, so it is told apart. */}
+      {box === 'archive'
+        ? <Title order={1} size="h4" fz={TITLE_FZ.h4}>{t('archive_title')}</Title>
+        : <VisuallyHidden component="h1">{t('title')}</VisuallyHidden>}
+    </>
   )
 
-  if (failed) return <>{heading}<MantineEmptyLoadingErrorState state="error" description={t('page_error')} /></>
+  // the button that opens the archive says how many of its chats are unread: the header counts them too
+  const unreadThere = box === 'active' ? archiveUnread : 0
+  const otherBox = (
+    <MantineCountButton
+      variant="transparent"
+      color="brand"
+      px={0}
+      onClick={() => router.push(messagesHref(locale, box === 'archive' ? 'active' : 'archive'))}
+      count={unreadThere}
+      aria-label={unreadThere > 0 ? t('open_archive_unread', { count: unreadThere }) : undefined}
+    >
+      {box === 'archive' ? t('open_messages') : t('open_archive')}
+    </MantineCountButton>
+  )
+  // with no list there is no search row to hold the button of the other box
+  const bar = <Group justify="space-between" mb="lg">{top}{otherBox}</Group>
+
+  if (failed) return <>{bar}<MantineEmptyLoadingErrorState state="error" description={t('page_error')} /></>
   if (chats.length === 0 && search === '' && !chatGiven) {
-    return <>{heading}<MantineEmptyLoadingErrorState state="empty" title={box === 'archive' ? t('empty_archive') : t('empty_active')} /></>
+    return <>{bar}<MantineEmptyLoadingErrorState state="empty" title={box === 'archive' ? t('empty_archive') : t('empty_active')} /></>
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -142,9 +169,15 @@ export function MessagesPageView({ box, failed, chats, total, page, perPage, sea
 
   const list: ReactNode = (
     <Stack gap="md" data-testid="chat-list">
+      <Stack gap="md" align="flex-start">{top}</Stack>
       <form role="search" onSubmit={submit}>
+        <Group justify="space-between" align="baseline" gap="xs" wrap="nowrap">
+          <Input.Label htmlFor={searchId}>{t('search_label')}</Input.Label>
+          {/* the button keeps its touch height inside the gaps around the row, so the row is as low as its label */}
+          <Box mt="-md" mb="-tight" flex="none">{otherBox}</Box>
+        </Group>
         <TextInput
-          label={t('search_label')}
+          id={searchId}
           placeholder={t('search_placeholder')}
           type="search"
           enterKeyHint="search"
@@ -188,17 +221,13 @@ export function MessagesPageView({ box, failed, chats, total, page, perPage, sea
       : <Box data-testid="chat-pane"><MantineEmptyLoadingErrorState state="empty" title={t('choose_chat')} /></Box>)
 
   return (
-    <>
-      {heading}
-      <MantineListDetailPattern
-        list={list}
-        detail={detail}
-        hasSelection={chatGiven}
-        listWidth={theme.other.layout.notificationPanelWidth}
-        backLabel={t('back')}
-        onBack={() => router.push(href({ q: search, page }))}
-        fill={thread !== null}
-      />
-    </>
+    <MantineListDetailPattern
+      list={list}
+      detail={detail}
+      hasSelection={chatGiven}
+      backLabel={t('back')}
+      onBack={() => router.push(href({ q: search, page }))}
+      fill={thread !== null}
+    />
   )
 }

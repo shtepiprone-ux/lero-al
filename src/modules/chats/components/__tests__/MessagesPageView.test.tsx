@@ -3,7 +3,8 @@
  *  - a row shows the listing title, the other side's name, the last message (own ones with "You:", a file as "File") and its age; an unread chat has weight 500 and a dot with a label, never the colour alone;
  *  - a deleted account shows the fixed label; the active row is marked `aria-current`;
  *  - the states: failed (error), no chats, an empty archive, no result of a search, no chat chosen (`Choose a chat`), a chat that is not found;
- *  - the heading action opens the other box: `Archive` on the messages page, `Messages` on the archive page; `Archive` carries the number of unread chats of the archive (R3-3);
+ *  - Back goes to the previous screen, or to the home page when there is none; the messages page has its title for screen readers only, the archive shows its own;
+ *  - the text button in the row of the search label opens the other box: `Archive` on the messages page, `Messages` on the archive page; `Archive` carries the number of unread chats of the archive (R3-3);
  *  - the search field has a visible label, submits to the address with `q`, and paging keeps `q` (the address is the state of the page).
  */
 import React from 'react'
@@ -13,8 +14,8 @@ import { renderApp, setViewport } from '@/design-system/mantine/patterns/__tests
 import messages from '../../../../../messages/en.json'
 import type { ChatListItem } from '@/modules/chats/lib/messagesPage'
 
-const nav = vi.hoisted(() => ({ push: vi.fn() }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, refresh: vi.fn(), replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }) }))
+const nav = vi.hoisted(() => ({ push: vi.fn(), back: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, refresh: vi.fn(), replace: vi.fn(), back: nav.back, prefetch: vi.fn() }) }))
 
 import { MessagesPageView, type MessagesPageViewProps } from '../MessagesPageView'
 
@@ -64,8 +65,12 @@ function view(overrides: Partial<MessagesPageViewProps> = {}) {
 beforeEach(() => {
   setViewport(1280)
   nav.push.mockReset()
+  nav.back.mockReset()
 })
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 describe('the rows (AC9)', () => {
   it('each row shows the title, the other side and the last message; an own message starts with "You:"', () => {
@@ -117,6 +122,19 @@ describe('the rows (AC9)', () => {
     expect(screen.getByText(t.file_message)).toBeTruthy()
     expect(screen.getByText(t.deleted_account)).toBeTruthy()
     expect(getComputedStyle(screen.getByText(long)).overflowWrap).toBe('anywhere')
+  })
+
+  it('[ROW-PHOTO] a row shows the photo of its listing, unnamed because the title follows; without a photo the canonical placeholder', () => {
+    const photo = 'https://res.cloudinary.com/demo/image/upload/v1/listings/one.jpg'
+    renderApp(view({ chats: [item({ listingPhotoUrl: photo }), item({ id: B, title: 'Villa by the sea' })] }))
+    const withPhoto = screen.getByRole('link', { name: /^Two rooms in Tirana/ })
+    const image = withPhoto.querySelector('img')
+    expect(image?.getAttribute('src')).toContain('listings/one.jpg')
+    expect(image?.getAttribute('alt')).toBe('')
+    expect(within(withPhoto).queryByTestId('media-placeholder')).toBeNull()
+    const without = screen.getByRole('link', { name: /^Villa by the sea/ })
+    expect(without.querySelector('img')).toBeNull()
+    expect(within(without).getByTestId('media-placeholder').getAttribute('aria-hidden')).toBe('true')
   })
 
   it('the markup of a title or a message is text', () => {
@@ -172,6 +190,38 @@ describe('the heading, the search and the pages (AC9)', () => {
   it('the messages page: the title `Messages` and the action `Archive`, which opens the archive', () => {
     renderApp(view())
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(t.title)
+    fireEvent.click(screen.getByRole('button', { name: t.open_archive }))
+    expect(nav.push).toHaveBeenCalledWith('/en/messages/archive')
+  })
+
+  it('[BACK] Back returns to the previous screen; an address opened directly has none, and Back opens the home page', () => {
+    const length = vi.spyOn(window.history, 'length', 'get').mockReturnValue(3)
+    renderApp(view())
+    fireEvent.click(screen.getByRole('button', { name: messages.listing.form_back }))
+    expect(nav.back).toHaveBeenCalledTimes(1)
+    expect(nav.push).not.toHaveBeenCalled()
+    length.mockReturnValue(1)
+    fireEvent.click(screen.getByRole('button', { name: messages.listing.form_back }))
+    expect(nav.back).toHaveBeenCalledTimes(1)
+    expect(nav.push).toHaveBeenCalledWith('/en')
+  })
+
+  it('[TOP-IN-LIST] Back, then the search label and the other box in one row stand in the list column: nothing is above the pane, and no title is seen', () => {
+    renderApp(view({ selectedId: A, chatGiven: true, thread: <div data-testid="thread" /> }))
+    const list = screen.getByTestId('chat-list')
+    const archive = within(list).getByRole('button', { name: t.open_archive, hidden: true })
+    const label = within(list).getByText(t.search_label)
+    expect(label.closest('.mantine-Group-root')).toBe(archive.closest('.mantine-Group-root'))
+    expect(within(list).getByRole('button', { name: messages.listing.form_back, hidden: true }).compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(list).getByRole('heading', { level: 1, hidden: true }).classList.contains('mantine-VisuallyHidden-root')).toBe(true)
+  })
+
+  it.each([
+    ['no chats', { chats: [], total: 0 }],
+    ['a failed read', { failed: true, chats: [], total: 0 }],
+  ])('%s: Back and the archive are still there', (_name, props) => {
+    renderApp(view(props))
+    expect(screen.getByRole('button', { name: messages.listing.form_back })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: t.open_archive }))
     expect(nav.push).toHaveBeenCalledWith('/en/messages/archive')
   })

@@ -15,6 +15,8 @@ export interface ChatListItem {
   listingSlug: string | null
   listingStatus: string | null
   hasListing: boolean
+  /** the photo of the listing, read for the rows of the list only; none when the person may not read the listing or it has no photo */
+  listingPhotoUrl?: string | null
   partnerName: string | null
   partnerCompany: string | null
   partnerAvatarUrl: string | null
@@ -78,6 +80,18 @@ interface InboxRow {
   total: number | string
 }
 
+/** the photo of each listing: its cover, else its first one. Read with the viewer's own session, so a listing that is not theirs to see gives none; a failed read gives none too. */
+async function photosOf(db: Awaited<ReturnType<typeof createClient>>, rows: InboxRow[]): Promise<Map<string, string>> {
+  const ids = [...new Set(rows.flatMap((row) => row.listing_id ?? []))]
+  if (ids.length === 0) return new Map()
+  const { data, error } = await db.from('listings').select('id, listing_images(url)').in('id', ids)
+    .order('is_cover', { referencedTable: 'listing_images', ascending: false, nullsFirst: false })
+    .order('order', { referencedTable: 'listing_images' })
+    .limit(1, { referencedTable: 'listing_images' })
+  if (error || !Array.isArray(data)) return new Map()
+  return new Map((data as { id: string; listing_images: { url: string }[] }[]).flatMap((listing) => (listing.listing_images[0] ? [[listing.id, listing.listing_images[0].url] as const] : [])))
+}
+
 function chatItemOf(row: InboxRow): ChatListItem {
   return {
     id: row.id,
@@ -122,7 +136,7 @@ function searchOf(raw: unknown): string {
  * Reads what `/<locale>/messages` and `/<locale>/messages/archive` show (Task 1235), with the viewer's own session only, so row-level security decides every row (OWASP Multi_Tenant_Security: no
  * RLS-bypassing role on a request path of one person's data). The list is one call of `chat_inbox` for the box (30 rows a page); `chat` is sent only when it is a UUID, and then that chat alone is read,
  * from any box, with its newest messages and their files. A malformed or unknown chat is "given but not found", never a row. A failed read of the list, the chat or the messages is the error state.
- * On the messages page `chat_unread_archive_count` gives the number of unread chats of the archive (R3-3).
+ * The photos of the listed chats' listings are one more read with the same session. On the messages page `chat_unread_archive_count` gives the number of unread chats of the archive (R3-3).
  */
 export async function loadMessagesPage(input: { box: 'active' | 'archive'; chat?: unknown; q?: unknown; page?: unknown; viewerId: string }): Promise<MessagesPageData> {
   const page = pageOf(input.page)
@@ -136,7 +150,7 @@ export async function loadMessagesPage(input: { box: 'active' | 'archive'; chat?
   const rows = listRead.data as InboxRow[]
 
   // the number only decorates a button, so a failed read shows none and leaves the page as it is
-  const countRead = input.box === 'active' ? await db.rpc('chat_unread_archive_count') : null
+  const [countRead, photos] = await Promise.all([input.box === 'active' ? db.rpc('chat_unread_archive_count') : null, photosOf(db, rows)])
   const archiveUnread = countRead && !countRead.error && typeof countRead.data === 'number' ? countRead.data : 0
 
   let selected: SelectedChat | null = null
@@ -159,7 +173,7 @@ export async function loadMessagesPage(input: { box: 'active' | 'archive'; chat?
     }
   }
 
-  const chats = rows.map(chatItemOf)
+  const chats = rows.map((row) => ({ ...chatItemOf(row), listingPhotoUrl: photos.get(row.listing_id ?? '') ?? null }))
   const shown = [...chats.map((chat) => chat.lastActivityAt), ...(selected?.messages.map((message) => message.createdAt) ?? [])]
 
   return {

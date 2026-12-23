@@ -352,6 +352,13 @@ describe('AdminUserProfile (T1–T9)', () => {
     expect(mockToastSuccess).not.toHaveBeenCalled()
   })
 
+  it('[BACK] the back button is the shared one of the site', () => {
+    renderProfile()
+    const back = screen.getByRole('button', { name: t.actions.back_to_users })
+    expect(back).toHaveAttribute('data-variant', 'transparent')
+    expect(back.querySelector('.lucide-arrow-left')).not.toBeNull()
+  })
+
   it('T6 — a dirty edit and the back button open the unsaved dialog; "stay" keeps the page and navigates nowhere', async () => {
     renderProfile()
     enterEditMode()

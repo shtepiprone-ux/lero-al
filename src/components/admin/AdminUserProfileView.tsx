@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import { ActionIcon, Alert, Anchor, Box, Button, Checkbox, Flex, Grid, Group, Paper, Stack, Text, TextInput, Title, useMantineTheme } from '@mantine/core'
 import { displayWebsite, safeExternalUrl } from '@/lib/security/safeUrl'
 import {
-  ChevronLeft, History, MapPin, Pencil, RotateCcw, Save, ShieldCheck, ShieldOff, Trash2, UserPlus, X,
+  History, MapPin, Pencil, RotateCcw, Save, ShieldCheck, ShieldOff, Trash2, UserPlus, X,
 } from 'lucide-react'
 import { MantineFormSection, MantineSelect } from '@/design-system/mantine/patterns'
 import { RangeDatePicker } from '@/design-system/mantine/patterns/RangeDatePicker'
@@ -15,6 +15,7 @@ import { LocationCombobox } from '@/components/shared/LocationCombobox'
 import { formatDate, formatDateTime } from '@/lib/formatters'
 import type { ProfileType } from '@/modules/admin/actions'
 import type { Company, User, UserChangeLog, UserStatusHistory, HistoryClearSource } from '@/types/database'
+import { MantineBackButton } from '@/design-system/mantine/patterns/MantineBackButton'
 import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
 import { MantineCopyIdButton } from '@/design-system/mantine/patterns/MantineCopyIdButton'
 import { MantineDetailList } from '@/design-system/mantine/patterns/MantineDetailList'
@@ -504,9 +505,7 @@ export function AdminUserProfileView({
   return (
     <Stack data-testid="admin-user-profile" gap="md">
       <Group>
-        <Button variant="subtle" color="gray" leftSection={<ChevronLeft size={iconSize} />} onClick={onBack}>
-          {t('actions.back_to_users')}
-        </Button>
+        <MantineBackButton label={t('actions.back_to_users')} onClick={onBack} />
       </Group>
 
       {saveError && (

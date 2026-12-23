@@ -32,11 +32,11 @@ export function chatItem(locale: string, overrides: Partial<ChatListItem> = {}):
   }
 }
 
-/** a list of three chats: one unread, one read with an own last message, one whose last message is a file */
+/** a list of three chats: one unread with the photo of its listing (the others show the placeholder), one read with an own last message, one whose last message is a file */
 export function chatItems(locale: string): ChatListItem[] {
   const s = (key: string) => storyT(locale, `storybook.chats.${key}`)
   return [
-    chatItem(locale, { unread: true }),
+    chatItem(locale, { unread: true, listingPhotoUrl: '/og-default.png' }),
     chatItem(locale, { id: CHAT_IDS[1], lastMessage: { kind: 'text', body: s('outgoing'), mine: true, at: HOURS_BEFORE }, lastActivityAt: HOURS_BEFORE }),
     chatItem(locale, { id: CHAT_IDS[2], accountDeleted: true, partnerName: null, writable: false, lastMessage: { kind: 'file', body: '', mine: false, at: DAYS_BEFORE }, lastActivityAt: DAYS_BEFORE }),
   ]

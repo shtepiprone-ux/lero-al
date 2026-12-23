@@ -182,6 +182,7 @@
       "mantineMechanismIds": ["responsive-props", "media-query-exception"],
       "members": [
         "src/design-system/mantine/patterns/MantineBadge.tsx",
+        "src/design-system/mantine/patterns/MantineBackButton.tsx",
         "src/design-system/mantine/patterns/MantineCopyIdButton.tsx",
         "src/design-system/mantine/patterns/MantineCountButton.tsx",
         "src/design-system/mantine/patterns/MantineDeleteIconButton.tsx",

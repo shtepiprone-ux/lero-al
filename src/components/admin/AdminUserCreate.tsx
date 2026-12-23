@@ -7,9 +7,10 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useLocale, useTranslations } from 'next-intl'
 import {
-  Loader2, ChevronLeft, UserPlus, Mail, CheckCircle2,
+  Loader2, UserPlus, Mail, CheckCircle2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { MantineBackButton } from '@/design-system/mantine/patterns/MantineBackButton'
 import { AdminInput } from '@/components/admin/AdminInput'
 import { Label } from '@/components/ui/label'
 import { Combobox } from '@/components/shared/Combobox'
@@ -178,9 +179,7 @@ export function AdminUserCreate({ cities, regions }: Props) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => router.push(adminHref(locale, '/admin/users'))}>
-          <ChevronLeft className="h-4 w-4" /> {t('actions.back_to_users')}
-        </Button>
+        <MantineBackButton label={t('actions.back_to_users')} onClick={() => router.push(adminHref(locale, '/admin/users'))} />
       </div>
 
       <AdminPageHeader

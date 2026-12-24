@@ -14,13 +14,14 @@ export function MessagesPageClient({ box, locale, viewerId, data }: { box: 'acti
   const router = useRouter()
   // A message of any chat of the person reads the page's data again (S7, R3-11): it comes into the open chat at once, and its chat, or a new one, takes its place at the top of the list.
   useChatLive(viewerId, () => router.refresh())
-  // The chat open on this page, `null` once it is left: "mark unread" answers late, and it moves nobody who has moved on (Task 1236 R2-1). The cleanup runs before the next chat and on leaving the page.
+  // The chat open on this page, `null` with none open, `undefined` once the page is left: "mark unread" answers late. It moves nobody who has moved on (Task 1236 R2-1) and reads the
+  // page that is still there again (R3-1). The cleanup runs before the next chat, which writes its own value at once, and on leaving the page.
   const openChatId = data.failed ? null : (data.selected?.chat.id ?? null)
-  const openChatRef = useRef<string | null>(null)
+  const openChatRef = useRef<string | null | undefined>(null)
   useIsomorphicEffect(() => {
     openChatRef.current = openChatId
     return () => {
-      openChatRef.current = null
+      openChatRef.current = undefined
     }
   }, [openChatId])
 
@@ -43,7 +44,10 @@ export function MessagesPageClient({ box, locale, viewerId, data }: { box: 'acti
       now={data.readAt}
       selectedId={data.selected?.chat.id ?? null}
       thread={data.selected
-        ? <ChatThread key={data.selected.chat.id} selected={data.selected} viewerId={viewerId} readAt={data.readAt} onChanged={() => router.refresh()} onLeave={() => { if (openChatRef.current === openChatId) router.push(listHref) }} />
+        ? <ChatThread key={data.selected.chat.id} selected={data.selected} viewerId={viewerId} readAt={data.readAt} onChanged={() => router.refresh()} onLeave={() => {
+          if (openChatRef.current === openChatId) router.push(listHref)
+          else if (openChatRef.current !== undefined) router.refresh()
+        }} />
         : null}
     />
   )

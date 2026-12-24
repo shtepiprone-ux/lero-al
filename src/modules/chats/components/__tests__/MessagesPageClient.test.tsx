@@ -174,6 +174,7 @@ describe('"mark unread" leaves the chat only while it is still the one open (Tas
   /** the page with its open chat, "mark unread" pressed and its answer held back */
   async function markUnread() {
     page1235.push.mockReset()
+    page1235.refresh.mockReset()
     let release!: (answer: { ok: true }) => void
     vi.mocked(markChatUnread).mockReturnValueOnce(new Promise((resolve) => { release = resolve }) as never)
     const view = render(shown(read()), { wrapper: Providers })
@@ -187,6 +188,7 @@ describe('"mark unread" leaves the chat only while it is still the one open (Tas
     const { answer } = await markUnread()
     await answer()
     expect(page1235.push.mock.calls).toEqual([['/en/messages']])
+    expect(page1235.refresh).not.toHaveBeenCalled()
   })
 
   it.each<[string, () => MessagesPageData]>([
@@ -201,6 +203,8 @@ describe('"mark unread" leaves the chat only while it is still the one open (Tas
     view.rerender(shown(next()))
     await answer()
     expect(page1235.push).not.toHaveBeenCalled()
+    // [R3-AC2] nobody is moved, and what is on the screen is read again
+    expect(page1235.refresh).toHaveBeenCalledTimes(1)
   })
 
   it('when the page was left by then, the answer moves nobody', async () => {
@@ -208,6 +212,7 @@ describe('"mark unread" leaves the chat only while it is still the one open (Tas
     view.unmount()
     await answer()
     expect(page1235.push).not.toHaveBeenCalled()
+    expect(page1235.refresh).not.toHaveBeenCalled()
   })
 })
 

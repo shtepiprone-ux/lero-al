@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { useState } from 'react'
-import { Stack, Text, Button, Flex, Group, CloseButton, useMantineTheme } from '@mantine/core'
+import { Stack, Text, Button, Flex, Group, CloseButton, Title, useMantineTheme } from '@mantine/core'
 import { storyT } from '../../_storyI18n'
 // Direct file import (not the `patterns` barrel) — check:story-coverage resolves import specifiers
 // to concrete file paths (Task 820 — same rationale as `Patterns/Mantine/FilterSection`'s header comment).
@@ -133,7 +133,7 @@ function DrawerPanelSection({ locale }: { locale: string }) {
         label={t('drawer_title')}
         title={
           <Group justify="space-between" wrap="nowrap">
-            <Text>{t('drawer_title')}</Text>
+            <Title order={6}>{t('drawer_title')}</Title>
             <CloseButton aria-label={storyT(locale, 'common.close')} onClick={() => setOpened(false)} miw={theme.other.touchTarget} mih={theme.other.touchTarget} />
           </Group>
         }

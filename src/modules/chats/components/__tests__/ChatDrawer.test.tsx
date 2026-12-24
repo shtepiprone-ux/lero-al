@@ -4,7 +4,7 @@
  * (`readMessagesData`), the live signal, the actions and the router are doubles. The invariants: the panel shows only the latest read of the viewer it was
  * opened for, it closes and drops what it read when that viewer is gone, and it never calls the router.
  */
-import React from 'react'
+import React, { StrictMode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
 import { NextIntlClientProvider } from 'next-intl'
@@ -433,6 +433,43 @@ describe('[R-AC5] [SEC-1236-DRAWER-STALE] only the latest read is shown', () => 
     await act(async () => { window.dispatchEvent(new Event('visibilitychange')) })
     expect(reads.readMessagesData).toHaveBeenCalledTimes(before)
   })
+
+  // the panel learns in an effect cleanup that it is gone; Strict Mode runs that cleanup once on a panel that stays
+  it('an open panel still reads under Strict Mode', async () => {
+    render(<StrictMode>{tree({})}</StrictMode>)
+    await bodyShown()
+    // the first read starts before that cleanup, so only a read asked for afterwards tells
+    press(t.back)
+    expect(await inPanel().findByText('Studio in Vlora')).toBeTruthy()
+  })
+
+  it('a panel that is closed reads nothing when "mark unread" answers late', async () => {
+    const answered = held<{ ok: true }>()
+    state.markChatUnread.mockReturnValueOnce(answered.promise)
+    const view = render(tree({}))
+    await bodyShown()
+    press(t.menu_label)
+    fireEvent.click(await screen.findByRole('menuitem', { name: t.menu_mark_unread }))
+    press(t.back)
+    await waitFor(() => expect(inPanel().getByText('Studio in Vlora')).toBeTruthy())
+    const before = reads.readMessagesData.mock.calls.length
+    view.rerender(tree({ opened: false }))
+    await act(async () => answered.release({ ok: true }))
+    expect(reads.readMessagesData).toHaveBeenCalledTimes(before)
+  })
+
+  it('a panel that is closed reads nothing when a send answers late', async () => {
+    const send = held<{ ok: true }>()
+    sent.sendChatMessage.mockReturnValueOnce(send.promise)
+    const view = render(tree({}))
+    await bodyShown()
+    fireEvent.change(composer(), { target: { value: 'hi' } })
+    press(t.send)
+    const before = reads.readMessagesData.mock.calls.length
+    view.rerender(tree({ opened: false }))
+    await act(async () => send.release({ ok: true }))
+    expect(reads.readMessagesData).toHaveBeenCalledTimes(before)
+  })
 })
 
 describe('[R-AC6] the panel\'s own draft and reads', () => {
@@ -538,6 +575,18 @@ describe('[R2-AC1] "mark unread" answered late moves nobody who has moved on', (
     const answer = await markUnread()
     await answer()
     await waitFor(() => expect(inPanel().getByText('Studio in Vlora')).toBeTruthy())
+  })
+
+  it('[R3-AC1] the list of the same box opened meanwhile is read once more and stays', async () => {
+    const answer = await markUnread()
+    press(t.back)
+    await waitFor(() => expect(inPanel().getByText('Studio in Vlora')).toBeTruthy())
+    const before = reads.readMessagesData.mock.calls.length
+    await answer()
+    expect(reads.readMessagesData).toHaveBeenCalledTimes(before + 1)
+    expect(lastRead()).toMatchObject({ box: 'active' })
+    expect(lastRead().chat).toBeUndefined()
+    expect(inPanel().getByText('Studio in Vlora')).toBeTruthy()
   })
 })
 

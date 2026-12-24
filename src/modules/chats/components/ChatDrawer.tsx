@@ -95,8 +95,17 @@ function ChatDrawerData({ request, viewerId, onClose }: Omit<ChatDrawerProps, 's
   useIsomorphicEffect(() => {
     targetRef.current = target
   }, [target])
+  // a closed panel reads nothing, also when an action of its own answers after it is gone (R-AC5)
+  const closed = useRef(false)
+  useEffect(() => {
+    closed.current = false
+    return () => {
+      closed.current = true
+    }
+  }, [])
 
   const load = useCallback(async () => {
+    if (closed.current) return
     const asked = targetRef.current
     const turn = ++latest.current
     // a draft has nothing to read: there is no chat yet
@@ -195,10 +204,11 @@ function ChatDrawerData({ request, viewerId, onClose }: Omit<ChatDrawerProps, 's
           selected={selected}
           readAt={data.readAt}
           onBack={() => setTarget(listOf(box))}
-          // the mark answers late: the panel goes to the list only while it still shows that chat (R2-1)
+          // the mark answers late: the panel goes to the list only while it still shows that chat (R2-1), else it reads what is on the screen again (R3-1)
           onLeave={() => {
             const shown = targetRef.current
             if (shown.kind === 'chat' && shown.chatId === id) setTarget(listOf(box))
+            else void load()
           }}
           {...kept(id)}
         />

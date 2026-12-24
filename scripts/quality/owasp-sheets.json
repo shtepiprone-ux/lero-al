@@ -1,14 +1,14 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "9d8f599922e74313fc19a58dfac6387a8e9bbe9b",
- "fetchedOn": "2026-12-24T06:05:51.301Z",
+ "commit": "d815ee3f4a366c384fc1eea0d0cc4871e68a18d4",
+ "fetchedOn": "2026-12-24T13:44:00.204Z",
  "sheets": [
   {
    "name": "Abuse_Case",
    "file": "Abuse_Case_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Abuse_Case_Cheat_Sheet.html",
-   "sha": "547f1a6c6511032bc99fb148d15f22490baf84ac",
+   "sha": "9d81f1aff32ca25a41123159b4313d7c189ba960",
    "title": "Abuse Case Cheat Sheet (Historical)"
   },
   {
@@ -22,7 +22,7 @@
    "name": "AI_Agent_Security",
    "file": "AI_Agent_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html",
-   "sha": "8023cf199d3e3dd6587079000f8fd974cd8b10af",
+   "sha": "e1d58bf8d2c2f382ff2931179527fdaf51c82da7",
    "title": "AI Agent Security Cheat Sheet"
   },
   {
@@ -64,7 +64,7 @@
    "name": "Authorization",
    "file": "Authorization_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html",
-   "sha": "741f4268c7c55ae9ddcf94a9c76f3a8e71ee55dd",
+   "sha": "88100548cf356df15a1a8bd86e974ac221c0e9f2",
    "title": "Authorization Cheat Sheet"
   },
   {
@@ -449,7 +449,7 @@
    "name": "JSON_Web_Token",
    "file": "JSON_Web_Token_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html",
-   "sha": "e36613cb8403b51cfc31cf4b529edcfc42571584",
+   "sha": "66a58799620023cb13ead8e4c6630b804211b71a",
    "title": "JSON Web Token Cheat Sheet"
   },
   {
@@ -610,7 +610,7 @@
    "name": "OAuth2",
    "file": "OAuth2_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html",
-   "sha": "7b6f3671994d920e5066ddf29adfad5225fb7439",
+   "sha": "27fa0efc1ef1da8fb107d839446b88f8b9b3b987",
    "title": "OAuth 2.0 Protocol Cheatsheet"
   },
   {

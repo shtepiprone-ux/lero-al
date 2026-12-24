@@ -153,10 +153,13 @@ function ChatDrawerData({ request, viewerId, onClose }: Omit<ChatDrawerProps, 's
           onBack={() => setTarget(listOf('active'))}
           onLeave={() => {}}
           startsFor={listingId}
-          // the first message answers late: the panel opens the new chat only while it still shows that draft
+          // the first message answers late: the panel opens the new chat only while it still shows that draft, else it reads what is on the screen again
           onStarted={(chatId) => {
+            // the text typed and not sent goes with the draft into the chat it became; what was typed in the chat itself meanwhile is newer and stays
+            setDrafts(({ [key]: typed = '', ...rest }) => ({ ...rest, [chatId]: rest[chatId] || typed }))
             const shown = targetRef.current
             if (shown.kind === 'draft' && shown.draft.listingId === listingId) setTarget({ kind: 'chat', chatId })
+            else void load()
           }}
           {...kept(key)}
         />

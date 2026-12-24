@@ -2,7 +2,7 @@
 /**
  * Task 1234 AC4: `openChat({ listingId })` opens the viewer's chat of one listing. Owner, 2026-12-24: a chat with no message is not stored, so with no chat yet the action answers the
  * listing for a draft and writes nothing; the chat is made with its first message (`sendChatMessage`, the file route).
- *  - SEC-1234-OPEN-DENY: an anonymous caller, a failed identity lookup, a malformed or missing id, the viewer's own listing, a closed listing and one the viewer cannot read are
+ *  - SEC-1234-OPEN-DENY: an anonymous caller, a failed identity lookup, a malformed or missing id, the viewer's own listing, a listing that is not active and one the viewer cannot read are
  *    refused; the first two and the malformed id before any database call;
  *  - SEC-1251-OPEN-NO-ROW: no call inserts anything;
  *  - SEC-1234-OPEN-ALLOW: the lookup is by the listing and the viewer, and the existing chat's id comes back;
@@ -96,7 +96,7 @@ describe('SEC-1234-OPEN-DENY', () => {
     expect(await openChat({ listingId: LISTING })).toEqual({ error: 'own_listing' })
   })
 
-  it.each(['sold', 'rented', 'archived', 'expired'])('[SEC-1234-OPEN-DENY] a %s listing is listing_closed', async (status) => {
+  it.each(['sold', 'rented', 'archived', 'expired', 'pending', 'inactive'])('[SEC-1234-OPEN-DENY] a %s listing is listing_closed', async (status) => {
     listingIs({ ...ROW, status })
     expect(await openChat({ listingId: LISTING })).toEqual({ error: 'listing_closed' })
   })

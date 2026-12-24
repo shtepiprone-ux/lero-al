@@ -31,6 +31,7 @@ vi.mock('@/lib/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 const browser = vi.hoisted(() => ({ client: { marker: 'browser-client' } }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => browser.client }))
 
+import { CHATS_CHANGED_EVENT, isOpenChat } from '../../lib/chatsChanged'
 import { ChatDrawer, type ChatDrawerProps } from '../ChatDrawer'
 
 const t = messages.chats as Record<string, string>
@@ -654,7 +655,33 @@ describe('[SEC-1251-DRAFT] the panel of a listing with no chat yet', () => {
     expect(reads.readMessagesData).not.toHaveBeenCalled()
   })
 
-  it('an answer that comes after the person went to the list leaves them there', async () => {
+  it('a text typed in the draft goes into the chat its first file makes, and the draft keeps none', async () => {
+    files.sendChatFile.mockResolvedValueOnce({ ok: true, chatId: STARTED })
+    const view = render(tree({ request: draft() }))
+    type('half a sentence')
+    await act(async () => pick())
+    await bodyShown()
+    expect(lastRead()).toMatchObject({ chat: STARTED })
+    expect(composer().value).toBe('half a sentence')
+    view.rerender(tree({ request: draft() }))
+    expect(composer().value).toBe('')
+  })
+
+  // Chat pressed again while the first message is on its way opens the chat that is there by then; what is typed in it is newer than the draft
+  it('a late answer of the first message leaves what was typed in the chat meanwhile', async () => {
+    const send = held<{ messageId: string; chatId: string }>()
+    sent.sendChatMessage.mockReturnValueOnce(send.promise)
+    const view = render(tree({ request: draft() }))
+    type('Hello')
+    press(t.send)
+    view.rerender(tree({ request: { chatId: STARTED } }))
+    await bodyShown()
+    type('typed in the chat')
+    await act(async () => send.release({ messageId: 'm', chatId: STARTED }))
+    expect(composer().value).toBe('typed in the chat')
+  })
+
+  it('an answer that comes after the person went to the list leaves them there, and the list is read again', async () => {
     const send = held<{ messageId: string; chatId: string }>()
     sent.sendChatMessage.mockReturnValueOnce(send.promise)
     render(tree({ request: draft() }))
@@ -662,8 +689,22 @@ describe('[SEC-1251-DRAFT] the panel of a listing with no chat yet', () => {
     press(t.send)
     press(t.back)
     await waitFor(() => expect(inPanel().getByText('Studio in Vlora')).toBeTruthy())
+    const before = reads.readMessagesData.mock.calls.length
     await act(async () => send.release({ messageId: 'm', chatId: STARTED }))
     expect(inPanel().getByText('Studio in Vlora')).toBeTruthy()
+    expect(reads.readMessagesData).toHaveBeenCalledTimes(before + 1)
+    expect(lastRead()).toMatchObject({ box: 'active' })
     expect(reads.readMessagesData.mock.calls.map((call) => (call[1] as Read).chat)).not.toContain(STARTED)
+  })
+
+  it('a draft on the screen holds no open chat, and leaving it changes no count', async () => {
+    const changed = vi.fn()
+    window.addEventListener(CHATS_CHANGED_EVENT, changed)
+    render(tree({ request: draft() }))
+    expect(isOpenChat('')).toBe(false)
+    press(t.back)
+    await waitFor(() => expect(inPanel().getByText('Studio in Vlora')).toBeTruthy())
+    expect(changed).not.toHaveBeenCalled()
+    window.removeEventListener(CHATS_CHANGED_EVENT, changed)
   })
 })

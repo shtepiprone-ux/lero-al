@@ -17,8 +17,6 @@ export interface ChatNoticeInput {
 /** the statuses of a listing that no longer takes messages: the same four the database's `chat_writable` refuses */
 const CLOSED_STATUSES: ReadonlySet<string> = new Set(['sold', 'rented', 'archived', 'expired'])
 
-export const isClosedForChat = (listingStatus: string): boolean => CLOSED_STATUSES.has(listingStatus)
-
 /**
  * The one reason a chat is read only, in a fixed order (Task 1235): blocked by the person, blocked by the other side, the listing deleted, the other account deleted, the listing
  * closed or unreadable, and `read_only` when the database says "not writable" and nothing above names why. The first reason that holds wins, so two reasons at once show the earlier one.
@@ -29,6 +27,6 @@ export function chatNotice(chat: ChatNoticeInput): ChatNoticeKey | null {
   if (chat.blocked) return 'blocked_by_other'
   if (!chat.hasListing) return 'listing_deleted'
   if (chat.accountDeleted) return 'account_deleted'
-  if (chat.listingStatus === null || isClosedForChat(chat.listingStatus)) return 'listing_closed'
+  if (chat.listingStatus === null || CLOSED_STATUSES.has(chat.listingStatus)) return 'listing_closed'
   return 'read_only'
 }

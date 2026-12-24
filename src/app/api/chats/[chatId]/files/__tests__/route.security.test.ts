@@ -349,6 +349,14 @@ describe('SEC-1251-START: the first file of a listing', () => {
     expect(started()).toEqual([])
   })
 
+  it('[SEC-1251-FILE-DENY] the chat of the listing that is there by now and not writable (read only, blocked, closed) is 404 before the attempt is counted, and nothing is stored', async () => {
+    h.state.rows = { chats: listing({ id: CHAT }) }
+    h.state.writable = { data: false, error: null }
+    expect((await start(`?listing=${LISTING}`)).status).toBe(404)
+    expect(h.state.calls.filter((entry) => 'rpc' in entry)).toEqual([{ rpc: 'chat_writable', args: { p_chat: CHAT } }])
+    expect(reachedBucket()).toBe(0)
+  })
+
   it.each([['no listing', ''], ['a malformed listing', '?listing=x']])('[SEC-1251-FILE-DENY] %s is 404 before any call', async (_label, query) => {
     expect((await start(query)).status).toBe(404)
     expect(h.state.calls).toEqual([])

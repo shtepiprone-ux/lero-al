@@ -30,6 +30,8 @@ describe('Storybook Supabase client stub', () => {
     expect(channel.on('postgres_changes', { event: '*' }, () => undefined)).toBe(channel)
     expect(channel.subscribe()).toBe(channel)
     await expect(client.removeChannel(channel)).resolves.toBeUndefined()
+    // Task 1236 — `useChatLive` sets the token before it makes its channel
+    await expect(client.realtime.setAuth()).resolves.toBeUndefined()
 
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(webSocketSpy).not.toHaveBeenCalled()

@@ -59,6 +59,18 @@ export const Default: Story = {
             </MantineTooltip>
           </Stack>
 
+          {/* `control` (Task 1236): a trigger that acts when pressed. From 640 the tooltip; below it the press does only the trigger's own action, no sheet. */}
+          <Stack gap="xs">
+            <Text size="xs" c="gray.5" fw={500}>
+              control trigger — hover/focus (≥640) shows the tooltip; tap (&lt;640) only presses the button, no bottom sheet
+            </Text>
+            <MantineTooltip label={t('tooltip_label')} control>
+              <ActionIcon variant="default" aria-label={t('tooltip_trigger_aria')} mih="2.75rem" miw="2.75rem">
+                <Info size={16} />
+              </ActionIcon>
+            </MantineTooltip>
+          </Stack>
+
           {/* 3 — placement variants: proves ALL FOUR desktop positions (Top · Right ·
               Bottom · Left, owner feedback 2026-07-02 — right/left were missing) while
               <640 STILL collapses to the SAME bottom sheet for every one (position

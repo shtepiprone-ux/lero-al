@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { useState } from 'react'
-import { Stack, Text, Button, Flex } from '@mantine/core'
+import { Stack, Text, Button, Flex, Group, CloseButton } from '@mantine/core'
 import { storyT } from '../../_storyI18n'
 // Direct file import (not the `patterns` barrel) — check:story-coverage resolves import specifiers
 // to concrete file paths (Task 820 — same rationale as `Patterns/Mantine/FilterSection`'s header comment).
@@ -115,6 +115,37 @@ function DrawerLongSection({ locale }: { locale: string }) {
   )
 }
 
+function DrawerPanelSection({ locale }: { locale: string }) {
+  const [opened, setOpened] = useState(false)
+  const t = (key: string) => storyT(locale, `storybook.mantine.${key}`)
+
+  return (
+    <Stack gap="xs">
+      <Text size="xs" c="gray.5" fw={500}>
+        non-modal panel, full screen on a phone (closed/resting) — click trigger to open; ≥640: a panel at the right with no overlay, the page stays usable; &lt;640: the whole screen; the header is the caller&apos;s own, there is no built-in close button
+      </Text>
+      <Button variant="default" onClick={() => setOpened(true)}>{t('drawer_trigger_open')}</Button>
+      <MantineDrawer
+        opened={opened}
+        onClose={() => setOpened(false)}
+        modal={false}
+        mobileFullScreen
+        label={t('drawer_title')}
+        title={
+          <Group justify="space-between" wrap="nowrap">
+            <Text fw={600}>{t('drawer_title')}</Text>
+            <CloseButton aria-label={storyT(locale, 'common.close')} onClick={() => setOpened(false)} miw="2.75rem" mih="2.75rem" />
+          </Group>
+        }
+      >
+        <Text size="sm" c="gray.7" py="md" style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>
+          {t('drawer_body')}
+        </Text>
+      </MantineDrawer>
+    </Stack>
+  )
+}
+
 export const Default: Story = {
   render: (_args, context) => {
     const locale = (context?.globals?.locale as string) ?? 'en'
@@ -125,6 +156,7 @@ export const Default: Story = {
           <DrawerStandardSection locale={locale} />
           <DrawerLeftSection locale={locale} />
           <DrawerLongSection locale={locale} />
+          <DrawerPanelSection locale={locale} />
         </Stack>
       </MantineStoryShell>
     )

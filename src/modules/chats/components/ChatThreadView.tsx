@@ -1,11 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import { Fragment, useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { ActionIcon, Alert, Anchor, AspectRatio, Avatar, Box, Button, Center, FileButton, Group, Image, Loader, Stack, Text, Textarea, UnstyledButton, VisuallyHidden, useMantineTheme } from '@mantine/core'
 import { useIsomorphicEffect, useMounted } from '@mantine/hooks'
-import { ArrowDown, ChevronDown, EllipsisVertical, Paperclip, SendHorizontal } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ChevronDown, EllipsisVertical, Paperclip, SendHorizontal, X } from 'lucide-react'
 import { GalleryNavActionIcon } from '@/design-system/mantine/patterns/GalleryNavActionIcon'
 import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
 import { MantineChatBubble, MantineChatFileName } from '@/design-system/mantine/patterns/MantineChatBubble'
@@ -48,6 +48,14 @@ export interface ChatThreadViewProps {
   previews?: Readonly<Record<string, string | null>>
   /** the instant the messages' "… ago" times are counted from; without it each renderer reads its own clock */
   now?: string
+  /** the thread is in the chat panel of the listing page, whose body scrolls by itself at every width and is padded by `md`: the pinned header stands at the body's top, as wide as the panel */
+  inPane?: boolean
+  /** a back arrow before the other side's picture, to the list of chats */
+  onBack?: () => void
+  /** an X after the menu: the header is then the header of what holds the thread */
+  onClose?: () => void
+  /** the link to the listing was pressed */
+  onListingClick?: () => void
 }
 
 /** the file types the route accepts (Task 1234); the route decides by the bytes, this only filters the picker */
@@ -72,7 +80,7 @@ function scrollerOf(node: Element): Pick<Element, 'scrollBy'> {
  * A web address in a message is a link (owner, 2026-12-22): its text is exactly what the person wrote and its `href` only `http` or `https` (`messageParts`).
  * The composer sticks to the bottom of the pane (below 640 px: of the screen) and is off while a notice is shown.
  */
-export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, earlierState, sending, sendError, draft, onDraftChange, onSend, onPickFile, onLoadEarlier, onAction, renderLinkPreview, previews, now }: ChatThreadViewProps) {
+export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, earlierState, sending, sendError, draft, onDraftChange, onSend, onPickFile, onLoadEarlier, onAction, renderLinkPreview, previews, now, inPane = false, onBack, onClose, onListingClick }: ChatThreadViewProps) {
   const t = useTranslations('chats')
   const tListing = useTranslations('listing')
   const tCommon = useTranslations('common')
@@ -253,11 +261,19 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
     // fills the height its pane gives (R3-9), so the composer is at the bottom however few the messages are
     <Stack gap="md" flex="1 0 auto" onFocus={uncover}>
       {/* Stays in view while the thread scrolls (owner, 2026-12-23): at the top of the pane, which scrolls from 640 px; below it the page scrolls, so under the site header.
-          The padding is taken back by the margin, so nothing moves from where it was. */}
-      <Box ref={headerRef} data-testid="chat-header" pos="sticky" top={{ base: theme.other.boxSize.siteHeaderBar, sm: 0 }} bg="var(--mantine-color-body)" pt={{ base: 'xs', sm: 0 }} mt={{ base: '-xs', sm: 0 }} pb="xs" mb="-xs" style={{ zIndex: theme.other.zIndex.paneHeader }}>
-        <Group wrap="nowrap" align="flex-start" gap="sm">
+          The padding is taken back by the margin, so nothing moves from where it was. In a panel it is the panel's only header (owner, 2026-12-24): at the top of the panel's body at every
+          width, as wide as the panel, with the line under it that `MantineDrawer` draws under its own. */}
+      <Box ref={headerRef} data-testid="chat-header" pos="sticky" top={inPane ? 0 : { base: theme.other.boxSize.siteHeaderBar, sm: 0 }} bg="var(--mantine-color-body)" pt={inPane ? 'xs' : { base: 'xs', sm: 0 }} mt={inPane ? 0 : { base: '-xs', sm: 0 }} pb="xs" mb="-xs" mx={inPane ? '-md' : undefined} px={inPane ? 'xs' : undefined} style={{ zIndex: theme.other.zIndex.paneHeader, borderBottom: inPane ? '1px solid var(--mantine-color-gray-3)' : undefined }}>
+        {/* the panel is 320 px wide on a small phone and the header holds three buttons: the gaps are the small ones there */}
+        <Group wrap="nowrap" align="flex-start" gap={inPane ? 'xs' : 'sm'}>
+          {onBack && (
+            <ActionIcon variant="subtle" color="gray" aria-label={t('back')} onClick={onBack} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
+              <ArrowLeft size={theme.other.iconSize.roomy} aria-hidden />
+            </ActionIcon>
+          )}
           <Avatar src={chat.partnerAvatarUrl ?? undefined} name={chat.accountDeleted ? undefined : chat.partnerName ?? undefined} color="brand" size={theme.other.iconSize.banner} />
-          <Box flex="1 1 0%" miw={0}>
+          {/* the press of the listing link is heard here: the line of the link stays as the owner allowed its ellipsis (`check-mobile-adaptation-contract.mjs`) */}
+          <Box flex="1 1 0%" miw={0} onClick={onListingClick && ((event: MouseEvent<HTMLElement>) => { if ((event.target as Element).closest('a')) onListingClick() })}>
             <Text size="sm" fw={500} style={{ overflowWrap: 'anywhere' }}>{partnerName}</Text>
             {chat.partnerCompany && <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{chat.partnerCompany}</Text>}
             {/* the link is one line with an ellipsis, so the pinned header stays low (owner, 2026-12-23) */}
@@ -274,6 +290,11 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
               </ActionIcon>
             }
           />
+          {onClose && (
+            <ActionIcon variant="subtle" color="gray" aria-label={tCommon('close')} onClick={onClose} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
+              <X size={theme.other.iconSize.roomy} aria-hidden />
+            </ActionIcon>
+          )}
         </Group>
       </Box>
 
@@ -352,7 +373,7 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
             leftSection={
               <FileButton resetRef={resetFileRef} onChange={(file) => { if (file) onPickFile(file); resetFileRef.current?.() }} accept={ACCEPT} disabled={locked}>
                 {(fileProps) => (
-                  <MantineTooltip label={t('attach')}>
+                  <MantineTooltip label={t('attach')} control>
                     <ActionIcon {...fileProps} className={styles.button} variant="subtle" radius="pill" aria-label={t('attach')} disabled={locked} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
                       <Paperclip size={theme.other.iconSize.roomy} />
                     </ActionIcon>
@@ -362,7 +383,7 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
             }
             rightSectionPointerEvents="all"
             rightSection={
-              <MantineTooltip label={t('send')}>
+              <MantineTooltip label={t('send')} control>
                 <ActionIcon className={styles.button} radius="pill" aria-label={t('send')} loading={sending} disabled={locked || draft.trim() === ''} onClick={onSend} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
                   <SendHorizontal size={theme.other.iconSize.roomy} />
                 </ActionIcon>

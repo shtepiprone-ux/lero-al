@@ -84,6 +84,28 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+// Task 1236 R1-8 (the owner: below 640px a press of send or attach showed a tooltip sheet instead of being only the action)
+describe('[R-AC7] the attach and send buttons below 640px', () => {
+  it('a press of send sends once and opens no sheet', () => {
+    setViewport(390)
+    const onSend = vi.fn()
+    renderApp(<ChatThreadView {...props({ draft: 'hi', onSend })} />)
+    fireEvent.click(screen.getByRole('button', { name: t.send }))
+    expect(onSend).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a press of attach opens the file picker once and opens no sheet', () => {
+    setViewport(390)
+    const picker = vi.spyOn(HTMLInputElement.prototype, 'click')
+    renderApp(<ChatThreadView {...props()} />)
+    fireEvent.click(screen.getByRole('button', { name: t.attach }))
+    expect(picker).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    picker.mockRestore()
+  })
+})
+
 // Task 1245 R1-11 (the owner: a photo of a chat is shown, and a click opens it instead of downloading it)
 describe('the photos of a chat', () => {
   const photo = (id: string, fileId: string, filename: string): ChatMessageItem => ({ id, kind: 'file', body: '', mine: false, createdAt: '2026-12-20T10:02:00.000Z', file: { id: fileId, filename, contentType: 'image/webp', size: 1200 } })
@@ -324,6 +346,17 @@ describe('the header (AC6)', () => {
     vi.spyOn(menu, 'getBoundingClientRect').mockReturnValue(rect(20, 64))
     fireEvent.focusIn(menu)
     expect(scrollBy).not.toHaveBeenCalled()
+  })
+
+  it('a thread given onClose has the X in its header; the pages give none and have none (owner, 2026-12-24)', () => {
+    const c = messages.common as unknown as Record<string, string>
+    const onClose = vi.fn()
+    const view = renderApp(<ChatThreadView {...props({ onClose })} />)
+    fireEvent.click(within(screen.getByTestId('chat-header')).getByRole('button', { name: c.close }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+    view.unmount()
+    renderApp(<ChatThreadView {...props()} />)
+    expect(screen.queryByRole('button', { name: c.close })).toBeNull()
   })
 
   it('a deleted account has the fixed label, not a name', () => {

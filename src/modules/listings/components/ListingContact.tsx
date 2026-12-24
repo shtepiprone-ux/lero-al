@@ -1,27 +1,32 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import dynamic from 'next/dynamic'
 import { revealListingContact } from '@/modules/listings/actions/contactGateway'
+import { openChat } from '@/modules/chats/actions/openChat'
 import { CONTACT_ACTIONS } from '@/modules/listings/lib/contactActions'
 import { CaptchaWidget, type CaptchaWidgetHandle } from '@/components/auth/CaptchaWidget'
 import { useTranslations, useLocale } from 'next-intl'
 import { formatPrice } from '@/lib/formatters'
-import { MessageCircle } from 'lucide-react'
-import { Button, useMantineTheme } from '@mantine/core'
 import { toast } from '@/lib/toast'
 import { isListingClosed, isListingArchived } from '@/modules/listings/domain'
 import { SaveToCollectionButton } from '@/modules/listings/components/SaveToCollectionButton'
 import { ListingReportDialog } from '@/modules/listings/components/ListingReportDialog'
 import { ListingInquiryDialog } from '@/modules/listings/components/ListingInquiryDialog'
 import { openAuthSheet } from '@/lib/auth/authSheet'
+import { useAuth } from '@/modules/auth/context/AuthContext'
 import {
   MantineListingContactPattern,
+  ListingContactEmailTrigger,
   type MantineListingContactAgent,
   type MantineListingContactLabels,
   type MantineListingContactState,
 } from '@/design-system/mantine/patterns'
 import type { ListingStatus } from '@/types/database'
+
+// the chat panel is loaded on the first press of Chat, and in the browser only: it reads the width before its first paint (Task 1236 R1-7)
+const ChatDrawer = dynamic(() => import('@/modules/chats/components/ChatDrawer').then((module) => module.ChatDrawer), { ssr: false })
 
 interface Owner {
   id: string
@@ -63,6 +68,8 @@ interface ListingContactProps {
   /** Prefill values for signed-in viewers. */
   inquirerName?: string
   inquirerEmail?: string
+  /** The signed-in person, for their chat panel (Task 1236 R1-7); none for a guest. */
+  viewerId?: string | null
 }
 
 /**
@@ -73,12 +80,16 @@ interface ListingContactProps {
  * (rendered directly by `ListingDetailView.tsx`, a Server Component — see `ListingShareButton.tsx`
  * for why share needed its own `'use client'` split, kickoff §3.1/§3.4).
  */
-export function ListingContact({ owner, isGuest = false, listingTitle, price, currency, priceOld, originalPrice, originalPriceLabel, listingStatus, listingId, canReport = false, inquiryListingId, contactListingId, canSendInquiry = true, inquirerName, inquirerEmail }: ListingContactProps) {
+export function ListingContact({ owner, isGuest = false, listingTitle, price, currency, priceOld, originalPrice, originalPriceLabel, listingStatus, listingId, canReport = false, inquiryListingId, contactListingId, canSendInquiry = true, inquirerName, inquirerEmail, viewerId }: ListingContactProps) {
   const t = useTranslations('listing')
   const locale = useLocale()
-  const theme = useMantineTheme()
-  // The channel whose gateway request is running (Task 923 R116, owner D74): only the pressed button shows the pending state.
-  const [contactLoading, setContactLoading] = useState<'call' | 'whatsapp' | null>(null)
+  // the chat the panel shows; a new object for each press, so a press shows this listing's chat again (R1-7)
+  const [chatRequest, setChatRequest] = useState<{ chatId: string } | null>(null)
+  const closeChat = useCallback(() => setChatRequest(null), [])
+  // the live session, which the panel follows (SEC-1236-DRAWER-SESSION); `chats` may not import `auth`, so it is read here
+  const { user, status } = useAuth()
+  // The button whose request is running (Task 923 R116, owner D74; Chat, Task 1236): only the pressed button shows the pending state.
+  const [contactLoading, setContactLoading] = useState<'call' | 'whatsapp' | 'chat' | null>(null)
   // The human check of Call and WhatsApp (Task 923 R113, R86): invisible until Cloudflare asks for interaction; every press gets one fresh token.
   const humanCheckRef = useRef<CaptchaWidgetHandle>(null)
   // What the gateway answered (Task 923 R119, owner D75, D78). Both stay while the same viewer is signed in: a later press of the link needs no new request. The page keys this card by the viewer (R131), so a sign-out or another account starts it empty.
@@ -108,7 +119,7 @@ export function ListingContact({ owner, isGuest = false, listingTitle, price, cu
   // four (unaffected by this predicate — it isn't gated by it).
   const contactLifecycleDisabled = listingArchived || listingExpired || listingClosed
   // Single label source (F2 — merges the former `closedLabel`/`contactDisabledLabel` pair) for
-  // both the pattern's `closedListing` headline and the disabled Call/WhatsApp/Send-message title.
+  // both the pattern's `closedListing` headline and the disabled Call/WhatsApp/Chat/e-mail title.
   const contactDisabledLabel = listingArchived
     ? t('action_disabled_archived')
     : listingExpired
@@ -150,14 +161,68 @@ export function ListingContact({ owner, isGuest = false, listingTitle, price, cu
     }
   }
 
-  async function handleContactClick(type: 'whatsapp' | 'call') {
-    if (!contactListingId || contactLoading) return
-    // The pressed action shows Mantine's `loading`, which disables it and drops the focus to `body`: the focus goes back to it when the
-    // request is over and it is enabled again (WCAG 2.4.3; Task 923 R33, owner D6), unless the person has moved it elsewhere meanwhile.
+  /**
+   * Called before the pressed button takes its pending state, which disables it and drops the focus to `body`; returns what gives the focus back once the request is
+   * over and the button is enabled again (WCAG 2.4.3; Task 923 R33, owner D6), unless the person has moved it elsewhere meanwhile.
+   */
+  function rememberFocus(): () => void {
     const pressed = document.activeElement instanceof HTMLElement ? document.activeElement : null
     // After a reveal the pressed button is replaced by a link at the same place in its parent (Task 923 R121, F25): the focus follows it, so a keyboard or screen-reader user keeps their place.
     const slot = pressed?.parentElement ?? null
     const slotIndex = slot && pressed ? Array.prototype.indexOf.call(slot.children, pressed) : -1
+    return () => {
+      requestAnimationFrame(() => {
+        const active = document.activeElement
+        if (pressed && pressed.isConnected && (!active || active === document.body)) pressed.focus()
+        else if (pressed && !pressed.isConnected && (!active || active === document.body) && slot?.isConnected) {
+          const replacement = slot.children[slotIndex]
+          if (replacement instanceof HTMLElement && replacement.isConnected) replacement.focus()
+        }
+      })
+    }
+  }
+
+  /** Task 1236 — the viewer's chat of this listing, taken or created by `openChat` (it checks the session, the listing and the limit itself), then opened in the chat panel. */
+  async function handleOpenChat() {
+    if (contactLoading) return
+    const restoreFocus = rememberFocus()
+    const pressed = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setContactLoading('chat')
+    try {
+      const result = await openChat({ listingId: inquiryListingId })
+      if ('chatId' in result) {
+        // the panel gives the focus back to what had it when it opened: the pressed button, enabled and focused again before it
+        flushSync(() => setContactLoading(null))
+        if (document.activeElement === document.body) pressed?.focus()
+        setChatRequest({ chatId: result.chatId })
+        return
+      }
+      switch (result.error) {
+        case 'forbidden':
+          openAuthSheet('login')
+          return
+        case 'rate_limited':
+          toast.error(t('chat_open_rate_limited'))
+          return
+        case 'listing_closed':
+        case 'own_listing':
+        case 'not_found':
+          toast.error(t('chat_open_unavailable'))
+          return
+        default:
+          toast.error(t('chat_open_failed'))
+      }
+    } catch {
+      toast.error(t('chat_open_failed'))
+    } finally {
+      setContactLoading(null)
+      restoreFocus()
+    }
+  }
+
+  async function handleContactClick(type: 'whatsapp' | 'call') {
+    if (!contactListingId || contactLoading) return
+    const restoreFocus = rememberFocus()
     setContactLoading(type)
     try {
       const number = await requestNumber(type)
@@ -183,14 +248,7 @@ export function ListingContact({ owner, isGuest = false, listingTitle, price, cu
       }
     } finally {
       setContactLoading(null)
-      requestAnimationFrame(() => {
-        const active = document.activeElement
-        if (pressed && pressed.isConnected && (!active || active === document.body)) pressed.focus()
-        else if (pressed && !pressed.isConnected && (!active || active === document.body) && slot?.isConnected) {
-          const replacement = slot.children[slotIndex]
-          if (replacement instanceof HTMLElement && replacement.isConnected) replacement.focus()
-        }
-      })
+      restoreFocus()
     }
   }
 
@@ -202,7 +260,7 @@ export function ListingContact({ owner, isGuest = false, listingTitle, price, cu
         ? 'guestCta'
         // F2 — sold/rented now render the pattern's `closedListing` headline (the reason,
         // e.g. "This listing has been sold") in addition to, not instead of, the disabled
-        // Call/WhatsApp/Send-message controls `contactDisabled` drives (composed, not swapped —
+        // Call/WhatsApp/Chat/e-mail controls `contactDisabled` drives (composed, not swapped —
         // the pattern renders both for `normal` and `closedListing` states).
         : listingClosed
           ? 'closedListing'
@@ -226,7 +284,7 @@ export function ListingContact({ owner, isGuest = false, listingTitle, price, cu
     verified: t('verified_agent'),
     call: t('show_number'),
     whatsapp: t('whatsapp_button_label'),
-    inquiry: t('send_message'),
+    chat: t('chat_button'),
     report: t('report_listing'),
     loginCta: t('contact_guest_cta'),
     guestTitle: t('contact_guest_title'),
@@ -238,57 +296,46 @@ export function ListingContact({ owner, isGuest = false, listingTitle, price, cu
   }
 
   const inquiryNode = contactLifecycleDisabled ? (
-    <Button
-      type="button"
-      fullWidth
-      variant="light"
-      color="gray"
-      disabled
-      aria-disabled="true"
-      title={contactDisabledLabel}
-      leftSection={<MessageCircle size={theme.other.iconSize.standard} />}
-    >
-      {t('send_message')}
-    </Button>
+    <ListingContactEmailTrigger label={t('send_email_message')} disabled aria-disabled="true" title={contactDisabledLabel} />
   ) : showInquiryTrigger ? (
     <ListingInquiryDialog
       listingId={inquiryListingId}
       listingTitle={listingTitle}
       defaultName={inquirerName}
       defaultEmail={inquirerEmail}
-      trigger={
-        <Button type="button" fullWidth variant="filled" color="chat" leftSection={<MessageCircle size={theme.other.iconSize.standard} />} data-track="contact_owner">
-          {t('send_message')}
-        </Button>
-      }
+      trigger={<ListingContactEmailTrigger label={t('send_email_message')} data-track="contact_owner" />}
     />
   ) : undefined
 
   return (
-    <MantineListingContactPattern
-      state={patternState}
-      agent={agent}
-      price={{
-        price: formatPrice(price, currency, locale),
-        priceOld: priceOld != null ? formatPrice(priceOld, currency, locale) : undefined,
-        originalPrice,
-        originalPriceLabel,
-      }}
-      labels={labels}
-      hasPhone={owner.has_phone}
-      hasWhatsapp={owner.has_whatsapp}
-      onCall={() => handleContactClick('call')}
-      onWhatsApp={() => handleContactClick('whatsapp')}
-      onLogin={() => openAuthSheet('login')}
-      loading={contactLoading ?? undefined}
-      revealedPhone={revealedPhone ?? undefined}
-      whatsappFallback={whatsappFallback ?? undefined}
-      humanCheck={<CaptchaWidget ref={humanCheckRef} appearance="interaction-only" action={CONTACT_ACTIONS.reveal} prefetch />}
-      contactDisabled={contactLifecycleDisabled}
-      contactDisabledLabel={contactDisabledLabel}
-      inquiryTrigger={inquiryNode}
-      saveTrigger={listingId ? <SaveToCollectionButton listingId={listingId} /> : undefined}
-      reportTrigger={canReport && listingId ? <ListingReportDialog listingId={listingId} /> : undefined}
-    />
+    <>
+      <MantineListingContactPattern
+        state={patternState}
+        agent={agent}
+        price={{
+          price: formatPrice(price, currency, locale),
+          priceOld: priceOld != null ? formatPrice(priceOld, currency, locale) : undefined,
+          originalPrice,
+          originalPriceLabel,
+        }}
+        labels={labels}
+        hasPhone={owner.has_phone}
+        hasWhatsapp={owner.has_whatsapp}
+        onCall={() => handleContactClick('call')}
+        onWhatsApp={() => handleContactClick('whatsapp')}
+        onLogin={() => openAuthSheet('login')}
+        onChat={handleOpenChat}
+        loading={contactLoading ?? undefined}
+        revealedPhone={revealedPhone ?? undefined}
+        whatsappFallback={whatsappFallback ?? undefined}
+        humanCheck={<CaptchaWidget ref={humanCheckRef} appearance="interaction-only" action={CONTACT_ACTIONS.reveal} prefetch />}
+        contactDisabled={contactLifecycleDisabled}
+        contactDisabledLabel={contactDisabledLabel}
+        inquiryTrigger={inquiryNode}
+        saveTrigger={listingId ? <SaveToCollectionButton listingId={listingId} /> : undefined}
+        reportTrigger={canReport && listingId ? <ListingReportDialog listingId={listingId} /> : undefined}
+      />
+      {chatRequest && viewerId && <ChatDrawer request={chatRequest} viewerId={viewerId} session={{ userId: user?.id ?? null, status }} onClose={closeChat} />}
+    </>
   )
 }

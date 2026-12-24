@@ -35,6 +35,8 @@ const config: StorybookConfig = {
       // sheet's calls to ANSWER, so these two exact specifiers resolve to stubs that answer without a network or a database. Before '@': first match wins.
       '@/modules/auth/actions/captcha': path.resolve(__dirname, './stubs/auth-captcha-actions.ts'),
       '@/modules/auth/actions/explainRefusedSignIn': path.resolve(__dirname, './stubs/auth-explain-refused-sign-in.ts'),
+      // Task 1236 — the chat thread's send action reaches Node's network code (the link preview), which stops a browser; the Stories of `ChatThread` and `ChatDrawer` get an answer instead. Before '@'.
+      '@/modules/chats/actions/sendChatMessage': path.resolve(__dirname, './stubs/chat-send-action.ts'),
       '@': path.resolve(__dirname, '../src'),
       // Task 757 (§15.1a) — narrow resolution stubs so the real production AuthSheet.tsx
       // (which statically imports 'use server' action modules) can be bundled by Vite at

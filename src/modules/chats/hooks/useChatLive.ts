@@ -4,6 +4,8 @@ import { useEffect, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { CHATS_READ_ELSEWHERE_EVENT } from '../lib/chatsChanged'
 
+let mounts = 0
+
 /**
  * Calls `onChange` when the chats of the signed-in person may have changed (Task 1235 S7, R3-11): one Realtime channel on the INSERT of `chat_messages` with no filter, so a message of
  * any chat counts and the list can put that chat first. Realtime sends an INSERT only to a subscriber whose role can read the row, so a person gets the events of their own chats only; the
@@ -27,7 +29,8 @@ export function useChatLive(userId: string, onChange: () => void): void {
       await supabase.realtime.setAuth()
       if (cancelled) return
       channel = supabase
-        .channel(`chat-live:user:${userId}`)
+        // a topic per mount: the client hands back a channel of the same topic that is still leaving, and that one is never joined again (the chat panel mounts anew after each closing)
+        .channel(`chat-live:user:${userId}:${++mounts}`)
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, () => { callback.current() })
         .on('system', {}, (payload: { extension?: unknown; status?: unknown }) => {
           if (payload?.extension === 'postgres_changes' && payload.status === 'ok') callback.current()

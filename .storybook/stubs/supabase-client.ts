@@ -82,6 +82,8 @@ export function createClient() {
   return {
     channel: (..._args: unknown[]) => channel(),
     removeChannel: async (..._args: unknown[]): Promise<void> => undefined,
+    // Task 1236 — `useChatLive` sets the token before it makes its channel
+    realtime: { setAuth: async (..._args: unknown[]): Promise<void> => undefined },
     from: (table?: unknown) => queryBuilder(typeof table === 'string' ? (seededRows.get(table) ?? null) : null),
     rpc: (..._args: unknown[]) => queryBuilder(),
     auth,

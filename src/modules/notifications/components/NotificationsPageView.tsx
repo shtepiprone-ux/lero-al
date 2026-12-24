@@ -31,6 +31,8 @@ export interface NotificationsPageViewProps {
   selected: Notification | null
   /** The `selected` row's link names a listing that no longer exists (Task 1108): the pane says so instead of offering "Open". */
   selectedLinkGone?: boolean
+  /** The server's time (ISO): the row and the pane count the age from it, in the server's markup and in the browser alike (Task 1237 R1-4). */
+  now: string
 }
 
 /** `/<locale>/notifications` with an optional page and selected id */
@@ -39,7 +41,7 @@ function pageHref(locale: string, page: number, id?: string): string {
   return `/${locale}/notifications${query ? `?${query}` : ''}`
 }
 
-function NotificationRow({ notification, page, active }: { notification: Notification; page: number; active: boolean }) {
+function NotificationRow({ notification, page, active, now }: { notification: Notification; page: number; active: boolean; now: string }) {
   const t = useTranslations('notifications')
   const tl = useTranslations('listing')
   const locale = useLocale()
@@ -75,7 +77,7 @@ function NotificationRow({ notification, page, active }: { notification: Notific
             {body}
           </Text>
           <Text fz="micro" c="color-mix(in oklab, var(--muted-foreground) 60%, transparent)" mt="tight">
-            {notificationAge(notification.created_at, locale)}
+            {notificationAge(notification.created_at, locale, now)}
           </Text>
         </Box>
         {!notification.is_read && (
@@ -95,7 +97,7 @@ function NotificationRow({ notification, page, active }: { notification: Notific
 }
 
 /** The reading pane: the chosen notification in full. Showing an unread one marks it read, once, and refreshes the page so the list and the bell follow. */
-function NotificationPane({ notification, linkGone }: { notification: Notification; linkGone: boolean }) {
+function NotificationPane({ notification, linkGone, now }: { notification: Notification; linkGone: boolean; now: string }) {
   const t = useTranslations('notifications')
   const tl = useTranslations('listing')
   const locale = useLocale()
@@ -115,7 +117,7 @@ function NotificationPane({ notification, linkGone }: { notification: Notificati
   return (
     <Stack gap="sm" data-testid="notification-pane">
       <Title order={2} size="h4" fz={TITLE_FZ.h4} style={{ overflowWrap: 'break-word' }}>{title}</Title>
-      <Text size="xs" c="dimmed">{notificationAge(notification.created_at, locale)}</Text>
+      <Text size="xs" c="dimmed">{notificationAge(notification.created_at, locale, now)}</Text>
       <Text size="sm" style={{ overflowWrap: 'break-word' }}>{body}</Text>
       {linkGone ? (
         <Text size="sm" c="dimmed">{t('page_listing_removed')}</Text>
@@ -128,7 +130,7 @@ function NotificationPane({ notification, linkGone }: { notification: Notificati
   )
 }
 
-export function NotificationsPageView({ failed, notifications, total, page, perPage, idGiven, selected, selectedLinkGone = false }: NotificationsPageViewProps) {
+export function NotificationsPageView({ failed, notifications, total, page, perPage, idGiven, selected, selectedLinkGone = false, now }: NotificationsPageViewProps) {
   const t = useTranslations('notifications')
   const tc = useTranslations('common')
   const locale = useLocale()
@@ -145,7 +147,7 @@ export function NotificationsPageView({ failed, notifications, total, page, perP
         {notifications.map((notification, i) => (
           <Box key={notification.id}>
             {i > 0 && <Divider />}
-            <NotificationRow notification={notification} page={page} active={selected?.id === notification.id} />
+            <NotificationRow notification={notification} page={page} active={selected?.id === notification.id} now={now} />
           </Box>
         ))}
       </Box>
@@ -166,7 +168,7 @@ export function NotificationsPageView({ failed, notifications, total, page, perP
   )
 
   const detail: ReactNode = selected
-    ? <NotificationPane notification={selected} linkGone={selectedLinkGone} />
+    ? <NotificationPane notification={selected} linkGone={selectedLinkGone} now={now} />
     : idGiven
       ? <Box data-testid="notification-pane"><MantineEmptyLoadingErrorState state="empty" title={t('page_not_found')} /></Box>
       : null

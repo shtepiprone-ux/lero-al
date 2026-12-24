@@ -1,5 +1,5 @@
 import type { useTranslations } from 'next-intl'
-import { formatDistanceToNow } from 'date-fns'
+import { formatDistance, formatDistanceToNow } from 'date-fns'
 import { enUS, it, uk, sq } from 'date-fns/locale'
 import type { Locale as DfLocale } from 'date-fns'
 import { formatCount } from '@/lib/formatters'
@@ -14,9 +14,13 @@ type ListingT = ReturnType<typeof useTranslations<'listing'>>
 
 const DF_LOCALE_MAP: Record<string, DfLocale> = { sq, en: enUS, uk, it }
 
-/** "3 hours ago" in the reader's language */
-export function notificationAge(createdAt: string, locale: string): string {
-  return formatDistanceToNow(new Date(createdAt), { addSuffix: true, locale: DF_LOCALE_MAP[locale] ?? enUS })
+/**
+ * "3 hours ago" in the reader's language. Counted from `now` when it is given: a text that the server renders and the browser hydrates must be counted from one time
+ * (Task 1237 R1-4). Without it, from the reader's clock.
+ */
+export function notificationAge(createdAt: string, locale: string, now?: string): string {
+  const options = { addSuffix: true, locale: DF_LOCALE_MAP[locale] ?? enUS }
+  return now ? formatDistance(new Date(createdAt), new Date(now), options) : formatDistanceToNow(new Date(createdAt), options)
 }
 
 /**

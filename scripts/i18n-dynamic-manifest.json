@@ -229,7 +229,7 @@
     },
     {
       "id": "notification-templates",
-      "site": "src/modules/notifications/lib/notificationText.ts:156",
+      "site": "src/modules/notifications/lib/notificationText.ts:160",
       "namespace": "notifications",
       "keys": ["support_created_title", "support_created_body", "support_resolved_title", "support_resolved_body", "support_closed_title", "support_closed_body", "saved_search_match_title", "saved_search_match_body", "price_change_title", "price_change_body", "report_resolved_title", "report_resolved_body", "report_dismissed_title", "report_dismissed_body", "company_added_active_title", "company_added_active_body", "company_added_pending_title", "company_added_pending_body", "chat_message_title", "chat_message_body"],
       "note": "Task 319 (Epic II Phase 2) — notification.template_id values (7 canonical IDs from createNotification producers #1-#5) resolved dynamically via t(`${template_id}_title`) / t(`${template_id}_body`) at render time in NotificationItem.tsx. 'saved_search_match_title' gained a {searchName} param (was static); 'saved_search_match_body' unchanged ({count})."

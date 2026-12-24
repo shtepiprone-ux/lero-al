@@ -3,7 +3,7 @@
  * Task 1237 AC4, without the letter (the owner's decision of 2026-12-24): `notifyChatMessage(messageId)`
  *  - SEC-1237-NOTICE-ALLOW: after 15 seconds it asks the database once, with the message id alone, and logs nothing when the database answers;
  *  - SEC-1237-NOTICE-DENY: it asks nothing before the 15 seconds (a person who reads the chat then gets no entry), never throws, and a database error or a thrown call ends
- *    in one log line that holds an outcome code only, no id and no text of the error.
+ *    in one log line that holds an outcome code and, for a database error, the database's error code; no id and no text of the error.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -65,12 +65,12 @@ describe('SEC-1237-NOTICE: the call of the notice', () => {
   })
 
   it.each([
-    ['a database error', () => { h.answer = async () => ({ data: null, error: { code: '42501', message: `MARKER ${MESSAGE}` } }) }, 'claim_failed'],
-    ['a call that rejects', () => { h.answer = async () => { throw new Error(`MARKER ${MESSAGE}`) } }, 'notice_failed'],
-    ['a client that cannot be made', () => { h.adminFails = true }, 'notice_failed'],
-  ])('[SEC-1237-NOTICE-DENY] %s ends in one line with a code and nothing else', async (_label, arrange, outcome) => {
+    ['a database error', () => { h.answer = async () => ({ data: null, error: { code: '42501', message: `MARKER ${MESSAGE}`, details: 'MARKER-DETAILS', hint: 'MARKER-HINT' } }) }, { outcome: 'claim_failed', code: '42501' }],
+    ['a call that rejects', () => { h.answer = async () => { throw new Error(`MARKER ${MESSAGE}`) } }, { outcome: 'notice_failed' }],
+    ['a client that cannot be made', () => { h.adminFails = true }, { outcome: 'notice_failed' }],
+  ])('[SEC-1237-NOTICE-DENY] %s ends in one line with codes and nothing else', async (_label, arrange, line) => {
     arrange()
     await expect(run()).resolves.toBeUndefined()
-    expect(logged()).toEqual([['[chat-notice]', { outcome }]])
+    expect(logged()).toStrictEqual([['[chat-notice]', line]])
   })
 })

@@ -3,10 +3,10 @@
  * `NotificationItem` and `NotificationCenter` Mantine Stories. Moved verbatim from the retired
  * `src/modules/notifications/components/NotificationItem.stories.tsx` (title `Notifications/NotificationItem`), the
  * four prose titles now resolved per toolbar locale:
- * thirteen rows cover every Task 319 producer, the three legacy `template_id = null` fallbacks, and the five
+ * fourteen rows cover every Task 319 producer, the three legacy `template_id = null` fallbacks, the five
  * Task 880 producers (inquiry, inquiry-email-failed, report filed, report resolved/dismissed for the OWNER —
- * distinct from the pre-existing reporter-facing report_resolved/report_dismissed rows above). Plain
- * data — no Supabase, no wall-clock (frozen `NOW`).
+ * distinct from the pre-existing reporter-facing report_resolved/report_dismissed rows above) and the chat
+ * message of Task 1237. Plain data — no Supabase, no wall-clock (frozen `NOW`).
  */
 import type { Notification } from '@/types/database'
 import { storyT } from '../_storyI18n'
@@ -14,6 +14,8 @@ import { storyT } from '../_storyI18n'
 // Frozen "now" (no Date.now()/new Date() wall-clock in fixtures per Storybook governance §14,
 // Task 697, D24) — a cross-day capture must render byte-identical PNGs.
 const NOW = '2026-07-30T00:00:00.000Z'
+/** The time the notifications page's Stories pass as the server's `now` (Task 1237 R1-4): three hours after the rows. */
+export const PAGE_NOW = '2026-07-30T03:00:00.000Z'
 
 function n(partial: Partial<Notification> & Pick<Notification, 'id' | 'type' | 'title' | 'body'>): Notification {
   return {

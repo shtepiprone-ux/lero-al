@@ -5,7 +5,7 @@ import { brand } from '@/design-system/brand'
 import { formatPrice } from '@/lib/formatters'
 import { createAnonClient } from '@/lib/supabase/anon'
 import { sniffImageType } from '@/lib/uploads/imageSniff'
-import { isBrandImageUrl, isTrustedImageUrl } from '@/lib/uploads/imageUrl'
+import { isBrandImageUrl, isCloudImageUrl, isTrustedImageUrl } from '@/lib/uploads/imageUrl'
 import { SITE_LOCALES } from '@/modules/admin/lib/settingKeys'
 import { getSetting } from '@/modules/admin/lib/settings'
 import { isListingOpenableByAddress } from '@/modules/listings/lib/visibility'
@@ -78,6 +78,17 @@ async function coverAsJpeg(bytes: ArrayBuffer | null): Promise<ArrayBuffer | nul
   }
 }
 
+/** Task 1250 (R1-1): the logo, a WebP one too (design change 1), handed over as a PNG at most 96px high, never enlarged; bytes `sharp` cannot decode give the name of the site, never an error */
+async function logoAsPng(bytes: ArrayBuffer | null): Promise<ArrayBuffer | null> {
+  if (!bytes) return null
+  try {
+    const png = await sharp(Buffer.from(bytes)).resize(null, 96, { withoutEnlargement: true }).png().toBuffer()
+    return new Uint8Array(png).buffer
+  } catch {
+    return null
+  }
+}
+
 /** the renderer takes the bytes of a picture as `src` (S4); the element's type says a string */
 const asSrc = (bytes: ArrayBuffer) => bytes as unknown as string
 
@@ -96,8 +107,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ loca
   const images = Array.isArray(row.images) ? row.images : []
   const cover = images.find((image) => image.is_cover) ?? [...images].sort((a, b) => a.order - b.order)[0]
   const coverUrl = cover && isTrustedImageUrl(cover.url) ? toOgImageUrl(cover.url) : null
-  // the logo of the settings (a failed read gives '': the card shows the name of the site); only an image of the brand, one of Cloudinary at the height the card draws it
-  const logoPromise = getSetting('logo_url', '').then((value) => fetchPicture(isBrandImageUrl(value) ? value.replace('/upload/', '/upload/h_96,f_png/') : null))
+  // the logo of the settings (a failed read gives '': the card shows the name of the site); only an image of the brand, and only one of Cloudinary through its transform (R1-2)
+  const logoPromise = getSetting('logo_url', '')
+    .then((value) => fetchPicture(isBrandImageUrl(value) ? (isCloudImageUrl(value) ? value.replace('/upload/', '/upload/h_96,f_png/') : value) : null))
+    .then(logoAsPng)
   const [t, coverBytes, logoBytes] = await Promise.all([getTranslations({ locale, namespace: 'listing' }), fetchPicture(coverUrl).then(coverAsJpeg), logoPromise])
 
   const place = Array.isArray(row.location) ? row.location[0] : row.location

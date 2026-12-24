@@ -108,6 +108,12 @@ describe('Task 1233 AC1, AC2 — siteOgImageTag', () => {
     expect(toOgImageUrl(raw)).toBe(raw)
     expect(siteOgImageTag(raw, SITE, 'The title')).toEqual({ url: raw, alt: 'The title' })
   })
+
+  it('[Task 1250 R1-2] a brand file of the media host whose path holds /upload/ is kept as saved, with no size and no type', () => {
+    vi.stubEnv('NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME', 'lero')
+    const raw = 'https://media.lero.al/general-media/upload/og.png'
+    expect(siteOgImageTag(raw, SITE, 'The title')).toEqual({ url: raw, alt: 'The title' })
+  })
 })
 
 describe('Task 1224 AC1 — siteMetadata', () => {

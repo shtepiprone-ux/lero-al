@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { SITE_LOCALES } from '@/modules/admin/lib/settingKeys'
-import { isBrandImageUrl } from '@/lib/uploads/imageUrl'
+import { isBrandImageUrl, isCloudImageUrl } from '@/lib/uploads/imageUrl'
 
 // Task 1200 Revision 3 (R3-1): the title, description and icons of the site's pages, moved unchanged out of `(site)/layout.tsx` so that `(site)/layout.tsx` (a read that falls back
 // to these defaults, as on `main`) and `guest/layout.tsx` (a read that throws, so ISR keeps the last good page) build them from one place. A layout file may export only the names
@@ -56,7 +56,7 @@ export function siteOgImage(value: string | undefined, siteUrl: string): string 
 export function siteOgImageTag(value: string | undefined, siteUrl: string, alt: string): { url: string; alt: string; width?: number; height?: number; type?: string } {
   const url = siteOgImage(value, siteUrl)
   if (url === `${siteUrl}/og-default.png`) return { url, ...OG_IMAGE_SIZE, type: 'image/png', alt }
-  if (isBrandImageUrl(url)) {
+  if (isCloudImageUrl(url)) {
     const transformed = toOgImageUrl(url)
     if (transformed !== url) return { url: transformed, ...OG_IMAGE_SIZE, type: 'image/jpeg', alt }
   }

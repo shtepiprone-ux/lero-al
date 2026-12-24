@@ -262,7 +262,7 @@ function buildInitialForm(row: SiteFooter | null): FormState {
   return {
     // no field: the logo and the site name of the settings are the one source (owner, 2026-12-23); the stored text goes back unchanged, so a save does not erase it
     brand_title:          row?.brand_title          ?? '',
-    tagline:             row?.tagline              ?? '',
+    tagline:              row?.tagline              ?? '',
     nav_section_title:    row?.nav_section_title    ?? '',
     nav_links:            row?.nav_links            ?? [],
     info_section_title:   row?.info_section_title   ?? '',

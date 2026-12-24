@@ -349,6 +349,41 @@ describe('Task 1224 AC3 — the pictures are fetched only from checked addresses
     expect(shown).not.toContain('Lero.al')
   })
 
+  it('[Task 1250 R1-1] a WebP logo of the brand folder reaches the renderer as a PNG, at most 96px high and never enlarged', async () => {
+    const logo = 'https://media.lero.al/general-media/logotype/logo.webp'
+    db.result = { data: listing({ images: [] }), error: null }
+    settings.values = { logo_url: logo }
+    for (const [height, drawn] of [[200, 96], [40, 40]]) {
+      const webp = new Uint8Array(await sharp({ create: { width: height * 2, height, channels: 4, background: { r: 136, g: 136, b: 136, alpha: 0.5 } } }).webp().toBuffer())
+      og.calls.length = 0
+      fetchPlan = { [logo]: () => new Response(webp, { status: 200 }) }
+      const { images } = await draw('en')
+      expect(images, `${height}px`).toHaveLength(1)
+      const meta = await sharp(Buffer.from(images[0].props.src as ArrayBuffer)).metadata()
+      expect({ format: meta.format, width: meta.width, height: meta.height, hasAlpha: meta.hasAlpha }, `${height}px`).toEqual({ format: 'png', width: drawn * 2, height: drawn, hasAlpha: true })
+    }
+  })
+
+  it('[Task 1250 R1-1] a logo that begins like a WebP and cannot be decoded gives the name of the site, never an empty badge', async () => {
+    const logo = 'https://media.lero.al/general-media/logotype/logo.webp'
+    db.result = { data: listing({ images: [] }), error: null }
+    settings.values = { logo_url: logo }
+    fetchPlan = { [logo]: () => new Response(Uint8Array.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]), { status: 200 }) }
+    const { response, images, texts: shown } = await draw('en')
+    expect(response.status).toBe(200)
+    expect(fetchedUrls()).toEqual([logo])
+    expect(images).toHaveLength(0)
+    expect(shown).toContain('Lero.al')
+  })
+
+  it('[Task 1250 R1-2] a brand file of the media host whose path holds /upload/ is fetched as saved, with no Cloudinary transform', async () => {
+    const logo = 'https://media.lero.al/general-media/upload/logo.png'
+    db.result = { data: listing({ images: [] }), error: null }
+    settings.values = { logo_url: logo }
+    await draw('en')
+    expect(fetchedUrls()).toEqual([logo])
+  })
+
   it.each([
     'https://evil.example/x.png',
     'http://media.lero.al/0b6f5c8e-1c2d-4e3f-8a9b-0c1d2e3f4a5b/listings/1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d/full.webp',

@@ -67,7 +67,7 @@ export function isBrandImageUrl(raw: unknown, cloudName: string | undefined = pr
 }
 
 /** an image of the account's own Cloudinary: https on `res.cloudinary.com`, no credentials or port, inside the project's cloud */
-function isCloudImageUrl(raw: unknown, cloudName: string | undefined): boolean {
+export function isCloudImageUrl(raw: unknown, cloudName: string | undefined = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME): boolean {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 2048) return false
   let url: URL
   try {

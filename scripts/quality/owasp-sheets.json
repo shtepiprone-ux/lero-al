@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "43afc3e61edbd454d7ac72597a95602bd13d16f0",
- "fetchedOn": "2026-12-23T06:32:06.712Z",
+ "commit": "9d8f599922e74313fc19a58dfac6387a8e9bbe9b",
+ "fetchedOn": "2026-12-24T06:05:51.301Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -477,7 +477,7 @@
    "name": "LDAP_Injection_Prevention",
    "file": "LDAP_Injection_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/LDAP_Injection_Prevention_Cheat_Sheet.html",
-   "sha": "f7c03deca33c61558ad9a0be9ee8d56e890b77d5",
+   "sha": "1a6f141a1d4a3dade7b0911777bdc59d383b5670",
    "title": "LDAP Injection Prevention Cheat Sheet"
   },
   {

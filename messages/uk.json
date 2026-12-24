@@ -2144,7 +2144,9 @@
     "listing_report_resolved_owner_title": "Скаргу на ваше оголошення вирішено: {listingName}",
     "listing_report_resolved_owner_body": "Скаргу на це оголошення розглянуто і вирішено нашою командою.",
     "listing_report_dismissed_owner_title": "Скаргу на ваше оголошення відхилено: {listingName}",
-    "listing_report_dismissed_owner_body": "Скаргу на це оголошення розглянуто і відхилено нашою командою."
+    "listing_report_dismissed_owner_body": "Скаргу на це оголошення розглянуто і відхилено нашою командою.",
+    "chat_message_title": "Нове повідомлення в чаті: {listingName}",
+    "chat_message_body": "Відкрийте чат, щоб прочитати й відповісти."
   },
   "saved_search": {
     "save_action": "Зберегти пошук",

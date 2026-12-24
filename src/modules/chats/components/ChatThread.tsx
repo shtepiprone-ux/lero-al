@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { useIsomorphicEffect } from '@mantine/hooks'
+import { useDocumentVisibility, useIsomorphicEffect } from '@mantine/hooks'
 import { toast } from '@/lib/toast'
 import { createClient } from '@/lib/supabase/client'
 import { archiveChat, blockChat, markChatRead, markChatUnread, unarchiveChat, unblockChat } from '../actions/chatState'
@@ -101,11 +101,16 @@ export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, sta
     firstShownRef.current = firstShownId
   }, [firstShownId])
 
+  // A hidden tab shows nothing (a background tab, a minimized window, a locked screen): the chat left open there is neither read nor held, so what arrives is counted and announced
+  // (owner, 2026-12-24). The hook only runs the two effects below again: it answers "visible" on the first render, so they read the document itself.
+  const visibility = useDocumentVisibility()
+
   // The key of a mark is the time of the newest message the chat's row knows: it comes with `unread` from one query, while the messages are read after it and may already hold a newer one.
   // Opening an unread chat reads it (O1234-10: the dot goes when the chat is opened), and so does a message that arrives in it while it is shown; a mark "unread" made on another device
   // stays (owner, 2026-12-22). A failed mark leaves the dot and the next message tries again.
   const lastAt = chat.lastMessageAt
   useEffect(() => {
+    if (document.visibilityState !== 'visible') return
     const key = `${chat.id}:${lastAt}`
     if (markedFor.current === key) return
     markedFor.current = key
@@ -119,18 +124,18 @@ export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, sta
         changedRef.current()
       } else failed()
     }, failed)
-  }, [chat.id, chat.unread, lastAt])
+  }, [chat.id, chat.unread, lastAt, visibility])
 
-  // While the chat is on the screen the header does not count its new messages; when it is left, the count is asked again.
+  // While the chat is on the screen the header does not count its new messages; when it is left, or its tab is hidden, the count is asked again.
   useEffect(() => {
     // a draft is no chat yet: there is nothing to hold, and leaving it changes no count
-    if (startsFor) return
+    if (startsFor || document.visibilityState !== 'visible') return
     const release = holdOpenChat(chat.id)
     return () => {
       release()
       dispatchChatsChanged()
     }
-  }, [chat.id, startsFor])
+  }, [chat.id, startsFor, visibility])
 
   async function send() {
     const body = draft.trim()

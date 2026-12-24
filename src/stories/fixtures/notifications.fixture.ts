@@ -188,6 +188,17 @@ export function notificationRows(locale: string): Notification[] {
       link: '/sq/listings',
       is_read: true,
     }),
+    // Task 1237 producer — chat_message_notice, a new message in a chat (template_id, {listingName})
+    n({
+      id: '15',
+      type: 'new_message',
+      title: 'Mesazh i ri në bisedë: Apartament 2+1 me ballkon, Tiranë',
+      body: "Hapni bisedën për ta lexuar dhe për t'u përgjigjur.",
+      template_id: 'chat_message',
+      template_params: { listingName: 'Apartament 2+1 me ballkon, Tiranë' },
+      link: '/messages?chat=33333333-3333-4333-8333-333333333333',
+      is_read: true,
+    }),
   ]
 }
 

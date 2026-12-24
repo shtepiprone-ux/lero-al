@@ -2144,7 +2144,9 @@
     "listing_report_resolved_owner_title": "Raporti për njoftimin tuaj u zgjidh: {listingName}",
     "listing_report_resolved_owner_body": "Raporti për këtë njoftim është shqyrtuar dhe zgjidhur nga ekipi ynë.",
     "listing_report_dismissed_owner_title": "Raporti për njoftimin tuaj u hodh poshtë: {listingName}",
-    "listing_report_dismissed_owner_body": "Raporti për këtë njoftim është shqyrtuar dhe hedhur poshtë nga ekipi ynë."
+    "listing_report_dismissed_owner_body": "Raporti për këtë njoftim është shqyrtuar dhe hedhur poshtë nga ekipi ynë.",
+    "chat_message_title": "Mesazh i ri në bisedë: {listingName}",
+    "chat_message_body": "Hapni bisedën për ta lexuar dhe për t'u përgjigjur."
   },
   "saved_search": {
     "save_action": "Ruaj kërkimin",

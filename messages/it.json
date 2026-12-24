@@ -2144,7 +2144,9 @@
     "listing_report_resolved_owner_title": "La segnalazione sul tuo annuncio è stata risolta: {listingName}",
     "listing_report_resolved_owner_body": "La segnalazione su questo annuncio è stata esaminata e risolta dal nostro team.",
     "listing_report_dismissed_owner_title": "La segnalazione sul tuo annuncio è stata respinta: {listingName}",
-    "listing_report_dismissed_owner_body": "La segnalazione su questo annuncio è stata esaminata e respinta dal nostro team."
+    "listing_report_dismissed_owner_body": "La segnalazione su questo annuncio è stata esaminata e respinta dal nostro team.",
+    "chat_message_title": "Nuovo messaggio in chat: {listingName}",
+    "chat_message_body": "Apri la chat per leggerlo e rispondere."
   },
   "saved_search": {
     "save_action": "Salva ricerca",

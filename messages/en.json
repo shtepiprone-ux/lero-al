@@ -2144,7 +2144,9 @@
     "listing_report_resolved_owner_title": "The report on your listing has been resolved: {listingName}",
     "listing_report_resolved_owner_body": "The report on this listing has been reviewed and resolved by our team.",
     "listing_report_dismissed_owner_title": "The report on your listing has been dismissed: {listingName}",
-    "listing_report_dismissed_owner_body": "The report on this listing has been reviewed and dismissed by our team."
+    "listing_report_dismissed_owner_body": "The report on this listing has been reviewed and dismissed by our team.",
+    "chat_message_title": "New message in chat: {listingName}",
+    "chat_message_body": "Open the chat to read it and reply."
   },
   "saved_search": {
     "save_action": "Save search",

@@ -69,6 +69,18 @@ const h = vi.hoisted(() => {
   return { state, client }
 })
 
+/** the notice of the other side (Task 1237): `after` of Next.js only keeps the callback here, so a case runs it as the server does after the answer */
+const notice = vi.hoisted(() => ({ later: [] as (() => unknown)[], notified: [] as unknown[][] }))
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (task: () => unknown) => { notice.later.push(task) },
+}))
+vi.mock('@/modules/chats/lib/notifyChatMessage', () => ({
+  notifyChatMessage: async (...args: unknown[]) => {
+    notice.notified.push(args)
+  },
+}))
+
 vi.mock('@/lib/auth/requireViewer', () => ({ requireViewer: async () => { h.state.viewerCalls += 1; return h.state.viewer } }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => { h.state.created += 1; return h.client } }))
 // the service role only counts an attempt: the double has no `from`, so no table of a chat is reachable with it, and any other function throws
@@ -149,6 +161,7 @@ beforeEach(() => {
   h.state.failPreview = false
   h.state.failDelete = false
   h.state.rows = {}
+  Object.assign(notice, { later: [], notified: [] })
   logs = (['log', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}))
 })
 afterEach(() => {
@@ -506,6 +519,51 @@ describe('SEC-1234-FILE-ALLOW', () => {
     const res = await call(CHAT, form(png(4 * MIB)))
     expect(res.status).toBe(200)
     expect(h.state.puts).toHaveLength(1)
+  })
+})
+
+// Task 1237 AC5: a stored file asks for one notice of the other side, after the answer; a refused upload never does
+describe('SEC-1237-SEND: the send of a file', () => {
+  const LISTING = '22222222-2222-4222-8222-222222222222'
+  const open = { data: { user_id: '99999999-9999-4999-8999-999999999999', status: 'active' }, error: null }
+  const first = () => POST(new NextRequest(`http://localhost/api/chats/new/files?listing=${LISTING}`, { method: 'POST', body: form(png()), headers: SAME_ORIGIN }), { params: Promise.resolve({ chatId: 'new' }) })
+  const runLater = () => Promise.all(notice.later.map((task) => task()))
+
+  it('[SEC-1237-SEND-ALLOW] a file of a chat that is there asks once, after the answer, with the new message id', async () => {
+    expect((await call(CHAT, form(png()))).status).toBe(200)
+    expect([notice.later.length, notice.notified], 'the upload does not wait for the notice').toEqual([1, []])
+    await runLater()
+    expect(notice.notified).toEqual([[MESSAGE]])
+  })
+
+  it('[SEC-1237-SEND-ALLOW] the first file of a chat asks once, with the id the database answered', async () => {
+    h.state.rows = { listings: open }
+    expect((await first()).status).toBe(200)
+    expect(h.state.calls.some((entry) => 'rpc' in entry && entry.rpc === 'chat_start_file')).toBe(true)
+    await runLater()
+    expect(notice.notified).toEqual([[MESSAGE]])
+  })
+
+  it.each([
+    ['an anonymous caller', () => { h.state.viewer = { ok: false, reason: 'unauthenticated' } }, 401],
+    ['a chat that is not writable', () => { h.state.writable = { data: false, error: null } }, 404],
+    ['an attempt over the limit', () => { h.state.limit = { data: false, error: null } }, 429],
+    ['a failed upload', () => { h.state.failPut = true }, 500],
+    ['a refused row', () => { h.state.sendFile = { data: null, error: { code: 'P0001', message: 'chat_rate_limited' } } }, 429],
+    ['an answer that is not an id', () => { h.state.sendFile = { data: null, error: null } }, 500],
+  ])('[SEC-1237-SEND-DENY] %s asks for no notice', async (_label, arrange, status) => {
+    arrange()
+    expect((await call(CHAT, form(png()))).status).toBe(status)
+    await runLater()
+    expect(notice.notified).toEqual([])
+  })
+
+  it('[SEC-1237-SEND-DENY] a refused first file asks for no notice', async () => {
+    h.state.rows = { listings: open }
+    h.state.sendFile = { data: null, error: { code: 'P0001', message: 'chat_listing_closed' } }
+    expect((await first()).status).toBe(404)
+    await runLater()
+    expect(notice.notified).toEqual([])
   })
 })
 

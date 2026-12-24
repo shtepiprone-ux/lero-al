@@ -50,7 +50,8 @@ function resolveTitleParams(templateId: string, params: Record<string, unknown>)
     case 'listing_inquiry_email_failed':
     case 'listing_report_filed':
     case 'listing_report_resolved_owner':
-    case 'listing_report_dismissed_owner': {
+    case 'listing_report_dismissed_owner':
+    case 'chat_message': {
       const listingName = typeof params.listingName === 'string' && params.listingName
         ? params.listingName
         : typeof params.listingId === 'string' ? params.listingId : ''

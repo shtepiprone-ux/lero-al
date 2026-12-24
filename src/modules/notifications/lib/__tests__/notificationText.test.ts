@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { createTranslator } from 'next-intl'
+import { notificationHref } from '../notificationHref'
 import { resolveNotificationText } from '../notificationText'
 import type { Notification } from '@/types/database'
 
@@ -94,6 +95,36 @@ describe('resolveNotificationText — Task 880 producers', () => {
       template_params: { listingName: 'Квартира 2+1 Тирана', senderName: 'Арбен' },
     }))
     expect(body).toBe('stub-stored-body')
+  })
+})
+
+// Task 1237 AC3: the entry of a new chat message holds the listing's title and the link of the chat, and nothing of the message
+describe('resolveNotificationText — the new chat message (Task 1237)', () => {
+  const HOSTILE = '<img src=x onerror=alert(1)> {count} flat'
+  const row = (title: string) => make({
+    type: 'new_message',
+    template_id: 'chat_message',
+    template_params: { listingName: title },
+    title: 'stub-stored-title',
+    body: 'stub-stored-body',
+    link: '/messages?chat=33333333-3333-4333-8333-333333333333',
+  })
+
+  it.each([
+    ['sq', 'Mesazh i ri në bisedë: Apartament 2+1', "Hapni bisedën për ta lexuar dhe për t'u përgjigjur."],
+    ['en', 'New message in chat: Apartament 2+1', 'Open the chat to read it and reply.'],
+    ['uk', 'Нове повідомлення в чаті: Apartament 2+1', 'Відкрийте чат, щоб прочитати й відповісти.'],
+    ['it', 'Nuovo messaggio in chat: Apartament 2+1', 'Apri la chat per leggerlo e rispondere.'],
+  ])('%s: the title and the body of the entry in the reader\'s language', (locale, title, body) => {
+    expect(resolve(locale, row('Apartament 2+1'))).toEqual({ title, body })
+  })
+
+  it('a title of a stranger stays text: its markup and braces are kept as written, not read as a message pattern', () => {
+    expect(resolve('en', row(HOSTILE)).title).toBe(`New message in chat: ${HOSTILE}`)
+  })
+
+  it.each(['sq', 'en', 'uk', 'it'])('%s: the link opens the chat in the reader\'s language', (locale) => {
+    expect(notificationHref(row('a').link, locale)).toBe(`/${locale}/messages?chat=33333333-3333-4333-8333-333333333333`)
   })
 })
 

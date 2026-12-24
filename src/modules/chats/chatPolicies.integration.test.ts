@@ -18,7 +18,10 @@
  *    channel gets nothing and a person's own session cannot send there; 1235-READ-SIGNAL-NONE: a mark "unread", an archive and a write of the same read time send nothing;
  *  - SEC-1242-PREVIEW-SIDE-ALLOW (Task 1242 R1-2, after `*_task1242.sql`): each side of a chat reads the stored card of its message; SEC-1242-PREVIEW-OTHER-DENY: a stranger, an
  *    anonymous client and a blocked account read none; SEC-1242-PREVIEW-WRITE-DENY: no session writes one, the service role only inserts and the checks refuse a card out of bounds;
- *    1242-PREVIEW-GOES-WITH-MESSAGE: the card is removed with its chat's message.
+ *    1242-PREVIEW-GOES-WITH-MESSAGE: the card is removed with its chat's message;
+ *  - SEC-1237-NOTICE-ONCE-ALLOW (Task 1237, after `*_task1237.sql`): the first unread message gives the other side one bell entry, opening the chat marks it read and the next message gives a
+ *    new one; SEC-1237-NOTICE-REPEAT-DENY: no second entry until then, also for two calls at once, and none for a message already read; SEC-1237-NOTICE-CALL-DENY: no session and no anonymous
+ *    client runs `chat_message_notice` or writes `notified_at`; SEC-1237-NOTICE-OTHER-DENY: one side opening the chat leaves the other side's entry unread.
  * Run: SECURITY_TEST_TARGET=development SECURITY_TEST_PROJECT_REF=<ref> npm run test:security-integration -- src/modules/chats/chatPolicies.integration.test.ts
  */
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -36,6 +39,8 @@ let spammer: SyntheticUser
 let filer: SyntheticUser
 /** the visitor of the card cases, so their messages do not count against the other visitor's limit of a minute */
 let linker: SyntheticUser
+/** the visitor of the notice cases */
+let noticed: SyntheticUser
 const chatIds: string[] = []
 
 beforeAll(async () => {
@@ -47,13 +52,14 @@ beforeAll(async () => {
   spammer = await run.makeUser('chat-spammer', { role: 'user' })
   filer = await run.makeUser('chat-filer', { role: 'user' })
   linker = await run.makeUser('chat-linker', { role: 'user' })
+  noticed = await run.makeUser('chat-noticed', { role: 'user' })
 }, 120_000)
 
 afterAll(async () => {
   // the chats of the run (their listing and people were set to null by the clean-up, or will be), then the limiter rows of the run's people, then the run itself
   const removed = await run.admin.from('chats').delete().like('listing_title', `${escapeLike(run.RUN)}%`)
   expect(removed.error, 'the chats of the run are removed').toBeNull()
-  const ids = [owner, visitor, stranger, blockable, spammer, filer, linker].filter(Boolean).map((user) => user.id)
+  const ids = [owner, visitor, stranger, blockable, spammer, filer, linker, noticed].filter(Boolean).map((user) => user.id)
   await run.admin.from('rate_limit_hits').delete().in('subject', ids)
   const left = await run.admin.from('chats').select('id', { count: 'exact', head: true }).like('listing_title', `${escapeLike(run.RUN)}%`)
   expect(left.count, 'no chat of the run is left').toBe(0)
@@ -612,4 +618,99 @@ it('[1242-PREVIEW-GOES-WITH-MESSAGE] the card is removed with the message it bel
   expect((await run.admin.from('chats').delete().eq('id', chat)).error).toBeNull()
   const gone = await run.admin.from('chat_link_previews').select('message_id', { count: 'exact', head: true }).eq('message_id', messageId)
   expect(gone.count, 'the card went with its message').toBe(0)
+}, 60_000)
+
+/** a chat of the notice cases and the id of its first message */
+async function seedNotice(tag: string) {
+  const { chat } = await seed(tag, { visitor: noticed })
+  const first = await run.admin.from('chat_messages').select('id, created_at').eq('chat_id', chat).single()
+  expect(first.error, `${tag}: the first message`).toBeNull()
+  const message = first.data as { id: string; created_at: string }
+  return { chat, first: message.id, at: message.created_at }
+}
+/** the call of `notifyChatMessage`: the server's own role, the message id alone */
+async function notice(messageId: string) {
+  const result = await run.admin.rpc('chat_message_notice', { p_message: messageId })
+  expect(result.error, 'the server calls the notice').toBeNull()
+  return result.data as boolean
+}
+/** one person's bell entries of one chat, read back by the service role */
+async function entries(user: SyntheticUser, chat: string) {
+  const result = await run.admin.from('notifications').select('type, title, body, link, template_id, template_params, is_read').eq('user_id', user.id).eq('link', `/messages?chat=${chat}`)
+  expect(result.error).toBeNull()
+  return (result.data ?? []) as Record<string, unknown>[]
+}
+/** the person opens the chat: the two writes of `markChatRead`, with their own session */
+async function openChat(user: SyntheticUser, chat: string) {
+  const newest = await user.client.from('chat_messages').select('created_at').eq('chat_id', chat).order('created_at', { ascending: false }).limit(1).single()
+  expect(newest.error).toBeNull()
+  const made = await user.client.from('chat_reads').upsert({ chat_id: chat, user_id: user.id }, { onConflict: 'chat_id,user_id', ignoreDuplicates: true })
+  expect(made.error).toBeNull()
+  const read = await user.client.from('chat_reads').update({ last_read_at: (newest.data as { created_at: string }).created_at, marked_unread: false }).eq('chat_id', chat).eq('user_id', user.id).select('chat_id')
+  expect(read.data, 'the chat is marked read').toHaveLength(1)
+}
+const sent = async (user: SyntheticUser, chat: string, body: string) => {
+  const result = await say(user, chat, `${run.RUN} ${body}`)
+  expect(result.error, body).toBeNull()
+  return (result.data as { id: string }).id
+}
+
+it('[SEC-1237-NOTICE-ONCE-ALLOW] the first unread message gives the other side one entry; opening the chat marks it read and the next message gives a new one', async () => {
+  const { chat, first, at } = await seedNotice('notice-once')
+  expect(await notice(first)).toBe(true)
+  expect(await entries(owner, chat)).toEqual([{
+    type: 'new_message', title: `Mesazh i ri në bisedë: ${run.RUN} notice-once`, body: "Hapni bisedën për ta lexuar dhe për t'u përgjigjur.",
+    link: `/messages?chat=${chat}`, template_id: 'chat_message', template_params: { listingName: `${run.RUN} notice-once` }, is_read: false,
+  }])
+  expect(await entries(noticed, chat), 'the sender gets none').toEqual([])
+  const row = await run.admin.from('chat_reads').select('notified_at, last_read_at').eq('chat_id', chat).eq('user_id', owner.id).single()
+  expect(row.data, 'the told message is recorded and nothing is read').toEqual({ notified_at: at, last_read_at: null })
+
+  await openChat(owner, chat)
+  expect((await entries(owner, chat)).map((entry) => entry.is_read), 'the entry is read').toEqual([true])
+  expect(await notice(await sent(noticed, chat, 'after the read'))).toBe(true)
+  expect((await entries(owner, chat)).map((entry) => entry.is_read).sort()).toEqual([false, true])
+}, 90_000)
+
+it('[SEC-1237-NOTICE-REPEAT-DENY] no second entry before the chat is opened, also for two calls at once, and none for a message already read', async () => {
+  const { chat, first } = await seedNotice('notice-repeat')
+  expect(await notice(first)).toBe(true)
+  expect(await notice(await sent(noticed, chat, 'second'))).toBe(false)
+  expect(await notice(first), 'the same message again').toBe(false)
+  expect(await entries(owner, chat)).toHaveLength(1)
+
+  const pair = await seedNotice('notice-pair')
+  const next = await sent(noticed, pair.chat, 'second of the pair')
+  const answers = await Promise.all([notice(pair.first), notice(next)])
+  expect(answers.sort(), 'one of two calls at once writes').toEqual([false, true])
+  expect(await entries(owner, pair.chat)).toHaveLength(1)
+
+  const seen = await seedNotice('notice-seen')
+  await openChat(owner, seen.chat)
+  expect(await notice(seen.first), 'read before the notice').toBe(false)
+  expect(await entries(owner, seen.chat)).toEqual([])
+  expect(await notice(crypto.randomUUID()), 'no such message').toBe(false)
+}, 90_000)
+
+it('[SEC-1237-NOTICE-CALL-DENY] no session and no anonymous client runs the notice or writes the told time', async () => {
+  const { chat, first } = await seedNotice('notice-call')
+  for (const [label, client] of [['the sender', noticed.client], ['the other side', owner.client], ['a stranger', stranger.client], ['an anonymous client', run.anonymousClient()]] as const) {
+    expect((await client.rpc('chat_message_notice', { p_message: first })).error?.code, `${label} may not execute it`).toBe('42501')
+  }
+  expect(await entries(owner, chat), 'none of them wrote an entry').toEqual([])
+  const inserted = await owner.client.from('chat_reads').insert({ chat_id: chat, user_id: owner.id, notified_at: new Date().toISOString() })
+  expect(inserted.error?.code, 'no insert of the told time').toBe('42501')
+  expect((await owner.client.from('chat_reads').insert({ chat_id: chat, user_id: owner.id })).error, 'the person has their own read row').toBeNull()
+  const changed = await owner.client.from('chat_reads').update({ notified_at: new Date().toISOString() }).eq('chat_id', chat).eq('user_id', owner.id)
+  expect(changed.error?.code, 'no update of the told time').toBe('42501')
+  expect(await notice(first), 'the server writes it').toBe(true)
+}, 60_000)
+
+it('[SEC-1237-NOTICE-OTHER-DENY] one side opening the chat leaves the other side\'s entry unread', async () => {
+  const { chat, first } = await seedNotice('notice-other')
+  expect(await notice(first)).toBe(true)
+  expect(await notice(await sent(owner, chat, 'reply'))).toBe(true)
+  await openChat(noticed, chat)
+  expect((await entries(noticed, chat)).map((entry) => entry.is_read), 'their own entry is read').toEqual([true])
+  expect((await entries(owner, chat)).map((entry) => entry.is_read), 'the other side\'s entry is not').toEqual([false])
 }, 60_000)

@@ -162,6 +162,62 @@ describe('a chat is read when it is opened or a message arrives in it (owner, 20
   })
 })
 
+// A hidden tab shows nothing: what arrives in the chat left open there was not seen (owner, 2026-12-24).
+describe('the chat open in a tab that is hidden (owner, 2026-12-24)', () => {
+  let tab: DocumentVisibilityState = 'visible'
+  let visibility: { mockRestore: () => void }
+  beforeEach(() => {
+    tab = 'visible'
+    visibility = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => tab)
+    vi.mocked(markChatRead).mockClear()
+  })
+  afterEach(() => visibility.mockRestore())
+
+  /** the tab goes to the background or comes back */
+  const turn = (to: DocumentVisibilityState) => act(async () => {
+    tab = to
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  function view(unread: boolean, inRow: number) {
+    const given = data(span(1, inRow))
+    if (given.failed || !given.selected) throw new Error('the fixture holds an open chat')
+    const chat = { ...given.selected.chat, unread, lastMessageAt: item(inRow).createdAt }
+    return <MessagesPageClient box="active" locale="en" viewerId="11111111-1111-4111-8111-111111111111" data={{ ...given, selected: { ...given.selected, chat } }} />
+  }
+
+  it('[R1-UNREAD-HIDDEN] a message that arrives while the tab is hidden is read when the tab is shown, not before', async () => {
+    const { rerender } = render(view(false, 2), { wrapper: Providers })
+    await turn('hidden')
+    await act(async () => rerender(view(true, 3)))
+    expect(markChatRead).not.toHaveBeenCalled()
+    await turn('visible')
+    expect(markChatRead).toHaveBeenCalledTimes(1)
+  })
+
+  it('[R1-OPEN-HIDDEN] a chat opened in a background tab is neither read nor held until the tab is shown', async () => {
+    tab = 'hidden'
+    render(view(true, 2), { wrapper: Providers })
+    await act(async () => {})
+    expect(markChatRead).not.toHaveBeenCalled()
+    expect(isOpenChat(CHAT)).toBe(false)
+    await turn('visible')
+    expect(markChatRead).toHaveBeenCalledTimes(1)
+    expect(isOpenChat(CHAT)).toBe(true)
+  })
+
+  it('[R1-HOLD-HIDDEN] while the tab is hidden the header counts the open chat again, and it is held again on return', async () => {
+    const asked = vi.fn()
+    window.addEventListener(CHATS_CHANGED_EVENT, asked)
+    render(view(false, 2), { wrapper: Providers })
+    await turn('hidden')
+    expect(isOpenChat(CHAT)).toBe(false)
+    expect(asked).toHaveBeenCalled()
+    await turn('visible')
+    expect(isOpenChat(CHAT)).toBe(true)
+    window.removeEventListener(CHATS_CHANGED_EVENT, asked)
+  })
+})
+
 describe('"mark unread" leaves the chat only while it is still the one open (Task 1236 R2-4, R2-AC2)', () => {
   const t = messages.chats as Record<string, string>
   const viewer = '11111111-1111-4111-8111-111111111111'

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { NextResponse, type NextRequest } from 'next/server'
+import { after, NextResponse, type NextRequest } from 'next/server'
 import { isSameOriginForm } from '@/lib/auth/sameOriginForm'
 import { canonicalAppOrigin } from '@/lib/auth/trustedOrigin'
 import { requireViewer } from '@/lib/auth/requireViewer'
@@ -9,6 +9,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { chatErrorOf } from '@/modules/chats/lib/chatErrors'
 import { drawPdfPreview } from '@/modules/chats/lib/drawPdfPreview'
+import { notifyChatMessage } from '@/modules/chats/lib/notifyChatMessage'
 import { redrawPhoto } from '@/modules/chats/lib/redrawPhoto'
 import { admitAttachment } from '@/modules/contacts/lib/attachmentPolicy'
 import { isListingVisible } from '@/modules/listings/domain/listingSemanticHelpers'
@@ -20,7 +21,8 @@ import type { ListingStatus } from '@/types/database'
 // of the database (404, 500), the person's attempts of the hour (429, 500; Task 1245), the size by the header (413) and by the body as it is read (413), the form (400), the file's size (413), the file check by its BYTES (415), a photo drawn again without its metadata (415, Task 1245), the bucket (500), the
 // file message and its row in ONE database call under the viewer's own session (a refused call deletes the object). The name keeps a safe base and the extension of the detected type.
 // A rebuilt PDF is stored `inline`, so it opens in the browser; the top of its first page is drawn and stored beside it under `<key>.preview` (Task 1245 R1-12). No drawing is no preview, never a refusal.
-// The service role does one thing, counting the attempt (`consume_rate_limit` is its alone); no table of a chat is read or written with it: the database's policies and triggers decide the side, the state and the limits.
+// In the route the service role does one thing, counting the attempt (`consume_rate_limit` is its alone); no table of a chat is read or written with it: the database's policies and triggers decide the side, the state and the limits.
+// After the answer of a stored file `notifyChatMessage` asks the database for the other side's bell entry, with the message id alone (Task 1237).
 // Log lines carry the outcome code only: never a key, a name or an id.
 //
 // POST /api/chats/new/files?listing=<listing id> is the first file about a listing (owner, 2026-12-24: a chat with no message is not stored). With the viewer's chat of the listing there by
@@ -236,5 +238,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     console.error('[chat-file]', { outcome: 'row_failed' })
     return refuse(500, 'save_failed')
   }
-  return NextResponse.json({ messageId: sent.data, ...(isNew && { chatId }) }, { headers: { 'Cache-Control': 'no-store' } })
+  const messageId = sent.data
+  after(() => notifyChatMessage(messageId))
+  return NextResponse.json({ messageId, ...(isNew && { chatId }) }, { headers: { 'Cache-Control': 'no-store' } })
 }

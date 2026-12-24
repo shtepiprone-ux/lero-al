@@ -47,8 +47,8 @@ const h = vi.hoisted(() => {
   return { state, client: { from, rpc } }
 })
 
-/** the card read of the message (Task 1242): `after` of Next.js only keeps the callback here, so a case runs it as the server does after the answer */
-const preview = vi.hoisted(() => ({ later: [] as (() => unknown)[], stored: [] as unknown[][], fails: false }))
+/** the card read of the message (Task 1242) and the notice of the other side (Task 1237): `after` of Next.js only keeps the callbacks here, in the order of their calls, so a case runs them as the server does after the answer */
+const preview = vi.hoisted(() => ({ later: [] as (() => unknown)[], stored: [] as unknown[][], fails: false, notified: [] as unknown[][] }))
 vi.mock('next/server', () => ({ after: (task: () => unknown) => { preview.later.push(task) } }))
 vi.mock('@/modules/chats/lib/storeLinkPreview', () => ({
   storeLinkPreview: async (...args: unknown[]) => {
@@ -56,6 +56,14 @@ vi.mock('@/modules/chats/lib/storeLinkPreview', () => ({
     if (preview.fails) throw new Error('MARKER-PREVIEW')
   },
 }))
+vi.mock('@/modules/chats/lib/notifyChatMessage', () => ({
+  notifyChatMessage: async (...args: unknown[]) => {
+    preview.notified.push(args)
+  },
+}))
+
+/** runs every callback kept by `after` */
+const runLater = () => Promise.all(preview.later.map((task) => task()))
 
 vi.mock('@/lib/auth/requireViewer', () => ({ requireViewer: async () => h.state.viewer }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => { h.state.created += 1; return h.client } }))
@@ -75,7 +83,7 @@ beforeEach(() => {
   h.state.created = 0
   h.state.calls.length = 0
   h.state.answer = stores
-  Object.assign(preview, { later: [], stored: [], fails: false })
+  Object.assign(preview, { later: [], stored: [], fails: false, notified: [] })
 })
 
 describe('1242-PREVIEW-SEND', () => {
@@ -84,7 +92,8 @@ describe('1242-PREVIEW-SEND', () => {
   it('[1242-PREVIEW-SEND] reads the card after the answer, once, with the stored message, its sender and the stored body', async () => {
     expect(await sendChatMessage({ chatId: CHAT, body: `  ${BODY}  ` })).toEqual({ messageId: MESSAGE })
     expect(h.state.calls[0]).toMatchObject({ table: 'chat_messages', op: 'insert' })
-    expect([preview.later.length, preview.stored.length], 'the send does not wait for the read').toEqual([1, 0])
+    // the card read and the notice (Task 1237), neither run before the answer
+    expect([preview.later.length, preview.stored.length], 'the send does not wait for the read').toEqual([2, 0])
     await preview.later[0]()
     expect(preview.stored).toEqual([[MESSAGE, VIEWER, BODY]])
   })
@@ -102,7 +111,43 @@ describe('1242-PREVIEW-SEND', () => {
   it('[1242-PREVIEW-SEND] a failed read of the card does not fail the send', async () => {
     preview.fails = true
     expect(await sendChatMessage({ chatId: CHAT, body: BODY })).toEqual({ messageId: MESSAGE })
-    expect(preview.later).toHaveLength(1)
+    expect(preview.later).toHaveLength(2)
+  })
+})
+
+// Task 1237 AC5: a stored text message asks for one notice of the other side, after the answer; a refused send never does
+describe('SEC-1237-SEND: the send of a text message', () => {
+  const LISTING = '22222222-2222-4222-8222-222222222222'
+
+  it('[SEC-1237-SEND-ALLOW] a message of a chat that is there asks once, after the answer, with its new id', async () => {
+    expect(await sendChatMessage({ chatId: CHAT, body: 'hello' })).toEqual({ messageId: MESSAGE })
+    expect(preview.notified, 'the send does not wait for the notice').toEqual([])
+    await runLater()
+    expect(preview.notified).toEqual([[MESSAGE]])
+  })
+
+  it('[SEC-1237-SEND-ALLOW] the first message of a chat asks once, with the id the database answered', async () => {
+    const STARTED = '66666666-6666-4666-8666-666666666666'
+    h.state.answer = (call) => (call.table === 'rpc:chat_start_text'
+      ? { data: [{ started_chat_id: CHAT, started_message_id: STARTED }], error: null }
+      : { data: [{ chat_id: CHAT }], error: null })
+    expect(await sendChatMessage({ listingId: LISTING, body: 'hello' })).toEqual({ messageId: STARTED, chatId: CHAT })
+    expect(preview.notified).toEqual([])
+    await runLater()
+    expect(preview.notified).toEqual([[STARTED]])
+  })
+
+  it.each([
+    ['a refused message', { chatId: CHAT, body: 'hello' }, () => { h.state.answer = () => ({ data: null, error: { code: 'P0001', message: 'chat_read_only' } }) }],
+    ['a refused first message', { listingId: LISTING, body: 'hello' }, () => { h.state.answer = () => ({ data: null, error: { code: 'P0001', message: 'chat_listing_closed' } }) }],
+    ['a first message with no ids in the answer', { listingId: LISTING, body: 'hello' }, () => { h.state.answer = () => ({ data: [], error: null }) }],
+    ['an anonymous caller', { chatId: CHAT, body: 'hello' }, () => { h.state.viewer = { ok: false, reason: 'unauthenticated' } }],
+    ['a blank body', { chatId: CHAT, body: '   ' }, () => {}],
+  ])('[SEC-1237-SEND-DENY] %s asks for no notice', async (_label, input, arrange) => {
+    arrange()
+    await sendChatMessage(input)
+    await runLater()
+    expect(preview.notified).toEqual([])
   })
 })
 

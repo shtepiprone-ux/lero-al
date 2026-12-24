@@ -5,6 +5,7 @@ import { requireViewer } from '@/lib/auth/requireViewer'
 import { isUuid } from '@/lib/security/inputs'
 import { createClient } from '@/lib/supabase/server'
 import { chatErrorOf } from '../lib/chatErrors'
+import { notifyChatMessage } from '../lib/notifyChatMessage'
 import { storeLinkPreview } from '../lib/storeLinkPreview'
 import type { ChatError } from '../types'
 import { markChatRead } from './chatState'
@@ -18,6 +19,7 @@ const MAX_BODY = 4000
  * is reached, in characters as the table's check counts them (an emoji is one); the side, the closed or blocked state and the limits are the database's (policy and triggers), so
  * each refusal comes back as a `ChatError`. The row holds the chat, the viewer as sender, the kind and the body, and nothing else the caller sent. The viewer's own read row is then
  * touched; a failure of that step does not undo or fail the send. The card of a web address in the body is read after the answer (Task 1242): the send neither waits for it nor fails with it.
+ * The other side is told by the bell, also after the answer (Task 1237).
  */
 export async function sendChatMessage(input: { chatId?: string; listingId?: string; body: string }): Promise<{ messageId: string; chatId?: string } | { error: ChatError }> {
   const viewer = await requireViewer()
@@ -49,6 +51,7 @@ export async function sendChatMessage(input: { chatId?: string; listingId?: stri
     messageId = row.started_message_id
   }
   after(() => storeLinkPreview(messageId, viewer.userId, body))
+  after(() => notifyChatMessage(messageId))
 
   const read = await markChatRead(chatId)
   if ('error' in read) console.error('[chat]', { outcome: 'read_state_failed' })

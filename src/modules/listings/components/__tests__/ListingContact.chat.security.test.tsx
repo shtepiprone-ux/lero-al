@@ -5,7 +5,7 @@
  * contact gateway, the e-mail action and the human check are doubles. The invariant: the panel opens only on the chat id the server answered, one press makes
  * one request, a viewer without a message control makes none, and nothing of a chat is read before the panel opens.
  */
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import messages from '../../../../../messages/en.json'
@@ -79,6 +79,24 @@ function renderCard(props: Partial<ComponentProps<typeof ListingContact>> = {}) 
 
 const chatButton = () => screen.getByRole('button', { name: l.chat_button })
 const emailButton = () => screen.getByRole('button', { name: l.send_email_message })
+/** a browser drops the focus of a button that becomes disabled; jsdom keeps it (and ignores `blur()` on a disabled button), so another element takes the focus and leaves the page */
+const dropFocus = () => {
+  const passing = document.createElement('button')
+  document.body.append(passing)
+  passing.focus()
+  passing.remove()
+  expect(document.activeElement).toBe(document.body)
+}
+const REFUSALS = [
+  ['forbidden', null],
+  ['rate_limited', 'chat_open_rate_limited'],
+  ['listing_closed', 'chat_open_unavailable'],
+  ['own_listing', 'chat_open_unavailable'],
+  ['not_found', 'chat_open_unavailable'],
+  ['validation', 'chat_open_failed'],
+  ['save_failed', 'chat_open_failed'],
+  ['thrown', 'chat_open_failed'],
+] as const
 
 beforeEach(() => {
   setViewport(1024)
@@ -92,6 +110,20 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('ListingContact.chat', () => {
+  // owner, 2026-12-24: a chat with no message is not stored, so with no chat yet the action answers the listing and the panel opens as a draft of it
+  it('[SEC-1251-DRAFT] with no chat yet the panel opens as a draft of this listing with the owner, and reads nothing', async () => {
+    chats.openChat.mockResolvedValue({ listing: { title: 'Flat in Tirana', slug: 'flat', status: 'active' } })
+    renderCard()
+    fireEvent.click(chatButton())
+    await waitFor(() => expect(panel()).not.toBeNull())
+    await waitFor(() => expect(within(panel()!).getByRole('textbox', { name: chatsText.composer_label })).toBeTruthy())
+    const header = within(within(panel()!).getByTestId('chat-header'))
+    expect(header.getByText('Ana Hoxha')).toBeTruthy()
+    expect(header.getByRole('link', { name: 'Flat in Tirana' })).toBeTruthy()
+    expect(header.queryByRole('button', { name: chatsText.menu_label })).toBeNull()
+    expect(reads.readMessagesData).not.toHaveBeenCalled()
+  })
+
   it('the new texts are the owner\'s', () => {
     expect([l.chat_button, l.send_email_message]).toEqual(['Chat', 'Send an e-mail message'])
     expect([l.chat_open_rate_limited, l.chat_open_unavailable, l.chat_open_failed]).toEqual([
@@ -227,16 +259,43 @@ describe('ListingContact.chat', () => {
     await waitFor(() => expect(chatButton()).toBeEnabled())
   })
 
-  it.each([
-    ['forbidden', null],
-    ['rate_limited', 'chat_open_rate_limited'],
-    ['listing_closed', 'chat_open_unavailable'],
-    ['own_listing', 'chat_open_unavailable'],
-    ['not_found', 'chat_open_unavailable'],
-    ['validation', 'chat_open_failed'],
-    ['save_failed', 'chat_open_failed'],
-    ['thrown', 'chat_open_failed'],
-  ])('[SEC-1236-OPEN-DENY] %s: no navigation, its own answer, the button works again with the focus on it', async (error, key) => {
+  // Safari does not focus a button that is clicked, so the press is made with the focus on the body
+  it('[R2-AC4] a press that did not focus Chat: the X of the panel gives the focus to it', async () => {
+    renderCard()
+    let answer!: (result: { chatId: string }) => void
+    chats.openChat.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    expect(document.activeElement).toBe(document.body)
+
+    fireEvent.click(chatButton())
+    await waitFor(() => expect(chatButton()).toBeDisabled())
+    dropFocus()
+    answer({ chatId: CHAT_ID })
+    await screen.findByText(`the chat ${CHAT_ID}`)
+
+    fireEvent.click(screen.getByRole('button', { name: c.close }))
+    await waitFor(() => expect(panel()).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(chatButton()))
+  })
+
+  it.each(REFUSALS)('[R2-AC4] a press that did not focus Chat, refused with %s: the focus goes to it', async (error) => {
+    renderCard()
+    let settle!: () => void
+    chats.openChat.mockReturnValueOnce(new Promise((resolve, reject) => {
+      settle = () => (error === 'thrown' ? reject(new Error('network')) : resolve({ error }))
+    }))
+    const button = chatButton()
+    expect(document.activeElement).toBe(document.body)
+
+    fireEvent.click(button)
+    await waitFor(() => expect(button).toBeDisabled())
+    dropFocus()
+    settle()
+
+    await waitFor(() => expect(button).toBeEnabled())
+    await waitFor(() => expect(document.activeElement).toBe(button))
+  })
+
+  it.each(REFUSALS)('[SEC-1236-OPEN-DENY] %s: no navigation, its own answer, the button works again with the focus on it', async (error, key) => {
     renderCard()
     let settle!: () => void
     chats.openChat.mockReturnValueOnce(new Promise((resolve, reject) => {
@@ -248,13 +307,7 @@ describe('ListingContact.chat', () => {
 
     fireEvent.click(button)
     await waitFor(() => expect(button).toBeDisabled())
-    // a browser drops the focus of a button that becomes disabled; jsdom keeps it (and ignores `blur()` on a disabled button), so the test drops it itself:
-    // another element takes the focus and leaves the page
-    const passing = document.createElement('button')
-    document.body.append(passing)
-    passing.focus()
-    passing.remove()
-    expect(document.activeElement).toBe(document.body)
+    dropFocus()
     settle()
 
     await waitFor(() => expect(button).toBeEnabled())

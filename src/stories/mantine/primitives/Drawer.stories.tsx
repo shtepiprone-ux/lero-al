@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { useState } from 'react'
-import { Stack, Text, Button, Flex, Group, CloseButton } from '@mantine/core'
+import { Stack, Text, Button, Flex, Group, CloseButton, useMantineTheme } from '@mantine/core'
 import { storyT } from '../../_storyI18n'
 // Direct file import (not the `patterns` barrel) — check:story-coverage resolves import specifiers
 // to concrete file paths (Task 820 — same rationale as `Patterns/Mantine/FilterSection`'s header comment).
@@ -115,15 +115,15 @@ function DrawerLongSection({ locale }: { locale: string }) {
   )
 }
 
+// Task 1236 — the non-modal panel, full screen on a phone. Closed at rest, the trigger opens it: from 640px a panel at the right with no overlay, the page stays usable; below 640px the whole
+// screen. The header is the caller's own, there is no built-in close button.
 function DrawerPanelSection({ locale }: { locale: string }) {
   const [opened, setOpened] = useState(false)
+  const theme = useMantineTheme()
   const t = (key: string) => storyT(locale, `storybook.mantine.${key}`)
 
   return (
-    <Stack gap="xs">
-      <Text size="xs" c="gray.5" fw={500}>
-        non-modal panel, full screen on a phone (closed/resting) — click trigger to open; ≥640: a panel at the right with no overlay, the page stays usable; &lt;640: the whole screen; the header is the caller&apos;s own, there is no built-in close button
-      </Text>
+    <Stack>
       <Button variant="default" onClick={() => setOpened(true)}>{t('drawer_trigger_open')}</Button>
       <MantineDrawer
         opened={opened}
@@ -133,14 +133,12 @@ function DrawerPanelSection({ locale }: { locale: string }) {
         label={t('drawer_title')}
         title={
           <Group justify="space-between" wrap="nowrap">
-            <Text fw={600}>{t('drawer_title')}</Text>
-            <CloseButton aria-label={storyT(locale, 'common.close')} onClick={() => setOpened(false)} miw="2.75rem" mih="2.75rem" />
+            <Text>{t('drawer_title')}</Text>
+            <CloseButton aria-label={storyT(locale, 'common.close')} onClick={() => setOpened(false)} miw={theme.other.touchTarget} mih={theme.other.touchTarget} />
           </Group>
         }
       >
-        <Text size="sm" c="gray.7" py="md" style={{ whiteSpace: 'normal', wordBreak: 'break-word' }}>
-          {t('drawer_body')}
-        </Text>
+        <Text>{t('drawer_body')}</Text>
       </MantineDrawer>
     </Stack>
   )
@@ -156,9 +154,16 @@ export const Default: Story = {
           <DrawerStandardSection locale={locale} />
           <DrawerLeftSection locale={locale} />
           <DrawerLongSection locale={locale} />
-          <DrawerPanelSection locale={locale} />
         </Stack>
       </MantineStoryShell>
     )
   },
+}
+
+export const NonModalPanel: Story = {
+  render: (_args, context) => (
+    <MantineStoryShell>
+      <DrawerPanelSection locale={(context?.globals?.locale as string) ?? 'en'} />
+    </MantineStoryShell>
+  ),
 }

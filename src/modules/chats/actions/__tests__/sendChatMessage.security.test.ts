@@ -39,7 +39,12 @@ const h = vi.hoisted(() => {
     }
     return chain
   }
-  return { state, client: { from } }
+  const rpc = (fn: string, args: unknown) => {
+    const call: Call = { table: `rpc:${fn}`, op: 'insert', payload: args, filters: [] }
+    state.calls.push(call)
+    return Promise.resolve(state.answer(call))
+  }
+  return { state, client: { from, rpc } }
 })
 
 /** the card read of the message (Task 1242): `after` of Next.js only keeps the callback here, so a case runs it as the server does after the answer */
@@ -151,6 +156,54 @@ describe('SEC-1234-SEND-DENY', () => {
     expect(answer).toEqual({ error: expected })
     expect(JSON.stringify(answer)).not.toContain('MARKER-DB-MESSAGE')
     expect(h.state.calls.filter((call) => call.table === 'chat_reads')).toEqual([])
+  })
+})
+
+// owner, 2026-12-24: a chat with no message is not stored; the first message of a listing makes the chat and the message in one database call
+describe('SEC-1251-START', () => {
+  const LISTING = '22222222-2222-4222-8222-222222222222'
+  const starts = (call: { table: string; op: string }) => (call.table === 'rpc:chat_start_text'
+    ? { data: [{ started_chat_id: CHAT, started_message_id: MESSAGE }], error: null }
+    : { data: [{ chat_id: CHAT }], error: null })
+
+  it('[SEC-1251-START-ALLOW] one call with the listing and the trimmed body, no direct insert, then the read row and the card of that chat', async () => {
+    h.state.answer = starts
+    expect(await sendChatMessage({ listingId: LISTING, body: '  hello  ', sender_id: OTHER } as never)).toEqual({ messageId: MESSAGE, chatId: CHAT })
+    expect(h.state.calls[0]).toMatchObject({ table: 'rpc:chat_start_text', payload: { p_listing_id: LISTING, p_body: 'hello' } })
+    expect(h.state.calls.filter((call) => (call.table === 'chat_messages' || call.table === 'chats') && call.op === 'insert')).toEqual([])
+    expect(h.state.calls.some((call) => call.table === 'chat_reads')).toBe(true)
+    await preview.later[0]()
+    expect(preview.stored).toEqual([[MESSAGE, VIEWER, 'hello']])
+  })
+
+  it.each([
+    ['a malformed listing id', { listingId: 'x', body: 'hello' }],
+    ['both a chat and a listing', { chatId: CHAT, listingId: LISTING, body: 'hello' }],
+    ['neither', { body: 'hello' }],
+    ['a blank body', { listingId: LISTING, body: '   ' }],
+    ['4001 characters', { listingId: LISTING, body: 'a'.repeat(4001) }],
+  ])('[SEC-1251-START-DENY] %s is validation before the database', async (_label, input) => {
+    expect(await sendChatMessage(input as never)).toEqual({ error: 'validation' })
+    expect(h.state.calls).toEqual([])
+  })
+
+  it.each([
+    ['a closed listing', { code: 'P0001', message: 'chat_listing_closed' }, 'listing_closed'],
+    ['the viewer\'s own listing', { code: 'P0001', message: 'chat_own_listing' }, 'own_listing'],
+    ['a rate limit', { code: 'P0001', message: 'chat_rate_limited' }, 'rate_limited'],
+    ['a read-only chat', { code: 'P0001', message: 'chat_read_only' }, 'read_only'],
+    ['an unknown failure', { code: 'XX000', message: 'MARKER-DB-MESSAGE' }, 'save_failed'],
+  ])('[SEC-1251-START-DENY] %s is answered as its error, with no database text', async (_label, failure, expected) => {
+    h.state.answer = () => ({ data: null, error: failure })
+    const answer = await sendChatMessage({ listingId: LISTING, body: 'hello' })
+    expect(answer).toEqual({ error: expected })
+    expect(h.state.calls).toHaveLength(1)
+    expect(preview.later).toEqual([])
+  })
+
+  it('[SEC-1251-START-DENY] an answer with no ids is save_failed (fail closed)', async () => {
+    h.state.answer = () => ({ data: [], error: null })
+    expect(await sendChatMessage({ listingId: LISTING, body: 'hello' })).toEqual({ error: 'save_failed' })
   })
 })
 

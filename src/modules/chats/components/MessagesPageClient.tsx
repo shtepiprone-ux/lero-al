@@ -1,6 +1,8 @@
 'use client'
 
+import { useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import { useIsomorphicEffect } from '@mantine/hooks'
 import { useChatLive } from '../hooks/useChatLive'
 import { messagesHref } from '../lib/messagesHref'
 import type { MessagesPageData } from '../lib/messagesPage'
@@ -12,6 +14,15 @@ export function MessagesPageClient({ box, locale, viewerId, data }: { box: 'acti
   const router = useRouter()
   // A message of any chat of the person reads the page's data again (S7, R3-11): it comes into the open chat at once, and its chat, or a new one, takes its place at the top of the list.
   useChatLive(viewerId, () => router.refresh())
+  // The chat open on this page, `null` once it is left: "mark unread" answers late, and it moves nobody who has moved on (Task 1236 R2-1). The cleanup runs before the next chat and on leaving the page.
+  const openChatId = data.failed ? null : (data.selected?.chat.id ?? null)
+  const openChatRef = useRef<string | null>(null)
+  useIsomorphicEffect(() => {
+    openChatRef.current = openChatId
+    return () => {
+      openChatRef.current = null
+    }
+  }, [openChatId])
 
   if (data.failed) {
     return <MessagesPageView box={box} failed chats={[]} total={0} page={1} perPage={30} search="" chatGiven={false} selectedId={null} thread={null} />
@@ -32,7 +43,7 @@ export function MessagesPageClient({ box, locale, viewerId, data }: { box: 'acti
       now={data.readAt}
       selectedId={data.selected?.chat.id ?? null}
       thread={data.selected
-        ? <ChatThread key={data.selected.chat.id} selected={data.selected} viewerId={viewerId} readAt={data.readAt} onChanged={() => router.refresh()} onLeave={() => router.push(listHref)} />
+        ? <ChatThread key={data.selected.chat.id} selected={data.selected} viewerId={viewerId} readAt={data.readAt} onChanged={() => router.refresh()} onLeave={() => { if (openChatRef.current === openChatId) router.push(listHref) }} />
         : null}
     />
   )

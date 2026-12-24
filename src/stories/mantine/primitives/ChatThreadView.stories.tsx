@@ -60,6 +60,8 @@ function stateOf(make: (locale: string) => StateProps): Story {
 
 /** a writable chat: the other side's name and the listing link, four messages (text, own, multi-line, a file), the composer */
 export const Default: Story = stateOf(() => ({}))
+/** a chat with no message yet (not stored until the first one), which only the panel shows: its header with no chat menu, and the composer */
+export const NewChat: Story = stateOf(() => ({ messages: [], onAction: undefined, inPane: true, onBack: () => {}, onClose: () => {} }))
 /** several messages in a row from one person, on two days: every message at the left, one picture for each run, level with its lowest message */
 export const Series: Story = stateOf((locale) => ({ messages: chatSeriesMessages(locale) }))
 /** a web address in a message is a link, with the card of its page below, in the other side's bubble and in the person's own */

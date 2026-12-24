@@ -38,20 +38,25 @@ async function withoutMetadata(file: File): Promise<File> {
 
 /**
  * Posts one file to the chat (Task 1235): one same-origin `fetch` of a `FormData` with the one field `file` to the route of Task 1234. A photo is made again first; the size of what
- * is sent and the chat id are checked before the request, so a file that the route would refuse costs none. The route decides the side, the state, the type (by its bytes) and the limits; each status comes back as one fixed key; any other status and a network failure are `file_failed`,
+ * is sent and the id are checked before the request, so a file that the route would refuse costs none. The route decides the side, the state, the type (by its bytes) and the limits; each status comes back as one fixed key; any other status and a network failure are `file_failed`,
  * which asks for the file again: unlike the text of a message, a file is not kept in the composer.
+ * With `{ listingId }` it is the first file about a listing with no chat yet (owner, 2026-12-24): the route makes the chat with it and answers its id.
  */
-export async function sendChatFile(chatId: string, file: File): Promise<{ ok: true } | { error: ChatFileError }> {
-  if (file.size === 0 || !isUuid(chatId)) return { error: 'file_failed' }
+export async function sendChatFile(target: string | { listingId: string }, file: File): Promise<{ ok: true; chatId?: string } | { error: ChatFileError }> {
+  const starts = typeof target !== 'string'
+  const id = typeof target === 'string' ? target : target.listingId
+  if (file.size === 0 || !isUuid(id)) return { error: 'file_failed' }
   try {
     const sent = await withoutMetadata(file)
     if (sent.size > MAX_CHAT_FILE_BYTES) return { error: 'too_large' }
     const body = new FormData()
     // the library may answer a blob: the name is given here
     body.append('file', sent, file.name)
-    const response = await fetch(`/api/chats/${chatId}/files`, { method: 'POST', body, credentials: 'same-origin' })
-    if (response.status === 200) return { ok: true }
-    return { error: STATUS_KEYS[response.status] ?? 'file_failed' }
+    const response = await fetch(starts ? `/api/chats/new/files?listing=${id}` : `/api/chats/${id}/files`, { method: 'POST', body, credentials: 'same-origin' })
+    if (response.status !== 200) return { error: STATUS_KEYS[response.status] ?? 'file_failed' }
+    if (!starts) return { ok: true }
+    const { chatId } = (await response.json()) as { chatId?: unknown }
+    return isUuid(chatId) ? { ok: true, chatId } : { error: 'file_failed' }
   } catch {
     return { error: 'file_failed' }
   }

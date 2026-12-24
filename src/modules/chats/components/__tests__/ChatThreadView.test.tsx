@@ -524,6 +524,11 @@ describe('the notice and the composer (AC6)', () => {
 describe('the chat menu and the earlier messages (AC6)', () => {
   const open = () => fireEvent.click(screen.getByRole('button', { name: t.menu_label }))
 
+  it('a chat with no message yet has no menu: there is nothing to mark, archive or block', () => {
+    renderApp(<ChatThreadView {...props({ onAction: undefined, messages: [] })} />)
+    expect(screen.queryByRole('button', { name: t.menu_label })).toBeNull()
+  })
+
   it('an active chat offers mark unread, archive and block, and each calls onAction', () => {
     const onAction = vi.fn()
     renderApp(<ChatThreadView {...props({ onAction })} />)

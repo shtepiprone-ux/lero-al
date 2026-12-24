@@ -11,6 +11,8 @@ import { chatErrorOf } from '@/modules/chats/lib/chatErrors'
 import { drawPdfPreview } from '@/modules/chats/lib/drawPdfPreview'
 import { redrawPhoto } from '@/modules/chats/lib/redrawPhoto'
 import { admitAttachment } from '@/modules/contacts/lib/attachmentPolicy'
+import { isListingVisible } from '@/modules/listings/domain/listingSemanticHelpers'
+import type { ListingStatus } from '@/types/database'
 
 // POST /api/chats/<chat id>/files (Task 1234), one multipart field `file`: one PDF or photo of a chat, stored in the private bucket under `chat/<chat id>/<uuid>`, then added to the chat
 // as a `file` message with its `chat_files` row. A Route Handler and not a Server Action: the body of a Server Action is capped at 1 MB for every action of the site.
@@ -20,7 +22,13 @@ import { admitAttachment } from '@/modules/contacts/lib/attachmentPolicy'
 // A rebuilt PDF is stored `inline`, so it opens in the browser; the top of its first page is drawn and stored beside it under `<key>.preview` (Task 1245 R1-12). No drawing is no preview, never a refusal.
 // The service role does one thing, counting the attempt (`consume_rate_limit` is its alone); no table of a chat is read or written with it: the database's policies and triggers decide the side, the state and the limits.
 // Log lines carry the outcome code only: never a key, a name or an id.
+//
+// POST /api/chats/new/files?listing=<listing id> is the first file about a listing (owner, 2026-12-24: a chat with no message is not stored). With the viewer's chat of the listing there by
+// now it is the call above; with none, the listing is checked here (readable, active, not the viewer's own, so nothing is stored for a refused one), the route chooses the new chat's id for
+// the key, and `chat_start_file` makes the chat, the message and the file row in one call, or none of them. The answer also holds `chatId`.
 
+/** the path segment of a chat that does not exist yet */
+const NEW_CHAT = 'new'
 /** the longest file, 4 MiB: the check of the table `chat_files` says the same, and with the envelope it stays under the platform's 4.5 MB request limit */
 const MAX_FILE_BYTES = 4 * 1024 * 1024
 /** the file and the multipart envelope (boundaries and field headers) around it */
@@ -117,7 +125,7 @@ async function storePreview(key: string, pdf: Uint8Array): Promise<boolean> {
 function refusedRow(error: { code?: string | null; message?: string | null }): NextResponse {
   const code = chatErrorOf(error)
   if (code === 'rate_limited') return refuse(429, code)
-  if (code === 'forbidden' || code === 'not_found' || code === 'read_only') return refuse(404, 'not_found')
+  if (code === 'forbidden' || code === 'not_found' || code === 'read_only' || code === 'listing_closed' || code === 'own_listing') return refuse(404, 'not_found')
   if (code === 'validation') return refuse(400, code)
   console.error('[chat-file]', { outcome: 'row_failed' })
   return refuse(500, 'save_failed')
@@ -132,14 +140,33 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const viewer = await requireViewer()
   if (!viewer.ok) return viewer.reason === 'unauthenticated' ? refuse(401, 'unauthenticated') : refuse(500, 'lookup_failed')
   const { chatId: rawChatId } = await params
-  if (!isUuid(rawChatId)) return refuse(404, 'not_found')
-  // the table's check compares the key with `chat_id::text`, which is lower case
-  const chatId = rawChatId.toLowerCase()
+  const isNew = rawChatId === NEW_CHAT
+  const listingId = isNew ? request.nextUrl.searchParams.get('listing') : null
+  if (isNew ? !isUuid(listingId) : !isUuid(rawChatId)) return refuse(404, 'not_found')
 
   const db = await createClient()
-  const writable = await db.rpc('chat_writable', { p_chat: chatId })
-  if (writable.error) return refuse(500, 'check_failed')
-  if (writable.data !== true) return refuse(404, 'not_found')
+  // the table's check compares the key with `chat_id::text`, which is lower case
+  let chatId = rawChatId.toLowerCase()
+  /** the listing whose chat this file makes; null when the chat is there */
+  let startsFor: string | null = null
+  if (isNew) {
+    const found = await db.from('chats').select('id').eq('listing_id', listingId).eq('visitor_id', viewer.userId).maybeSingle()
+    if (found.error) return refuse(500, 'check_failed')
+    if (found.data) chatId = (found.data as { id: string }).id
+    else {
+      const read = await db.from('listings').select('user_id, status').eq('id', listingId).maybeSingle()
+      if (read.error) return refuse(500, 'check_failed')
+      const listing = read.data as { user_id: string; status: ListingStatus } | null
+      if (!listing || !isListingVisible(listing.status) || listing.user_id === viewer.userId) return refuse(404, 'not_found')
+      startsFor = listingId
+      chatId = randomUUID()
+    }
+  }
+  if (!startsFor) {
+    const writable = await db.rpc('chat_writable', { p_chat: chatId })
+    if (writable.error) return refuse(500, 'check_failed')
+    if (writable.data !== true) return refuse(404, 'not_found')
+  }
 
   // counted before the body is read; a limiter that cannot answer refuses (fail closed)
   const attempt = await createAdminClient().rpc('consume_rate_limit', { bucket: ATTEMPTS.bucket, subject: viewer.userId, window_seconds: ATTEMPTS.windowSeconds, max_hits: ATTEMPTS.maxHits })
@@ -195,8 +222,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const stored = isPdf && (await storePreview(previewKey, bytes)) ? [key, previewKey] : [key]
 
   // the file message and its `chat_files` row are ONE call of the database function `chat_send_file`, one transaction: a refused row rolls the message back with it (Task 1234 R1-2).
-  // The function runs with the viewer's own rights and takes the sender from `auth.uid()`: the route sends none.
-  const sent = await db.rpc('chat_send_file', { p_chat_id: chatId, p_r2_key: key, p_filename: name, p_content_type: admission.contentType, p_size: bytes.length })
+  // For a new chat `chat_start_file` makes the chat in that same transaction. Each function runs with the viewer's own rights and takes the sender from `auth.uid()`: the route sends none.
+  const row = { p_r2_key: key, p_filename: name, p_content_type: admission.contentType, p_size: bytes.length }
+  const sent = startsFor
+    ? await db.rpc('chat_start_file', { p_listing_id: startsFor, p_chat_id: chatId, ...row })
+    : await db.rpc('chat_send_file', { p_chat_id: chatId, ...row })
   if (sent.error) {
     await discard(stored)
     return refusedRow(sent.error)
@@ -206,5 +236,5 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     console.error('[chat-file]', { outcome: 'row_failed' })
     return refuse(500, 'save_failed')
   }
-  return NextResponse.json({ messageId: sent.data }, { headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json({ messageId: sent.data, ...(isNew && { chatId }) }, { headers: { 'Cache-Control': 'no-store' } })
 }

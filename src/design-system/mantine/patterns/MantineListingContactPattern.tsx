@@ -1,6 +1,6 @@
 'use client'
 
-import type { ComponentPropsWithRef, ReactNode } from 'react'
+import type { ComponentPropsWithRef, MouseEvent, ReactNode } from 'react'
 import { Avatar, Text, Group, Stack, Paper, Divider, Button, SimpleGrid, ThemeIcon, Loader, ActionIcon, useMantineTheme } from '@mantine/core'
 import { Phone, MessageCircle, Mail, CheckCircle, UserX, LogIn } from 'lucide-react'
 import { MantineListingPrice } from './MantineListingPrice'
@@ -54,8 +54,8 @@ export interface MantineListingContactPatternProps {
   onCall?: () => void
   onWhatsApp?: () => void
   onLogin?: () => void
-  /** Task 1236 — a press of the message row's Chat button. */
-  onChat?: () => void
+  /** Task 1236 — a press of the message row's Chat button, with its click: the caller puts the focus on `currentTarget`, which not every browser does on a press. */
+  onChat?: (event: MouseEvent<HTMLButtonElement>) => void
   /** Task 793 E-B, Task 923 R116 (owner decision D74) — the button whose request is running: the click-time contact gateway (`revealListingContact`, Task 923 R111)
    * for `call` and `whatsapp`, `openChat` for `chat` (Task 1236). Only that button is disabled and swaps its icon for a
    * spinner; the others keep their icons and stay enabled. Transient, independent of listing lifecycle — see

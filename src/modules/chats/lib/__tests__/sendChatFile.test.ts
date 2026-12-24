@@ -94,6 +94,20 @@ describe('sendChatFile', () => {
     expect(JSON.stringify(answer)).not.toContain('internal.example')
   })
 
+  it('[SEC-1251-START] a first file of a listing is posted to the new chat of that listing, and the chat\'s id comes back', async () => {
+    const chatId = '55555555-5555-4555-8555-555555555555'
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ messageId: 'm1', chatId }), { status: 200 }))
+    expect(await sendChatFile({ listingId: CHAT }, fileOf(10))).toEqual({ ok: true, chatId })
+    expect((fetchMock.mock.calls[0] as [string, RequestInit])[0]).toBe(`/api/chats/new/files?listing=${CHAT}`)
+  })
+
+  it('[SEC-1251-START] a listing id that is not a UUID costs no request, and a 200 with no chat id is file_failed', async () => {
+    expect(await sendChatFile({ listingId: '../x' }, fileOf(10))).toEqual({ error: 'file_failed' })
+    expect(fetchMock).not.toHaveBeenCalled()
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ messageId: 'm1' }), { status: 200 }))
+    expect(await sendChatFile({ listingId: CHAT }, fileOf(10))).toEqual({ error: 'file_failed' })
+  })
+
   it('an answer 200 with no JSON is still a success only when the status is 200', async () => {
     fetchMock.mockResolvedValue(new Response('not json', { status: 200 }))
     expect(await sendChatFile(CHAT, fileOf(10))).toEqual({ ok: true })

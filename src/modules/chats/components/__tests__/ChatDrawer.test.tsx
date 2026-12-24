@@ -24,7 +24,8 @@ const state = vi.hoisted(() => ({ archiveChat: vi.fn(), blockChat: vi.fn(), mark
 vi.mock('../../actions/chatState', () => state)
 const sent = vi.hoisted(() => ({ sendChatMessage: vi.fn() }))
 vi.mock('../../actions/sendChatMessage', () => sent)
-vi.mock('../../lib/sendChatFile', () => ({ sendChatFile: vi.fn() }))
+const files = vi.hoisted(() => ({ sendChatFile: vi.fn() }))
+vi.mock('../../lib/sendChatFile', () => files)
 vi.mock('../../lib/useChatPreviews', () => ({ useChatPreviews: () => ({ 'photo-1': 'blob:https://lero.al/one' }) }))
 vi.mock('@/lib/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 const browser = vi.hoisted(() => ({ client: { marker: 'browser-client' } }))
@@ -79,7 +80,7 @@ async function resize(next: number) {
 const signedIn: ChatDrawerProps['session'] = { userId: VIEWER, status: 'authenticated' }
 const onClose = vi.fn()
 
-function tree(props: { request?: { chatId: string }; viewerId?: string; session?: ChatDrawerProps['session']; opened?: boolean }) {
+function tree(props: { request?: ChatDrawerProps['request']; viewerId?: string; session?: ChatDrawerProps['session']; opened?: boolean }) {
   return (
     <NextIntlClientProvider locale="en" messages={messages as never} timeZone="Europe/Tirane">
       <MantineProvider theme={theme} env="test">
@@ -118,6 +119,7 @@ beforeEach(() => {
   Object.values(router).forEach((each) => each.mockReset())
   Object.values(state).forEach((each) => each.mockReset().mockResolvedValue({ ok: true }))
   sent.sendChatMessage.mockReset().mockResolvedValue({ ok: true })
+  files.sendChatFile.mockReset().mockResolvedValue({ ok: true })
   reads.readMessagesData.mockReset().mockImplementation(async (_db: unknown, input: Read) => answer(input))
 })
 afterEach(() => {
@@ -482,5 +484,186 @@ describe('[R-AC6] the panel\'s own draft and reads', () => {
     await waitFor(() => expect(inPanel().getByText('Studio in Vlora')).toBeTruthy())
     expect(state.markChatUnread).toHaveBeenCalledWith(CHAT)
     expect([router.push, router.refresh].map((each) => each.mock.calls.length)).toEqual([0, 0])
+  })
+})
+
+/** an answer the test gives when it chooses */
+function held<T>() {
+  let release!: (value: T) => void
+  const promise = new Promise<T>((resolve) => { release = resolve })
+  return { promise, release }
+}
+const openRow = async (title: RegExp) => {
+  fireEvent.click(await inPanel().findByRole('button', { name: title }))
+  await bodyShown()
+}
+
+describe('[R2-AC1] "mark unread" answered late moves nobody who has moved on', () => {
+  /** presses "mark unread" in the open chat and holds its answer back */
+  async function markUnread() {
+    const answered = held<{ ok: true }>()
+    state.markChatUnread.mockReturnValueOnce(answered.promise)
+    render(tree({}))
+    await bodyShown()
+    press(t.menu_label)
+    fireEvent.click(await screen.findByRole('menuitem', { name: t.menu_mark_unread }))
+    expect(state.markChatUnread).toHaveBeenCalledWith(CHAT)
+    return () => act(async () => answered.release({ ok: true }))
+  }
+
+  it('another chat opened meanwhile stays', async () => {
+    const answer = await markUnread()
+    press(t.back)
+    await openRow(/Studio in Vlora/)
+    expect(lastRead()).toMatchObject({ chat: SECOND })
+    await answer()
+    expect(inPanel().getByTestId('chat-header')).toBeTruthy()
+    expect(inPanel().queryByText('Studio in Vlora')).toBeNull()
+  })
+
+  it('the archive opened meanwhile stays', async () => {
+    const answer = await markUnread()
+    press(t.back)
+    await waitFor(() => expect(inPanel().getByText('Studio in Vlora')).toBeTruthy())
+    await chooseBox(t.archive_title)
+    await waitFor(() => expect(inPanel().getByText('Old flat in Durres')).toBeTruthy())
+    await answer()
+    expect(inPanel().getByText('Old flat in Durres')).toBeTruthy()
+    expect(boxMenu().textContent).toBe(t.archive_title)
+    expect(lastRead()).toMatchObject({ box: 'archive' })
+  })
+
+  it('with the chat still open the panel goes to the list', async () => {
+    const answer = await markUnread()
+    await answer()
+    await waitFor(() => expect(inPanel().getByText('Studio in Vlora')).toBeTruthy())
+  })
+})
+
+describe('[R2-AC3] a refused send is told after the panel changed its form across 640px', () => {
+  const file = () => new File(['x'], 'plan.pdf', { type: 'application/pdf' })
+  const pick = () => fireEvent.change(panel().querySelector('input[type="file"]')!, { target: { files: [file()] } })
+  const type = (value: string) => fireEvent.change(composer(), { target: { value } })
+
+  it('a message: its error under the field and the text kept, in both forms', async () => {
+    const send = held<{ error: 'rate_limited' }>()
+    sent.sendChatMessage.mockReturnValueOnce(send.promise)
+    render(tree({}))
+    await bodyShown()
+    type('kept text')
+    press(t.send)
+    await resize(390)
+    await act(async () => send.release({ error: 'rate_limited' }))
+    expect(inPanel().getByText(t.error_rate_limited)).toBeTruthy()
+    expect(composer().value).toBe('kept text')
+    await resize(1280)
+    expect(inPanel().getByText(t.error_rate_limited)).toBeTruthy()
+    expect(composer().value).toBe('kept text')
+  })
+
+  it('a file: its error under the field', async () => {
+    const upload = held<{ error: 'too_large' }>()
+    files.sendChatFile.mockReturnValueOnce(upload.promise)
+    render(tree({}))
+    await bodyShown()
+    pick()
+    expect(files.sendChatFile).toHaveBeenCalledWith(CHAT, expect.any(File))
+    await resize(390)
+    await act(async () => upload.release({ error: 'too_large' }))
+    expect(inPanel().getByText(t.error_too_large)).toBeTruthy()
+  })
+
+  it('another chat shows no error, the refused one keeps it, and its next send or file clears it', async () => {
+    sent.sendChatMessage.mockResolvedValueOnce({ error: 'rate_limited' })
+    render(tree({}))
+    await bodyShown()
+    type('kept text')
+    await act(async () => press(t.send))
+    expect(inPanel().getByText(t.error_rate_limited)).toBeTruthy()
+
+    press(t.back)
+    await openRow(/Studio in Vlora/)
+    expect(lastRead()).toMatchObject({ chat: SECOND })
+    expect(inPanel().queryByText(t.error_rate_limited)).toBeNull()
+
+    press(t.back)
+    await openRow(/Two rooms in Tirana/)
+    expect(inPanel().getByText(t.error_rate_limited)).toBeTruthy()
+
+    await act(async () => press(t.send))
+    expect(inPanel().queryByText(t.error_rate_limited)).toBeNull()
+
+    sent.sendChatMessage.mockResolvedValueOnce({ error: 'rate_limited' })
+    type('once more')
+    await act(async () => press(t.send))
+    expect(inPanel().getByText(t.error_rate_limited)).toBeTruthy()
+    await act(async () => pick())
+    expect(inPanel().queryByText(t.error_rate_limited)).toBeNull()
+  })
+})
+
+// owner, 2026-12-24: a chat with no message is not stored, so the panel of a listing with no chat yet is a draft until the first message or file
+describe('[SEC-1251-DRAFT] the panel of a listing with no chat yet', () => {
+  const LISTING = '44444444-4444-4444-8444-444444444444'
+  const STARTED = '55555555-5555-4555-8555-555555555555'
+  const draft = (): ChatDrawerProps['request'] => ({
+    draft: { listingId: LISTING, title: 'Two rooms in Tirana', slug: 'two-rooms-tirana', status: 'active', partnerName: 'Ardit', partnerCompany: null, partnerAvatarUrl: null, openedAt: '2026-12-20T10:05:00.000Z' },
+  })
+  const type = (value: string) => fireEvent.change(composer(), { target: { value } })
+  const pick = () => fireEvent.change(panel().querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'plan.pdf', { type: 'application/pdf' })] } })
+
+  it('shows the person, the listing and the composer with no chat menu, and reads nothing', async () => {
+    render(tree({ request: draft() }))
+    const header = within(inPanel().getByTestId('chat-header'))
+    expect(header.getByRole('link', { name: 'Two rooms in Tirana' })).toBeTruthy()
+    expect(header.getByText('Ardit')).toBeTruthy()
+    for (const name of [t.back, c.close]) expect(header.getByRole('button', { name })).toBeTruthy()
+    expect(header.queryByRole('button', { name: t.menu_label })).toBeNull()
+    expect(composer().disabled).toBe(false)
+    expect(reads.readMessagesData).not.toHaveBeenCalled()
+  })
+
+  it('the first message starts the chat, which is then read and shown with its menu', async () => {
+    sent.sendChatMessage.mockResolvedValueOnce({ messageId: 'm', chatId: STARTED })
+    render(tree({ request: draft() }))
+    type('Hello')
+    await act(async () => press(t.send))
+    expect(sent.sendChatMessage).toHaveBeenCalledWith({ listingId: LISTING, body: 'Hello' })
+    await bodyShown()
+    expect(lastRead()).toMatchObject({ chat: STARTED })
+    expect(inPanel().getByRole('button', { name: t.menu_label })).toBeTruthy()
+    expect(composer().value).toBe('')
+  })
+
+  it('a first file starts the chat too', async () => {
+    files.sendChatFile.mockResolvedValueOnce({ ok: true, chatId: STARTED })
+    render(tree({ request: draft() }))
+    await act(async () => pick())
+    expect(files.sendChatFile).toHaveBeenCalledWith({ listingId: LISTING }, expect.any(File))
+    await bodyShown()
+    expect(lastRead()).toMatchObject({ chat: STARTED })
+  })
+
+  it('a refused first message keeps the text, says why and reads no chat', async () => {
+    sent.sendChatMessage.mockResolvedValueOnce({ error: 'listing_closed' })
+    render(tree({ request: draft() }))
+    type('Hello')
+    await act(async () => press(t.send))
+    expect(inPanel().getByText(t.error_listing_closed)).toBeTruthy()
+    expect(composer().value).toBe('Hello')
+    expect(reads.readMessagesData).not.toHaveBeenCalled()
+  })
+
+  it('an answer that comes after the person went to the list leaves them there', async () => {
+    const send = held<{ messageId: string; chatId: string }>()
+    sent.sendChatMessage.mockReturnValueOnce(send.promise)
+    render(tree({ request: draft() }))
+    type('Hello')
+    press(t.send)
+    press(t.back)
+    await waitFor(() => expect(inPanel().getByText('Studio in Vlora')).toBeTruthy())
+    await act(async () => send.release({ messageId: 'm', chatId: STARTED }))
+    expect(inPanel().getByText('Studio in Vlora')).toBeTruthy()
+    expect(reads.readMessagesData.mock.calls.map((call) => (call[1] as Read).chat)).not.toContain(STARTED)
   })
 })

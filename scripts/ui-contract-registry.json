@@ -1269,6 +1269,7 @@
           "element": "chat header, menu, messages, notice and composer",
           "storyExports": [
             "Default",
+            "NewChat",
             "WithCompany",
             "WithEarlier",
             "EarlierLoading",
@@ -1310,6 +1311,86 @@
             "EmptyArchive",
             "ChatNotFound",
             "Failed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chat-thread",
+      "component": "src/modules/chats/components/ChatThread.tsx",
+      "stories": [
+        "src/stories/mantine/primitives/ChatThread.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "open chat with its own state",
+          "storyExports": [
+            "Default"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chat-list",
+      "component": "src/modules/chats/components/ChatList.tsx",
+      "stories": [
+        "src/stories/mantine/primitives/ChatList.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "chat rows, search and pagination",
+          "storyExports": [
+            "Links",
+            "Buttons",
+            "WithPages",
+            "Empty"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chat-drawer",
+      "component": "src/modules/chats/components/ChatDrawer.tsx",
+      "stories": [
+        "src/stories/mantine/primitives/ChatDrawer.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "chat panel with its reads",
+          "storyExports": [
+            "ReadFailed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chat-drawer-view",
+      "component": "src/modules/chats/components/ChatDrawerView.tsx",
+      "stories": [
+        "src/stories/mantine/primitives/ChatDrawerView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "chat panel header, open chat, list and states of a read",
+          "storyExports": [
+            "Chat",
+            "List",
+            "EmptyArchive",
+            "Loading",
+            "Failed",
+            "ChatNotFound"
           ]
         }
       ]

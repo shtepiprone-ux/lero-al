@@ -39,13 +39,15 @@ const h = vi.hoisted(() => {
     /** only the put of a preview fails */
     failPreview: false,
     failDelete: false,
+    /** the answers of the two reads a new chat's file makes: the viewer's chat of the listing, and the listing */
+    rows: {} as Record<string, Answer>,
   }
-  /** a direct read or write of a table: the route must make none (the file message and its row go through `chat_send_file` only) */
+  /** a direct read or write of a table: for an existing chat the route must make none; for a new one only the two reads above (the rows are written by one database function) */
   function from(table: string) {
     const call = { table, op: 'select' as 'select' | 'insert', payload: undefined as unknown, filters: [] as [string, unknown][] }
     const finish = () => {
       state.calls.push(call)
-      return Promise.resolve({ data: null, error: null })
+      return Promise.resolve(state.rows[table] ?? { data: null, error: null })
     }
     const chain: Record<string, unknown> = {
       select: () => chain,
@@ -61,7 +63,7 @@ const h = vi.hoisted(() => {
     from,
     rpc: (fn: string, args: unknown) => {
       state.calls.push({ rpc: fn, args })
-      return Promise.resolve(fn === 'chat_send_file' ? state.sendFile : state.writable)
+      return Promise.resolve(fn === 'chat_send_file' || fn === 'chat_start_file' ? state.sendFile : state.writable)
     },
   }
   return { state, client }
@@ -146,6 +148,7 @@ beforeEach(() => {
   h.state.failPut = false
   h.state.failPreview = false
   h.state.failDelete = false
+  h.state.rows = {}
   logs = (['log', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}))
 })
 afterEach(() => {
@@ -314,6 +317,67 @@ describe('SEC-1234-FILE-DENY', () => {
     const res = await call(CHAT, form(png()))
     expect(res.status).toBe(500)
     expect(h.state.deleted).toHaveLength(1)
+  })
+})
+
+// owner, 2026-12-24: a chat with no message is not stored; the first file of a listing makes the chat, the message and the file row in one database call
+describe('SEC-1251-START: the first file of a listing', () => {
+  const LISTING = '22222222-2222-4222-8222-222222222222'
+  const listing = (row: Record<string, unknown> | null) => ({ data: row, error: null })
+  const open = { user_id: '99999999-9999-4999-8999-999999999999', status: 'active' }
+  const start = (query: string, body: FormData = form(png(), 'plan.png')) =>
+    POST(new NextRequest(`http://localhost/api/chats/new/files${query}`, { method: 'POST', body, headers: SAME_ORIGIN }), { params: Promise.resolve({ chatId: 'new' }) })
+  const started = () => h.state.calls.filter((entry) => 'rpc' in entry && entry.rpc === 'chat_start_file') as { rpc: string; args: Record<string, unknown> }[]
+
+  it('[SEC-1251-FILE-ALLOW] with no chat yet the file is stored under a new chat id and the chat is made by the one function', async () => {
+    h.state.rows = { listings: listing(open) }
+    const res = await start(`?listing=${LISTING}`)
+    expect(res.status).toBe(200)
+    const answer = (await res.json()) as { messageId: string; chatId: string }
+    expect(answer).toEqual({ messageId: MESSAGE, chatId: expect.stringMatching(/^[0-9a-f-]{36}$/) })
+    expect(h.state.puts[0].key.startsWith(`chat/${answer.chatId}/`)).toBe(true)
+    expect(started()).toEqual([{ rpc: 'chat_start_file', args: { p_listing_id: LISTING, p_chat_id: answer.chatId, p_r2_key: h.state.puts[0].key, p_filename: 'plan.png', p_content_type: 'image/png', p_size: h.state.puts[0].bytes.length } }])
+    expect(writes()).toEqual([])
+    expect(h.state.calls.filter((entry) => 'rpc' in entry && entry.rpc === 'chat_writable')).toEqual([])
+  })
+
+  it('[SEC-1251-FILE-ALLOW] when the viewer has the chat of the listing by now, the file goes into it', async () => {
+    h.state.rows = { chats: listing({ id: CHAT }) }
+    const res = await start(`?listing=${LISTING}`)
+    expect(await res.json()).toEqual({ messageId: MESSAGE, chatId: CHAT })
+    expect(writes()).toHaveLength(1)
+    expect(started()).toEqual([])
+  })
+
+  it.each([['no listing', ''], ['a malformed listing', '?listing=x']])('[SEC-1251-FILE-DENY] %s is 404 before any call', async (_label, query) => {
+    expect((await start(query)).status).toBe(404)
+    expect(h.state.calls).toEqual([])
+    expect(reachedBucket()).toBe(0)
+  })
+
+  it.each([
+    ['a listing the viewer cannot read', null],
+    ['a closed listing', { user_id: open.user_id, status: 'sold' }],
+    ['the viewer\'s own listing', { user_id: VIEWER, status: 'active' }],
+  ])('[SEC-1251-FILE-DENY] %s is 404 and nothing is stored', async (_label, row) => {
+    h.state.rows = { listings: listing(row) }
+    expect((await start(`?listing=${LISTING}`)).status).toBe(404)
+    expect(reachedBucket()).toBe(0)
+    expect(started()).toEqual([])
+  })
+
+  it.each([['chats'], ['listings']])('[SEC-1251-FILE-DENY] a failed read of %s is 500 and nothing is stored', async (table) => {
+    h.state.rows = { listings: listing(open), [table]: { data: null, error: { code: 'XX000', message: 'MARKER-DB-MESSAGE' } } }
+    const res = await start(`?listing=${LISTING}`)
+    expect(res.status).toBe(500)
+    expect(reachedBucket()).toBe(0)
+  })
+
+  it('[SEC-1251-FILE-DENY] a refused start deletes the stored object', async () => {
+    h.state.rows = { listings: listing(open) }
+    h.state.sendFile = { data: null, error: { code: 'P0001', message: 'chat_listing_closed' } }
+    expect((await start(`?listing=${LISTING}`)).status).toBe(404)
+    expect(h.state.deleted).toEqual([[h.state.puts[0].key]])
   })
 })
 

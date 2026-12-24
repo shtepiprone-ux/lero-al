@@ -26,7 +26,7 @@ function formOf(make: (locale: string) => Form): Story {
       const locale = localeOf(context?.globals)
       return (
         <MantineStoryShell>
-          <Stack gap="md">
+          <Stack>
             <ChatList box="active" chats={chatItems(locale)} total={3} page={1} perPage={30} search="" now={CHAT_NOW} onSearch={() => {}} onPage={() => {}} {...make(locale)} />
           </Stack>
         </MantineStoryShell>

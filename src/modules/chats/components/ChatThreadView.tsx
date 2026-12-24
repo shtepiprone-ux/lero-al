@@ -41,7 +41,8 @@ export interface ChatThreadViewProps {
   onSend: () => void
   onPickFile: (file: File) => void
   onLoadEarlier: () => void
-  onAction: (action: ChatMenuAction) => void
+  /** what the chat menu does; without it there is no menu (a chat with no message yet has nothing to mark, archive or block) */
+  onAction?: (action: ChatMenuAction) => void
   /** the card under a text message that holds a web address; the page reads it, the view only places it */
   renderLinkPreview?: (message: ChatMessageItem) => ReactNode
   /** the pictures the page has read, by file id: a photo's own, or a PDF's first page (Task 1245 R1-11, R1-12); null for a file there is none of */
@@ -227,7 +228,7 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
     )
   }
 
-  const items: DropdownMenuItemDef[] = [
+  const items: DropdownMenuItemDef[] = onAction ? [
     { label: t('menu_mark_unread'), onClick: () => onAction('mark_unread') },
     chat.box === 'archive'
       ? { label: t('menu_unarchive'), onClick: () => onAction('unarchive') }
@@ -235,7 +236,7 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
     ...(chat.blocked
       ? chat.blockedByMe ? [{ label: t('menu_unblock'), onClick: () => onAction('unblock') }] : []
       : [{ label: t('menu_block'), color: 'red', onClick: () => onAction('block') }]),
-  ]
+  ] : []
 
   const partnerName = chat.accountDeleted || chat.partnerName === null ? t('deleted_account') : chat.partnerName
   // the browser's time zone is known only in the browser: before that no day is named and no clock is written
@@ -281,15 +282,17 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
               ? <Anchor component={Link} href={listingHref} size="sm" truncate="end" display="block" w="fit-content" maw="100%">{chat.title}</Anchor>
               : <Text size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{chat.title}</Text>}
           </Box>
-          <MantineDropdownMenu
-            iconOnlyTrigger
-            items={items}
-            trigger={
-              <ActionIcon variant="subtle" aria-label={t('menu_label')} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
-                <EllipsisVertical size={theme.other.iconSize.roomy} />
-              </ActionIcon>
-            }
-          />
+          {onAction && (
+            <MantineDropdownMenu
+              iconOnlyTrigger
+              items={items}
+              trigger={
+                <ActionIcon variant="subtle" aria-label={t('menu_label')} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
+                  <EllipsisVertical size={theme.other.iconSize.roomy} />
+                </ActionIcon>
+              }
+            />
+          )}
           {onClose && (
             <ActionIcon variant="subtle" color="gray" aria-label={tCommon('close')} onClick={onClose} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
               <X size={theme.other.iconSize.roomy} aria-hidden />

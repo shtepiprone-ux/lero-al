@@ -3003,7 +3003,6 @@
       "listing_detail_section_production": "Реальне підключення — справжній компонент ListingContact",
       "listing_detail_section_contact_disabled": "Архівне / прострочене — дзвінок/WhatsApp/чат/емейл деактивовані, без заголовного блока",
       "listing_detail_section_closed_listing": "Закрите (продано/здано) — заголовний блок і деактивовані дзвінок/WhatsApp/чат/емейл",
-      "listing_detail_section_chat_loading": "Відкриття чату — кнопка «Чат» вимкнена зі спінером, поки чат відкривається",
       "listing_detail_section_guest": "Гість — заклик увійти, дії контакту приховані",
       "listing_detail_section_deleted": "Обліковий запис власника видалено — дії контакту недоступні",
       "listing_detail_gallery_section_default": "Галерея з кількома фото — клацніть на головне фото або мініатюру, щоб відкрити лайтбокс Mantine",

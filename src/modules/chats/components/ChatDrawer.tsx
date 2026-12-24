@@ -7,14 +7,28 @@ import type { AuthStatus } from '@/lib/auth/controller'
 import { createClient } from '@/lib/supabase/client'
 import { useChatLive } from '../hooks/useChatLive'
 import { messagesHref } from '../lib/messagesHref'
-import type { MessagesPageData } from '../lib/messagesPage'
+import type { MessagesPageData, SelectedChat } from '../lib/messagesPage'
 import { readMessagesData, type ChatsRead } from '../lib/readChats'
 import { ChatDrawerView, type ChatDrawerScreen } from './ChatDrawerView'
 import { ChatThread } from './ChatThread'
+import type { ChatSendError } from './ChatThreadView'
+
+/** a listing with no chat yet, as the panel shows it until its first message or file: the listing, and the owner as the listing page shows them */
+export interface ChatDraft {
+  listingId: string
+  title: string
+  slug: string | null
+  status: string
+  partnerName: string | null
+  partnerCompany: string | null
+  partnerAvatarUrl: string | null
+  /** when the draft was opened, the thread's "now" */
+  openedAt: string
+}
 
 export interface ChatDrawerProps {
-  /** the chat to show; a new object shows its chat again, whatever the panel shows now */
-  request: { chatId: string }
+  /** the chat or the draft to show; a new object shows it again, whatever the panel shows now */
+  request: { chatId: string } | { draft: ChatDraft }
   /** the signed-in person the panel is opened for */
   viewerId: string
   /** the live session: who is signed in now and in what state (the caller reads it, `chats` may not import `auth`) */
@@ -24,10 +38,24 @@ export interface ChatDrawerProps {
 
 type Target =
   | { kind: 'chat'; chatId: string }
+  | { kind: 'draft'; draft: ChatDraft }
   | { kind: 'list'; box: 'active' | 'archive'; search: string; page: number }
 
-const keyOf = (target: Target) => (target.kind === 'chat' ? `chat:${target.chatId}` : `list:${target.box}:${target.page}:${target.search}`)
+const keyOf = (target: Target) => (target.kind === 'chat' ? `chat:${target.chatId}` : target.kind === 'draft' ? `draft:${target.draft.listingId}` : `list:${target.box}:${target.page}:${target.search}`)
 const listOf = (box: 'active' | 'archive', search = '', page = 1): Target => ({ kind: 'list', box, search, page })
+const targetOf = (request: ChatDrawerProps['request']): Target => ('draft' in request ? { kind: 'draft', draft: request.draft } : { kind: 'chat', chatId: request.chatId })
+
+/** the draft as the thread shows a chat: no message, no notice, writable; the database decides when the first message makes the chat */
+const draftChat = (draft: ChatDraft): SelectedChat => ({
+  chat: {
+    id: '', title: draft.title, listingSlug: draft.slug, listingStatus: draft.status, hasListing: true, partnerName: draft.partnerName, partnerCompany: draft.partnerCompany,
+    partnerAvatarUrl: draft.partnerAvatarUrl, accountDeleted: false, lastMessageAt: null, lastActivityAt: draft.openedAt, unread: false, blocked: false, blockedByMe: false, writable: true, box: 'active',
+  },
+  notice: null,
+  messages: [],
+  hasEarlier: false,
+  viewer: { name: null, avatarUrl: null },
+})
 
 /**
  * The chat panel of the listing page (Task 1236 R1). It shows the chats of the person it was opened for only: a sign-out, another account or another viewer closes it and drops what it read
@@ -47,19 +75,20 @@ export function ChatDrawer({ request, viewerId, session, onClose }: ChatDrawerPr
 /**
  * The panel's reads: `readMessagesData` with the browser client, so the same queries as the chats page run under the person's row security. It reads when the panel opens, when another chat,
  * box, search or page is chosen, after an action of its own and on the live signal; only the answer of the latest read is shown (SEC-1236-DRAWER-STALE), and a failed read of what is already
- * shown leaves it shown. The draft and the send in flight are kept here per chat, above the drawer, so they survive its change of form at 640px.
+ * shown leaves it shown. The draft, the send in flight and its refusal are kept here per chat, above the drawer, so they survive its change of form at 640px.
  */
 function ChatDrawerData({ request, viewerId, onClose }: Omit<ChatDrawerProps, 'session'>) {
   const locale = useLocale()
   const [shownRequest, setShownRequest] = useState(request)
-  const [target, setTarget] = useState<Target>({ kind: 'chat', chatId: request.chatId })
+  const [target, setTarget] = useState<Target>(() => targetOf(request))
   if (shownRequest !== request) {
     setShownRequest(request)
-    setTarget({ kind: 'chat', chatId: request.chatId })
+    setTarget(targetOf(request))
   }
   const [loaded, setLoaded] = useState<{ key: string; data: MessagesPageData } | null>(null)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [sendingOf, setSendingOf] = useState<Record<string, boolean>>({})
+  const [sendErrorOf, setSendErrorOf] = useState<Record<string, ChatSendError | null>>({})
   const latest = useRef(0)
   // what is asked for now: a callback of a thread that has left the screen reads this, not what was asked when it was made
   const targetRef = useRef(target)
@@ -70,6 +99,8 @@ function ChatDrawerData({ request, viewerId, onClose }: Omit<ChatDrawerProps, 's
   const load = useCallback(async () => {
     const asked = targetRef.current
     const turn = ++latest.current
+    // a draft has nothing to read: there is no chat yet
+    if (asked.kind === 'draft') return
     const read: ChatsRead = asked.kind === 'chat'
       ? { box: 'active', chat: asked.chatId, viewerId }
       : { box: asked.box, q: asked.search, page: String(asked.page), viewerId }
@@ -93,8 +124,45 @@ function ChatDrawerData({ request, viewerId, onClose }: Omit<ChatDrawerProps, 's
   const data = loaded && (loaded.key === keyOf(target) || (target.kind === 'list' && loaded.key.startsWith(`list:${target.box}:`) && !loaded.data.failed)) ? loaded.data : null
   const selected = target.kind === 'chat' && data && !data.failed ? data.selected : null
 
+  /** what the thread of a chat and of a draft share: its place in the panel, and the typed text, the send and its refusal kept by `key` */
+  const kept = (key: string) => ({
+    viewerId,
+    inPane: true,
+    onClose,
+    onListingClick: onClose,
+    onChanged: () => { void load() },
+    draft: drafts[key] ?? '',
+    onDraftChange: (draft: string) => setDrafts((previous) => ({ ...previous, [key]: draft })),
+    sending: sendingOf[key] ?? false,
+    onSendingChange: (sending: boolean) => setSendingOf((previous) => ({ ...previous, [key]: sending })),
+    sendError: sendErrorOf[key] ?? null,
+    onSendErrorChange: (error: ChatSendError | null) => setSendErrorOf((previous) => ({ ...previous, [key]: error })),
+  })
+
   let screen: ChatDrawerScreen
-  if (!data) screen = { kind: 'loading' }
+  if (target.kind === 'draft') {
+    const { listingId, openedAt } = target.draft
+    const key = keyOf(target)
+    screen = {
+      kind: 'thread',
+      thread: (
+        <ChatThread
+          key={key}
+          selected={draftChat(target.draft)}
+          readAt={openedAt}
+          onBack={() => setTarget(listOf('active'))}
+          onLeave={() => {}}
+          startsFor={listingId}
+          // the first message answers late: the panel opens the new chat only while it still shows that draft
+          onStarted={(chatId) => {
+            const shown = targetRef.current
+            if (shown.kind === 'draft' && shown.draft.listingId === listingId) setTarget({ kind: 'chat', chatId })
+          }}
+          {...kept(key)}
+        />
+      ),
+    }
+  } else if (!data) screen = { kind: 'loading' }
   else if (data.failed) screen = { kind: 'error' }
   else if (target.kind === 'list') {
     const { box } = target
@@ -122,18 +190,14 @@ function ChatDrawerData({ request, viewerId, onClose }: Omit<ChatDrawerProps, 's
         <ChatThread
           key={id}
           selected={selected}
-          viewerId={viewerId}
           readAt={data.readAt}
-          inPane
           onBack={() => setTarget(listOf(box))}
-          onClose={onClose}
-          onListingClick={onClose}
-          onChanged={() => { void load() }}
-          onLeave={() => setTarget(listOf(box))}
-          draft={drafts[id] ?? ''}
-          onDraftChange={(draft) => setDrafts((previous) => ({ ...previous, [id]: draft }))}
-          sending={sendingOf[id] ?? false}
-          onSendingChange={(sending) => setSendingOf((previous) => ({ ...previous, [id]: sending }))}
+          // the mark answers late: the panel goes to the list only while it still shows that chat (R2-1)
+          onLeave={() => {
+            const shown = targetRef.current
+            if (shown.kind === 'chat' && shown.chatId === id) setTarget(listOf(box))
+          }}
+          {...kept(id)}
         />
       ),
     }
@@ -145,7 +209,7 @@ function ChatDrawerData({ request, viewerId, onClose }: Omit<ChatDrawerProps, 's
       box={target.kind === 'list' ? target.box : (selected?.chat.box ?? 'active')}
       screen={screen}
       allHref={messagesHref(locale, 'active')}
-      onBack={target.kind === 'chat' ? () => setTarget(listOf(selected?.chat.box ?? 'active')) : undefined}
+      onBack={target.kind === 'list' ? undefined : () => setTarget(listOf(selected?.chat.box ?? 'active'))}
       askedKey={keyOf(target)}
       onBox={(box) => setTarget(listOf(box))}
       onRetry={() => {

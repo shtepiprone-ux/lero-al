@@ -3003,7 +3003,6 @@
       "listing_detail_section_production": "Cablaggio di produzione — il componente reale ListingContact",
       "listing_detail_section_contact_disabled": "Archiviato / scaduto — Chiama/WhatsApp/Chat/e-mail disattivati, nessun blocco di intestazione",
       "listing_detail_section_closed_listing": "Chiuso (venduto/affittato) — blocco di intestazione più Chiama/WhatsApp/Chat/e-mail disattivati",
-      "listing_detail_section_chat_loading": "Apertura della chat — il pulsante Chat è disabilitato con uno spinner mentre la chat si apre",
       "listing_detail_section_guest": "Visitatore ospite — invito ad accedere, azioni di contatto nascoste",
       "listing_detail_section_deleted": "Account del proprietario eliminato — nessuna azione di contatto",
       "listing_detail_gallery_section_default": "Galleria multi-foto — clicca la foto principale o una miniatura per aprire il lightbox Mantine",

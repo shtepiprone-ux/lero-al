@@ -1,10 +1,11 @@
 // @vitest-environment node
 /**
- * Task 1234 AC4: `openChat({ listingId })` opens the viewer's chat of one listing, or returns the one that is there.
- *  - SEC-1234-OPEN-DENY: an anonymous caller, a failed identity lookup, a malformed or missing id, the viewer's own listing and a closed listing are refused; the first two and the
- *    malformed id before any database call;
- *  - SEC-1234-OPEN-ALLOW: a first call inserts one row of exactly `listing_id` and `visitor_id` (the viewer, never a value of the caller); a second call returns the same id and inserts
- *    nothing; two parallel calls end with one id (the loser of the unique key reads the winner's row back);
+ * Task 1234 AC4: `openChat({ listingId })` opens the viewer's chat of one listing. Owner, 2026-12-24: a chat with no message is not stored, so with no chat yet the action answers the
+ * listing for a draft and writes nothing; the chat is made with its first message (`sendChatMessage`, the file route).
+ *  - SEC-1234-OPEN-DENY: an anonymous caller, a failed identity lookup, a malformed or missing id, the viewer's own listing, a closed listing and one the viewer cannot read are
+ *    refused; the first two and the malformed id before any database call;
+ *  - SEC-1251-OPEN-NO-ROW: no call inserts anything;
+ *  - SEC-1234-OPEN-ALLOW: the lookup is by the listing and the viewer, and the existing chat's id comes back;
  *  - no database text is in any answer.
  * The real action runs. The doubles are the session identity and a scripted database client; the database's own rules are proved by `chatPolicies.integration.test.ts`.
  * Every value is synthetic.
@@ -50,6 +51,8 @@ import { openChat } from '../openChat'
 const VIEWER = '11111111-1111-4111-8111-111111111111'
 const LISTING = '22222222-2222-4222-8222-222222222222'
 const CHAT = '33333333-3333-4333-8333-333333333333'
+/** an active listing of someone else, as the viewer's session reads it */
+const ROW = { user_id: '99999999-9999-4999-8999-999999999999', title: 'Flat in Tirana', slug: 'flat', status: 'active' }
 
 beforeEach(() => {
   h.state.viewer = { ok: true, userId: VIEWER, role: 'user' }
@@ -83,18 +86,28 @@ describe('SEC-1234-OPEN-DENY', () => {
     },
   )
 
-  it('[SEC-1234-OPEN-DENY] the viewer\'s own listing is refused by the database and mapped to own_listing', async () => {
-    h.state.answer = (call) => (call.op === 'insert' ? { data: null, error: { code: 'P0001', message: 'chat_own_listing' } } : { data: null, error: null })
+  /** no chat yet, and the listing is this row */
+  const listingIs = (row: Record<string, unknown> | null) => {
+    h.state.answer = (call) => (call.table === 'listings' ? { data: row, error: null } : { data: null, error: null })
+  }
+
+  it('[SEC-1234-OPEN-DENY] the viewer\'s own listing is own_listing', async () => {
+    listingIs({ ...ROW, user_id: VIEWER })
     expect(await openChat({ listingId: LISTING })).toEqual({ error: 'own_listing' })
   })
 
-  it('[SEC-1234-OPEN-DENY] a closed listing is refused by the database and mapped to listing_closed', async () => {
-    h.state.answer = (call) => (call.op === 'insert' ? { data: null, error: { code: 'P0001', message: 'chat_listing_closed' } } : { data: null, error: null })
+  it.each(['sold', 'rented', 'archived', 'expired'])('[SEC-1234-OPEN-DENY] a %s listing is listing_closed', async (status) => {
+    listingIs({ ...ROW, status })
     expect(await openChat({ listingId: LISTING })).toEqual({ error: 'listing_closed' })
   })
 
+  it('[SEC-1234-OPEN-DENY] a listing the viewer cannot read is not_found', async () => {
+    listingIs(null)
+    expect(await openChat({ listingId: LISTING })).toEqual({ error: 'not_found' })
+  })
+
   it('[SEC-1234-OPEN-DENY] an unknown database failure is save_failed and no database text is answered', async () => {
-    h.state.answer = (call) => (call.op === 'insert' ? { data: null, error: { code: 'XX000', message: 'MARKER-DB-MESSAGE relation "secret_table"' } } : { data: null, error: null })
+    h.state.answer = (call) => (call.table === 'listings' ? { data: null, error: { code: 'XX000', message: 'MARKER-DB-MESSAGE relation "secret_table"' } } : { data: null, error: null })
     const answer = await openChat({ listingId: LISTING })
     expect(answer).toEqual({ error: 'save_failed' })
     expect(JSON.stringify(answer)).not.toContain('MARKER-DB-MESSAGE')
@@ -108,45 +121,19 @@ describe('SEC-1234-OPEN-DENY', () => {
 })
 
 describe('SEC-1234-OPEN-ALLOW', () => {
-  it('[SEC-1234-OPEN-ALLOW] a first call inserts exactly the listing and the viewer, whatever else the caller sends', async () => {
-    h.state.answer = (call) => (call.op === 'insert' ? { data: { id: CHAT }, error: null } : { data: null, error: null })
+  it('[SEC-1251-OPEN-NO-ROW] with no chat yet it answers the listing for a draft and writes nothing, whatever else the caller sends', async () => {
+    h.state.answer = (call) => (call.table === 'listings' ? { data: ROW, error: null } : { data: null, error: null })
     const forged = { listingId: LISTING, visitorId: 'other-visitor', ownerId: 'other-owner', listing_title: 'forged', blocked_by: 'someone' }
-    expect(await openChat(forged as never)).toEqual({ chatId: CHAT })
-    const inserts = h.state.calls.filter((call) => call.op === 'insert')
-    expect(inserts).toHaveLength(1)
-    expect(inserts[0].table).toBe('chats')
-    expect(inserts[0].payload).toEqual({ listing_id: LISTING, visitor_id: VIEWER })
+    expect(await openChat(forged as never)).toEqual({ listing: { title: ROW.title, slug: ROW.slug, status: 'active' } })
+    expect(h.state.calls.map((call) => [call.table, call.op])).toEqual([['chats', 'select'], ['listings', 'select']])
+    expect(h.state.calls[1].filters).toEqual([['id', LISTING]])
   })
 
-  it('[SEC-1234-OPEN-ALLOW] the lookup is by the listing and by the viewer, so a second call returns the same id and inserts nothing', async () => {
+  it('[SEC-1234-OPEN-ALLOW] the lookup is by the listing and by the viewer, so the existing chat comes back and nothing else is read', async () => {
     h.state.answer = (call) => (call.op === 'select' ? { data: { id: CHAT }, error: null } : { data: null, error: null })
     expect(await openChat({ listingId: LISTING })).toEqual({ chatId: CHAT })
     expect(h.state.calls).toHaveLength(1)
     expect(h.state.calls[0]).toMatchObject({ table: 'chats', op: 'select' })
     expect(h.state.calls[0].filters).toEqual([['listing_id', LISTING], ['visitor_id', VIEWER]])
-  })
-
-  it('[SEC-1234-OPEN-ALLOW] two parallel calls end with one id: the loser of the unique key reads the winner\'s row back', async () => {
-    let stored: string | null = null
-    h.state.answer = (call) => {
-      if (call.op === 'select') return { data: stored === null ? null : { id: stored }, error: null }
-      if (stored === null) { stored = CHAT; return { data: { id: CHAT }, error: null } }
-      return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "chats_listing_id_visitor_id_key"' } }
-    }
-    // both look first and find nothing; the first insert wins, the second hits the unique key
-    const reads = h.state.answer
-    let lookups = 0
-    h.state.answer = (call) => {
-      if (call.op === 'select' && lookups < 2) { lookups += 1; return { data: null, error: null } }
-      return reads(call)
-    }
-    const [first, second] = await Promise.all([openChat({ listingId: LISTING }), openChat({ listingId: LISTING })])
-    expect(first).toEqual({ chatId: CHAT })
-    expect(second).toEqual({ chatId: CHAT })
-  })
-
-  it('[SEC-1234-OPEN-ALLOW] a unique-key loser whose read-back finds nothing is an error, never an invented id', async () => {
-    h.state.answer = (call) => (call.op === 'insert' ? { data: null, error: { code: '23505', message: 'duplicate key' } } : { data: null, error: null })
-    expect(await openChat({ listingId: LISTING })).toEqual({ error: 'save_failed' })
   })
 })

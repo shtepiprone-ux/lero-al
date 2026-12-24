@@ -1,9 +1,9 @@
 /**
  * Real-boundary controls for Task 1235 (owner decisions O1234-6, O1234-7, O1234-10, O1234-12, O1234-13): the three functions the messages pages read, on the REAL database and REAL
- * Supabase Auth of the approved development project, after the owner applied `supabase/migrations/*_task1235.sql`. The service role only PREPARES the rows (a deleted account, a quiet
+ * Supabase Auth of the approved development project, after the owner applied `supabase/migrations/*_task1235.sql` and `*_task1251.sql`. The service role only PREPARES the rows (a deleted account, a quiet
  * month) and reads them back; every call that is checked goes through the real session of a person or a real anonymous client. Synthetic rows only (`zz_synth_<run>` titles and names).
  *  - SEC-1235-PARTNER-SIDE-ALLOW: each side reads the name of the other side and nothing else of it (no id); a deleted account comes back as `account_deleted` with no name;
- *  - SEC-1235-PARTNER-OTHER-DENY: a stranger, an anonymous client, the owner before the first message and a blocked account read no partner;
+ *  - SEC-1235-PARTNER-OTHER-DENY: a stranger, an anonymous client and a blocked account read no partner;
  *  - SEC-1235-INBOX-OTHER-DENY: a stranger and an anonymous client read no chat of another pair, by the list, by `p_chat` or by search;
  *  - SEC-1235-INBOX-BOX-ALLOW: a chat is in `archive` when blocked, when archived by hand and quiet since, and when quiet for a month; a new message brings it back to `active`;
  *  - SEC-1235-SEARCH-ESCAPE-DENY: a search for `0%` matches only the message that holds `0%`, a search for `x_` only the one that holds `x_`; a search outside 2-100 characters is refused;
@@ -72,17 +72,13 @@ afterAll(async () => {
 const say = (user: SyntheticUser, chat: string, body: string) =>
   user.client.from('chat_messages').insert({ chat_id: chat, sender_id: user.id, kind: 'text', body }).select('id').single()
 
-/** an active listing of the owner, a chat of the visitor on it, and (unless `first` is false) the visitor's first message */
-async function seed(tag: string, options: { first?: string | false } = {}) {
+/** an active listing of the owner and a chat of the visitor on it, made with the visitor's first message (Task 1251: no chat is stored without one) */
+async function seed(tag: string, options: { first?: string } = {}) {
   const listing = await run.makeListing(owner.id, 'active', tag)
-  const made = await visitor.client.from('chats').insert({ listing_id: listing.id, visitor_id: visitor.id }).select('id').single()
-  expect(made.error, `${tag}: the visitor opened the chat`).toBeNull()
-  const chat = (made.data as { id: string }).id
+  const made = await visitor.client.rpc('chat_start_text', { p_listing_id: listing.id, p_body: options.first ?? `${run.RUN} first of ${tag}` })
+  expect(made.error, `${tag}: the visitor's first message`).toBeNull()
+  const chat = (made.data as { started_chat_id: string }[])[0].started_chat_id
   chatIds.push(chat)
-  if (options.first !== false) {
-    const first = await say(visitor, chat, options.first ?? `${run.RUN} first of ${tag}`)
-    expect(first.error, `${tag}: the visitor's first message`).toBeNull()
-  }
   return { listing, chat }
 }
 
@@ -115,16 +111,14 @@ it('[SEC-1235-PARTNER-SIDE-ALLOW] each side reads the name of the other side and
   expect(inboxRow).toMatchObject({ partner_name: null, partner_account_deleted: true, writable: false })
 }, 60_000)
 
-it('[SEC-1235-PARTNER-OTHER-DENY] a stranger, an anonymous client, the owner before the first message and a blocked account read no partner', async () => {
+it('[SEC-1235-PARTNER-OTHER-DENY] a stranger, an anonymous client and a blocked account read no partner', async () => {
   const { chat } = await seed('partner-other')
-  const empty = await seed('partner-empty', { first: false })
   expect((await partnerOf(visitor.client, chat)).data, 'empty input: the visitor reads one row, so the empty reads below are not a broken call').toHaveLength(1)
 
   expect((await partnerOf(stranger.client, chat)).data ?? [], 'a stranger').toHaveLength(0)
   const anonymous = await partnerOf(run.anonymousClient(), chat)
   expect(anonymous.error, 'an anonymous client may not execute it').not.toBeNull()
   expect(anonymous.data ?? []).toHaveLength(0)
-  expect((await partnerOf(owner.client, empty.chat)).data ?? [], 'the owner before the first message').toHaveLength(0)
   expect((await partnerOf(blocked.client, chat)).data ?? [], 'a blocked account').toHaveLength(0)
   expect((await partnerOf(stranger.client, '00000000-0000-4000-8000-000000000000')).data ?? [], 'an unknown chat').toHaveLength(0)
 }, 60_000)
@@ -140,9 +134,7 @@ it('[SEC-1235-INBOX-OTHER-DENY] a stranger and an anonymous client read no chat 
   expect(anonymous.error, 'an anonymous client may not execute it').not.toBeNull()
   expect(anonymous.rows).toHaveLength(0)
   expect((await inbox(blocked.client, { chat })).rows, 'a blocked account').toHaveLength(0)
-  const owner0 = await seed('inbox-empty', { first: false })
-  expect((await inbox(owner.client, { chat: owner0.chat })).rows, 'the owner before the first message').toHaveLength(0)
-  expect((await inbox(owner.client, { chat })).rows, 'the owner after it').toHaveLength(1)
+  expect((await inbox(owner.client, { chat })).rows, 'the owner reads it').toHaveLength(1)
   expect((await inbox(visitor.client, { chat })).rows[0].partner_name, 'the row carries the owner\'s name for the visitor').toContain('inbox-owner')
 }, 60_000)
 
@@ -246,7 +238,10 @@ it('[SEC-1235-ARCHIVE-COUNT-ALLOW] the archive count holds the caller\'s unread 
 }, 120_000)
 
 it('[1235-EARLIER-SAME-TIME] messages written by one request share their time, and reading the earlier ones leaves none of them out', async () => {
-  const { chat } = await seed('earlier-tie', { first: false })
+  const { chat } = await seed('earlier-tie')
+  // the message that made the chat is earlier than the three, so it is read with them
+  const first = await visitor.client.from('chat_messages').select('id').eq('chat_id', chat).single()
+  expect(first.error).toBeNull()
   const made = await visitor.client.from('chat_messages').insert([1, 2, 3].map((n) => ({ chat_id: chat, sender_id: visitor.id, kind: 'text', body: `${run.RUN} tie ${n}` }))).select('id, created_at')
   expect(made.error, 'a side writes three messages in one request').toBeNull()
   const written = made.data as { id: string; created_at: string }[]
@@ -258,7 +253,7 @@ it('[1235-EARLIER-SAME-TIME] messages written by one request share their time, a
   const oldestShown = messageItemOf(newest.data as unknown as MessageRow, visitor.id)
   const earlier = await earlierMessages(visitor.client, chat, oldestShown)
   expect(earlier.error).toBeNull()
-  expect((earlier.data as unknown as MessageRow[]).map((row) => row.id).sort()).toEqual(written.map((row) => row.id).filter((id) => id !== oldestShown.id).sort())
+  expect((earlier.data as unknown as MessageRow[]).map((row) => row.id).sort()).toEqual([(first.data as { id: string }).id, ...written.map((row) => row.id).filter((id) => id !== oldestShown.id)].sort())
 }, 60_000)
 
 it('[SEC-1235-UNREAD-ALLOW] unread follows the other side\'s newest message, the reading and the mark', async () => {

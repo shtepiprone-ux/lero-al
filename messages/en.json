@@ -3005,7 +3005,6 @@
       "listing_detail_section_production": "Production wiring — the real ListingContact component",
       "listing_detail_section_contact_disabled": "Archived / expired — Call/WhatsApp/Chat/e-mail disabled, no headline block",
       "listing_detail_section_closed_listing": "Closed (sold/rented) — headline block plus disabled Call/WhatsApp/Chat/e-mail",
-      "listing_detail_section_chat_loading": "Chat opening — the Chat button is disabled with a spinner while the chat opens",
       "listing_detail_gallery_section_default": "Multi-image gallery — click the main photo or a thumbnail to open the Mantine lightbox",
       "listing_detail_gallery_section_empty": "No photos — placeholder state, not clickable",
       "listing_detail_section_gallery_slot": "gallerySlot (E1) — a custom node replaces the built-in gallery",

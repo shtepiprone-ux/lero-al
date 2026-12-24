@@ -33,11 +33,16 @@ export interface ChatThreadProps extends Pick<ChatThreadViewProps, 'inPane' | 'o
   onChanged: () => void
   /** the chat was marked unread and leaves the screen, else showing it would read it again at once */
   onLeave: () => void
-  /** the typed text and the send in flight, when the caller keeps them over a remount of the thread; without them the thread keeps its own */
+  /** given for a draft, a listing with no chat yet: the first message or file makes the chat (`sendChatMessage`, the file route), and `onStarted` says which; a draft has no menu */
+  startsFor?: string
+  onStarted?: (chatId: string) => void
+  /** the typed text, the send in flight and its refusal, when the caller keeps them over a remount of the thread; without them the thread keeps its own */
   draft?: string
   onDraftChange?: (draft: string) => void
   sending?: boolean
   onSendingChange?: (sending: boolean) => void
+  sendError?: ChatSendError | null
+  onSendErrorChange?: (error: ChatSendError | null) => void
 }
 
 /**
@@ -45,7 +50,7 @@ export interface ChatThreadProps extends Pick<ChatThreadViewProps, 'inPane' | 'o
  * earlier messages of one chat never reach the next. The newest messages come as a prop and follow each read of the caller (`onChanged`); the earlier ones the person asked for are kept here
  * and read through the browser client under row security.
  */
-export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, inPane, onBack, onClose, onListingClick, draft: givenDraft, onDraftChange, sending: givenSending, onSendingChange }: ChatThreadProps) {
+export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, startsFor, onStarted, inPane, onBack, onClose, onListingClick, draft: givenDraft, onDraftChange, sending: givenSending, onSendingChange, sendError: givenSendError, onSendErrorChange }: ChatThreadProps) {
   const t = useTranslations('chats')
   const { chat, notice } = selected
   const [ownDraft, setOwnDraft] = useState('')
@@ -54,7 +59,10 @@ export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, inP
   const setDraft = onDraftChange ?? setOwnDraft
   const sending = givenSending ?? ownSending
   const setSending = onSendingChange ?? setOwnSending
-  const [sendError, setSendError] = useState<ChatSendError | null>(null)
+  const [ownSendError, setOwnSendError] = useState<ChatSendError | null>(null)
+  // `null` is the caller's "no error", so only a missing prop means the thread keeps its own
+  const sendError = givenSendError === undefined ? ownSendError : givenSendError
+  const setSendError = onSendErrorChange ?? setOwnSendError
   const [earlier, setEarlier] = useState<ChatMessageItem[]>([])
   const [earlierMore, setEarlierMore] = useState<boolean | null>(null)
   const [earlierState, setEarlierState] = useState<'idle' | 'loading' | 'failed'>('idle')
@@ -115,12 +123,14 @@ export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, inP
 
   // While the chat is on the screen the header does not count its new messages; when it is left, the count is asked again.
   useEffect(() => {
+    // a draft is no chat yet: there is nothing to hold, and leaving it changes no count
+    if (startsFor) return
     const release = holdOpenChat(chat.id)
     return () => {
       release()
       dispatchChatsChanged()
     }
-  }, [chat.id])
+  }, [chat.id, startsFor])
 
   async function send() {
     const body = draft.trim()
@@ -128,11 +138,12 @@ export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, inP
     setSending(true)
     setSendError(null)
     try {
-      const answer = await sendChatMessage({ chatId: chat.id, body })
+      const answer = await sendChatMessage(startsFor ? { listingId: startsFor, body } : { chatId: chat.id, body })
       if ('error' in answer) setSendError(answer.error)
       else {
         setDraft('')
-        onChanged()
+        if (startsFor && answer.chatId) onStarted?.(answer.chatId)
+        else onChanged()
       }
     } catch {
       setSendError('save_failed')
@@ -145,9 +156,10 @@ export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, inP
     if (sending) return
     setSending(true)
     setSendError(null)
-    const answer = await sendChatFile(chat.id, file)
+    const answer = await sendChatFile(startsFor ? { listingId: startsFor } : chat.id, file)
     setSending(false)
     if ('error' in answer) setSendError(answer.error)
+    else if (startsFor && answer.chatId) onStarted?.(answer.chatId)
     else onChanged()
   }
 
@@ -207,7 +219,7 @@ export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, inP
       onSend={send}
       onPickFile={pickFile}
       onLoadEarlier={loadEarlier}
-      onAction={act}
+      onAction={startsFor ? undefined : act}
       previews={previews}
       renderLinkPreview={(message) => {
         const url = previewUrlOf(message.body)

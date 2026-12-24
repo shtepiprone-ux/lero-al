@@ -155,30 +155,6 @@ export const Default: Story = {
           />
         </Stack>
 
-        {/* Task 1236 — a press of Chat while `openChat` runs. */}
-        <Stack gap="xs">
-          <Text size="xs" c="gray.5" fw={500}>
-            {storyT(l, 'storybook.mantine.listing_detail_section_chat_loading')}
-          </Text>
-          <MantineListingContactPattern
-            state="normal"
-            agent={{
-              name: storyT(l, 'storybook.mantine.listing_detail_agent_name'),
-              initials: 'EH',
-              isVerified: true,
-              subtitle: storyT(l, 'storybook.mantine.listing_detail_agent_company'),
-            }}
-            price={price}
-            labels={labels}
-            hasPhone
-            hasWhatsapp
-            loading="chat"
-            onChat={demoPress} inquiryTrigger={<DemoEmailTrigger l={l} />}
-            saveTrigger={<DemoSaveTrigger l={l} />}
-            reportTrigger={<ListingReportDialog listingId="story-contact-1" />}
-          />
-        </Stack>
-
         {/* Task 923 R118 (owner decisions D75, D78) — the two answers of the contact gateway: the number shown on its button, and the WhatsApp link with its note. */}
         <Stack gap="xs">
           <Text size="xs" c="gray.5" fw={500}>
@@ -340,6 +316,40 @@ export const Default: Story = {
           />
         </Stack>
       </Stack>
+      </Grid.Col>
+      </Grid>
+      </StoryPageGutter>
+    );
+  },
+};
+
+// Task 1236 — a press of Chat while `openChat` runs: the Chat button is disabled and its icon is a spinner. In the same sidebar column as the cards of `Default` (GR-3b).
+export const ChatOpening: Story = {
+  render: (_, context) => {
+    const l = (context?.globals?.locale as string) ?? 'en';
+
+    return (
+      <StoryPageGutter>
+      <Grid gutter={0}>
+      <Grid.Col span={{ base: 12, md: 5, xl: 4 }}>
+        <MantineListingContactPattern
+          state="normal"
+          agent={{
+            name: storyT(l, 'storybook.mantine.listing_detail_agent_name'),
+            initials: 'EH',
+            isVerified: true,
+            subtitle: storyT(l, 'storybook.mantine.listing_detail_agent_company'),
+          }}
+          price={{ price: formatPrice(STORY_PRICE, STORY_CURRENCY, l), priceOld: formatPrice(STORY_PRICE_OLD, STORY_CURRENCY, l) }}
+          labels={makeLabels(l)}
+          hasPhone
+          hasWhatsapp
+          loading="chat"
+          onChat={demoPress}
+          inquiryTrigger={<DemoEmailTrigger l={l} />}
+          saveTrigger={<DemoSaveTrigger l={l} />}
+          reportTrigger={<ListingReportDialog listingId="story-contact-1" />}
+        />
       </Grid.Col>
       </Grid>
       </StoryPageGutter>

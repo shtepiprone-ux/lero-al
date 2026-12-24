@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type ComponentProps, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import dynamic from 'next/dynamic'
 import { revealListingContact } from '@/modules/listings/actions/contactGateway'
@@ -84,7 +84,7 @@ export function ListingContact({ owner, isGuest = false, listingTitle, price, cu
   const t = useTranslations('listing')
   const locale = useLocale()
   // the chat the panel shows; a new object for each press, so a press shows this listing's chat again (R1-7)
-  const [chatRequest, setChatRequest] = useState<{ chatId: string } | null>(null)
+  const [chatRequest, setChatRequest] = useState<ComponentProps<typeof ChatDrawer>['request'] | null>(null)
   const closeChat = useCallback(() => setChatRequest(null), [])
   // the live session, which the panel follows (SEC-1236-DRAWER-SESSION); `chats` may not import `auth`, so it is read here
   const { user, status } = useAuth()
@@ -182,19 +182,30 @@ export function ListingContact({ owner, isGuest = false, listingTitle, price, cu
     }
   }
 
-  /** Task 1236 — the viewer's chat of this listing, taken or created by `openChat` (it checks the session, the listing and the limit itself), then opened in the chat panel. */
-  async function handleOpenChat() {
+  /** Task 1236 — the viewer's chat of this listing as `openChat` answers it (it checks the session and the listing itself), opened in the chat panel: the chat, or a draft while there is none (owner, 2026-12-24). */
+  async function handleOpenChat(event: MouseEvent<HTMLButtonElement>) {
     if (contactLoading) return
+    // Safari does not focus a button that is clicked: without this, the close of the panel and a refusal would give the focus back to `body` (Task 1236 R2-3)
+    event.currentTarget.focus({ preventScroll: true })
     const restoreFocus = rememberFocus()
     const pressed = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setContactLoading('chat')
     try {
       const result = await openChat({ listingId: inquiryListingId })
-      if ('chatId' in result) {
+      if (!('error' in result)) {
         // the panel gives the focus back to what had it when it opened: the pressed button, enabled and focused again before it
         flushSync(() => setContactLoading(null))
         if (document.activeElement === document.body) pressed?.focus()
-        setChatRequest({ chatId: result.chatId })
+        setChatRequest('chatId' in result ? { chatId: result.chatId } : {
+          draft: {
+            listingId: inquiryListingId,
+            ...result.listing,
+            partnerName: owner.name,
+            partnerCompany: owner.company_name ?? null,
+            partnerAvatarUrl: owner.avatar_url,
+            openedAt: new Date().toISOString(),
+          },
+        })
         return
       }
       switch (result.error) {

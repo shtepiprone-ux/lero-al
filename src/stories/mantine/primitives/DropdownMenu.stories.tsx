@@ -134,7 +134,7 @@ export const WithLinkItem: Story = {
 
     return (
       <MantineStoryShell>
-        <Stack gap="xs" align="flex-start">
+        <Stack align="flex-start">
           <MantineDropdownMenu
             trigger={<Button variant="default">{t('dm_trigger')}</Button>}
             title={t('dm_title')}

@@ -5,7 +5,7 @@
  */
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
 import { NextIntlClientProvider } from 'next-intl'
 import { theme } from '@/design-system/mantine/theme'
@@ -14,8 +14,8 @@ import messages from '../../../../../messages/en.json'
 import type { ChatMessageItem, MessagesPageData, SelectedChat } from '@/modules/chats/lib/messagesPage'
 import { chatClock } from '@/modules/chats/lib/chatTime'
 
-const page1235 = vi.hoisted(() => ({ refresh: vi.fn(), live: [] as { userId: string; onChange: () => void }[] }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: page1235.refresh, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }) }))
+const page1235 = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), live: [] as { userId: string; onChange: () => void }[] }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: page1235.push, refresh: page1235.refresh, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }) }))
 vi.mock('../../hooks/useChatLive', () => ({ useChatLive: (userId: string, onChange: () => void) => { page1235.live.push({ userId, onChange }) } }))
 vi.mock('../../actions/chatState', () => ({ archiveChat: vi.fn(), blockChat: vi.fn(), markChatRead: vi.fn(async () => ({ ok: true })), markChatUnread: vi.fn(), unarchiveChat: vi.fn(), unblockChat: vi.fn() }))
 vi.mock('../../actions/sendChatMessage', () => ({ sendChatMessage: vi.fn() }))
@@ -23,7 +23,7 @@ vi.mock('../../lib/sendChatFile', () => ({ sendChatFile: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: vi.fn() }))
 
 import { MessagesPageClient } from '../MessagesPageClient'
-import { markChatRead } from '../../actions/chatState'
+import { markChatRead, markChatUnread } from '../../actions/chatState'
 import { CHATS_CHANGED_EVENT, isOpenChat } from '../../lib/chatsChanged'
 import { createClient } from '@/lib/supabase/client'
 
@@ -159,6 +159,55 @@ describe('a chat is read when it is opened or a message arrives in it (owner, 20
     await act(async () => rerender(view(false, 2, 3)))
     await act(async () => rerender(view(true, 3)))
     expect(markChatRead).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('"mark unread" leaves the chat only while it is still the one open (Task 1236 R2-4, R2-AC2)', () => {
+  const t = messages.chats as Record<string, string>
+  const viewer = '11111111-1111-4111-8111-111111111111'
+  const shown = (given: MessagesPageData) => <MessagesPageClient box="active" locale="en" viewerId={viewer} data={given} />
+  const read = () => {
+    const given = data(span(1, 2))
+    if (given.failed || !given.selected) throw new Error('the fixture holds an open chat')
+    return { ...given, selected: given.selected }
+  }
+  /** the page with its open chat, "mark unread" pressed and its answer held back */
+  async function markUnread() {
+    page1235.push.mockReset()
+    let release!: (answer: { ok: true }) => void
+    vi.mocked(markChatUnread).mockReturnValueOnce(new Promise((resolve) => { release = resolve }) as never)
+    const view = render(shown(read()), { wrapper: Providers })
+    fireEvent.click(screen.getByRole('button', { name: t.menu_label }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: t.menu_mark_unread }))
+    expect(markChatUnread).toHaveBeenLastCalledWith(CHAT)
+    return { view, answer: () => act(async () => release({ ok: true })) }
+  }
+
+  it('with the chat still open it goes to the list once', async () => {
+    const { answer } = await markUnread()
+    await answer()
+    expect(page1235.push.mock.calls).toEqual([['/en/messages']])
+  })
+
+  it.each<[string, () => MessagesPageData]>([
+    ['another chat is open', () => {
+      const given = read()
+      return { ...given, selected: { ...given.selected, chat: { ...given.selected.chat, id: '33333333-3333-4333-8333-333333333334' } } }
+    }],
+    ['no chat is open', () => ({ ...read(), chatGiven: false, selected: null })],
+    ['the read of the page failed', () => ({ failed: true })],
+  ])('when %s by then, the answer moves nobody', async (_when, next) => {
+    const { view, answer } = await markUnread()
+    view.rerender(shown(next()))
+    await answer()
+    expect(page1235.push).not.toHaveBeenCalled()
+  })
+
+  it('when the page was left by then, the answer moves nobody', async () => {
+    const { view, answer } = await markUnread()
+    view.unmount()
+    await answer()
+    expect(page1235.push).not.toHaveBeenCalled()
   })
 })
 

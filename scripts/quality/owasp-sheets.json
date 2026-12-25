@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "d815ee3f4a366c384fc1eea0d0cc4871e68a18d4",
- "fetchedOn": "2026-12-24T13:44:00.204Z",
+ "commit": "1981dbc3f2c7edf63afb8255d20dfe1d9d3821c3",
+ "fetchedOn": "2026-12-25T10:07:58.953Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -246,7 +246,7 @@
    "name": "Deserialization",
    "file": "Deserialization_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html",
-   "sha": "dd4429ed4a72203d94da223a27c41185d62389bd",
+   "sha": "f9dd7ea785ac2a8beb98cdd101dc1094df86b7ad",
    "title": "Deserialization Cheat Sheet"
   },
   {
@@ -614,10 +614,17 @@
    "title": "OAuth 2.0 Protocol Cheatsheet"
   },
   {
+   "name": "Observability_and_Telemetry_Pipeline_Security",
+   "file": "Observability_and_Telemetry_Pipeline_Security_Cheat_Sheet.md",
+   "url": "https://cheatsheetseries.owasp.org/cheatsheets/Observability_and_Telemetry_Pipeline_Security_Cheat_Sheet.html",
+   "sha": "cad7758b99cd9c12051a7088856b381f0921641d",
+   "title": "Observability and Telemetry Pipeline Security Cheat Sheet"
+  },
+  {
    "name": "OS_Command_Injection_Defense",
    "file": "OS_Command_Injection_Defense_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html",
-   "sha": "000161fc8a96257f12a5436336c7f5836ad50049",
+   "sha": "dcf08dd38ec745ca5ba8dfcd1404637354871c9d",
    "title": "OS Command Injection Defense Cheat Sheet"
   },
   {
@@ -708,7 +715,7 @@
    "name": "Ruby_on_Rails",
    "file": "Ruby_on_Rails_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Ruby_on_Rails_Cheat_Sheet.html",
-   "sha": "f8992925091b4a744cfbd5619377e87b808e2728",
+   "sha": "b1fb18446fbe82e59d348f78b7b142716c682646",
    "title": "Ruby on Rails Cheat Sheet"
   },
   {
@@ -841,7 +848,7 @@
    "name": "Symfony",
    "file": "Symfony_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Symfony_Cheat_Sheet.html",
-   "sha": "90102fb20f1b2f05e1f1db9ab7b69b2786fb7d54",
+   "sha": "3d7b6de5b69db5d66ef67f22069ce4e34850f395",
    "title": "Symfony Cheat Sheet"
   },
   {
@@ -967,7 +974,7 @@
    "name": "WebSocket_Security",
    "file": "WebSocket_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html",
-   "sha": "f8a5494d85b890a29949a3c064035448c73a0501",
+   "sha": "16bf662bf494eeabb5611945d6665f862b7e3be6",
    "title": "WebSocket Security Cheat Sheet"
   },
   {

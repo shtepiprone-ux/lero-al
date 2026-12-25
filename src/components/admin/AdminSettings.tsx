@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { useTranslations } from 'next-intl'
 import { Box, Button, Code, Divider, Group, NumberInput, Paper, ScrollArea, Stack, Tabs, Text, TextInput, Textarea, useMantineTheme } from '@mantine/core'
 import { Check, CheckCircle2, Save, AlertCircle } from 'lucide-react'
@@ -75,10 +75,16 @@ export function AdminSettings({ initialSettings }: Props) {
         setSaveState('error')
       } else {
         setSaveState('saved')
-        setTimeout(() => setSaveState('idle'), 3000)
       }
     })
   }
+
+  /** "Saved" stays three seconds. The timer goes with the state, so leaving the page cancels it, and an answer that comes after that starts none. */
+  useEffect(() => {
+    if (saveState !== 'saved') return
+    const reset = setTimeout(() => setSaveState('idle'), 3000)
+    return () => clearTimeout(reset)
+  }, [saveState])
 
   const icon = theme.other.iconSize.compact
   const defaultLocale = settings.default_locale || 'sq'

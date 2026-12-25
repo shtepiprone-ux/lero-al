@@ -521,6 +521,46 @@ describe('the notice and the composer (AC6)', () => {
   })
 })
 
+// Task 1238 AC8: the menu starts an arbitration, also where nothing can be written; the block of arbitrations stands under the messages
+describe('the arbitration of the chat (Task 1238)', () => {
+  const items = () => {
+    fireEvent.click(screen.getByRole('button', { name: t.menu_label }))
+    return screen.getAllByRole('menuitem').map((item) => item.textContent)
+  }
+
+  it.each<[string, Partial<ChatThreadViewProps>]>([
+    ['a writable chat', {}],
+    ['a chat blocked by the other side', { chat: { ...chat, blocked: true, writable: false }, notice: 'blocked_by_other' }],
+    ['a chat whose listing is deleted', { chat: { ...chat, hasListing: false, listingSlug: null, listingStatus: null, writable: false }, notice: 'listing_deleted' }],
+    ['a chat whose listing is closed', { chat: { ...chat, listingStatus: 'sold', writable: false }, notice: 'listing_closed' }],
+  ])('[1238-MENU-ALLOW] %s offers it', (_label, overrides) => {
+    const onAction = vi.fn()
+    renderApp(<ChatThreadView {...props({ onAction, ...overrides })} />)
+    expect(items()).toContain(t.arbitration_start)
+    fireEvent.click(screen.getByText(t.arbitration_start))
+    expect(onAction).toHaveBeenCalledExactlyOnceWith('start_arbitration')
+  })
+
+  it('[1238-MENU-ALLOW] it stands before Block', () => {
+    renderApp(<ChatThreadView {...props()} />)
+    const list = items()
+    expect(list.indexOf(t.arbitration_start)).toBe(list.indexOf(t.menu_block) - 1)
+  })
+
+  it('[1238-MENU-DENY] it is absent while an arbitration of the chat is unfinished', () => {
+    renderApp(<ChatThreadView {...props({ arbitrationOpen: true })} />)
+    expect(items()).not.toContain(t.arbitration_start)
+    expect(screen.getByText(t.menu_block)).toBeTruthy()
+  })
+
+  it('what is given as the arbitrations stands after the messages and before the notice', () => {
+    renderApp(<ChatThreadView {...props({ notice: 'read_only', arbitrationSlot: <p>ARBITRATIONS</p> })} />)
+    const slot = screen.getByText('ARBITRATIONS')
+    expect(screen.getByText(/line one/).compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(slot.compareDocumentPosition(screen.getByRole('alert')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
 describe('the chat menu and the earlier messages (AC6)', () => {
   const open = () => fireEvent.click(screen.getByRole('button', { name: t.menu_label }))
 

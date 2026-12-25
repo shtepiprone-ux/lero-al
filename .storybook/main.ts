@@ -37,6 +37,8 @@ const config: StorybookConfig = {
       '@/modules/auth/actions/explainRefusedSignIn': path.resolve(__dirname, './stubs/auth-explain-refused-sign-in.ts'),
       // Task 1236 — the chat thread's send action reaches Node's network code (the link preview), which stops a browser; the Stories of `ChatThread` and `ChatDrawer` get an answer instead. Before '@'.
       '@/modules/chats/actions/sendChatMessage': path.resolve(__dirname, './stubs/chat-send-action.ts'),
+      // Task 1238 — the same for the action that starts an arbitration. Before '@'.
+      '@/modules/chats/actions/startArbitration': path.resolve(__dirname, './stubs/chat-arbitration-action.ts'),
       '@': path.resolve(__dirname, '../src'),
       // Task 757 (§15.1a) — narrow resolution stubs so the real production AuthSheet.tsx
       // (which statically imports 'use server' action modules) can be bundled by Vite at

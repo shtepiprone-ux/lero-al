@@ -35,6 +35,8 @@ const state = vi.hoisted(() => ({
   failCount: false,
   viewer: null as Record<string, unknown> | null,
   failViewer: false,
+  arbitrations: [] as unknown,
+  failArbitrations: false,
 }))
 
 function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -70,6 +72,7 @@ function makeClient() {
     rpc: async (name: string, args: Record<string, unknown>) => {
       state.rpcs.push({ name, args: args ?? {} })
       if (name === 'chat_unread_archive_count') return state.failCount ? { data: null, error: { code: 'P0001', message: 'down' } } : { data: state.archiveUnread, error: null }
+      if (name === 'chat_arbitration') return state.failArbitrations ? { data: null, error: { code: 'P0001', message: 'down' } } : { data: state.arbitrations, error: null }
       if (name !== 'chat_inbox') return { data: null, error: { message: 'unknown function' } }
       if (args.p_chat) return state.failChat ? { data: null, error: { code: 'P0001', message: 'down' } } : { data: state.chat, error: null }
       return state.failList ? { data: null, error: { code: 'P0001', message: 'down' } } : { data: state.list, error: null }
@@ -103,9 +106,12 @@ const load = (input: { box?: 'active' | 'archive'; chat?: unknown; q?: unknown; 
   loadMessagesPage({ box: 'active', viewerId: VIEWER, ...input } as Parameters<typeof loadMessagesPage>[0])
 const listCalls = () => state.rpcs.filter((call) => call.name === 'chat_inbox' && !call.args.p_chat)
 const countCalls = () => state.rpcs.filter((call) => call.name === 'chat_unread_archive_count')
-const chatCalls = () => state.rpcs.filter((call) => call.args.p_chat)
+const chatCalls = () => state.rpcs.filter((call) => call.name === 'chat_inbox' && call.args.p_chat)
+const arbitrationCalls = () => state.rpcs.filter((call) => call.name === 'chat_arbitration')
 
 beforeEach(() => {
+  state.arbitrations = []
+  state.failArbitrations = false
   state.rpcs = []
   state.froms = []
   state.clientsMade = 0
@@ -272,6 +278,44 @@ describe('loadMessagesPage — the open chat (AC3, T1, IDOR)', () => {
     const text = JSON.stringify(await load({ chat: CHAT }))
     expect(text).not.toContain(OTHER)
     for (const key of ['sender_id', 'owner_id', 'visitor_id', 'user_id', 'r2_key', 'blocked_by"']) expect(text, key).not.toContain(key)
+  })
+})
+
+// Task 1238 AC7: the open chat's arbitrations are one more read with the session; the database decides what each side gets
+describe('loadMessagesPage — the arbitrations of the open chat (Task 1238)', () => {
+  const ticket = (overrides: Record<string, unknown>) => ({ id: FILE, status: 'open', mine: true, reason: 'why', decision: null, created_at: '2026-12-20T10:00:00.000Z', ...overrides })
+  const selectedOf = async () => ((await load({ chat: CHAT })) as { selected: { arbitrations: unknown[] } }).selected
+
+  it('[1238-ARBITRATION-ALLOW] one call of chat_arbitration with the chat\'s id, through the session client, oldest first, with no id of a person', async () => {
+    state.arbitrations = [
+      ticket({ id: 'second', status: 'open', mine: false, reason: null, created_at: '2026-12-21T10:00:00.000Z', started_by: OTHER }),
+      ticket({ id: 'first', status: 'done', decision: 'refunded' }),
+    ]
+    expect((await selectedOf()).arbitrations).toStrictEqual([
+      { id: 'first', status: 'done', mine: true, reason: 'why', decision: 'refunded', createdAt: '2026-12-20T10:00:00.000Z' },
+      { id: 'second', status: 'open', mine: false, reason: null, decision: null, createdAt: '2026-12-21T10:00:00.000Z' },
+    ])
+    expect(arbitrationCalls()).toEqual([{ name: 'chat_arbitration', args: { p_chat: CHAT } }])
+    expect(state.adminUsed).toBe(false)
+  })
+
+  it('a chat with none has an empty list', async () => {
+    expect((await selectedOf()).arbitrations).toEqual([])
+  })
+
+  it.each([
+    ['a failed read', () => { state.failArbitrations = true }],
+    ['an answer that is not a list', () => { state.arbitrations = null }],
+  ])('[1238-ARBITRATION-DENY] %s is the error state, never "no arbitration"', async (_label, arrange) => {
+    arrange()
+    expect(await load({ chat: CHAT })).toMatchObject({ failed: true })
+  })
+
+  it('with no chat open, and with one that is not found, nothing is asked', async () => {
+    await load()
+    state.chat = []
+    await load({ chat: OTHER })
+    expect(arbitrationCalls()).toEqual([])
   })
 })
 

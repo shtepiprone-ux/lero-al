@@ -10,7 +10,7 @@ import { messagesHref } from '../lib/messagesHref'
 import type { MessagesPageData, SelectedChat } from '../lib/messagesPage'
 import { readMessagesData, type ChatsRead } from '../lib/readChats'
 import { ChatDrawerView, type ChatDrawerScreen } from './ChatDrawerView'
-import { ChatThread } from './ChatThread'
+import { ChatThread, NO_ARBITRATION_FORM, type ArbitrationForm } from './ChatThread'
 import type { ChatSendError } from './ChatThreadView'
 
 /** a listing with no chat yet, as the panel shows it until its first message or file: the listing, and the owner as the listing page shows them */
@@ -55,6 +55,7 @@ const draftChat = (draft: ChatDraft): SelectedChat => ({
   messages: [],
   hasEarlier: false,
   viewer: { name: null, avatarUrl: null },
+  arbitrations: [],
 })
 
 /**
@@ -89,6 +90,7 @@ function ChatDrawerData({ request, viewerId, onClose }: Omit<ChatDrawerProps, 's
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [sendingOf, setSendingOf] = useState<Record<string, boolean>>({})
   const [sendErrorOf, setSendErrorOf] = useState<Record<string, ChatSendError | null>>({})
+  const [arbitrationOf, setArbitrationOf] = useState<Record<string, ArbitrationForm>>({})
   const latest = useRef(0)
   // what is asked for now: a callback of a thread that has left the screen reads this, not what was asked when it was made
   const targetRef = useRef(target)
@@ -146,6 +148,8 @@ function ChatDrawerData({ request, viewerId, onClose }: Omit<ChatDrawerProps, 's
     onSendingChange: (sending: boolean) => setSendingOf((previous) => ({ ...previous, [key]: sending })),
     sendError: sendErrorOf[key] ?? null,
     onSendErrorChange: (error: ChatSendError | null) => setSendErrorOf((previous) => ({ ...previous, [key]: error })),
+    arbitration: arbitrationOf[key] ?? NO_ARBITRATION_FORM,
+    onArbitrationChange: (change: Partial<ArbitrationForm>) => setArbitrationOf((previous) => ({ ...previous, [key]: { ...(previous[key] ?? NO_ARBITRATION_FORM), ...change } })),
   })
 
   let screen: ChatDrawerScreen

@@ -8,14 +8,28 @@ import { createClient } from '@/lib/supabase/client'
 import { archiveChat, blockChat, markChatRead, markChatUnread, unarchiveChat, unblockChat } from '../actions/chatState'
 // by its full path: Storybook resolves this specifier to a stub (`.storybook/main.ts`)
 import { sendChatMessage } from '@/modules/chats/actions/sendChatMessage'
+// by its full path, for the same reason
+import { startArbitration, type ArbitrationError } from '@/modules/chats/actions/startArbitration'
 import { useChatPreviews } from '../lib/useChatPreviews'
 import { MESSAGES_PER_READ, earlierMessages, messageItemOf, type ChatMessageItem, type MessageRow } from '../lib/chatMessages'
 import { dispatchChatsChanged, holdOpenChat } from '../lib/chatsChanged'
 import { previewUrlOf } from '../lib/messageLinks'
 import type { SelectedChat } from '../lib/messagesPage'
 import { sendChatFile } from '../lib/sendChatFile'
+import { ChatArbitrationView } from './ChatArbitrationView'
 import { ChatLinkPreview } from './ChatLinkPreview'
 import { ChatThreadView, type ChatMenuAction, type ChatSendError, type ChatThreadViewProps } from './ChatThreadView'
+import { StartArbitrationDialogView } from './StartArbitrationDialogView'
+
+/** the dialog that starts an arbitration (Task 1238): open or not, the typed reason, the send in flight and its refusal */
+export interface ArbitrationForm {
+  opened: boolean
+  reason: string
+  sending: boolean
+  error: ArbitrationError | null
+}
+
+export const NO_ARBITRATION_FORM: ArbitrationForm = { opened: false, reason: '', sending: false, error: null }
 
 const STATE_ACTIONS = {
   mark_unread: markChatUnread,
@@ -43,6 +57,9 @@ export interface ChatThreadProps extends Pick<ChatThreadViewProps, 'inPane' | 'o
   onSendingChange?: (sending: boolean) => void
   sendError?: ChatSendError | null
   onSendErrorChange?: (error: ChatSendError | null) => void
+  /** the arbitration dialog, when the caller keeps it over a remount of the thread; a change holds only what changed */
+  arbitration?: ArbitrationForm
+  onArbitrationChange?: (change: Partial<ArbitrationForm>) => void
 }
 
 /**
@@ -50,7 +67,7 @@ export interface ChatThreadProps extends Pick<ChatThreadViewProps, 'inPane' | 'o
  * earlier messages of one chat never reach the next. The newest messages come as a prop and follow each read of the caller (`onChanged`); the earlier ones the person asked for are kept here
  * and read through the browser client under row security.
  */
-export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, startsFor, onStarted, inPane, onBack, onClose, onListingClick, draft: givenDraft, onDraftChange, sending: givenSending, onSendingChange, sendError: givenSendError, onSendErrorChange }: ChatThreadProps) {
+export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, startsFor, onStarted, inPane, onBack, onClose, onListingClick, draft: givenDraft, onDraftChange, sending: givenSending, onSendingChange, sendError: givenSendError, onSendErrorChange, arbitration: givenArbitration, onArbitrationChange }: ChatThreadProps) {
   const t = useTranslations('chats')
   const { chat, notice } = selected
   const [ownDraft, setOwnDraft] = useState('')
@@ -63,6 +80,9 @@ export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, sta
   // `null` is the caller's "no error", so only a missing prop means the thread keeps its own
   const sendError = givenSendError === undefined ? ownSendError : givenSendError
   const setSendError = onSendErrorChange ?? setOwnSendError
+  const [ownArbitration, setOwnArbitration] = useState(NO_ARBITRATION_FORM)
+  const arbitration = givenArbitration ?? ownArbitration
+  const changeArbitration = onArbitrationChange ?? ((change: Partial<ArbitrationForm>) => setOwnArbitration((previous) => ({ ...previous, ...change })))
   const [earlier, setEarlier] = useState<ChatMessageItem[]>([])
   const [earlierMore, setEarlierMore] = useState<boolean | null>(null)
   const [earlierState, setEarlierState] = useState<'idle' | 'loading' | 'failed'>('idle')
@@ -168,7 +188,28 @@ export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, sta
     else onChanged()
   }
 
+  async function sendArbitration() {
+    const reason = arbitration.reason.trim()
+    if (reason === '' || arbitration.sending) return
+    changeArbitration({ sending: true, error: null })
+    let error: ArbitrationError | null
+    try {
+      const answer = await startArbitration({ chatId: chat.id, reason })
+      error = 'error' in answer ? answer.error : null
+    } catch {
+      error = 'save_failed'
+    }
+    changeArbitration(error ? { sending: false, error } : NO_ARBITRATION_FORM)
+    // after a refusal too: the chat may already hold an arbitration the screen does not show
+    onChanged()
+  }
+
   async function act(action: ChatMenuAction) {
+    // it asks for a reason first: the dialog makes the call
+    if (action === 'start_arbitration') {
+      changeArbitration({ opened: true, error: null })
+      return
+    }
     let failed = false
     try {
       failed = 'error' in (await STATE_ACTIONS[action](chat.id))
@@ -209,6 +250,7 @@ export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, sta
   }
 
   return (
+    <>
     <ChatThreadView
       chat={chat}
       notice={notice}
@@ -225,6 +267,8 @@ export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, sta
       onPickFile={pickFile}
       onLoadEarlier={loadEarlier}
       onAction={startsFor ? undefined : act}
+      arbitrationOpen={selected.arbitrations.some((item) => item.status !== 'done')}
+      arbitrationSlot={startsFor ? undefined : <ChatArbitrationView chatId={chat.id} arbitrations={selected.arbitrations} />}
       previews={previews}
       renderLinkPreview={(message) => {
         const url = previewUrlOf(message.body)
@@ -235,5 +279,17 @@ export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, sta
       onBack={onBack}
       onListingClick={onListingClick}
     />
+    {!startsFor && (
+      <StartArbitrationDialogView
+        opened={arbitration.opened}
+        reason={arbitration.reason}
+        sending={arbitration.sending}
+        error={arbitration.error}
+        onReasonChange={(reason) => changeArbitration({ reason })}
+        onSubmit={sendArbitration}
+        onClose={() => changeArbitration({ opened: false, error: null })}
+      />
+    )}
+    </>
   )
 }

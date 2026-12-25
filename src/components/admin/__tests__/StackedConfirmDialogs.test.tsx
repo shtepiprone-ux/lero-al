@@ -11,10 +11,11 @@
 
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { MantineProvider } from '@mantine/core'
 import { theme } from '@/design-system/mantine/theme'
+import { setViewport } from '@/design-system/mantine/patterns/__tests__/viewportKit'
 import messages from '../../../../messages/en.json'
 import type { ReportRow } from '../AdminReportsManager'
 import type { AdminListing } from '../AdminListingsTable'
@@ -153,7 +154,46 @@ const INQUIRY: InquiryRow = {
   handled_at: null,
 }
 
-function inquiryDialog(extra: { canDelete?: boolean; showDeleteConfirm?: boolean; deleting?: boolean; isPending?: boolean }) {
+/** exactly one button named Close: the header's X from 640px (an icon, no text), the footer's word below it; a click on it closes */
+function expectOneClose(dialog: HTMLElement, width: number, onClose: ReturnType<typeof vi.fn>) {
+  const closes = within(dialog).getAllByRole('button', { name: messages.common.close })
+  expect(closes).toHaveLength(1)
+  expect(closes[0].textContent).toBe(width < 640 ? messages.common.close : '')
+  fireEvent.click(closes[0])
+  expect(onClose).toHaveBeenCalledTimes(1)
+}
+
+// Owner, 2026-12-25: a resolved report that may not be reopened has nothing to do but close
+describe('one way to close the report dialog, at each width', () => {
+  it.each([[1280, true], [1280, false], [390, true], [390, false]])('at %ipx a resolved report without the reopen right (delete right: %s) has one Close', async (width, canDeleteReports) => {
+    setViewport(width)
+    const onClose = vi.fn()
+    render(wrap(
+      <ReportDetailDialogView
+        report={{ ...REPORT, status: 'resolved' }}
+        locale="en"
+        canOverrideReportStatus={false}
+        canDeleteReports={canDeleteReports}
+        isPending={false}
+        notes=""
+        onNotesChange={noop}
+        selectedStatus="resolved"
+        onSelectedStatusChange={noop}
+        showDeleteConfirm={false}
+        onAction={noop}
+        onRequestDelete={noop}
+        onCancelDelete={noop}
+        onConfirmDelete={noop}
+        onClose={onClose}
+      />,
+    ))
+    const dialog = await screen.findByRole('dialog')
+    expectOneClose(dialog, width, onClose)
+    expect(within(dialog).queryByTestId('delete-btn') !== null).toBe(canDeleteReports)
+  })
+})
+
+function inquiryDialog(extra: { canDelete?: boolean; showDeleteConfirm?: boolean; deleting?: boolean; isPending?: boolean; onClose?: () => void }) {
   return (
     <InquiryDetailDialogView
       inquiry={INQUIRY}
@@ -165,7 +205,7 @@ function inquiryDialog(extra: { canDelete?: boolean; showDeleteConfirm?: boolean
       isPending={extra.isPending ?? false}
       onStatusSubmit={noop}
       onSendReply={noop}
-      onClose={noop}
+      onClose={extra.onClose ?? noop}
       canDelete={extra.canDelete ?? false}
       showDeleteConfirm={extra.showDeleteConfirm ?? false}
       deleting={extra.deleting ?? false}
@@ -187,11 +227,13 @@ describe('the footer of the conversation dialog (Task 1048)', () => {
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
   })
 
-  it('without canDelete the footer is Close and Send reply, and no Delete or confirmation exists anywhere', async () => {
-    render(wrap(inquiryDialog({ canDelete: false })))
+  // Owner, 2026-12-25: from 640px the header's X closes the dialog, so the footer holds no second "Close"; the sheet below 640px has no X, so there the footer's stays.
+  it.each([1280, 390])('at %ipx without canDelete there is one Close beside Send reply, and no Delete or confirmation exists anywhere', async (width) => {
+    setViewport(width)
+    const onClose = vi.fn()
+    render(wrap(inquiryDialog({ canDelete: false, onClose })))
     const dialog = await screen.findByRole('dialog')
-    // the footer's Close and the round button of the header
-    expect(within(dialog).getAllByRole('button', { name: messages.common.close })).toHaveLength(2)
+    expectOneClose(dialog, width, onClose)
     expect(within(dialog).getByRole('button', { name: messages.admin.inquiries.send_reply })).toBeTruthy()
     expect(screen.queryByRole('button', { name: messages.common.delete })).toBeNull()
     expect(document.body.textContent).not.toContain(messages.admin.inquiries.delete_confirm_title)

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import {
   LayoutDashboard, ListChecks, Users, MessageSquare,
-  MapPin, FileText, Settings, LogOut, ExternalLink, Building2, CircleDollarSign, Briefcase, Flag, Mail, Star, ShieldCheck, LifeBuoy, TrendingUp, PanelBottom,
+  MapPin, FileText, Settings, LogOut, ExternalLink, Building2, CircleDollarSign, Briefcase, Flag, Mail, Star, ShieldCheck, LifeBuoy, TrendingUp, PanelBottom, Scale,
 } from 'lucide-react'
 import { Box, Stack, Text, NavLink, Group, Anchor, ScrollArea, useMantineTheme } from '@mantine/core'
 import { AppImage } from '@/design-system/media/AppImage'
@@ -52,6 +52,7 @@ export function AdminSidebar({ onNavigate, siteName = 'Lero.al', logoUrl, allowe
         { href: '/admin/inquiries/support', label: t('item_inquiries_support'), icon: LifeBuoy },
         { href: '/admin/inquiries/sales',   label: t('item_inquiries_sales'),   icon: TrendingUp },
         { href: '/admin/reports',           label: t('item_reports'),           icon: Flag },
+        { href: '/admin/arbitration',       label: t('item_arbitration'),       icon: Scale },
       ],
     },
     {

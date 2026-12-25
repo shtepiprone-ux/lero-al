@@ -38,6 +38,7 @@ const PAGES_PERMISSIONS: Record<AccessKey, PermissionData> = {
   'page.dashboard': { allowed: true, updated_at: '2026-06-18T10:00:00Z', updated_by_name: 'Admin User' },
   'page.listings': { allowed: true, updated_at: '2026-06-18T10:00:00Z', updated_by_name: 'Admin User' },
   'page.reports': { allowed: true, updated_at: '2026-06-17T08:00:00Z', updated_by_name: 'Admin User' },
+  'page.arbitration': { allowed: true, updated_at: '2026-06-17T08:00:00Z', updated_by_name: 'Admin User' },
   'page.inquiries_support': { allowed: true, updated_at: null, updated_by_name: null },
 }
 

@@ -5,7 +5,7 @@
  */
 import React from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { MantineProvider } from '@mantine/core'
 import { theme } from '@/design-system/mantine/theme'
@@ -57,6 +57,44 @@ describe('an image address the site does not show', () => {
       expect(field).not.toBeInvalid()
       expect(screen.queryByText(t.error_image_url)).toBeNull()
     }
+  })
+})
+
+// Owner, 2026-12-25: the timer that takes "Saved" off the button was not cancelled when the page was left, so it fired on a page that was gone.
+describe('"Saved" on the button', () => {
+  const RESET_MS = 3000
+  const press = async () => {
+    fireEvent.click(screen.getByRole('button', { name: t.save_btn }))
+    await act(async () => {})
+  }
+  afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
+
+  it('stays for three seconds', async () => {
+    vi.useFakeTimers()
+    renderSeo()
+    await press()
+    await act(() => vi.advanceTimersByTimeAsync(RESET_MS - 1))
+    expect(screen.getByRole('button', { name: t.saved_btn })).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(screen.getByRole('button', { name: t.save_btn })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['the page is left while it shows', false],
+    ['the answer comes after the page is left', true],
+  ])('no timer is left behind: %s', async (_case, late) => {
+    let answer: (result: object) => void = () => {}
+    mockSave.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    const started = vi.spyOn(globalThis, 'setTimeout')
+    const cleared = vi.spyOn(globalThis, 'clearTimeout')
+    renderSeo()
+    await press()
+    if (late) cleanup()
+    await act(async () => answer({}))
+    if (!late) cleanup()
+    const timers = started.mock.calls.flatMap(([, ms], call) => (ms === RESET_MS ? [started.mock.results[call].value] : []))
+    expect(timers).toHaveLength(late ? 0 : 1)
+    for (const timer of timers) expect(cleared).toHaveBeenCalledWith(timer)
   })
 })
 

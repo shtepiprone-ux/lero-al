@@ -26,6 +26,8 @@ const sent = vi.hoisted(() => ({ sendChatMessage: vi.fn() }))
 vi.mock('../../actions/sendChatMessage', () => sent)
 const files = vi.hoisted(() => ({ sendChatFile: vi.fn() }))
 vi.mock('../../lib/sendChatFile', () => files)
+const arbitration = vi.hoisted(() => ({ startArbitration: vi.fn() }))
+vi.mock('../../actions/startArbitration', () => arbitration)
 vi.mock('../../lib/useChatPreviews', () => ({ useChatPreviews: () => ({ 'photo-1': 'blob:https://lero.al/one' }) }))
 vi.mock('@/lib/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 const browser = vi.hoisted(() => ({ client: { marker: 'browser-client' } }))
@@ -54,7 +56,7 @@ type Read = { box: 'active' | 'archive'; chat?: unknown; q?: unknown; page?: unk
 /** the data one read answers: the chat asked for with one message of `body`, or the list of the box */
 function answer(input: Read, body = 'Hello from Ardit'): Extract<MessagesPageData, { failed: false }> {
   const selected: SelectedChat | null = typeof input.chat === 'string'
-    ? { chat: item({ id: input.chat }), notice: null, messages: [{ id: `m-${input.chat}`, kind: 'text', body, mine: false, createdAt: '2026-12-20T10:00:00.000Z', file: null }], hasEarlier: false, viewer: { name: 'Elira', avatarUrl: null } }
+    ? { chat: item({ id: input.chat }), notice: null, messages: [{ id: `m-${input.chat}`, kind: 'text', body, mine: false, createdAt: '2026-12-20T10:00:00.000Z', file: null }], hasEarlier: false, viewer: { name: 'Elira', avatarUrl: null }, arbitrations: [] }
     : null
   const chats = input.box === 'archive' ? [item({ id: SECOND, title: 'Old flat in Durres', box: 'archive', partnerName: 'Besa' })] : [item(), item({ id: SECOND, title: 'Studio in Vlora', partnerName: 'Ilir' })]
   return { failed: false, box: input.box, chats, total: chats.length, page: 1, perPage: 30, search: '', chatGiven: input.chat !== undefined, selected, archiveUnread: 0, readAt: '2026-12-20T10:05:00.000Z' }
@@ -121,6 +123,7 @@ beforeEach(() => {
   Object.values(state).forEach((each) => each.mockReset().mockResolvedValue({ ok: true }))
   sent.sendChatMessage.mockReset().mockResolvedValue({ ok: true })
   files.sendChatFile.mockReset().mockResolvedValue({ ok: true })
+  arbitration.startArbitration.mockReset().mockResolvedValue({ ok: true })
   reads.readMessagesData.mockReset().mockImplementation(async (_db: unknown, input: Read) => answer(input))
 })
 afterEach(() => {
@@ -587,6 +590,67 @@ describe('[R2-AC1] "mark unread" answered late moves nobody who has moved on', (
     expect(lastRead()).toMatchObject({ box: 'active' })
     expect(lastRead().chat).toBeUndefined()
     expect(inPanel().getByText('Studio in Vlora')).toBeTruthy()
+  })
+})
+
+// Task 1238 AC7: an arbitration is started from the panel too; the dialog stands over the panel
+describe('[1238] the arbitration dialog of the panel', () => {
+  const dialog = () => screen.getByRole('dialog', { name: t.arbitration_dialog_title })
+  const noDialog = () => screen.queryByRole('dialog', { name: t.arbitration_dialog_title })
+  const reasonField = () => within(dialog()).getByLabelText(t.arbitration_reason_label) as HTMLTextAreaElement
+  const submit = () => within(dialog()).getByRole('button', { name: t.arbitration_submit })
+  async function openDialog() {
+    render(tree({}))
+    await bodyShown()
+    press(t.menu_label)
+    fireEvent.click(await screen.findByRole('menuitem', { name: t.arbitration_start }))
+    await screen.findByRole('dialog', { name: t.arbitration_dialog_title })
+  }
+
+  it('the menu opens it, a send calls the action with the chat and the reason, closes it and reads the panel again', async () => {
+    await openDialog()
+    const before = reads.readMessagesData.mock.calls.length
+    fireEvent.change(reasonField(), { target: { value: 'money back' } })
+    await act(async () => { fireEvent.click(submit()) })
+    expect(arbitration.startArbitration).toHaveBeenCalledExactlyOnceWith({ chatId: CHAT, reason: 'money back' })
+    await waitFor(() => expect(noDialog()).toBeNull())
+    expect(reads.readMessagesData.mock.calls.length).toBeGreaterThan(before)
+    expect([router.push, router.refresh].map((each) => each.mock.calls.length)).toEqual([0, 0])
+  })
+
+  it('a refusal keeps the dialog and the typed reason, says why, and reads the panel again', async () => {
+    arbitration.startArbitration.mockResolvedValueOnce({ error: 'already_open' })
+    await openDialog()
+    fireEvent.change(reasonField(), { target: { value: 'money back' } })
+    await act(async () => { fireEvent.click(submit()) })
+    expect(within(dialog()).getByRole('alert').textContent).toBe(t.arbitration_error_already_open)
+    expect(reasonField().value).toBe('money back')
+  })
+
+  it('a call that fails (offline) keeps the typed reason and says it was not started', async () => {
+    arbitration.startArbitration.mockRejectedValueOnce(new Error('offline'))
+    await openDialog()
+    fireEvent.change(reasonField(), { target: { value: 'money back' } })
+    await act(async () => { fireEvent.click(submit()) })
+    expect(within(dialog()).getByRole('alert').textContent).toBe(t.arbitration_error_save_failed)
+    expect(reasonField().value).toBe('money back')
+  })
+
+  it('Escape in the dialog closes the dialog and leaves the panel open', async () => {
+    await openDialog()
+    escape(reasonField())
+    await waitFor(() => expect(noDialog()).toBeNull())
+    expect(onClose).not.toHaveBeenCalled()
+    expect(panel()).toBeTruthy()
+  })
+
+  it('the typed reason survives the change of form at 640px', async () => {
+    await openDialog()
+    fireEvent.change(reasonField(), { target: { value: 'half a reason' } })
+    await resize(390)
+    expect(reasonField().value).toBe('half a reason')
+    await resize(1280)
+    expect(reasonField().value).toBe('half a reason')
   })
 })
 

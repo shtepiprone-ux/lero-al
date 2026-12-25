@@ -10,6 +10,7 @@ import { MantineDetailList } from '@/design-system/mantine/patterns/MantineDetai
 import { MantineDialogFooter } from '@/design-system/mantine/patterns/MantineDialogFooter'
 import { MantineDeleteConfirmModal } from '@/design-system/mantine/patterns/MantineDeleteConfirmModal'
 import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
+import { useResponsiveDropdown } from '@/design-system/mantine/patterns/responsiveBottomSheet'
 import { StatusChangeSelect, type StatusSelectOption } from '@/components/admin/StatusChangeSelect'
 import { formatDate } from '@/lib/formatters'
 import type { InquiryRow, ReplyRow } from '@/components/admin/AdminInquiriesManager'
@@ -31,7 +32,7 @@ export interface InquiryDetailDialogViewProps {
   onClose: () => void
   /**
    * Task 1048 (O1048-2, O1048-3): only an administrator deletes a conversation. With `canDelete` the footer's secondary is the resting Delete and the confirmation exists; without it
-   * (a moderator, and every caller that does not pass it) the footer is Close as before and no Delete or confirmation is rendered. The page only decides what is shown: the action checks the role.
+   * (a moderator, and every caller that does not pass it) no Delete or confirmation is rendered and the secondary is Close below 640px, where the sheet has no X. The page only decides what is shown: the action checks the role.
    */
   canDelete?: boolean
   /** The delete confirmation is open (the canonical `MantineDeleteConfirmModal` over this dialog). */
@@ -108,8 +109,8 @@ function AttachmentNames({ attachments, inquiryId, replyId }: { attachments: Inq
  * `AdminInquiriesManager`; Task 859 Revision 2, R29: the canonical dialog anatomy, §23.7). A structured
  * `MantineModal` (bottom sheet below 640px) with the topic as its description and sections: the facts as
  * `MantineDetailList`, the status as `StatusChangeSelect`, the message, the replies and the reply composer, then a
- * `MantineDialogFooter` pair — Close (secondary; Delete for an administrator, Task 1048) and Send reply (the one primary). `useTranslations` /
- * `useLocale` / `useMantineTheme` only: no state, no server action, no toast (the status toasts belong to
+ * `MantineDialogFooter` — Send reply (the one primary) and a secondary: Delete for an administrator (Task 1048), else Close below 640px only; from 640px the header's X closes (owner,
+ * 2026-12-25). `useTranslations` / `useLocale` / `useMantineTheme` / the breakpoint only: no state of its own, no server action, no toast (the status toasts belong to
  * `StatusChangeSelect`).
  */
 export function InquiryDetailDialogView({
@@ -134,6 +135,10 @@ export function InquiryDetailDialogView({
   const tc = useTranslations('common')
   const locale = useLocale()
   const theme = useMantineTheme()
+  const { isMobile } = useResponsiveDropdown()
+
+  /** from 640px the header's X closes the dialog; the sheet below it has no X, so there the footer holds "Close" (owner, 2026-12-25) */
+  const close = isMobile ? <Button type="button" variant="default" onClick={onClose}>{tc('close')}</Button> : null
 
   return (
     <>
@@ -159,9 +164,7 @@ export function InquiryDetailDialogView({
               >
                 {tc('delete')}
               </Button>
-            ) : (
-              <Button type="button" variant="default" onClick={onClose}>{tc('close')}</Button>
-            )
+            ) : close
           }
           primary={
             <Button

@@ -71,6 +71,8 @@ export const DEFINER_EXECUTE_ALLOWED = {
   chat_side: 'answers which side of one chat the caller is (the visitor, the owner once the first message is there, else nothing) and reads nothing else; used inside the chat policies and the chat triggers; an empty search path (Task 1234)',
   chat_writable: 'answers yes or no whether the caller may write to one chat now (a side, no block, an open listing, both accounts active) and reads nothing else; used inside the chat policies and by the file route; an empty search path (Task 1234)',
   chat_partner: 'returns one row, the name, company, picture and type of the other side of one chat, only to an active caller who is a side of it (chat_side), and never an id; a deleted account has no name; used by the messages pages and chat_inbox; an empty search path (Task 1235)',
+  chat_start_arbitration: 'opens an arbitration of one chat with the caller\'s reason, only for an active caller who is a side of it (chat_side), 10 a day and one unfinished a chat; the two tables are closed to a session; an empty search path (Task 1238)',
+  chat_arbitration: 'returns the 10 newest arbitrations of one chat, only to an active caller who is a side of it, with the reason of the caller\'s own only and no id of a person; the table is closed to a session; an empty search path (Task 1238)',
 };
 
 /** `users` columns a session must never write directly: set by the server, by Auth or by an administrator only. */

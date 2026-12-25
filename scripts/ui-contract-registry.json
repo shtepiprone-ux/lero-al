@@ -1284,7 +1284,8 @@
             "AccountDeleted",
             "ListingClosed",
             "ReadOnly",
-            "Archived"
+            "Archived",
+            "WithArbitration"
           ]
         }
       ]
@@ -1487,6 +1488,94 @@
           "element": "similar listings block followed by its speculation rules, which show nothing",
           "storyExports": [
             "WithSpeculationRules"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chat-arbitration-view",
+      "component": "src/modules/chats/components/ChatArbitrationView.tsx",
+      "stories": [
+        "src/stories/mantine/primitives/ChatArbitrationView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "chat ID, the line about the administration and the arbitrations of a chat",
+          "storyExports": [
+            "Default",
+            "None",
+            "UnderReview"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "start-arbitration-dialog-view",
+      "component": "src/modules/chats/components/StartArbitrationDialogView.tsx",
+      "stories": [
+        "src/stories/mantine/primitives/StartArbitrationDialogView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "dialog that asks for the reason of an arbitration",
+          "storyExports": [
+            "Empty",
+            "TypedAndSent",
+            "Refused",
+            "LongestReason"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "admin-arbitration-view",
+      "component": "src/components/admin/AdminArbitrationView.tsx",
+      "stories": [
+        "src/stories/patterns/mantine/AdminArbitrationView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "chat ID field, status tabs and the list of arbitrations",
+          "storyExports": [
+            "Default",
+            "UnderReview",
+            "Empty",
+            "Searching",
+            "NotFound"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "arbitration-detail-dialog-view",
+      "component": "src/components/admin/ArbitrationDetailDialogView.tsx",
+      "stories": [
+        "src/stories/patterns/mantine/ArbitrationDetailDialogView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "chat of an arbitration with its facts, messages and the action of its status",
+          "storyExports": [
+            "Open",
+            "InReview",
+            "Finishing",
+            "Finished",
+            "Refused",
+            "ChatOnly",
+            "Loading",
+            "LoadFailed"
           ]
         }
       ]

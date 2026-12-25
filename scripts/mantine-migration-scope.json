@@ -205,5 +205,9 @@
   "src/modules/chats/components/ChatThread.tsx",
   "src/modules/chats/components/ChatList.tsx",
   "src/modules/chats/components/ChatDrawer.tsx",
-  "src/modules/chats/components/ChatDrawerView.tsx"
+  "src/modules/chats/components/ChatDrawerView.tsx",
+  "src/modules/chats/components/ChatArbitrationView.tsx",
+  "src/modules/chats/components/StartArbitrationDialogView.tsx",
+  "src/components/admin/AdminArbitrationView.tsx",
+  "src/components/admin/ArbitrationDetailDialogView.tsx"
 ]

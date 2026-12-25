@@ -16,6 +16,7 @@ export const ADMIN_PAGES = [
   { key: 'page.inquiries_support', labelKey: 'item_inquiries_support', paths: ['/admin/inquiries/support', '/admin/inquiries'] },
   { key: 'page.inquiries_sales', labelKey: 'item_inquiries_sales', paths: ['/admin/inquiries/sales'] },
   { key: 'page.reports', labelKey: 'item_reports', paths: ['/admin/reports'] },
+  { key: 'page.arbitration', labelKey: 'item_arbitration', paths: ['/admin/arbitration'] },
   { key: 'page.locations', labelKey: 'item_locations', paths: ['/admin/locations'] },
   { key: 'page.popular_locations', labelKey: 'item_popular_locations', paths: ['/admin/popular-locations'] },
   { key: 'page.companies', labelKey: 'item_companies', paths: ['/admin/companies'] },

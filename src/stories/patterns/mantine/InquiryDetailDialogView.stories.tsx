@@ -81,7 +81,7 @@ function DialogDemo({
 
 export const New: Story = { render: () => <DialogDemo inquiry={FIXTURE_INQUIRIES[0]} /> }
 
-// Task 1048 (O1048-2, O1048-3): an administrator's footer is Delete (resting, red label) and Send reply; every other Story keeps the moderator's footer, Close and Send reply.
+// Task 1048 (O1048-2, O1048-3): an administrator's footer is Delete (resting, red label) and Send reply; every other Story keeps the moderator's footer, Send reply with Close below 640px only.
 export const Administrator: Story = {
   render: () => <DialogDemo inquiry={FIXTURE_INQUIRIES[1]} replies={FIXTURE_INQUIRY_REPLIES} canDelete />,
 }

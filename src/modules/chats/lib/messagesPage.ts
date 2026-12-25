@@ -1,3 +1,4 @@
+import type { ArbitrationStatusValue } from '@/design-system/mantine/badgeTones'
 import { createClient } from '@/lib/supabase/server'
 import type { ChatNoticeKey } from './chatNotice'
 import type { ChatMessageItem } from './chatMessages'
@@ -35,6 +36,16 @@ export interface ChatPerson {
   avatarUrl: string | null
 }
 
+/** one arbitration of the open chat (Task 1238) as a side may see it: the reason only of the person's own, never an id of a person */
+export interface ArbitrationItem {
+  id: string
+  status: ArbitrationStatusValue
+  mine: boolean
+  reason: string | null
+  decision: string | null
+  createdAt: string
+}
+
 export interface SelectedChat {
   chat: ChatListItem
   notice: ChatNoticeKey | null
@@ -42,6 +53,8 @@ export interface SelectedChat {
   hasEarlier: boolean
   /** the signed-in person, for the picture beside their own messages (owner, 2026-12-23) */
   viewer: ChatPerson
+  /** oldest first; at most the 10 newest (`chat_arbitration`) */
+  arbitrations: ArbitrationItem[]
 }
 
 export type MessagesPageData =

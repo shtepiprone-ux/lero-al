@@ -1,5 +1,5 @@
 import { storyT } from '../_storyI18n'
-import type { ChatListItem, ChatMessageItem, ChatPerson } from '@/modules/chats/lib/messagesPage'
+import type { ArbitrationItem, ChatListItem, ChatMessageItem, ChatPerson } from '@/modules/chats/lib/messagesPage'
 
 /** the chats of the Stories of Task 1235: labelled data, locale-backed text (`storybook.chats.*`), fixed times, no Supabase and no clock */
 // The site writes a clock under a message and in the list, so the Stories hand the views `CHAT_NOW`: a daytime "now" before Storybook's frozen clock
@@ -70,6 +70,15 @@ export function chatItems(locale: string): ChatListItem[] {
     chatItem(locale, { unread: true, listingPhotoUrl: PHOTO }),
     chatItem(locale, { id: CHAT_IDS[1], listingPhotoUrl: PHOTO, lastMessageAt: DAYS_BEFORE, lastActivityAt: DAYS_BEFORE }),
     chatItem(locale, { id: CHAT_IDS[2], accountDeleted: true, partnerName: null, writable: false, lastMessageAt: CHAT_TIMES.weeksBefore, lastActivityAt: CHAT_TIMES.weeksBefore }),
+  ]
+}
+
+/** the arbitrations of the open chat, oldest first: a finished one the person started, with its reason and decision, and an open one of the other side */
+export function chatArbitrations(locale: string): ArbitrationItem[] {
+  const s = (key: string) => storyT(locale, `storybook.chats.${key}`)
+  return [
+    { id: '66666666-6666-4666-8666-666666666661', status: 'done', mine: true, reason: s('dispute_reason'), decision: s('dispute_decision'), createdAt: DAYS_BEFORE },
+    { id: '66666666-6666-4666-8666-666666666662', status: 'open', mine: false, reason: null, decision: null, createdAt: HOURS_BEFORE },
   ]
 }
 

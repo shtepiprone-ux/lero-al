@@ -10,6 +10,7 @@ import { RelativeTime } from '@/components/shared/RelativeTime'
 import { tiraneAbsoluteLabel } from '@/lib/dashboard/period'
 import { SquareArrowRightUpIcon, ListIcon } from '@solar-icons/react/broken'
 import { MantineModal } from '@/design-system/mantine/patterns/MantineModal'
+import { useResponsiveDropdown } from '@/design-system/mantine/patterns/responsiveBottomSheet'
 import { MantineDialogSections, MantineDialogSection } from '@/design-system/mantine/patterns/MantineDialogSections'
 import { MantineDetailList } from '@/design-system/mantine/patterns/MantineDetailList'
 import { MantineNavRowList } from '@/design-system/mantine/patterns/MantineNavRowList'
@@ -56,6 +57,7 @@ export function AdminDashboardRecentListings({ listings, locale, now, emptyText 
   const tl = useTranslations('listing')
   const tc = useTranslations('common')
   const theme = useMantineTheme()
+  const { isMobile } = useResponsiveDropdown()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const selected = listings.find((listing) => listing.id === selectedId) ?? null
 
@@ -180,10 +182,13 @@ export function AdminDashboardRecentListings({ listings, locale, now, emptyText 
         opened={selected !== null}
         onClose={() => setSelectedId(null)}
         title={selected?.title}
+        // From 640px the header's X closes the dialog; the sheet below it has no X, so there the footer holds "Close" (owner, 2026-12-25).
         footer={
-          <MantineDialogFooter
-            primary={<Button type="button" variant="default" onClick={() => setSelectedId(null)}>{tc('close')}</Button>}
-          />
+          isMobile ? (
+            <MantineDialogFooter
+              primary={<Button type="button" variant="default" onClick={() => setSelectedId(null)}>{tc('close')}</Button>}
+            />
+          ) : undefined
         }
       >
         {selected && (

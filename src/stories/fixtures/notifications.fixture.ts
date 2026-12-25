@@ -201,6 +201,17 @@ export function notificationRows(locale: string): Notification[] {
       link: '/messages?chat=33333333-3333-4333-8333-333333333333',
       is_read: true,
     }),
+    // Task 1238 producer — notifyArbitration, a step of an arbitration (template_id, {listingName})
+    n({
+      id: '16',
+      type: 'support_reply',
+      title: 'Arbitrazhi përfundoi: Apartament 2+1 me ballkon, Tiranë',
+      body: 'Vendimi është në bisedë. Hapni bisedën për ta lexuar.',
+      template_id: 'chat_arbitration_done',
+      template_params: { listingName: 'Apartament 2+1 me ballkon, Tiranë' },
+      link: '/messages?chat=33333333-3333-4333-8333-333333333333',
+      is_read: true,
+    }),
   ]
 }
 

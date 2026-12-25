@@ -96,6 +96,11 @@ export const TerminalReopen: Story = {
   render: () => <DialogDemo report={{ ...FIXTURE_REPORT, status: 'resolved' }} canOverrideReportStatus canDeleteReports />,
 }
 
+// A closed report the viewer may not reopen: the only action left is Delete. Close stands in the footer below 640px only; from 640px the header's X closes.
+export const TerminalNoReopen: Story = {
+  render: () => <DialogDemo report={{ ...FIXTURE_REPORT, status: 'dismissed' }} canDeleteReports />,
+}
+
 export const OwnerMissing: Story = {
   render: () => (
     <DialogDemo

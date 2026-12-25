@@ -316,6 +316,30 @@ test('Task 1223: the views query reads the name and options of every view of pub
   assert.match(QUERIES.views, /c\.relkind = 'v'/);
 });
 
+// Task 1238 AC3: a side starts and reads the arbitrations of its chat through two definer functions a signed-in session executes; each is allowed by its exact name only.
+test('I3 (Task 1238 AC3): chat_start_arbitration and chat_arbitration are allow-listed for authenticated, each by its exact name; without the entry, or as a lookalike, each is a finding', () => {
+  for (const [name, args] of [['chat_start_arbitration', 'p_chat uuid, p_reason text'], ['chat_arbitration', 'p_chat uuid']]) {
+    const fn = { name, args, definer: true, config: ['search_path=""'], anon_exec: false, auth_exec: true };
+    assert.ok(Object.hasOwn(DEFINER_EXECUTE_ALLOWED, name), `${name} has an entry`);
+    assert.ok(DEFINER_EXECUTE_ALLOWED[name].length > 20, `${name} states its reason`);
+    const cat = clean();
+    cat.functions.push({ ...fn });
+    assert.deepEqual(checkCatalog(cat), [], `${name}: definer, authenticated, search_path pinned: no finding`);
+    const entry = DEFINER_EXECUTE_ALLOWED[name];
+    try {
+      delete DEFINER_EXECUTE_ALLOWED[name];
+      assert.deepEqual(checkCatalog(cat).map((f) => `${f.id} ${f.object}`), [`I3 public.${name}(${args})`], `${name}: without its entry`);
+    } finally {
+      DEFINER_EXECUTE_ALLOWED[name] = entry;
+    }
+    const lookalike = clean();
+    lookalike.functions.push({ ...fn, name: `${name}s` });
+    assert.deepEqual(checkCatalog(lookalike).map((f) => `${f.id} ${f.object}`), [`I3 public.${name}s(${args})`], `${name}: a lookalike name`);
+  }
+  // the status step is for the server's role alone and runs with its rights: it needs no entry, and it has none
+  assert.ok(!Object.hasOwn(DEFINER_EXECUTE_ALLOWED, 'chat_arbitration_set'));
+});
+
 test('the connection string, host, user and password never reach a printed error', () => {
   const cs = 'postgresql://postgres.abcdefghij:S3cret-Pass@aws-0-eu.pooler.supabase.com:6543/postgres';
   const shown = scrub(`connect failed for ${cs} at aws-0-eu.pooler.supabase.com as postgres.abcdefghij with S3cret-Pass`, secretParts(cs));

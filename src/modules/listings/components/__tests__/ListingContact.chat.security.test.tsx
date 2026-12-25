@@ -6,7 +6,7 @@
  * one request, a viewer without a message control makes none, and nothing of a chat is read before the panel opens.
  */
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import messages from '../../../../../messages/en.json'
 import { AuthContext, type AuthContextValue } from '@/modules/auth/context/AuthContext'
@@ -55,7 +55,7 @@ const panel = () => screen.queryByRole('dialog', { name: chatsText.panel_title }
 const chatData = (chatId: string) => ({
   failed: false, box: 'active', chats: [], total: 0, page: 1, perPage: 30, search: '', chatGiven: true, archiveUnread: 0, readAt: '2026-12-20T10:05:00.000Z',
   selected: {
-    notice: null, hasEarlier: false, viewer: { name: 'Elira', avatarUrl: null },
+    notice: null, hasEarlier: false, viewer: { name: 'Elira', avatarUrl: null }, arbitrations: [],
     messages: [{ id: 'm1', kind: 'text', body: `the chat ${chatId}`, mine: false, createdAt: '2026-12-20T10:00:00.000Z', file: null }],
     chat: { id: chatId, title: 'Flat in Tirana', listingSlug: 'flat', listingStatus: 'active', hasListing: true, partnerName: 'Ana', partnerCompany: null, partnerAvatarUrl: null, accountDeleted: false, lastMessageAt: null, lastActivityAt: '2026-12-20T10:00:00.000Z', unread: false, blocked: false, blockedByMe: false, writable: true, box: 'active' },
   },
@@ -108,6 +108,11 @@ beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} })
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+// The card loads the chat panel lazily. On a loaded machine the first import of the panel and its modules can take longer than the wait of one assertion, so it is loaded once before the cases.
+beforeAll(async () => {
+  await import('@/modules/chats/components/ChatDrawer')
+}, 60_000)
 
 describe('ListingContact.chat', () => {
   // owner, 2026-12-24: a chat with no message is not stored, so with no chat yet the action answers the listing and the panel opens as a draft of it

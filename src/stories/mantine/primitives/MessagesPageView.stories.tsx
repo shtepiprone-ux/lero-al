@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import { ChatArbitrationView } from '@/modules/chats/components/ChatArbitrationView'
 import { ChatThreadView } from '@/modules/chats/components/ChatThreadView'
 import { MessagesPageView, type MessagesPageViewProps } from '@/modules/chats/components/MessagesPageView'
-import { CHAT_IDS, CHAT_NOW, chatItem, chatItems, chatMessages, chatViewer } from '../../fixtures/chats.fixture'
+import { CHAT_IDS, CHAT_NOW, chatArbitrations, chatItem,chatItems, chatMessages, chatViewer } from '../../fixtures/chats.fixture'
 import { MantineStoryShell } from '../_MantineStoryShell'
 
 /**
@@ -39,6 +40,8 @@ function Thread({ locale, archive }: { locale: string; archive: boolean }) {
       onPickFile={() => {}}
       onLoadEarlier={() => {}}
       onAction={() => {}}
+      arbitrationOpen
+      arbitrationSlot={<ChatArbitrationView chatId={CHAT_IDS[0]} arbitrations={chatArbitrations(locale)} />}
     />
   )
 }

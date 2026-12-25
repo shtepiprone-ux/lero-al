@@ -2,8 +2,9 @@ import { useCallback, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { within } from 'storybook/test'
 import { MantineLinkPreviewCard } from '@/design-system/mantine/patterns/MantineLinkPreviewCard'
+import { ChatArbitrationView } from '@/modules/chats/components/ChatArbitrationView'
 import { ChatThreadView, type ChatThreadViewProps } from '@/modules/chats/components/ChatThreadView'
-import { CHAT_NOW, CHAT_PDF_ID, CHAT_PHOTO_IDS, CHAT_TIMES, chatItem, chatMessages, chatPhotoMessages, chatSeriesMessages, chatViewer } from '../../fixtures/chats.fixture'
+import { CHAT_IDS, CHAT_NOW, CHAT_PDF_ID, CHAT_PHOTO_IDS, CHAT_TIMES, chatArbitrations, chatItem,chatMessages, chatPhotoMessages, chatSeriesMessages, chatViewer } from '../../fixtures/chats.fixture'
 import { storyT } from '../../_storyI18n'
 import { MantineStoryShell } from '../_MantineStoryShell'
 
@@ -119,5 +120,7 @@ export const ListingDeleted: Story = stateOf((locale) => ({ chat: chatItem(local
 export const AccountDeleted: Story = stateOf((locale) => ({ chat: chatItem(locale, { accountDeleted: true, partnerName: null, writable: false }), notice: 'account_deleted' }))
 export const ListingClosed: Story = stateOf((locale) => ({ chat: chatItem(locale, { listingStatus: 'sold', writable: false }), notice: 'listing_closed' }))
 export const ReadOnly: Story = stateOf((locale) => ({ chat: chatItem(locale, { writable: false }), notice: 'read_only' }))
+/** a chat with arbitrations: the chat ID and each one under the messages; one is unfinished, so the menu offers no second one */
+export const WithArbitration: Story = stateOf((locale) => ({ arbitrationOpen: true, arbitrationSlot: <ChatArbitrationView chatId={CHAT_IDS[0]} arbitrations={chatArbitrations(locale)} /> }))
 /** an archived chat: `Return from archive` in the menu */
 export const Archived: Story = stateOf((locale) => ({ chat: chatItem(locale, { box: 'archive' }) }))

@@ -5,7 +5,7 @@
  */
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
 import { NextIntlClientProvider } from 'next-intl'
 import { theme } from '@/design-system/mantine/theme'
@@ -20,9 +20,11 @@ vi.mock('../../hooks/useChatLive', () => ({ useChatLive: (userId: string, onChan
 vi.mock('../../actions/chatState', () => ({ archiveChat: vi.fn(), blockChat: vi.fn(), markChatRead: vi.fn(async () => ({ ok: true })), markChatUnread: vi.fn(), unarchiveChat: vi.fn(), unblockChat: vi.fn() }))
 vi.mock('../../actions/sendChatMessage', () => ({ sendChatMessage: vi.fn() }))
 vi.mock('../../lib/sendChatFile', () => ({ sendChatFile: vi.fn() }))
+vi.mock('../../actions/startArbitration', () => ({ startArbitration: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: vi.fn() }))
 
 import { MessagesPageClient } from '../MessagesPageClient'
+import { startArbitration } from '../../actions/startArbitration'
 import { markChatRead, markChatUnread } from '../../actions/chatState'
 import { CHATS_CHANGED_EVENT, isOpenChat } from '../../lib/chatsChanged'
 import { createClient } from '@/lib/supabase/client'
@@ -38,7 +40,7 @@ function data(shown: ChatMessageItem[]): MessagesPageData {
     id: CHAT, title: 'Two rooms in Tirana', listingSlug: null, listingStatus: null, hasListing: false, partnerName: 'Ardit', partnerCompany: null, partnerAvatarUrl: null, accountDeleted: false,
     lastMessageAt: null, lastActivityAt: '2026-12-20T10:00:00.000Z', unread: false, blocked: false, blockedByMe: false, writable: true, box: 'active',
   }
-  return { failed: false, box: 'active', chats: [], total: 0, page: 1, perPage: 30, search: '', chatGiven: true, selected: { chat, notice: null, messages: shown, hasEarlier: true, viewer: { name: 'Elira Kola', avatarUrl: null } }, archiveUnread: 0, readAt: '2026-12-20T10:05:00.000Z' }
+  return { failed: false, box: 'active', chats: [], total: 0, page: 1, perPage: 30, search: '', chatGiven: true, selected: { chat, notice: null, messages: shown, hasEarlier: true, viewer: { name: 'Elira Kola', avatarUrl: null }, arbitrations: [] }, archiveUnread: 0, readAt: '2026-12-20T10:05:00.000Z' }
 }
 
 const Providers = ({ children }: { children: React.ReactNode }) => (
@@ -56,6 +58,43 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+})
+
+// Task 1238 AC7: the arbitration of the chat on its page
+describe('the arbitration on the chat page (Task 1238)', () => {
+  const t = messages.chats as Record<string, string>
+  const shownWith = (arbitrations: NonNullable<Extract<MessagesPageData, { failed: false }>['selected']>['arbitrations']) => {
+    const given = data(span(1, 2))
+    if (given.failed || !given.selected) throw new Error('the fixture holds an open chat')
+    return <MessagesPageClient box="active" locale="en" viewerId="11111111-1111-4111-8111-111111111111" data={{ ...given, selected: { ...given.selected, arbitrations } }} />
+  }
+  const ticket = (status: 'open' | 'done') => ({ id: 'a1', status, mine: true, reason: 'money back', decision: status === 'done' ? 'refunded' : null, createdAt: '2026-12-20T10:00:00.000Z' })
+  const openMenu = () => fireEvent.click(screen.getByRole('button', { name: t.menu_label }))
+
+  it('the block shows what was read; while one is unfinished the menu has no item, after it is finished it has one again', () => {
+    const view = render(shownWith([ticket('open')]), { wrapper: Providers })
+    expect(screen.getByText('money back')).toBeTruthy()
+    openMenu()
+    expect(screen.queryByRole('menuitem', { name: t.arbitration_start })).toBeNull()
+    view.unmount()
+    render(shownWith([ticket('done')]), { wrapper: Providers })
+    openMenu()
+    expect(screen.getByRole('menuitem', { name: t.arbitration_start })).toBeTruthy()
+  })
+
+  it('the menu opens the dialog, and a send calls the action and reads the page again', async () => {
+    page1235.refresh.mockClear()
+    vi.mocked(startArbitration).mockReset().mockResolvedValue({ ok: true })
+    render(shownWith([]), { wrapper: Providers })
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: t.arbitration_start }))
+    const dialog = await screen.findByRole('dialog', { name: t.arbitration_dialog_title })
+    fireEvent.change(within(dialog).getByLabelText(t.arbitration_reason_label), { target: { value: 'money back' } })
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: t.arbitration_submit })) })
+    expect(startArbitration).toHaveBeenCalledExactlyOnceWith({ chatId: CHAT, reason: 'money back' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(page1235.refresh).toHaveBeenCalled()
+  })
 })
 
 describe('the person\'s own picture (owner, 2026-12-23)', () => {

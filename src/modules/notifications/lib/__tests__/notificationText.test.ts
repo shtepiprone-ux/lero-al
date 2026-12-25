@@ -5,13 +5,16 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTranslator } from 'next-intl'
+import { formatDistance } from 'date-fns'
+import { enUS, it as italian, sq, uk } from 'date-fns/locale'
 import { notificationHref } from '../notificationHref'
-import { resolveNotificationText } from '../notificationText'
+import { notificationAge, resolveNotificationText } from '../notificationText'
 import type { Notification } from '@/types/database'
 
 const NBSP = String.fromCharCode(160)
+const DF = { sq, en: enUS, uk, it: italian } as const
 
 function messagesOf(locale: string) {
   return JSON.parse(readFileSync(join(process.cwd(), 'messages', `${locale}.json`), 'utf-8'))
@@ -194,5 +197,63 @@ describe('resolveNotificationText — the two pre-template special cases', () =>
 
   it('listing_status_change, an unknown format: shown as stored', () => {
     expect(resolve('en', make({ type: 'listing_status_change', template_id: null, body: 'something else' })).body).toBe('something else')
+  })
+})
+
+// Task 1238 AC6: the entries of an arbitration hold the listing's title and the link of the chat; the text of the entry is the template's, so no reason and no decision is in it
+describe('resolveNotificationText — the arbitration of a chat (Task 1238)', () => {
+  const TITLES: Record<string, Record<string, string>> = {
+    chat_arbitration_started: { sq: 'Arbitrazh i hapur në bisedë: Vila', en: 'Arbitration started in chat: Vila', uk: 'Відкрито арбітраж у чаті: Vila', it: 'Arbitrato aperto nella chat: Vila' },
+    chat_arbitration_in_review: { sq: 'Arbitrazhi po shqyrtohet: Vila', en: 'The arbitration is under review: Vila', uk: 'Арбітраж на розгляді: Vila', it: 'Arbitrato in esame: Vila' },
+    chat_arbitration_done: { sq: 'Arbitrazhi përfundoi: Vila', en: 'The arbitration is finished: Vila', uk: 'Арбітраж завершено: Vila', it: 'Arbitrato concluso: Vila' },
+  }
+
+  it.each(Object.keys(TITLES))('%s reads in the reader\'s language with the listing\'s title, whatever else the entry carries', (templateId) => {
+    for (const locale of ['sq', 'en', 'uk', 'it']) {
+      const { title, body } = resolve(locale, make({ template_id: templateId, template_params: { listingName: 'Vila', reason: 'MARKER-REASON', decision: 'MARKER-DECISION' } }))
+      expect(title, locale).toBe(TITLES[templateId][locale])
+      expect(body, locale).not.toBe('stub-stored-body')
+      expect(`${title} ${body}`, locale).not.toContain('MARKER')
+      expect(body, locale).not.toContain('{')
+    }
+  })
+
+  it('a title of a stranger stays text', () => {
+    const { title } = resolve('en', make({ template_id: 'chat_arbitration_done', template_params: { listingName: '<img src=x> {count}' } }))
+    expect(title).toBe('The arbitration is finished: <img src=x> {count}')
+  })
+})
+
+// Task 1238 AC11 (O1237-5): the age of an entry is never a time to come: the server's clock and the database's differ, so an entry can be stored after the time the age is counted from
+describe('notificationAge — never a future time (Task 1238)', () => {
+  const NOW = '2026-12-24T12:00:00.000Z'
+  const later = (ms: number) => new Date(Date.parse(NOW) + ms).toISOString()
+  const atZero = (locale: keyof typeof DF) => formatDistance(new Date(NOW), new Date(NOW), { addSuffix: true, locale: DF[locale] })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('the text of no time at all is "less than a minute ago" in English', () => {
+    expect(atZero('en')).toBe('less than a minute ago')
+  })
+
+  it.each(['sq', 'en', 'uk', 'it'] as const)('%s: an entry stored 1 second or 3 minutes after the time counted from reads as no time ago, with that time given and without it', (locale) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(NOW))
+    for (const ahead of [1000, 3 * 60_000]) {
+      expect(notificationAge(later(ahead), locale, NOW), `${ahead} ms, now given`).toBe(atZero(locale))
+      expect(notificationAge(later(ahead), locale), `${ahead} ms, the reader's clock`).toBe(atZero(locale))
+    }
+  })
+
+  it.each(['sq', 'en', 'uk', 'it'] as const)('%s: an entry of 3 hours before reads as before', (locale) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(NOW))
+    const before = later(-3 * 3_600_000)
+    const expected = formatDistance(new Date(before), new Date(NOW), { addSuffix: true, locale: DF[locale] })
+    expect(notificationAge(before, locale, NOW)).toBe(expected)
+    expect(notificationAge(before, locale)).toBe(expected)
+    expect(expected).not.toBe(atZero(locale))
   })
 })

@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { isUuid } from '@/lib/security/inputs'
 import { chatNotice } from './chatNotice'
 import { MESSAGE_COLUMNS, MESSAGES_PER_READ, messageItemOf, type MessageRow } from './chatMessages'
-import type { ChatListItem, MessagesPageData, SelectedChat } from './messagesPage'
+import type { ArbitrationItem, ChatListItem, MessagesPageData, SelectedChat } from './messagesPage'
 
 /** the rows of one page of the list, as the page shows them */
 export const CHATS_PER_PAGE = 30
@@ -34,6 +34,16 @@ interface InboxRow {
   unread: boolean
   box: string
   total: number | string
+}
+
+/** one row of `chat_arbitration` (Task 1238), newest first; the function gives the reason only of the person's own */
+interface ArbitrationRow {
+  id: string
+  status: ArbitrationItem['status']
+  mine: boolean
+  reason: string | null
+  decision: string | null
+  created_at: string
 }
 
 /** the server client of a request or the browser client of the signed-in person: both read under that person's row security */
@@ -92,8 +102,8 @@ function searchOf(raw: unknown): string {
 /**
  * Reads what the messages pages (Task 1235) and the chat panel of the listing page (Task 1236) show, with the client of the person themself, so row-level security decides every row
  * (OWASP Multi_Tenant_Security: no RLS-bypassing role on a request path of one person's data). The list is one call of `chat_inbox` for the box (30 rows a page); `chat` is sent only when it
- * is a UUID, and then that chat alone is read, from any box, with its newest messages and their files. A malformed or unknown chat is "given but not found", never a row. A failed read of the
- * list, the chat or the messages is the error state. The photos of the listed chats' listings are one more read with the same client. On the active box `chat_unread_archive_count` gives the
+ * is a UUID, and then that chat alone is read, from any box, with its newest messages and their files and its arbitrations (Task 1238). A malformed or unknown chat is "given but not found",
+ * never a row. A failed read of the list, the chat, the messages or the arbitrations is the error state. The photos of the listed chats' listings are one more read with the same client. On the active box `chat_unread_archive_count` gives the
  * number of unread chats of the archive (R3-3).
  */
 export async function readMessagesData(db: ChatsDb, input: ChatsRead): Promise<MessagesPageData> {
@@ -116,12 +126,15 @@ export async function readMessagesData(db: ChatsDb, input: ChatsRead): Promise<M
     if (chatRead.error || !Array.isArray(chatRead.data)) return { failed: true }
     const row = (chatRead.data as InboxRow[])[0]
     if (row) {
-      const [messageRead, viewerRead] = await Promise.all([
+      const [messageRead, viewerRead, arbitrationRead] = await Promise.all([
         db.from('chat_messages').select(MESSAGE_COLUMNS).eq('chat_id', chatId).order('created_at', { ascending: false }).order('id', { ascending: false }).limit(MESSAGES_PER_READ + 1),
         // the person's own row and nobody else's: the id is the session's, and row security gives no other row
         db.from('users').select('name, avatar_url').eq('id', input.viewerId).maybeSingle(),
+        db.rpc('chat_arbitration', { p_chat: chatId }),
       ])
       if (messageRead.error || !Array.isArray(messageRead.data)) return { failed: true }
+      // a failed read is never "no arbitration": the menu would offer a second one and the decision would be missing
+      if (arbitrationRead.error || !Array.isArray(arbitrationRead.data)) return { failed: true }
       // the picture only marks a message, so a failed read shows none and leaves the chat as it is
       const viewer = viewerRead.error ? null : viewerRead.data
       // the client has no generated types, so it guesses a list for the embedded file; the database gives one object (`MessageRow`)
@@ -133,6 +146,7 @@ export async function readMessagesData(db: ChatsDb, input: ChatsRead): Promise<M
         messages: newestFirst.slice(0, MESSAGES_PER_READ).reverse().map((message) => messageItemOf(message, input.viewerId)),
         hasEarlier: newestFirst.length > MESSAGES_PER_READ,
         viewer: { name: viewer?.name ?? null, avatarUrl: viewer?.avatar_url ?? null },
+        arbitrations: (arbitrationRead.data as ArbitrationRow[]).map((item) => ({ id: item.id, status: item.status, mine: item.mine, reason: item.reason, decision: item.decision, createdAt: item.created_at })).reverse(),
       }
     }
   }

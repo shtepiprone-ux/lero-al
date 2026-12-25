@@ -19,7 +19,7 @@ import { messageParts } from '../lib/messageLinks'
 import styles from './ChatThreadView.module.css'
 
 /** what the chat menu asks the page to do */
-export type ChatMenuAction = 'mark_unread' | 'archive' | 'unarchive' | 'block' | 'unblock'
+export type ChatMenuAction = 'mark_unread' | 'archive' | 'unarchive' | 'start_arbitration' | 'block' | 'unblock'
 
 /** the key of a refused send (`chats.error_<key>`): a refusal of a message or of a file */
 export type ChatSendError = 'forbidden' | 'not_found' | 'own_listing' | 'listing_closed' | 'read_only' | 'rate_limited' | 'validation' | 'too_large' | 'unsupported_type' | 'file_failed' | 'save_failed'
@@ -43,6 +43,10 @@ export interface ChatThreadViewProps {
   onLoadEarlier: () => void
   /** what the chat menu does; without it there is no menu (a chat with no message yet has nothing to mark, archive or block) */
   onAction?: (action: ChatMenuAction) => void
+  /** an arbitration of the chat is not finished yet: the menu offers no second one (Task 1238) */
+  arbitrationOpen?: boolean
+  /** the chat ID and the arbitrations, between the messages and the notice (Task 1238) */
+  arbitrationSlot?: ReactNode
   /** the card under a text message that holds a web address; the page reads it, the view only places it */
   renderLinkPreview?: (message: ChatMessageItem) => ReactNode
   /** the pictures the page has read, by file id: a photo's own, or a PDF's first page (Task 1245 R1-11, R1-12); null for a file there is none of */
@@ -81,7 +85,7 @@ function scrollerOf(node: Element): Pick<Element, 'scrollBy'> {
  * A web address in a message is a link (owner, 2026-12-22): its text is exactly what the person wrote and its `href` only `http` or `https` (`messageParts`).
  * The composer sticks to the bottom of the pane (below 640 px: of the screen) and is off while a notice is shown.
  */
-export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, earlierState, sending, sendError, draft, onDraftChange, onSend, onPickFile, onLoadEarlier, onAction, renderLinkPreview, previews, now, inPane = false, onBack, onClose, onListingClick }: ChatThreadViewProps) {
+export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, earlierState, sending, sendError, draft, onDraftChange, onSend, onPickFile, onLoadEarlier, onAction, arbitrationOpen = false, arbitrationSlot, renderLinkPreview, previews, now, inPane = false, onBack, onClose, onListingClick }: ChatThreadViewProps) {
   const t = useTranslations('chats')
   const tListing = useTranslations('listing')
   const tCommon = useTranslations('common')
@@ -233,6 +237,7 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
     chat.box === 'archive'
       ? { label: t('menu_unarchive'), onClick: () => onAction('unarchive') }
       : { label: t('menu_archive'), onClick: () => onAction('archive') },
+    ...(arbitrationOpen ? [] : [{ label: t('arbitration_start'), onClick: () => onAction('start_arbitration') }]),
     ...(chat.blocked
       ? chat.blockedByMe ? [{ label: t('menu_unblock'), onClick: () => onAction('unblock') }] : []
       : [{ label: t('menu_block'), color: 'red', onClick: () => onAction('block') }]),
@@ -344,6 +349,8 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
           </Fragment>
         ))}
       </Stack>
+
+      {arbitrationSlot}
 
       {notice && <Alert variant="light">{t(`notice_${notice}`)}</Alert>}
 

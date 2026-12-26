@@ -1285,7 +1285,8 @@
             "ListingClosed",
             "ReadOnly",
             "Archived",
-            "WithArbitration"
+            "WithArbitration",
+            "ArbitrationByMe"
           ]
         }
       ]
@@ -1503,11 +1504,9 @@
       ],
       "parity": [
         {
-          "element": "chat ID, the line about the administration and the arbitrations of a chat",
+          "element": "chat ID and the line about the administration",
           "storyExports": [
-            "Default",
-            "None",
-            "UnderReview"
+            "Default"
           ]
         }
       ]

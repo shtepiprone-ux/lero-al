@@ -1,8 +1,8 @@
 'use client'
 
-import type { FormEvent } from 'react'
+import { useId, type FormEvent } from 'react'
 import { useTranslations } from 'next-intl'
-import { Button, Flex, Group, ScrollArea, Stack, Tabs, Text, TextInput, useMantineTheme } from '@mantine/core'
+import { Button, Flex, Group, Input, ScrollArea, Stack, Tabs, Text, TextInput, useMantineTheme } from '@mantine/core'
 import { Search } from 'lucide-react'
 import { AdminTable, type AdminTableColumn } from '@/components/admin/AdminTable'
 import type { ArbitrationRow } from '@/components/admin/AdminArbitrationManager'
@@ -39,6 +39,7 @@ export function AdminArbitrationView({ rows, filter, counts, onFilterChange, onS
   const t = useTranslations('admin.arbitration')
   const tStatus = useTranslations('chats')
   const theme = useMantineTheme()
+  const searchId = useId()
 
   const statusBadge = (row: ArbitrationRow) => (
     <MantineBadge variant="status" entity="arbitration" value={row.status}>{tStatus(`arbitration_status_${row.status}`)}</MantineBadge>
@@ -92,17 +93,17 @@ export function AdminArbitrationView({ rows, filter, counts, onFilterChange, onS
       </Tabs>
 
       <form onSubmit={submit} noValidate>
-        <Flex direction={{ base: 'column', sm: 'row' }} align={{ base: 'stretch', sm: 'flex-end' }} gap="sm">
+        {/* the label stands above the row: the row is aligned to its top, so the button stays level with the field when the refusal appears under it */}
+        <Input.Label htmlFor={searchId}>{t('search_label')}</Input.Label>
+        <Flex direction={{ base: 'column', sm: 'row' }} align={{ base: 'stretch', sm: 'flex-start' }} gap="sm">
           <TextInput
+            id={searchId}
             flex={{ sm: 1 }}
-            label={t('search_label')}
             value={searchValue}
             onChange={(event) => onSearchChange(event.currentTarget.value)}
             leftSection={<Search size={theme.other.iconSize.compact} />}
             error={notFound ? t('not_found') : undefined}
             errorProps={{ role: 'alert' }}
-            // the refusal stands above the input, so the button stays level with the field, not with the message
-            inputWrapperOrder={['label', 'error', 'input']}
             styles={{ input: { minHeight: theme.other.touchTarget } }}
             autoComplete="off"
             spellCheck={false}

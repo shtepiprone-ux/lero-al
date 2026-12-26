@@ -25,6 +25,14 @@
   scrollbar-width: none; /* no scrollbar inside the round frame, as in Telegram: the faded edge shows that there is more, and wheel, finger and caret keys still scroll */
 }
 
+/* «Show all» of a system message keeps a touch target of 44px: Mantine places the control under the text and leaves 24px for it. */
+.clamp[data-has-spoiler] {
+  margin-bottom: var(--homepage-runtime-space-11);
+}
+.clamp .clampControl {
+  height: var(--homepage-runtime-space-11);
+}
+
 /* The buttons stay by the last line. Mantine stacks a section above the positioned fades below. */
 .wrapper .section {
   align-items: flex-end;

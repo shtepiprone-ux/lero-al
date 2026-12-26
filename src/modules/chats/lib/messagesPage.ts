@@ -44,6 +44,8 @@ export interface ArbitrationItem {
   reason: string | null
   decision: string | null
   createdAt: string
+  /** when the decision was given; null until the arbitration is finished */
+  decidedAt: string | null
 }
 
 export interface SelectedChat {

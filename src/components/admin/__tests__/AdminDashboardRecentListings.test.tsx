@@ -46,4 +46,18 @@ describe('the recent listing dialog: one way to close at each width', () => {
     fireEvent.click(close[0]!)
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
+
+  // Task 1238 R1-6: in the list of facts the badge starts at the same left edge as the other values
+  it('[1238-BADGE-START] no box around the status badge pushes it to the end of its line', async () => {
+    setViewport(1280)
+    renderApp(<AdminDashboardRecentListings listings={[LISTING]} locale="en" now="2026-07-30T00:00:00.000Z" emptyText="No listings" />)
+
+    fireEvent.click(screen.getAllByText(LISTING.title)[0]!)
+    const dialog = await screen.findByRole('dialog')
+    const badge = dialog.querySelector<HTMLElement>('.mantine-Paper-root .mantine-Badge-root')!
+    const list = badge.closest<HTMLElement>('.mantine-Paper-root')!
+    for (let box = badge.parentElement!; box !== list; box = box.parentElement!) {
+      expect([box.style.justifyContent, box.style.getPropertyValue('--group-justify')]).not.toContain('flex-end')
+    }
+  })
 })

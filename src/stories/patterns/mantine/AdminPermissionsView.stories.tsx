@@ -42,6 +42,9 @@ const PAGES_PERMISSIONS: Record<AccessKey, PermissionData> = {
   'page.inquiries_support': { allowed: true, updated_at: null, updated_by_name: null },
 }
 
+/** the count the container passes (`AdminPermissionsManager`), read from the fixture, so a page added to a fixture moves its count (Task 1238 R1-3) */
+const allowedPagesIn = (permissions: Record<AccessKey, PermissionData>) => ADMIN_PAGE_KEYS.filter(k => permissions[k].allowed).length
+
 const FIXTURE_EVENTS: PermissionEvent[] = [
   {
     id: 'ev-1',
@@ -106,7 +109,7 @@ const meta: Meta<typeof AdminPermissionsView> = {
     updatedDates: updatedDatesOf(FIXTURE_PERMISSIONS),
     eventDates: EVENT_DATES,
     allowedCount: 2,
-    allowedPagesCount: 0,
+    allowedPagesCount: allowedPagesIn(FIXTURE_PERMISSIONS),
     savingKey: null,
     onToggle: () => {},
   },
@@ -123,13 +126,13 @@ const render: Story['render'] = (args) => (
 export const Default: Story = { render }
 
 export const AllAllowed: Story = {
-  args: { permissions: ALL_ALLOWED, updatedDates: updatedDatesOf(ALL_ALLOWED), allowedCount: PERMISSION_KEYS.length, allowedPagesCount: ADMIN_PAGE_KEYS.length },
+  args: { permissions: ALL_ALLOWED, updatedDates: updatedDatesOf(ALL_ALLOWED), allowedCount: PERMISSION_KEYS.length, allowedPagesCount: allowedPagesIn(ALL_ALLOWED) },
   render,
 }
 
 /** The "Admin panel pages" section: some pages on, some off, one page saving. */
 export const WithPagesSection: Story = {
-  args: { permissions: PAGES_PERMISSIONS, updatedDates: updatedDatesOf(PAGES_PERMISSIONS), events: [...FIXTURE_EVENTS, PAGE_EVENT], allowedCount: 2, allowedPagesCount: 4, savingKey: 'page.users' },
+  args: { permissions: PAGES_PERMISSIONS, updatedDates: updatedDatesOf(PAGES_PERMISSIONS), events: [...FIXTURE_EVENTS, PAGE_EVENT], allowedCount: 2, allowedPagesCount: allowedPagesIn(PAGES_PERMISSIONS), savingKey: 'page.users' },
   render,
 }
 

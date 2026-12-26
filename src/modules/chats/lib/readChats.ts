@@ -44,6 +44,7 @@ interface ArbitrationRow {
   reason: string | null
   decision: string | null
   created_at: string
+  decided_at: string | null
 }
 
 /** the server client of a request or the browser client of the signed-in person: both read under that person's row security */
@@ -146,7 +147,7 @@ export async function readMessagesData(db: ChatsDb, input: ChatsRead): Promise<M
         messages: newestFirst.slice(0, MESSAGES_PER_READ).reverse().map((message) => messageItemOf(message, input.viewerId)),
         hasEarlier: newestFirst.length > MESSAGES_PER_READ,
         viewer: { name: viewer?.name ?? null, avatarUrl: viewer?.avatar_url ?? null },
-        arbitrations: (arbitrationRead.data as ArbitrationRow[]).map((item) => ({ id: item.id, status: item.status, mine: item.mine, reason: item.reason, decision: item.decision, createdAt: item.created_at })).reverse(),
+        arbitrations: (arbitrationRead.data as ArbitrationRow[]).map((item) => ({ id: item.id, status: item.status, mine: item.mine, reason: item.reason, decision: item.decision, createdAt: item.created_at, decidedAt: item.decided_at ?? null })).reverse(),
       }
     }
   }

@@ -17,7 +17,8 @@ import { NextIntlClientProvider } from 'next-intl'
 import { theme } from '@/design-system/mantine/theme'
 import { renderApp, setViewport } from '@/design-system/mantine/patterns/__tests__/viewportKit'
 import messages from '../../../../../messages/en.json'
-import type { ChatListItem, ChatMessageItem } from '@/modules/chats/lib/messagesPage'
+import type { ArbitrationItem, ChatListItem, ChatMessageItem } from '@/modules/chats/lib/messagesPage'
+import { chatDay } from '@/modules/chats/lib/chatTime'
 import { ChatThreadView, type ChatThreadViewProps } from '../ChatThreadView'
 
 const t = messages.chats as Record<string, string>
@@ -875,5 +876,168 @@ describe('the chat menu and the earlier messages (AC6)', () => {
     expect(scroll).toHaveBeenCalledTimes(2)
     see(false)
     expect(offer()).toBeNull()
+  })
+
+  /** the observers of the thread: what each size observer watches, and the margin and targets of each view observer */
+  function observed() {
+    const sizes: { target: Element; report: (height?: number) => void }[] = []
+    const views: { margin: string | undefined; targets: Element[]; gone: boolean }[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly report: (entries: unknown[]) => void) {}
+      observe(target: Element) { sizes.push({ target, report: (height = 0) => this.report([{ borderBoxSize: [{ inlineSize: 300, blockSize: height }], contentRect: {} }]) }) }
+      unobserve() {}
+      disconnect() {}
+    })
+    vi.stubGlobal('IntersectionObserver', class {
+      self: (typeof views)[number]
+      constructor(_report: unknown, options?: IntersectionObserverInit) {
+        this.self = { margin: options?.rootMargin, targets: [], gone: false }
+        views.push(this.self)
+      }
+      observe(element: Element) { this.self.targets.push(element) }
+      unobserve() {}
+      disconnect() { this.self.gone = true }
+    })
+    return { sizes, views }
+  }
+
+  it('[1238-UNDER-COMPOSER] what the composer covers is not in view: the observer leaves out the composer\'s height, also after the field grew (owner, 2026-12-25)', () => {
+    const { sizes, views } = observed()
+    renderApp(<ChatThreadView {...props()} />)
+    const send = screen.getByRole('button', { name: t.send })
+    const composer = sizes.find(({ target }) => target.contains(send) && !target.querySelector('[data-own]'))!
+    const margins = () => views.filter((each) => !each.gone && each.targets.some((target) => target.querySelector('[data-own]'))).map((each) => each.margin)
+    expect(margins()).toEqual(['0px 0px -0px 0px'])
+    Object.defineProperty(composer.target, 'offsetHeight', { configurable: true, value: 150 })
+    act(() => composer.report())
+    expect(margins()).toEqual(['0px 0px -150px 0px'])
+  })
+
+  // Task 1238, the owner's redesign of 2026-12-25: an arbitration is a line pinned under the header and system messages in the thread at their time
+  const OPENED_AT = '2026-12-20T10:00:30.000Z'
+  const DECIDED_AT = '2026-12-20T10:01:30.000Z'
+  const NOW = '2026-12-25T12:00:00.000Z'
+  const arbitration = (overrides: Partial<ArbitrationItem> = {}): ArbitrationItem => ({ id: 'a1', status: 'open', mine: true, reason: 'money back', decision: null, createdAt: OPENED_AT, decidedAt: null, ...overrides })
+  const finished = (overrides: Partial<ArbitrationItem> = {}) => arbitration({ status: 'done', decision: 'refunded', decidedAt: DECIDED_AT, ...overrides })
+  const pinned = () => within(screen.getByTestId('chat-header')).queryByRole('button', { name: (name) => name.includes(t.arbitration_opened) })
+  const cards = () => Array.from(document.querySelectorAll<HTMLElement>('[data-arbitration]'))
+  /** the thread from top to bottom: each message and each system message */
+  const order = () => Array.from(document.querySelectorAll<HTMLElement>('[data-message], [data-arbitration]')).map((node) => node.dataset.arbitration ?? 'message')
+
+  it.each<[ArbitrationItem['status'], string]>([
+    ['open', 'arbitration_status_open'],
+    ['in_review', 'arbitration_status_in_review'],
+  ])('[1238-PIN] an arbitration that is %s is a line pinned under the header: that it was opened, its status and its day; a press leads to its system message', (status, key) => {
+    renderApp(<ChatThreadView {...props({ arbitrations: [arbitration({ status })], now: NOW })} />)
+    const line = pinned()!
+    expect(line.textContent).toContain(t[key])
+    expect(line.textContent).toContain(chatDay(OPENED_AT, 'en', new Date(NOW)))
+    expect(line.textContent).not.toContain('money back')
+    scroll.mockClear()
+    fireEvent.click(line)
+    expect(scroll.mock.contexts.at(-1)).toBe(cards()[0])
+    expect(document.activeElement).toBe(cards()[0])
+  })
+
+  it('[1238-PIN] a finished arbitration and a chat without one pin nothing; of two the unfinished one is pinned', () => {
+    const { rerender } = again(<ChatThreadView {...props()} />)
+    expect(pinned()).toBeNull()
+    rerender(<ChatThreadView {...props({ arbitrations: [finished()] })} />)
+    expect(pinned()).toBeNull()
+    rerender(<ChatThreadView {...props({ arbitrations: [finished(), arbitration({ id: 'a2', createdAt: '2026-12-20T10:02:00.000Z' })] })} />)
+    fireEvent.click(pinned()!)
+    expect((document.activeElement as HTMLElement).dataset.arbitration).toBe('a2:opened')
+  })
+
+  it('[1238-CARD-OPENED] the opening stands in the thread at its time, and the one who wrote the reason reads it', () => {
+    renderApp(<ChatThreadView {...props({ arbitrations: [arbitration()] })} />)
+    expect(order()).toEqual(['message', 'a1:opened', 'message', 'message'])
+    for (const words of [t.arbitration_opened, t.arbitration_reason, 'money back']) expect(cards()[0].textContent).toContain(words)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('[1238-CARD-OTHER] the other side reads that it was opened and when, and no reason', () => {
+    renderApp(<ChatThreadView {...props({ arbitrations: [arbitration({ mine: false, reason: null })] })} />)
+    expect(cards()[0].textContent).toContain(t.arbitration_opened)
+    expect(cards()[0].textContent).not.toContain(t.arbitration_reason)
+  })
+
+  it.each([true, false])('[1238-CARD-DECIDED] the decision is a system message of its own at its time, for both sides (the person\'s own arbitration: %s)', (mine) => {
+    renderApp(<ChatThreadView {...props({ arbitrations: [finished({ mine, reason: mine ? 'money back' : null })] })} />)
+    expect(order()).toEqual(['message', 'a1:opened', 'message', 'message', 'a1:decided'])
+    for (const words of [t.arbitration_finished, t.arbitration_decision, 'refunded']) expect(cards()[1].textContent).toContain(words)
+    expect(cards()[0].textContent).not.toContain('refunded')
+  })
+
+  it('[1238-CARD-DAY] an opening on a day with no message names its day', () => {
+    renderApp(<ChatThreadView {...props({ arbitrations: [arbitration({ createdAt: '2026-12-22T10:00:00.000Z' })], now: NOW })} />)
+    // the day stands before the card (which has a style element of its responsive width beside it)
+    expect(within(cards()[0].parentElement!).getByText(chatDay('2026-12-22T10:00:00.000Z', 'en', new Date(NOW))).compareDocumentPosition(cards()[0])).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('[1238-CARD-WAITS] one older than the loaded messages waits for the earlier ones, and the pinned line leads to their place', () => {
+    const old = arbitration({ createdAt: '2026-12-19T10:00:00.000Z' })
+    const { rerender } = again(<ChatThreadView {...props({ arbitrations: [old], hasEarlier: true })} />)
+    expect(cards()).toEqual([])
+    scroll.mockClear()
+    fireEvent.click(pinned()!)
+    expect(scroll.mock.contexts.at(-1)).toBe(screen.getByTestId('chat-earlier'))
+    rerender(<ChatThreadView {...props({ arbitrations: [old] })} />)
+    expect(order()).toEqual(['a1:opened', 'message', 'message', 'message'])
+  })
+
+  it('[1238-CARD-XSS] a reason and a decision with markup stay text', () => {
+    renderApp(<ChatThreadView {...props({ arbitrations: [finished({ reason: XSS, decision: `<b>${XSS}</b>` })] })} />)
+    expect(cards()[0].textContent).toContain(XSS)
+    expect(cards()[1].textContent).toContain(`<b>${XSS}</b>`)
+    for (const card of cards()) expect(card.querySelector('img, b')).toBeNull()
+  })
+
+  it('[1238-CARD-EXPAND] a long text is cut with a button that shows all of it, and what opens is not followed to the end', async () => {
+    const { sizes } = observed()
+    renderApp(<ChatThreadView {...props({ arbitrations: [arbitration()] })} />)
+    const reason = sizes.find(({ target }) => target.textContent?.includes('money back') && !target.querySelector('[data-own]'))!
+    const thread = sizes.find(({ target }) => target.querySelector('[data-own]'))!
+    act(() => reason.report(500))
+    fireEvent.click(await screen.findByRole('button', { name: t.arbitration_show_all }))
+    scroll.mockClear()
+    Object.defineProperty(thread.target, 'offsetHeight', { configurable: true, value: 900 })
+    act(() => thread.report())
+    expect(scroll).not.toHaveBeenCalled()
+  })
+
+  it('[1238-CARD-THREE-LINES] a text of exactly three lines has no button: it has nothing more to show', async () => {
+    const { sizes } = observed()
+    renderApp(<ChatThreadView {...props({ arbitrations: [arbitration()] })} />)
+    const reason = sizes.find(({ target }) => target.textContent?.includes('money back') && !target.querySelector('[data-own]'))!
+    // three lines of `sm` text: 14px × 1.43 each
+    await act(async () => {
+      reason.report(60.06)
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    })
+    expect(screen.queryByRole('button', { name: t.arbitration_show_all })).toBeNull()
+  })
+
+  // owner, 2026-12-25: without the reason, the other side must still tell who opened it
+  it('[1238-CARD-BY] the opening says who opened it: you, or the partner by name; the decision says nobody', () => {
+    renderApp(<ChatThreadView {...props({ arbitrations: [finished(), arbitration({ id: 'a2', mine: false, reason: null })] })} />)
+    // by their times: the two openings, then the decision of the first
+    const [mine, theirs, decided] = cards()
+    expect(within(mine).getByText(t.arbitration_opened_by_you)).toBeTruthy()
+    expect(within(theirs).getByText(t.arbitration_opened_by.replace('{name}', props().chat.partnerName!))).toBeTruthy()
+    expect(within(theirs).queryByText(t.arbitration_opened_by_you)).toBeNull()
+    expect(decided.textContent).not.toContain(props().chat.partnerName)
+    expect(within(decided).queryByText(t.arbitration_opened_by_you)).toBeNull()
+  })
+
+  it('[1238-CARD-BY] a partner whose account is deleted is named so', () => {
+    renderApp(<ChatThreadView {...props({ chat: { ...props().chat, accountDeleted: true, partnerName: null }, arbitrations: [arbitration({ mine: false, reason: null })] })} />)
+    expect(within(cards()[0]).getByText(t.arbitration_opened_by.replace('{name}', t.deleted_account))).toBeTruthy()
+  })
+
+  // Mantine's Paper has `outline: 0`, so without the class the card focused from the pinned line would show no focus (WCAG 2.2 SC 2.4.7)
+  it('[1238-CARD-FOCUS] the card the pinned line leads to shows its focus', () => {
+    renderApp(<ChatThreadView {...props({ arbitrations: [arbitration()] })} />)
+    expect(document.querySelector('[data-arbitration]')!.classList.contains('mantine-focus-auto')).toBe(true)
   })
 })

@@ -10056,6 +10056,21 @@
       "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
+      "id": "mantine-primitives-chatthreadview--arbitration-by-me~chat-menu",
+      "story": "mantine-primitives-chatthreadview--arbitration-by-me",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [
+        "escape",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+    },
+    {
       "id": "mantine-primitives-startarbitrationdialogview--empty",
       "story": "mantine-primitives-startarbitrationdialogview--empty",
       "open": { "kind": "mount" },

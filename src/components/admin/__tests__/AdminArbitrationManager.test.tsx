@@ -37,7 +37,7 @@ const chatAnswer = (status: ArbitrationRow['status'], decision: string | null = 
   hasEarlier: false,
 })
 
-const show = () => renderApp(<AdminArbitrationManager rows={ROWS} locale="en" now="2026-12-21T10:00:00.000Z" />)
+const show = () => renderApp(<AdminArbitrationManager rows={ROWS} now="2026-12-21T10:00:00.000Z" />)
 const tab = (name: string) => screen.getByRole('tab', { name: (accessible) => accessible.startsWith(name) })
 const dialog = () => screen.getByRole('dialog')
 const button = (name: string) => within(dialog()).queryByRole('button', { name })
@@ -90,6 +90,17 @@ describe('the chat ID field', () => {
     expect(await screen.findByRole('dialog', { name: t.detail_chat_title })).toBeTruthy()
     expect(within(dialog()).getByText(CHAT)).toBeTruthy()
     expect(button(t.take)).toBeNull()
+  })
+
+  // Task 1238 R1-4: the error stands under the input, as the theme places it, and the input names it
+  it('[1238-FIELD-ERROR] the field is found by its label, the error follows the input and the input names it as its description', async () => {
+    actions.openArbitrationChat.mockResolvedValueOnce({ error: 'not_found' })
+    show()
+    const field = screen.getByLabelText(t.search_label)
+    await find('nothing')
+    const error = screen.getByText(t.not_found)
+    expect(field.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(field.getAttribute('aria-describedby')?.split(' ')).toContain(error.id)
   })
 
   it.each([{ error: 'not_found' }, { error: 'validation' }])('an ID that finds nothing (%o) is said so', async (answer) => {

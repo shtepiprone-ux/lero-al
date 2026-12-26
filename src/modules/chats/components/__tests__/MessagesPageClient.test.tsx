@@ -68,10 +68,11 @@ describe('the arbitration on the chat page (Task 1238)', () => {
     if (given.failed || !given.selected) throw new Error('the fixture holds an open chat')
     return <MessagesPageClient box="active" locale="en" viewerId="11111111-1111-4111-8111-111111111111" data={{ ...given, selected: { ...given.selected, arbitrations } }} />
   }
-  const ticket = (status: 'open' | 'done') => ({ id: 'a1', status, mine: true, reason: 'money back', decision: status === 'done' ? 'refunded' : null, createdAt: '2026-12-20T10:00:00.000Z' })
+  // later than the loaded messages: one older than them waits for the earlier ones
+  const ticket = (status: 'open' | 'done') => ({ id: 'a1', status, mine: true, reason: 'money back', decision: status === 'done' ? 'refunded' : null, createdAt: '2026-12-20T10:03:00.000Z', decidedAt: status === 'done' ? '2026-12-20T10:04:00.000Z' : null })
   const openMenu = () => fireEvent.click(screen.getByRole('button', { name: t.menu_label }))
 
-  it('the block shows what was read; while one is unfinished the menu has no item, after it is finished it has one again', () => {
+  it('the thread shows what was read; while one is unfinished the menu has no item, after it is finished it has one again', () => {
     const view = render(shownWith([ticket('open')]), { wrapper: Providers })
     expect(screen.getByText('money back')).toBeTruthy()
     openMenu()

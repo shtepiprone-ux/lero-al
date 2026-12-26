@@ -41,7 +41,8 @@ function Thread({ locale, archive }: { locale: string; archive: boolean }) {
       onLoadEarlier={() => {}}
       onAction={() => {}}
       arbitrationOpen
-      arbitrationSlot={<ChatArbitrationView chatId={CHAT_IDS[0]} arbitrations={chatArbitrations(locale)} />}
+      arbitrations={chatArbitrations(locale)}
+      arbitrationSlot={<ChatArbitrationView chatId={CHAT_IDS[0]} />}
     />
   )
 }

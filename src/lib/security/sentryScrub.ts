@@ -8,6 +8,8 @@
  * application itself puts data (`extra`, `contexts`, the exception values, the spans, the breadcrumbs, the tags and the log attributes) at any depth: a value under a key
  * that names a credential is replaced, and a text that holds a credential parameter is blanked, also when the text is percent-encoded.
  */
+import type { init } from '@sentry/nextjs'
+
 const SENSITIVE_HEADERS = new Set(['cookie', 'set-cookie', 'authorization', 'proxy-authorization', 'x-api-key', 'apikey', 'x-supabase-auth', 'x-csrf-token'])
 /** object keys whose value is a credential, wherever they sit in the report (compared in lower case) */
 const SENSITIVE_KEYS = new Set(['token', 'access_token', 'refresh_token', 'token_hash', 'password', 'code', 'secret', 'authorization', 'cookie', 'apikey', 'id_token', 'new_password', 'api_key', 'code_verifier'])
@@ -47,6 +49,38 @@ export const SENTRY_DATA_COLLECTION = {
   databaseQueryData: false,
   queues: false,
   graphQL: { document: false, variables: false },
+}
+
+/** the share of requests whose spans are recorded, in a production build and otherwise (Task 1238, O1238-4) */
+export const SENTRY_TRACES_SAMPLE_RATE = process.env.NODE_ENV === 'production' ? 0.1 : 1
+
+type SentryIntegration = Extract<NonNullable<NonNullable<Parameters<typeof init>[0]>['integrations']>, unknown[]>[number]
+
+/**
+ * A caller of the site writes the `sentry-trace` and `baggage` headers, and the organisation they must name is public in the DSN. So the random number a request's sampling is
+ * decided with is the server's own: the caller's is replaced before the decision (the SDK accepts a caller's `sample_rand` of 1, under which no rate falls).
+ */
+const OWN_SAMPLE_RAND: SentryIntegration = {
+  name: 'OwnSampleRand',
+  setup(client) {
+    // registered after the SDK's own listener, which takes the numbers of a remote parent into a forked scope
+    client.on('prepareSpanScope', (spanScope) => {
+      if (spanScope.parentSpan) return
+      spanScope.scope.setPropagationContext({ ...spanScope.scope.getPropagationContext(), sampleRand: Math.random() })
+    })
+  },
+}
+
+/**
+ * The tracing of the two server-side configurations (Task 1238, O1238-4): the server alone decides what is recorded, a trace that does not name the project's organisation is
+ * not continued, and no request the server makes carries a trace header.
+ */
+export const SENTRY_SERVER_TRACING = {
+  tracesSampleRate: SENTRY_TRACES_SAMPLE_RATE,
+  tracesSampler: () => SENTRY_TRACES_SAMPLE_RATE,
+  integrations: [OWN_SAMPLE_RAND],
+  strictTraceContinuation: true,
+  tracePropagationTargets: [] as string[],
 }
 
 function blank(text: string): string {

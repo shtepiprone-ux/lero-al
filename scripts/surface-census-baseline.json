@@ -211,6 +211,12 @@
     "src/app/[locale]/(site)/page.tsx :: src/modules/locations/components/PopularLocations.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
+    "src/app/[locale]/admin/arbitration/page.tsx :: src/app/[locale]/admin/arbitration/page.tsx :: tier1-unenrolled-or-unstoried": {
+      "reasonCode": "tier1-unenrolled-or-unstoried"
+    },
+    "src/app/[locale]/admin/arbitration/page.tsx :: src/components/admin/AdminArbitrationManager.tsx :: tier1-unenrolled-or-unstoried": {
+      "reasonCode": "tier1-unenrolled-or-unstoried"
+    },
     "src/app/[locale]/admin/companies/page.tsx :: src/app/[locale]/admin/companies/page.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },

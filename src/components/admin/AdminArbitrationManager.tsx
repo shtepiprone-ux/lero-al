@@ -44,7 +44,7 @@ function dataOf(answer: { ok: true } & ArbitrationChatData): ArbitrationChatData
  * Container of `/admin/arbitration` (Task 1238): the loaded arbitrations, the active tab, the chat ID field and the open chat; it renders `AdminArbitrationView` and, when a chat is
  * open, `ArbitrationDetailDialogView`. Every read and step goes through the two staff actions, which check the person themselves.
  */
-export function AdminArbitrationManager({ rows: initial, now }: { rows: ArbitrationRow[]; locale: string; now?: string }) {
+export function AdminArbitrationManager({ rows: initial, now }: { rows: ArbitrationRow[]; now?: string }) {
   const [rows, setRows] = useStateFromProp<ArbitrationRow[]>(initial)
   const [filter, setFilter] = useState<ArbitrationStatusValue>('open')
   const [search, setSearch] = useState('')

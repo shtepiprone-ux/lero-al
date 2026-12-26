@@ -283,17 +283,17 @@ describe('loadMessagesPage — the open chat (AC3, T1, IDOR)', () => {
 
 // Task 1238 AC7: the open chat's arbitrations are one more read with the session; the database decides what each side gets
 describe('loadMessagesPage — the arbitrations of the open chat (Task 1238)', () => {
-  const ticket = (overrides: Record<string, unknown>) => ({ id: FILE, status: 'open', mine: true, reason: 'why', decision: null, created_at: '2026-12-20T10:00:00.000Z', ...overrides })
+  const ticket = (overrides: Record<string, unknown>) => ({ id: FILE, status: 'open', mine: true, reason: 'why', decision: null, created_at: '2026-12-20T10:00:00.000Z', decided_at: null, ...overrides })
   const selectedOf = async () => ((await load({ chat: CHAT })) as { selected: { arbitrations: unknown[] } }).selected
 
   it('[1238-ARBITRATION-ALLOW] one call of chat_arbitration with the chat\'s id, through the session client, oldest first, with no id of a person', async () => {
     state.arbitrations = [
       ticket({ id: 'second', status: 'open', mine: false, reason: null, created_at: '2026-12-21T10:00:00.000Z', started_by: OTHER }),
-      ticket({ id: 'first', status: 'done', decision: 'refunded' }),
+      ticket({ id: 'first', status: 'done', decision: 'refunded', decided_at: '2026-12-22T10:00:00.000Z' }),
     ]
     expect((await selectedOf()).arbitrations).toStrictEqual([
-      { id: 'first', status: 'done', mine: true, reason: 'why', decision: 'refunded', createdAt: '2026-12-20T10:00:00.000Z' },
-      { id: 'second', status: 'open', mine: false, reason: null, decision: null, createdAt: '2026-12-21T10:00:00.000Z' },
+      { id: 'first', status: 'done', mine: true, reason: 'why', decision: 'refunded', createdAt: '2026-12-20T10:00:00.000Z', decidedAt: '2026-12-22T10:00:00.000Z' },
+      { id: 'second', status: 'open', mine: false, reason: null, decision: null, createdAt: '2026-12-21T10:00:00.000Z', decidedAt: null },
     ])
     expect(arbitrationCalls()).toEqual([{ name: 'chat_arbitration', args: { p_chat: CHAT } }])
     expect(state.adminUsed).toBe(false)

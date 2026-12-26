@@ -3,9 +3,9 @@
 import Link from 'next/link'
 import { Fragment, useEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
-import { ActionIcon, Alert, Anchor, AspectRatio, Avatar, Box, Button, Center, FileButton, Group, Image, Loader, Stack, Text, Textarea, UnstyledButton, VisuallyHidden, useMantineTheme } from '@mantine/core'
+import { ActionIcon, Alert, Anchor, AspectRatio, Avatar, Box, Button, Center, FileButton, Group, Image, Loader, Paper, Spoiler, Stack, Text, Textarea, UnstyledButton, VisuallyHidden, useMantineTheme } from '@mantine/core'
 import { useIsomorphicEffect, useMounted } from '@mantine/hooks'
-import { ArrowDown, ArrowLeft, ChevronDown, EllipsisVertical, Paperclip, SendHorizontal, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ChevronDown, ChevronRight, CircleCheck, EllipsisVertical, Paperclip, Scale, SendHorizontal, X } from 'lucide-react'
 import { GalleryNavActionIcon } from '@/design-system/mantine/patterns/GalleryNavActionIcon'
 import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
 import { MantineChatBubble, MantineChatFileName } from '@/design-system/mantine/patterns/MantineChatBubble'
@@ -13,7 +13,7 @@ import { MantineDropdownMenu, type DropdownMenuItemDef } from '@/design-system/m
 import { MantineTooltip } from '@/design-system/mantine/patterns/MantineTooltip'
 import { LightboxView } from '@/design-system/mantine/patterns/LightboxView'
 import { chatClock, chatDay } from '../lib/chatTime'
-import type { ChatListItem, ChatMessageItem, ChatPerson } from '../lib/messagesPage'
+import type { ArbitrationItem, ChatListItem, ChatMessageItem, ChatPerson } from '../lib/messagesPage'
 import type { ChatNoticeKey } from '../lib/chatNotice'
 import { messageParts } from '../lib/messageLinks'
 import styles from './ChatThreadView.module.css'
@@ -45,8 +45,10 @@ export interface ChatThreadViewProps {
   onAction?: (action: ChatMenuAction) => void
   /** an arbitration of the chat is not finished yet: the menu offers no second one (Task 1238) */
   arbitrationOpen?: boolean
-  /** the chat ID and the arbitrations, between the messages and the notice (Task 1238) */
+  /** the chat ID and the line about the administration, between the messages and the notice (Task 1238) */
   arbitrationSlot?: ReactNode
+  /** the arbitrations of the chat, oldest first: an unfinished one is pinned under the header, and each is told by system messages in the thread (owner, 2026-12-25) */
+  arbitrations?: ArbitrationItem[]
   /** the card under a text message that holds a web address; the page reads it, the view only places it */
   renderLinkPreview?: (message: ChatMessageItem) => ReactNode
   /** the pictures the page has read, by file id: a photo's own, or a PDF's first page (Task 1245 R1-11, R1-12); null for a file there is none of */
@@ -71,6 +73,18 @@ const MAX_BODY = 4000
 /** the box of a photo in a message, in px; its height follows from 4:3, so the thread does not move when the photo arrives */
 const PHOTO_WIDTH = 240
 
+/** the height a long reason or decision is cut to, in px: three lines of `sm` text are 60.06 (14px × 1.43), and the button must not stand under a text of exactly three */
+const CLAMP_HEIGHT = 61
+
+/** one system message of an arbitration in the thread */
+interface ArbitrationEvent {
+  key: string
+  at: string
+  item: ArbitrationItem
+  decided: boolean
+  message: undefined
+}
+
 /** what scrolls `node`: the nearest box around it that holds more than it shows (the pane), else the window */
 function scrollerOf(node: Element): Pick<Element, 'scrollBy'> {
   for (let box = node.parentElement; box && box !== document.body; box = box.parentElement) {
@@ -85,7 +99,7 @@ function scrollerOf(node: Element): Pick<Element, 'scrollBy'> {
  * A web address in a message is a link (owner, 2026-12-22): its text is exactly what the person wrote and its `href` only `http` or `https` (`messageParts`).
  * The composer sticks to the bottom of the pane (below 640 px: of the screen) and is off while a notice is shown.
  */
-export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, earlierState, sending, sendError, draft, onDraftChange, onSend, onPickFile, onLoadEarlier, onAction, arbitrationOpen = false, arbitrationSlot, renderLinkPreview, previews, now, inPane = false, onBack, onClose, onListingClick }: ChatThreadViewProps) {
+export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, earlierState, sending, sendError, draft, onDraftChange, onSend, onPickFile, onLoadEarlier, onAction, arbitrationOpen = false, arbitrationSlot, arbitrations = [], renderLinkPreview, previews, now, inPane = false, onBack, onClose, onListingClick }: ChatThreadViewProps) {
   const t = useTranslations('chats')
   const tListing = useTranslations('listing')
   const tCommon = useTranslations('common')
@@ -147,6 +161,13 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
     // the pressed button goes away: the focus moves to what it led to
     newestRef.current?.focus({ preventScroll: true })
   }
+  // The pinned line leads to the system message of its arbitration. One older than the loaded messages is not there yet: the place of the earlier ones is shown, which reads them.
+  const toArbitration = (id: string) => {
+    const card = threadRef.current?.querySelector<HTMLElement>(`[data-arbitration="${id}:opened"]`)
+    atEndRef.current = false
+    ;(card ?? topRef.current)?.scrollIntoView?.({ block: 'center', behavior: 'instant' })
+    card?.focus({ preventScroll: true })
+  }
 
   // The end of the thread comes into view when the chat opens, when the person sends and when a message arrives while they are at the end; earlier ones loaded above leave the view where it is.
   // A person who reads above is not moved by a new message: a button offers it (owner, 2026-12-22).
@@ -170,6 +191,7 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
 
   // What grows after that scroll is followed too: the card of a web address arrives from another request and, under any message, pushes the newest one under the composer, and so does
   // the composer itself as its field grows. Both are followed only while the newest message is in view, so a person who reads above is not moved.
+  // What the composer covers is not in view (owner, 2026-12-25), so the watched screen ends above it; it is watched again when the composer's height changes.
   useEffect(() => {
     const thread = threadRef.current
     const newest = newestRef.current
@@ -177,24 +199,32 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
     if (!thread || !newest || !composer) return
     const tall = () => thread.offsetHeight + composer.offsetHeight
     let height = tall()
-    // the button is set only from what is seen, so it never shows for a moment to a person who is taken to the end
-    const view = new IntersectionObserver((entries) => {
-      atEndRef.current = entries[entries.length - 1].isIntersecting
-      if (atEndRef.current) unseenRef.current = false
-      setOfferNewest(unseenRef.current)
-      setAway(!atEndRef.current)
-    })
+    let covered = 0
+    let view: IntersectionObserver | undefined
+    const watch = () => {
+      view?.disconnect()
+      covered = composer.offsetHeight
+      // the button is set only from what is seen, so it never shows for a moment to a person who is taken to the end
+      view = new IntersectionObserver((entries) => {
+        atEndRef.current = entries[entries.length - 1].isIntersecting
+        if (atEndRef.current) unseenRef.current = false
+        setOfferNewest(unseenRef.current)
+        setAway(!atEndRef.current)
+      }, { rootMargin: `0px 0px -${covered}px 0px` })
+      view.observe(newest)
+    }
+    watch()
     const size = new ResizeObserver(() => {
       const next = tall()
       if (atEndRef.current && next > height) toEnd()
       height = next
+      if (composer.offsetHeight !== covered) watch()
     })
-    view.observe(newest)
     size.observe(thread)
     size.observe(composer)
     return () => {
       size.disconnect()
-      view.disconnect()
+      view?.disconnect()
     }
   }, [newestId])
 
@@ -247,10 +277,73 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
   // the browser's time zone is known only in the browser: before that no day is named and no clock is written
   const mounted = useMounted()
   const today = now ? new Date(now) : new Date()
-  const days = messages.map((message) => (mounted ? chatDay(message.createdAt, locale, today) : null))
+  const latest = arbitrations.length > 0 ? arbitrations[arbitrations.length - 1] : null
+  const pinned = latest && latest.status !== 'done' ? latest : null
+  // The system messages of the arbitrations (Task 1238): each was opened at one time and, once finished, decided at another. One older than the loaded messages waits for the earlier ones.
+  const since = hasEarlier && messages.length > 0 ? Date.parse(messages[0].createdAt) : -Infinity
+  const events = arbitrations
+    .flatMap((item) => [
+      { key: `${item.id}:opened`, at: item.createdAt, item, decided: false, message: undefined },
+      ...(item.status === 'done' && item.decision !== null ? [{ key: `${item.id}:decided`, at: item.decidedAt ?? item.createdAt, item, decided: true, message: undefined }] : []),
+    ])
+    .filter((event) => Date.parse(event.at) >= since)
+    .sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
+  // the thread, oldest first: the messages in the order given, each system message before the first message written after it
+  const entries: ({ key: string; at: string; message: ChatMessageItem } | ArbitrationEvent)[] = []
+  let next = 0
+  for (const message of messages) {
+    while (next < events.length && Date.parse(events[next].at) < Date.parse(message.createdAt)) entries.push(events[next++])
+    entries.push({ key: message.id, at: message.createdAt, message })
+  }
+  entries.push(...events.slice(next))
+  const days = entries.map((entry) => (mounted ? chatDay(entry.at, locale, today) : null))
   const partner: ChatPerson = { name: chat.accountDeleted ? null : chat.partnerName, avatarUrl: chat.partnerAvatarUrl }
   /** the last of the messages one person wrote in a row on one day: the one the picture stands beside (owner, 2026-12-23, as in Telegram) */
-  const endsRun = (at: number) => at === messages.length - 1 || messages[at + 1].mine !== messages[at].mine || days[at + 1] !== days[at]
+  const endsRun = (at: number) => {
+    const after = entries[at + 1]?.message
+    return !after || after.mine !== entries[at].message?.mine || days[at + 1] !== days[at]
+  }
+
+  const messageOf = (message: ChatMessageItem, at: number) => (
+    <Box data-message ref={message.id === newestId ? newestRef : undefined} tabIndex={message.id === newestId ? -1 : undefined}>
+      <MantineChatBubble own={message.mine} author={endsRun(at) ? (message.mine ? viewer : partner) : undefined} meta={<Text component="time" inherit dateTime={message.createdAt}>{mounted ? chatClock(message.createdAt, locale) : '\u00A0'}</Text>}>
+        {message.kind === 'file' && message.file
+          ? fileOf(message.file)
+          : (
+            <>
+              {messageParts(message.body).map((part, partAt) => (part.href
+                ? <Anchor key={partAt} href={part.href} target="_blank" rel="noopener noreferrer nofollow" underline="always" c="inherit" inherit>{part.text}</Anchor>
+                : part.text))}
+              {renderLinkPreview?.(message)}
+            </>
+          )}
+      </MantineChatBubble>
+    </Box>
+  )
+
+  /** a system message of an arbitration, the same for both sides; the reason comes to its author only (`chat_arbitration`), so the other side's has none */
+  const eventOf = ({ key, item, decided }: ArbitrationEvent) => {
+    const Icon = decided ? CircleCheck : Scale
+    const words = decided ? item.decision : item.reason
+    const when = decided ? item.decidedAt : item.createdAt
+    return (
+      <Paper data-arbitration={key} tabIndex={-1} className="mantine-focus-auto" withBorder radius="md" p="sm" w={{ base: '100%', sm: '75%' }} mx="auto">
+        <Group wrap="nowrap" gap="xs">
+          <Icon size={theme.other.iconSize.compact} aria-hidden />
+          <Text size="sm" fw={500}>{t(decided ? 'arbitration_finished' : 'arbitration_opened')}</Text>
+        </Group>
+        {/* who opened it (owner, 2026-12-25): a chat has two sides, so what is not one's own is the partner's */}
+        {!decided && <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{item.mine ? t('arbitration_opened_by_you') : t('arbitration_opened_by', { name: partnerName })}</Text>}
+        {words !== null && (
+          // the text that opens grows the thread under what is being read, which must not carry the person to the end
+          <Spoiler mt="xs" maxHeight={CLAMP_HEIGHT} showLabel={t('arbitration_show_all')} hideLabel={t('arbitration_show_less')} onExpandedChange={() => { atEndRef.current = false }} classNames={{ root: styles.clamp, control: styles.clampControl }}>
+            <Text size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><Text span inherit fw={500}>{t(decided ? 'arbitration_decision' : 'arbitration_reason')}: </Text>{words}</Text>
+          </Spoiler>
+        )}
+        {when !== null && <Text component="time" display="block" size="xs" c="dimmed" mt="xs" dateTime={when}>{mounted ? `${chatDay(when, locale, today)}, ${chatClock(when, locale)}` : '\u00A0'}</Text>}
+      </Paper>
+    )
+  }
   const listingHref = chat.hasListing && chat.listingSlug ? `/${locale}/listings/${chat.listingSlug}` : null
 
   // A control the keyboard reaches wholly under the pinned header is brought out from under it (WCAG 2.2 SC 2.4.11). A click is left alone, so nothing moves under the pointer.
@@ -304,6 +397,22 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
             </ActionIcon>
           )}
         </Group>
+        {/* the unfinished arbitration stays under the header (Task 1238, owner, 2026-12-25); a press leads to its system message */}
+        {pinned && (
+          <UnstyledButton display="block" w="100%" mt="xs" mih={theme.other.touchTarget} onClick={() => toArbitration(pinned.id)}>
+            <Group wrap="nowrap" gap="sm">
+              <Scale size={theme.other.iconSize.roomy} aria-hidden />
+              <Box flex="1 1 0%" miw={0}>
+                <Text size="sm" fw={500}>{t('arbitration_opened')}</Text>
+                <Group gap="xs">
+                  <MantineBadge variant="status" entity="arbitration" value={pinned.status}>{t(`arbitration_status_${pinned.status}`)}</MantineBadge>
+                  <Text size="xs" c="dimmed">{mounted ? chatDay(pinned.createdAt, locale, today) : '\u00A0'}</Text>
+                </Group>
+              </Box>
+              <ChevronRight size={theme.other.iconSize.roomy} aria-hidden />
+            </Group>
+          </UnstyledButton>
+        )}
       </Box>
 
       {hasEarlier && (
@@ -324,28 +433,15 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
       )}
 
       <Stack ref={threadRef} gap="xs" mt="auto">
-        {messages.map((message, at) => (
-          <Fragment key={message.id}>
+        {entries.map((entry, at) => (
+          <Fragment key={entry.key}>
             {/* the day, once, over its first message, in a pill that stands apart from the words (owner, 2026-12-23, as in Telegram) */}
             {days[at] !== null && days[at] !== days[at - 1] && (
               <Group justify="center">
                 <MantineBadge variant="tone" tone="neutral">{days[at]}</MantineBadge>
               </Group>
             )}
-            <Box data-message ref={message.id === newestId ? newestRef : undefined} tabIndex={message.id === newestId ? -1 : undefined}>
-              <MantineChatBubble own={message.mine} author={endsRun(at) ? (message.mine ? viewer : partner) : undefined} meta={<Text component="time" inherit dateTime={message.createdAt}>{mounted ? chatClock(message.createdAt, locale) : '\u00A0'}</Text>}>
-                {message.kind === 'file' && message.file
-                  ? fileOf(message.file)
-                  : (
-                    <>
-                      {messageParts(message.body).map((part, partAt) => (part.href
-                        ? <Anchor key={partAt} href={part.href} target="_blank" rel="noopener noreferrer nofollow" underline="always" c="inherit" inherit>{part.text}</Anchor>
-                        : part.text))}
-                      {renderLinkPreview?.(message)}
-                    </>
-                  )}
-              </MantineChatBubble>
-            </Box>
+            {entry.message ? messageOf(entry.message, at) : eventOf(entry)}
           </Fragment>
         ))}
       </Stack>

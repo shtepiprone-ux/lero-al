@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useTranslations, useLocale } from 'next-intl'
 import { ExternalLink, Eye, Pencil, Star, Trash2 } from 'lucide-react'
-import { Button, Group, useMantineTheme } from '@mantine/core'
+import { Button, useMantineTheme } from '@mantine/core'
 import { MantineModal } from '@/design-system/mantine/patterns/MantineModal'
 import { MantineDialogSections, MantineDialogSection } from '@/design-system/mantine/patterns/MantineDialogSections'
 import { MantineDetailList } from '@/design-system/mantine/patterns/MantineDetailList'
@@ -110,11 +110,9 @@ export function ListingPreviewDialogView({
                 {
                   label: t('visibility_label'),
                   value: (
-                    <Group gap={0} justify="flex-end">
-                      <MantineBadge variant="status" entity="listingVisibility" value={vis.visible ? 'visible' : 'hidden'}>
-                        {vis.visible ? t('visibility_visible') : t(vis.labelKey as Parameters<typeof t>[0])}
-                      </MantineBadge>
-                    </Group>
+                    <MantineBadge variant="status" entity="listingVisibility" value={vis.visible ? 'visible' : 'hidden'}>
+                      {vis.visible ? t('visibility_visible') : t(vis.labelKey as Parameters<typeof t>[0])}
+                    </MantineBadge>
                   ),
                 },
                 { label: t('col_agent'), value: listing.owner?.name ?? '—' },

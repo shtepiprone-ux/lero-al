@@ -26,7 +26,7 @@ export async function generateMetadata() {
 export default async function AdminArbitrationPage() {
   // the viewer is checked before the first read of any kind: the layout is not a guard for the page below it
   await requireStaffPage({ page: 'page.arbitration' })
-  const locale = await getAdminLocale()
+  await getAdminLocale()
   const t = await getTranslations('admin.pages')
 
   // the list holds no reason, no decision and no message: opening one reads those through `openArbitrationChat`, which records the read
@@ -58,7 +58,7 @@ export default async function AdminArbitrationPage() {
   return (
     <AdminPageFrame>
       <AdminPageHeader title={t('arbitration_title')} subtitle={t('arbitration_subtitle', { count: count ?? 0 })} />
-      <AdminArbitrationManager rows={rows} locale={locale} now={new Date().toISOString()} />
+      <AdminArbitrationManager rows={rows} now={new Date().toISOString()} />
     </AdminPageFrame>
   )
 }

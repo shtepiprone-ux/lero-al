@@ -4,7 +4,7 @@ import { within } from 'storybook/test'
 import { MantineLinkPreviewCard } from '@/design-system/mantine/patterns/MantineLinkPreviewCard'
 import { ChatArbitrationView } from '@/modules/chats/components/ChatArbitrationView'
 import { ChatThreadView, type ChatThreadViewProps } from '@/modules/chats/components/ChatThreadView'
-import { CHAT_IDS, CHAT_NOW, CHAT_PDF_ID, CHAT_PHOTO_IDS, CHAT_TIMES, chatArbitrations, chatItem,chatMessages, chatPhotoMessages, chatSeriesMessages, chatViewer } from '../../fixtures/chats.fixture'
+import { CHAT_IDS, CHAT_NOW, CHAT_PDF_ID, CHAT_PHOTO_IDS, CHAT_TIMES, chatArbitrations, chatItem,chatMessages, chatOwnArbitration, chatPhotoMessages, chatSeriesMessages, chatViewer } from '../../fixtures/chats.fixture'
 import { storyT } from '../../_storyI18n'
 import { MantineStoryShell } from '../_MantineStoryShell'
 
@@ -120,7 +120,9 @@ export const ListingDeleted: Story = stateOf((locale) => ({ chat: chatItem(local
 export const AccountDeleted: Story = stateOf((locale) => ({ chat: chatItem(locale, { accountDeleted: true, partnerName: null, writable: false }), notice: 'account_deleted' }))
 export const ListingClosed: Story = stateOf((locale) => ({ chat: chatItem(locale, { listingStatus: 'sold', writable: false }), notice: 'listing_closed' }))
 export const ReadOnly: Story = stateOf((locale) => ({ chat: chatItem(locale, { writable: false }), notice: 'read_only' }))
-/** a chat with arbitrations: the chat ID and each one under the messages; one is unfinished, so the menu offers no second one */
-export const WithArbitration: Story = stateOf((locale) => ({ arbitrationOpen: true, arbitrationSlot: <ChatArbitrationView chatId={CHAT_IDS[0]} arbitrations={chatArbitrations(locale)} /> }))
+/** a finished arbitration of the person and an unfinished one of the other side: system messages at their times (the decision too), the unfinished one pinned under the header, the chat ID under the messages */
+export const WithArbitration: Story = stateOf((locale) => ({ arbitrationOpen: true, arbitrations: chatArbitrations(locale), arbitrationSlot: <ChatArbitrationView chatId={CHAT_IDS[0]} /> }))
+/** the person's own arbitration with the longest reason while staff review it: pinned under the header, its reason cut to three lines with «Show all» */
+export const ArbitrationByMe: Story = stateOf((locale) => ({ arbitrationOpen: true, arbitrations: chatOwnArbitration(locale), arbitrationSlot: <ChatArbitrationView chatId={CHAT_IDS[0]} /> }))
 /** an archived chat: `Return from archive` in the menu */
 export const Archived: Story = stateOf((locale) => ({ chat: chatItem(locale, { box: 'archive' }) }))

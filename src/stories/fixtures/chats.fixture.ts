@@ -77,9 +77,15 @@ export function chatItems(locale: string): ChatListItem[] {
 export function chatArbitrations(locale: string): ArbitrationItem[] {
   const s = (key: string) => storyT(locale, `storybook.chats.${key}`)
   return [
-    { id: '66666666-6666-4666-8666-666666666661', status: 'done', mine: true, reason: s('dispute_reason'), decision: s('dispute_decision'), createdAt: DAYS_BEFORE },
-    { id: '66666666-6666-4666-8666-666666666662', status: 'open', mine: false, reason: null, decision: null, createdAt: HOURS_BEFORE },
+    { id: '66666666-6666-4666-8666-666666666661', status: 'done', mine: true, reason: s('dispute_reason'), decision: s('dispute_decision'), createdAt: '2026-07-27T08:20:00.000Z', decidedAt: '2026-07-28T11:00:00.000Z' },
+    { id: '66666666-6666-4666-8666-666666666662', status: 'open', mine: false, reason: null, decision: null, createdAt: '2026-07-29T10:00:00.000Z', decidedAt: null },
   ]
+}
+
+/** one unfinished arbitration of the person's own with a reason of 2000 characters, the longest the dialog takes */
+export function chatOwnArbitration(locale: string): ArbitrationItem[] {
+  const reason = `${storyT(locale, 'storybook.chats.dispute_reason')} `
+  return [{ id: '66666666-6666-4666-8666-666666666663', status: 'in_review', mine: true, reason: reason.repeat(Math.ceil(2000 / reason.length)).slice(0, 2000), decision: null, createdAt: '2026-07-29T10:00:00.000Z', decidedAt: null }]
 }
 
 /** the file id of the PDF of `chatMessages` */

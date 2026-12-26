@@ -200,11 +200,9 @@ export function AdminDashboardRecentListings({ listings, locale, now, emptyText 
                   {
                     label: t('dialog_status'),
                     value: (
-                      <Group gap={0} justify="flex-end">
-                        <MantineBadge variant="status" entity="listing" value={selected.status}>
-                          {statusLabel(selected.status)}
-                        </MantineBadge>
-                      </Group>
+                      <MantineBadge variant="status" entity="listing" value={selected.status}>
+                        {statusLabel(selected.status)}
+                      </MantineBadge>
                     ),
                   },
                   { label: t('dialog_price'), value: formatPrice(selected.price, selected.currency, locale) },

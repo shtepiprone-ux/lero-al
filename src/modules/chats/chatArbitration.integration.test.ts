@@ -127,7 +127,7 @@ it('[SEC-1238-REASON-OTHER-DENY] the other side reads the status and the decisio
   const theirs = (await read(owner.client, own.chat)).data as Record<string, unknown>[]
   expect(mine).toEqual([expect.objectContaining({ status: 'open', mine: true, reason: 'a secret reason', decision: null })])
   expect(theirs).toEqual([expect.objectContaining({ status: 'open', mine: false, reason: null })])
-  for (const row of [...mine, ...theirs]) expect(Object.keys(row).sort()).toEqual(['created_at', 'decision', 'id', 'mine', 'reason', 'status'])
+  for (const row of [...mine, ...theirs]) expect(Object.keys(row).sort()).toEqual(['created_at', 'decided_at', 'decision', 'id', 'mine', 'reason', 'status'])
   expect(JSON.stringify(theirs)).not.toContain('secret')
 }, 60_000)
 

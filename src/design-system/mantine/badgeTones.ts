@@ -199,6 +199,14 @@ export const USER_SIGNAL_TONES: Record<UserSignalValue, BadgeToneEntry> = {
   locationRequest: entry('warning', 'admin.users.location_request_badge'),
 }
 
+/** Status of an arbitration of a chat (Task 1238); the chat and the admin page name it with one label. */
+export type ArbitrationStatusValue = 'open' | 'in_review' | 'done'
+export const ARBITRATION_STATUS_TONES: Record<ArbitrationStatusValue, BadgeToneEntry> = {
+  open: entry('warning', 'chats.arbitration_status_open'),
+  in_review: entry('info', 'chats.arbitration_status_in_review'),
+  done: entry('success', 'chats.arbitration_status_done'),
+}
+
 /** Every `status` entity `MantineBadge` renders, keyed by its `entity` prop. */
 export const BADGE_STATUS_REGISTRY = {
   listing: LISTING_STATUS_TONES,
@@ -219,6 +227,7 @@ export const BADGE_STATUS_REGISTRY = {
   listingFlag: LISTING_FLAG_TONES,
   photoMark: PHOTO_MARK_TONES,
   userSignal: USER_SIGNAL_TONES,
+  arbitration: ARBITRATION_STATUS_TONES,
 } as const
 
 export type BadgeStatusEntity = keyof typeof BADGE_STATUS_REGISTRY

@@ -7,7 +7,7 @@
  * - `FOOTER_SETTING_KEYS`: the shared block of the "Footer" page (`saveFooterShared`, administrators only).
  * Every key of both lists has a reader on the site (`src/modules/admin/actions/__tests__/settingsReach.test.ts`).
  */
-import { resolveLinkTarget } from '@/lib/security/safeUrl'
+import { isBrandImageUrl } from '@/lib/uploads/imageUrl'
 
 export const SITE_LOCALES = ['sq', 'en', 'uk', 'it'] as const
 export type SiteLocale = typeof SITE_LOCALES[number]
@@ -58,13 +58,13 @@ export function isSwitchOn(value: string | null | undefined): boolean {
   return value !== 'false'
 }
 
-/** a value of the settings form; an address is empty or a link this site may output */
+/** a value of the settings form; an image address is empty or an image of the brand (owner, 2026-12-23: an address the header does not show was saved with no word) */
 export function validSettingValue(key: string, value: unknown): boolean {
   if (!SETTINGS_FORM_KEYS.includes(key)) return false
   if (typeof value !== 'string' || value.length > SETTING_MAX_LENGTH) return false
   if (key === 'default_locale') return (SITE_LOCALES as readonly string[]).includes(value)
   if (key === 'archived_noindex_days') return /^[1-9][0-9]{0,4}$/.test(value)
-  if (key === 'logo_url' || key === 'favicon_url' || key === 'og_image') return value === '' || resolveLinkTarget(value, 'sq') !== null
+  if (key === 'logo_url' || key === 'favicon_url' || key === 'og_image') return value === '' || isBrandImageUrl(value)
   return true
 }
 

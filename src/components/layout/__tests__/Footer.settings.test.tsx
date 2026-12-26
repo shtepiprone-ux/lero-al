@@ -1,5 +1,5 @@
 /**
- * Task 989 AC3: the footer shows what the admin "Footer" page holds. The brand title of the page's language (the site name when it is empty), the footer text, the
+ * Task 989 AC3: the footer shows what the admin "Footer" page holds. The brand is the logo or the site name of the settings (owner, 2026-12-23); the footer text, the
  * phone, the support and sales e-mails and each social link are shown when filled and switched on, and hidden when switched off or empty (O989-1, 2026-11-19:
  * "if the admin turns off 'Contact phone', it stops being displayed on the site in the footer"). `SEC-989-FOOTER-LINK-DENY`: a stored `javascript:` social link, an
  * e-mail with `?cc=` and a phone with letters are checked again before output and are not rendered as links. The container is called and its element rendered.
@@ -55,8 +55,8 @@ const ALL_ON = {
   contact_email_sales: 'sales@lero.al',
 }
 
-async function renderFooter() {
-  const element = await Footer()
+async function renderFooter(props: Parameters<typeof Footer>[0] = {}) {
+  const element = await Footer(props)
   return render(<MantineProvider theme={theme} env="test">{element}</MantineProvider>)
 }
 const link = (name: string) => screen.queryByRole('link', { name }) as HTMLAnchorElement | null
@@ -70,16 +70,20 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('Task 989 AC3 — the footer follows the Footer page', () => {
-  it('the brand is the brand title of the page\'s language', async () => {
+  it('without a logo the brand is the site name of the settings; a brand title stored before is not read', async () => {
     await renderFooter()
-    expect(screen.getByText('Lero Homes')).toBeInTheDocument()
-  })
-
-  it('an empty brand title gives the site name', async () => {
-    data.footer = { ...ROW, brand_title: '' }
-    await renderFooter()
+    expect(screen.queryByText('Lero Homes')).toBeNull()
     expect(screen.getByText('Lero')).toBeInTheDocument()
     expect(screen.getByText('.al')).toBeInTheDocument()
+  })
+
+  // owner, 2026-12-23: one logo setting for the whole site, the footer and the admin
+  it('the saved logo of the settings stands instead of the site name, links home and is named by the site name', async () => {
+    const logo = 'https://media.lero.al/general-media/logotype/logo.png'
+    await renderFooter({ logoUrl: logo })
+    expect(screen.getByRole('img', { name: 'Lero.al' })).toHaveAttribute('src', logo)
+    expect(link('Lero.al')).toHaveAttribute('href', '/en')
+    expect(screen.queryByText('Lero')).toBeNull()
   })
 
   it('every filled element is shown when its switch is on, and an absent switch is on', async () => {
@@ -127,7 +131,7 @@ describe('Task 989 AC3 — the footer follows the Footer page', () => {
     data.settingsFail = true
     await renderFooter()
     expect(screen.queryByText('t:contacts')).toBeNull()
-    expect(screen.getByText('Lero Homes')).toBeInTheDocument()
+    expect(screen.getByText('Lero')).toBeInTheDocument()
     expect(link('Facebook')).not.toBeNull()
   })
 })

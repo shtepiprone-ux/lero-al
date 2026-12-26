@@ -68,6 +68,7 @@ const OWNER_OR_STAFF = { admin: PAGE, moderator: PAGE, agent: PAGE, user: redire
  */
 export const ROUTES = [
   { page: 'src/app/[locale]/admin/page.tsx', path: '/sq/admin', expect: STAFF_ONLY },
+  { page: 'src/app/[locale]/admin/arbitration/page.tsx', path: '/sq/admin/arbitration', expect: STAFF_ONLY },
   { page: 'src/app/[locale]/admin/companies/page.tsx', path: '/sq/admin/companies', expect: STAFF_ONLY },
   { page: 'src/app/[locale]/admin/currency/page.tsx', path: '/sq/admin/currency', expect: STAFF_ONLY },
   { page: 'src/app/[locale]/admin/email-templates/page.tsx', path: '/sq/admin/email-templates', expect: STAFF_ONLY },

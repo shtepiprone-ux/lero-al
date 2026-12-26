@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Task 989 AC2: the logo, the favicon, the title and the description of the site follow the settings, and the logo and the favicon come only from the account's
- * Cloudinary. The site layout (`src/app/[locale]/(site)/layout.tsx`) hands `<Header />` a `logoUrl` only when `isBrandImageUrl` accepts the stored address; the
+ * Cloudinary or the brand folder of the media host. The site layout (`src/app/[locale]/(site)/layout.tsx`) hands `<Header />` a `logoUrl` only when `isBrandImageUrl` accepts the stored address; the
  * metadata of both layouts always has exactly one tab icon: the accepted saved favicon, else the fixed `/favicon.ico` (Revision 1, F2: the fixed icon moved to
  * `public/favicon.ico`, so the `src/app/favicon.ico` file convention no longer outputs a second one). `SEC-989-BRAND-URL-DENY`: an `http:` Cloudinary address, another
  * cloud, a listing photo on the media host, another site, a `javascript:` value and a failed read give no logo and the fixed icon. The element trees are read, nothing
@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
 
-const store = vi.hoisted(() => ({ values: {} as Record<string, string>, fail: false, asked: [] as string[][] }))
+const store = vi.hoisted(() => ({ values: {} as Record<string, string>, fail: false, asked: [] as string[][], viewer: { ok: false, reason: 'unauthenticated' } as Record<string, unknown> }))
 
 vi.mock('@/modules/admin/lib/settings', () => ({
   getSettings: async (keys: string[]) => {
@@ -28,15 +28,18 @@ vi.mock('@/components/layout/Footer', () => ({ Footer: function Footer() { retur
 vi.mock('@/components/shared/WebVitalsReporter', () => ({ WebVitalsReporter: () => null }))
 vi.mock('@/components/shared/PerformanceStoreInit', () => ({ PerformanceStoreInit: () => null }))
 vi.mock('@/components/shared/PerfDevOverlay', () => ({ PerfDevOverlay: () => null }))
-vi.mock('@/lib/auth/requireViewer', () => ({ requireViewer: async () => ({ ok: false, reason: 'unauthenticated' }) }))
+vi.mock('@/lib/auth/requireViewer', () => ({ requireViewer: async () => store.viewer }))
 vi.mock('@/lib/auth/permissions', () => ({ allowedAdminPageKeys: async () => [] }))
 vi.mock('@/components/admin/AdminShell', () => ({ AdminShell: () => null }))
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NEXT_NOT_FOUND') }, redirect: () => { throw new Error('NEXT_REDIRECT') } }))
-vi.mock('next-intl/server', () => ({ setRequestLocale: () => {} }))
+vi.mock('next-intl/server', () => ({ setRequestLocale: () => {}, getMessages: async () => ({}) }))
 
 import SiteLayout, { generateMetadata as siteMetadata } from '../(site)/layout'
-import { generateMetadata as adminMetadata } from '../admin/layout'
+import AdminLayout, { generateMetadata as adminMetadata } from '../admin/layout'
+import GuestLayout from '../guest/layout'
 import { Header } from '@/components/layout/Header'
+import { Footer } from '@/components/layout/Footer'
+import { AdminShell } from '@/components/admin/AdminShell'
 import { isBrandImageUrl, isTrustedImageUrl } from '@/lib/uploads/imageUrl'
 
 const CLOUD = 'lero'
@@ -88,6 +91,7 @@ beforeEach(() => {
   store.values = {}
   store.fail = false
   store.asked = []
+  store.viewer = { ok: false, reason: 'unauthenticated' }
 })
 afterEach(() => vi.unstubAllEnvs())
 
@@ -107,10 +111,48 @@ describe('isBrandImageUrl — the account\'s Cloudinary only', () => {
   })
 })
 
+// Owner, 2026-12-23 (translated): "There must be one setting in the admin for the whole site, the footer and the admin."
+describe('one logo setting for the header, the footer and the admin', () => {
+  /** the `logoUrl` each place gets for the stored values */
+  async function logoOfEveryPlace() {
+    store.viewer = { ok: true, userId: 'u1', role: 'admin' }
+    const args = { children: null, ...params('en') }
+    const site = await SiteLayout(args as unknown as Parameters<typeof SiteLayout>[0])
+    const guest = await GuestLayout(args)
+    const admin = await AdminLayout(args)
+    const places: [string, unknown, unknown][] = [['site header', site, Header], ['site footer', site, Footer], ['guest header', guest, Header], ['guest footer', guest, Footer], ['admin', admin, AdminShell]]
+    return Object.fromEntries(places.map(([name, tree, type]) => {
+      const element = findElement(tree, type)
+      expect(element, name).not.toBeNull()
+      return [name, element!.props.logoUrl]
+    }))
+  }
+  const everywhere = (value: string | null) => ({ 'site header': value, 'site footer': value, 'guest header': value, 'guest footer': value, admin: value })
+
+  it.each([LOGO, 'https://media.lero.al/general-media/logotype/logo.png'])('the saved logo %s reaches every place', async (logo) => {
+    store.values = { logo_url: logo, site_name: 'Lero.al' }
+    expect(await logoOfEveryPlace()).toEqual(everywhere(logo))
+  })
+
+  it.each(REFUSED)('[SEC-989-BRAND-URL-DENY] a stored logo %s reaches no place', async (url) => {
+    store.values = { logo_url: url }
+    expect(await logoOfEveryPlace()).toEqual(everywhere(null))
+  })
+})
+
 describe('Task 989 AC2 — the site layout', () => {
   it('a saved logo of the account\'s Cloudinary reaches <Header /> with the site name', async () => {
     store.values = { logo_url: LOGO, site_name: 'Lero.al' }
     expect(await headerProps()).toMatchObject({ logoUrl: LOGO, siteName: 'Lero.al' })
+  })
+
+  it('[SEC-BRAND-MEDIA-ALLOW] a logo and a favicon of the brand folder on the media host are shown', async () => {
+    const logo = 'https://media.lero.al/general-media/logotype/logo.png'
+    const favicon = 'https://media.lero.al/general-media/favicon.png'
+    store.values = { logo_url: logo, favicon_url: favicon }
+    expect((await headerProps()).logoUrl).toBe(logo)
+    expect((await siteMetadata(params('en'))).icons).toEqual({ icon: favicon, ...SITE_APPLE })
+    expect((await adminMetadata()).icons).toEqual({ icon: favicon })
   })
 
   it.each(REFUSED)('[SEC-989-BRAND-URL-DENY] a stored logo %s does not reach the header', async (url) => {

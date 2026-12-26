@@ -352,6 +352,7 @@ export function ListingDetailViewBody({
   const contactSlot = (
     <LazyListingContact
       key={viewerId ?? 'guest'}
+      viewerId={viewerId}
       owner={owner}
       isGuest={isGuest}
       listingTitle={listing.title}

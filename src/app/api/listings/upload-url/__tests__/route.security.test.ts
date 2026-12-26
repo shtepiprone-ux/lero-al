@@ -6,7 +6,7 @@
  *  - SEC-UPLOADURL-SRV-BODY: a strict schema of `{ listingId?, type, fullBytes, thumbBytes }`: an extra key (`key`, `folder`, `owner`), a type other than WebP and JPEG, a size of 0, above
  *    819 200, fractional or not a number, a list, text that is not JSON: 400 before any database call.
  *  - SEC-UPLOADURL-SRV-KEY: the keys are `<owner>/listings/<random uuid>/{full,thumb}.{webp,jpg}` under the folder of the person or of the listing's owner, never from the body; the signed
- *    headers hold the content type and the length; the address expires in 300 s; the answer has `fullUrl`, `thumbUrl`, `publicUrl` and nothing else, with `Cache-Control: no-store`.
+ *    headers hold the content type, the length and `If-None-Match`; the address expires in 300 s; the answer has `fullUrl`, `thumbUrl`, `publicUrl` and nothing else, with `Cache-Control: no-store`.
  *  - SEC-UPLOADURL-SRV-LIMIT: the 31st call in 10 minutes and the 201st in a day answer 429 with `Retry-After` and sign nothing; a failing limiter answers 503.
  * The code under test is the real route and the real R2 signer. The doubles are the identity helpers, the permission helper and a service-role client with a sliding limiter. Synthetic values.
  */
@@ -244,13 +244,13 @@ describe('POST /api/listings/upload-url: what is signed', () => {
     expect(pathOf(first.fullUrl).split('/')[2]).toMatch(new RegExp(`^${UUID_V4}$`))
   })
 
-  it('[SEC-UPLOADURL-SRV-KEY] each address signs its own content type and length, the cache policy, and expires in 300 seconds', async () => {
+  it('[SEC-UPLOADURL-SRV-KEY] each address signs its own content type and length, the cache policy, the condition that the key holds no file (Task 1245), and expires in 300 seconds', async () => {
     signIn(CALLER)
     const body = await (await POST(post({ type: 'image/webp', fullBytes: 300_000, thumbBytes: 40_000 }))).json()
     for (const address of [body.fullUrl, body.thumbUrl]) {
       const query = new URL(address).searchParams
       expect(query.get('X-Amz-Expires')).toBe('300')
-      expect(query.get('X-Amz-SignedHeaders')).toBe('cache-control;content-length;content-type;host')
+      expect(query.get('X-Amz-SignedHeaders')).toBe('cache-control;content-length;content-type;host;if-none-match')
       expect(query.get('X-Amz-Credential')?.startsWith(`${ENV.R2_ACCESS_KEY_ID}/`)).toBe(true)
     }
     // the two lengths differ, so the two signatures were made over different lengths

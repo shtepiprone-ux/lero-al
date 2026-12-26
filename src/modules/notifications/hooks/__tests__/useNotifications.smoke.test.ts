@@ -51,9 +51,14 @@ const subscribeSpy = vi.fn((cb?: StatusCallback) => {
   // A distinct object per call so removeChannel(handle) can be asserted per-subscription.
   return { __handle: Symbol('channel-handle') }
 })
-const onSpy = vi.fn((event: string, filterObj: Record<string, string>, handler: () => void) => {
-  capturedOnArgs = [event, filterObj, handler]
-  return { subscribe: subscribeSpy }
+type SystemHandler = (payload: { extension?: string; status?: string }) => void
+let capturedSystem: SystemHandler | undefined
+
+type Builder = { on: (event: string, filterObj: Record<string, string>, handler: () => void) => Builder; subscribe: typeof subscribeSpy }
+const onSpy = vi.fn((event: string, filterObj: Record<string, string>, handler: () => void): Builder => {
+  if (event === 'system') capturedSystem = handler as SystemHandler
+  else capturedOnArgs = [event, filterObj, handler]
+  return { on: onSpy, subscribe: subscribeSpy }
 })
 const channelSpy = vi.fn((name: string) => { void name; return { on: onSpy } })
 const removeChannelSpy = vi.fn()
@@ -86,6 +91,7 @@ beforeEach(() => {
   setAuthSpy.mockClear()
   capturedStatusCallback = undefined
   capturedOnArgs = undefined
+  capturedSystem = undefined
   fetchData = []
   fetchError = null
   mockUser = { id: 'default-user-id' }
@@ -254,6 +260,30 @@ describe('useNotifications — realtime status recovery (Task 882 R2)', () => {
     // Give any (incorrect) refetch a tick to happen, then assert it did not.
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(fromSpy).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useNotifications — a change made before the server listens (Task 1235 Revision 5)', () => {
+  it('reads once when the server says it listens to the database, and for no other system message', async () => {
+    mockUser = { id: 'user-ready' }
+    const { unmount } = renderHook(() => useNotifications(mockUser?.id ?? null))
+
+    await waitFor(() => expect(subscribeSpy).toHaveBeenCalled())
+    await waitFor(() => expect(fromSpy).toHaveBeenCalledTimes(1))
+    expect(capturedSystem, 'a system listener').toBeDefined()
+
+    await act(async () => {
+      capturedSystem!({ extension: 'postgres_changes', status: 'error' })
+      capturedSystem!({ extension: 'broadcast', status: 'ok' })
+    })
+    expect(fromSpy).toHaveBeenCalledTimes(1)
+
+    await act(async () => { capturedSystem!({ extension: 'postgres_changes', status: 'ok' }) })
+    expect(fromSpy).toHaveBeenCalledTimes(2)
+
+    unmount()
+    await act(async () => { capturedSystem!({ extension: 'postgres_changes', status: 'ok' }) })
+    expect(fromSpy).toHaveBeenCalledTimes(2)
   })
 })
 

@@ -27,7 +27,7 @@ function open(defaults: { defaultName?: string; defaultEmail?: string } = {}) {
       listingId="11111111-1111-4111-8111-111111111111"
       listingTitle="Flat"
       {...defaults}
-      trigger={<button type="button">{l.send_message}</button>}
+      trigger={<button type="button">{l.send_email_message}</button>}
     />,
   )
 }
@@ -51,7 +51,7 @@ describe('message dialog and an ended session', () => {
   it('[SEC-CS-FE-ALLOW] a sent message shows success and closes the dialog empty', async () => {
     action.submitListingInquiry.mockResolvedValue({})
     open()
-    fireEvent.click(screen.getByRole('button', { name: l.send_message }))
+    fireEvent.click(screen.getByRole('button', { name: l.send_email_message }))
     fill(); send()
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(l.inquiry_success))
     expect(action.submitListingInquiry).toHaveBeenCalledWith({
@@ -60,14 +60,14 @@ describe('message dialog and an ended session', () => {
     await waitFor(() => expect(dialog()).toBeNull())
     expect(toast.error).not.toHaveBeenCalled()
     expect(auth.openAuthSheet).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: l.send_message }))
+    fireEvent.click(screen.getByRole('button', { name: l.send_email_message }))
     expect(field(l.inquiry_message_label).value).toBe('')
   })
 
   it('[SEC-CS-FE-DENY] an ended session closes the dialog, opens sign-in and keeps the typed message', async () => {
     action.submitListingInquiry.mockResolvedValue({ error: 'unauthenticated' })
     open({ defaultName: 'Default Name', defaultEmail: 'default@example.com' })
-    fireEvent.click(screen.getByRole('button', { name: l.send_message }))
+    fireEvent.click(screen.getByRole('button', { name: l.send_email_message }))
     fill('Alba', 'alba@example.com')
     send()
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(l.inquiry_error_unauthenticated))
@@ -76,7 +76,7 @@ describe('message dialog and an ended session', () => {
     expect(auth.openAuthSheet).toHaveBeenCalledWith('login')
     expect(toast.success).not.toHaveBeenCalled()
     // the next opening shows what was typed, not the defaults and not an empty message
-    fireEvent.click(screen.getByRole('button', { name: l.send_message }))
+    fireEvent.click(screen.getByRole('button', { name: l.send_email_message }))
     expect(field(l.inquiry_name_label).value).toBe('Alba')
     expect(field(l.inquiry_email_label).value).toBe('alba@example.com')
     expect(field(l.inquiry_message_label).value).toBe(MESSAGE)
@@ -87,7 +87,7 @@ describe('message dialog and an ended session', () => {
       cleanup(); toast.success.mockReset(); toast.error.mockReset(); auth.openAuthSheet.mockReset()
       action.submitListingInquiry.mockResolvedValue({ error: answer })
       open()
-      fireEvent.click(screen.getByRole('button', { name: l.send_message }))
+      fireEvent.click(screen.getByRole('button', { name: l.send_email_message }))
       fill(); send()
       await waitFor(() => expect(toast.error, answer).toHaveBeenCalledWith(l.inquiry_error_save_failed))
       expect(toast.success, answer).not.toHaveBeenCalled()

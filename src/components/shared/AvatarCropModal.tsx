@@ -20,7 +20,10 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
-async function cropImageToBlob(src: string, pixelCrop: Area): Promise<Blob> {
+/** the type the crop is written in: JPEG for a photo (the default), PNG where transparency must survive (a company logo; a JPEG has no alpha channel) */
+export type CropOutputType = 'image/jpeg' | 'image/png'
+
+async function cropImageToBlob(src: string, pixelCrop: Area, outputType: CropOutputType): Promise<Blob> {
   const img = await loadImage(src)
   const canvas = document.createElement('canvas')
   canvas.width = 256
@@ -31,7 +34,7 @@ async function cropImageToBlob(src: string, pixelCrop: Area): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       blob => { if (blob) resolve(blob); else reject(new Error('toBlob returned null')) },
-      'image/jpeg',
+      outputType,
       0.92,
     )
   })
@@ -52,12 +55,14 @@ export interface AvatarCropModalProps {
   zoomLabel: string
   cancelLabel: string
   saveLabel: string
+  /** the type of the cropped image; default `image/jpeg`, as every avatar */
+  outputType?: CropOutputType
   onConfirm: (blob: Blob) => Promise<void>
   onCancel: () => void
 }
 
 export function AvatarCropModal({
-  imageSrc, title, hint, zoomLabel, cancelLabel, saveLabel,
+  imageSrc, title, hint, zoomLabel, cancelLabel, saveLabel, outputType = 'image/jpeg',
   onConfirm, onCancel,
 }: AvatarCropModalProps) {
   const tc = useTranslations('common')
@@ -78,7 +83,7 @@ export function AvatarCropModal({
     document.activeElement?.closest<HTMLElement>('[role="dialog"]')?.focus()
     setSaving(true)
     try {
-      const blob = await cropImageToBlob(imageSrc, croppedAreaPixels)
+      const blob = await cropImageToBlob(imageSrc, croppedAreaPixels, outputType)
       // Parent resolves on both success and error.
       // On SUCCESS: parent calls setCropSrc(null) → this component unmounts.
       // On FAILURE: parent shows toast, returns without clearing cropSrc → modal stays open.

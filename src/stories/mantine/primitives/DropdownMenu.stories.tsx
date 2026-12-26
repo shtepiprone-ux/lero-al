@@ -126,6 +126,29 @@ export const Default: Story = {
   },
 }
 
+// Task 1236 — an item with `href` is a link in both presentations (the menu of the chat panel's list leads to the chats page with one).
+export const WithLinkItem: Story = {
+  render: (_args, context) => {
+    const locale = (context?.globals?.locale as string) ?? 'en'
+    const t = (key: string) => storyT(locale, `storybook.mantine.${key}`)
+
+    return (
+      <MantineStoryShell>
+        <Stack align="flex-start">
+          <MantineDropdownMenu
+            trigger={<Button variant="default">{t('dm_trigger')}</Button>}
+            title={t('dm_title')}
+            items={[
+              { label: t('dm_item_edit'), onClick: () => {} },
+              { label: t('dm_item_view'), href: `/${locale}/listings`, separator: true },
+            ]}
+          />
+        </Stack>
+      </MantineStoryShell>
+    )
+  },
+}
+
 // Task 868 R29 — `active` marks the current item with a trailing check (and `data-active`). Items without it
 // render as in `Default`. Open the trigger at ≥640 (anchored menu) and <640 (bottom sheet) with the toolbar.
 export const WithActiveItems: Story = {

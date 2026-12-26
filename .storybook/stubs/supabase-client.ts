@@ -6,12 +6,20 @@
 // calls answers in the shape the real client gives a visitor who is not signed in (`getUser` → `{ data: { user: null } }`, `getSession` → `{ data: { session: null } }`,
 // `onAuthStateChange` → `{ data: { subscription } }`, the sign-in, sign-up, OTP, update and reset calls → `{ data: { user: null, session: null } }`, `signOut` →
 // `{ error: null }`), so a component that destructures the answer does not throw. It never reaches the Next.js build (`next build` does not read `.storybook/`).
-type Settled = { data: null; error: null }
+type Settled = { data: unknown[] | null; error: null }
 
 // A query builder: any method (`select`, `eq`, `neq`, `maybeSingle`, ...) returns the builder, and awaiting it settles.
 type QueryBuilder = { [method: string]: (...args: unknown[]) => QueryBuilder } & PromiseLike<Settled>
 
-const settled = (): Settled => ({ data: null, error: null })
+// Task 994 Revision 1 (R1-4) — opt-in rows. A Story whose container reads a table (the cabinet's company list) seeds the rows it renders with `setStubRows` in its `beforeEach` and clears them in
+// the cleanup that `beforeEach` returns. A table nobody seeded still settles to `{ data: null, error: null }`, as before; the stub still opens no connection.
+const seededRows = new Map<string, unknown[]>()
+export function setStubRows(table: string, rows: unknown[] | null): void {
+  if (rows === null) seededRows.delete(table)
+  else seededRows.set(table, rows)
+}
+
+const settled = (rows: unknown[] | null = null): Settled => ({ data: rows, error: null })
 
 type SignedOutUser = { data: { user: null }; error: null }
 type SignedOutSession = { data: { session: null }; error: null }
@@ -21,15 +29,15 @@ const signedOutUser = (): SignedOutUser => ({ data: { user: null }, error: null 
 const signedOutSession = (): SignedOutSession => ({ data: { session: null }, error: null })
 const signedOutPair = (): SignedOutPair => ({ data: { user: null, session: null }, error: null })
 
-function queryBuilder(): QueryBuilder {
+function queryBuilder(rows: unknown[] | null = null): QueryBuilder {
   const target = {} as QueryBuilder
   return new Proxy(target, {
     get(_target, property) {
       if (property === 'then') {
         return (onFulfilled?: (value: Settled) => unknown, onRejected?: (reason: unknown) => unknown) =>
-          Promise.resolve(settled()).then(onFulfilled, onRejected)
+          Promise.resolve(settled(rows)).then(onFulfilled, onRejected)
       }
-      return () => queryBuilder()
+      return () => queryBuilder(rows)
     },
   })
 }
@@ -74,7 +82,9 @@ export function createClient() {
   return {
     channel: (..._args: unknown[]) => channel(),
     removeChannel: async (..._args: unknown[]): Promise<void> => undefined,
-    from: (..._args: unknown[]) => queryBuilder(),
+    // Task 1236 — `useChatLive` sets the token before it makes its channel
+    realtime: { setAuth: async (..._args: unknown[]): Promise<void> => undefined },
+    from: (table?: unknown) => queryBuilder(typeof table === 'string' ? (seededRows.get(table) ?? null) : null),
     rpc: (..._args: unknown[]) => queryBuilder(),
     auth,
   }

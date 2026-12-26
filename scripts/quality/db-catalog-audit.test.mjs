@@ -122,6 +122,69 @@ test('I3 (Task 980 AC3): listing_owner_profile is allow-listed for authenticated
   assert.deepEqual(checkCatalog(anon), []);
 });
 
+// Task 1234 Revision 1 R1-4: the chat policies and the file route call public.chat_side(p_chat) and public.chat_writable(p_chat), which a signed-in session executes; each is allowed by name only.
+test('I3 (Task 1234 R1-4): chat_side and chat_writable are allow-listed for authenticated, each by its exact name; without the entry, or as a lookalike, each is a finding', () => {
+  for (const name of ['chat_side', 'chat_writable']) {
+    const fn = { name, args: 'p_chat uuid', definer: true, config: ['search_path=""'], anon_exec: false, auth_exec: true };
+    assert.ok(Object.hasOwn(DEFINER_EXECUTE_ALLOWED, name), `${name} has an entry`);
+    assert.ok(DEFINER_EXECUTE_ALLOWED[name].length > 20, `${name} states its reason`);
+    const cat = clean();
+    cat.functions.push({ ...fn });
+    assert.deepEqual(checkCatalog(cat), [], `${name}: definer, authenticated, search_path pinned: no finding`);
+    // the same catalog without the entry: the finding names the function
+    const entry = DEFINER_EXECUTE_ALLOWED[name];
+    try {
+      delete DEFINER_EXECUTE_ALLOWED[name];
+      assert.deepEqual(checkCatalog(cat).map((f) => `${f.id} ${f.object}`), [`I3 public.${name}(p_chat uuid)`], `${name}: without its entry`);
+    } finally {
+      DEFINER_EXECUTE_ALLOWED[name] = entry;
+    }
+    // a lookalike name is not allowed
+    const lookalike = clean();
+    lookalike.functions.push({ ...fn, name: `${name}s` });
+    assert.deepEqual(checkCatalog(lookalike).map((f) => `${f.id} ${f.object}`), [`I3 public.${name}s(p_chat uuid)`], `${name}: a lookalike name`);
+    // an unpinned search path is a finding even for the allowed name
+    const unpinned = clean();
+    unpinned.functions.push({ ...fn, config: null });
+    assert.deepEqual(checkCatalog(unpinned).map((f) => `${f.id} ${f.object}`), [`I3 public.${name}(p_chat uuid)`], `${name}: unpinned search path`);
+  }
+  // the chat trigger functions and the file function are not on the list: a trigger function no session may execute is no finding, one that authenticated may execute is
+  const trigger = clean();
+  trigger.functions.push({ name: 'chat_files_before_insert', args: '', definer: true, config: ['search_path=""'], anon_exec: false, auth_exec: false });
+  assert.deepEqual(checkCatalog(trigger), []);
+  const exposed = clean();
+  exposed.functions.push({ name: 'chat_files_before_insert', args: '', definer: true, config: ['search_path=""'], anon_exec: false, auth_exec: true });
+  assert.deepEqual(checkCatalog(exposed).map((f) => `${f.id} ${f.object}`), ['I3 public.chat_files_before_insert()']);
+});
+
+// Task 1235 AC2: the messages pages read the other side of a chat through public.chat_partner(p_chat), which a signed-in session executes; it is allowed by its exact name only.
+test('I3 (Task 1235 AC2): chat_partner is allow-listed for authenticated, by its exact name; without the entry, or as a lookalike, it is a finding', () => {
+  const fn = { name: 'chat_partner', args: 'p_chat uuid', definer: true, config: ['search_path=""'], anon_exec: false, auth_exec: true };
+  assert.ok(Object.hasOwn(DEFINER_EXECUTE_ALLOWED, 'chat_partner'), 'chat_partner has an entry');
+  assert.ok(DEFINER_EXECUTE_ALLOWED.chat_partner.length > 20, 'chat_partner states its reason');
+  const cat = clean();
+  cat.functions.push({ ...fn });
+  assert.deepEqual(checkCatalog(cat), [], 'definer, authenticated, search_path pinned: no finding');
+  const entry = DEFINER_EXECUTE_ALLOWED.chat_partner;
+  try {
+    delete DEFINER_EXECUTE_ALLOWED.chat_partner;
+    assert.deepEqual(checkCatalog(cat).map((f) => `${f.id} ${f.object}`), ['I3 public.chat_partner(p_chat uuid)'], 'without its entry');
+  } finally {
+    DEFINER_EXECUTE_ALLOWED.chat_partner = entry;
+  }
+  const lookalike = clean();
+  lookalike.functions.push({ ...fn, name: 'chat_partners' });
+  assert.deepEqual(checkCatalog(lookalike).map((f) => `${f.id} ${f.object}`), ['I3 public.chat_partners(p_chat uuid)'], 'a lookalike name');
+  const unpinned = clean();
+  unpinned.functions.push({ ...fn, config: null });
+  assert.deepEqual(checkCatalog(unpinned).map((f) => `${f.id} ${f.object}`), ['I3 public.chat_partner(p_chat uuid)'], 'an unpinned search path');
+  // the two readers are security invoker: a session executes them and the audit has nothing to say
+  const invokers = clean();
+  invokers.functions.push({ name: 'chat_inbox', args: 'p_box text, p_search text, p_chat uuid, p_limit integer, p_offset integer', definer: false, config: ['search_path=""'], anon_exec: false, auth_exec: true });
+  invokers.functions.push({ name: 'chat_unread_count', args: '', definer: false, config: ['search_path=""'], anon_exec: false, auth_exec: true });
+  assert.deepEqual(checkCatalog(invokers), []);
+});
+
 test('I5 (AC9): a moderator write policy calling caller_has_permission with a literal key passes, in every form Postgres prints', () => {
   for (const call of ["caller_has_permission('listings.moderate'::text)", "( SELECT caller_has_permission('listings.moderate'::text) AS caller_has_permission)",
     "public.caller_has_permission('email_templates.manage'::text)", "caller_has_permission( 'reports.delete' )"]) {
@@ -251,6 +314,30 @@ test('Task 1223: the views query reads the name and options of every view of pub
   assert.match(QUERIES.views, /c\.reloptions as options/);
   assert.match(QUERIES.views, /n\.nspname = 'public'/);
   assert.match(QUERIES.views, /c\.relkind = 'v'/);
+});
+
+// Task 1238 AC3: a side starts and reads the arbitrations of its chat through two definer functions a signed-in session executes; each is allowed by its exact name only.
+test('I3 (Task 1238 AC3): chat_start_arbitration and chat_arbitration are allow-listed for authenticated, each by its exact name; without the entry, or as a lookalike, each is a finding', () => {
+  for (const [name, args] of [['chat_start_arbitration', 'p_chat uuid, p_reason text'], ['chat_arbitration', 'p_chat uuid']]) {
+    const fn = { name, args, definer: true, config: ['search_path=""'], anon_exec: false, auth_exec: true };
+    assert.ok(Object.hasOwn(DEFINER_EXECUTE_ALLOWED, name), `${name} has an entry`);
+    assert.ok(DEFINER_EXECUTE_ALLOWED[name].length > 20, `${name} states its reason`);
+    const cat = clean();
+    cat.functions.push({ ...fn });
+    assert.deepEqual(checkCatalog(cat), [], `${name}: definer, authenticated, search_path pinned: no finding`);
+    const entry = DEFINER_EXECUTE_ALLOWED[name];
+    try {
+      delete DEFINER_EXECUTE_ALLOWED[name];
+      assert.deepEqual(checkCatalog(cat).map((f) => `${f.id} ${f.object}`), [`I3 public.${name}(${args})`], `${name}: without its entry`);
+    } finally {
+      DEFINER_EXECUTE_ALLOWED[name] = entry;
+    }
+    const lookalike = clean();
+    lookalike.functions.push({ ...fn, name: `${name}s` });
+    assert.deepEqual(checkCatalog(lookalike).map((f) => `${f.id} ${f.object}`), [`I3 public.${name}s(${args})`], `${name}: a lookalike name`);
+  }
+  // the status step is for the server's role alone and runs with its rights: it needs no entry, and it has none
+  assert.ok(!Object.hasOwn(DEFINER_EXECUTE_ALLOWED, 'chat_arbitration_set'));
 });
 
 test('the connection string, host, user and password never reach a printed error', () => {

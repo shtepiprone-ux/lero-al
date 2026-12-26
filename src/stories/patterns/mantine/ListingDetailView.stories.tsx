@@ -7,7 +7,8 @@ import {
   type ListingDetailViewBodyProps,
 } from '@/modules/listings/components/ListingDetailView'
 import type { DetailFeature, DetailAttribute } from '@/modules/listings/domain/presentationEngine'
-import type { PublicUserProfile, ListingImage } from '@/types/database'
+import type { PublicUserProfile, ListingImage, User } from '@/types/database'
+import { AuthContext } from '@/modules/auth/context/AuthContext'
 import { storyT } from '@/stories/_storyI18n'
 import { formatPrice } from '@/lib/formatters'
 import { convertPrice, type ExchangeRates } from '@/lib/getExchangeRate'
@@ -102,8 +103,8 @@ const features: DetailFeature[] = [
 ]
 
 const detailAttrs: DetailAttribute[] = [
-  { labelKey: 'condition', valueKey: 'condition_new_build' },
-  { labelKey: 'heating', valueKey: 'heating_central' },
+  { labelKey: 'condition_label', valueKey: 'condition_new_build' },
+  { labelKey: 'heating_label', valueKey: 'heating_central' },
 ]
 
 /**
@@ -242,8 +243,59 @@ export const StaffPreviewPublished: Story = {
   },
 }
 
+// ── Signed-in visitor of an active listing (Task 1236) ───────────────────────
+// The contact card shows the message row: Chat and, at its right, the e-mail button of the inquiry dialog.
+// The real `AuthContext.Provider` with a signed-in fixture, as `ListingDetailPattern.stories.tsx` does: the live `AuthProvider` subscribes to Supabase.
+const SIGNED_IN_USER: User = {
+  id: 'story-user-001',
+  public_id: 1,
+  name: 'Story User',
+  last_name: null,
+  phone: null,
+  whatsapp: null,
+  avatar_url: null,
+  role: 'user',
+  user_type: 'private',
+  status: 'active',
+  block_reason: null,
+  suspended_until: null,
+  company_name: null,
+  company_logo_url: null,
+  company_id: null,
+  website: null,
+  is_verified: true,
+  social_provider: null,
+  location_id: null,
+  position: null,
+  year_started: null,
+  deleted_at: null,
+  location_request: null,
+  preferred_currency: 'EUR',
+  pending_email: null,
+  last_seen_at: null,
+  inactivity_warning_sent_at: null,
+  preferred_locale: 'en',
+  created_at: '2026-01-01T00:00:00.000Z',
+}
+
+export const SignedInVisitor: Story = {
+  args: {
+    isGuest: false,
+    listingId: 'story-listing-1',
+    canReport: true,
+    viewerId: SIGNED_IN_USER.id,
+  },
+  decorators: [
+    (Story) => (
+      <AuthContext.Provider value={{ user: SIGNED_IN_USER, status: 'authenticated', loading: false, signOut: () => {}, refreshUser: () => {} }}>
+        <Story />
+      </AuthContext.Provider>
+    ),
+  ],
+}
+
 // ── Archived listing, public route (Task 793 F1, review §16.2/§17.5) ─────────
-// R11: the contact card renders with Call/WhatsApp/Send-message disabled (via `contactSlot`'s
+// R11: the contact card renders with Call/WhatsApp/Chat/e-mail disabled (via `contactSlot`'s
 // `ListingContact`) and the status banner shown; favorite (badges row) disabled; share stays
 // enabled. `isGuest: false` + a real `listingId` so `favoriteSlot` actually renders (disabled),
 // not just omitted.

@@ -218,7 +218,7 @@ describe('GET /api/cron/inquiries-retention: who may start it (AC1)', () => {
     expect(mine[0].schedule).toMatch(/^[0-9]{1,2} [0-9]{1,2} \* \* \*$/)
     expect(config.crons.map((c) => c.path)).toEqual([
       '/api/cron/inactivity', '/api/cron/saved-searches', '/api/cron/price-alerts', '/api/cron/listings-expiry', '/api/cron/listing-activity', '/api/cron/cloudinary-cleanup',
-      '/api/cron/inquiries-retention',
+      '/api/cron/inquiries-retention', '/api/cron/chats-retention',
     ])
   })
 })

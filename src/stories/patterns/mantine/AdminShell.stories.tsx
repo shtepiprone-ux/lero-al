@@ -35,6 +35,12 @@ export const Default: Story = {
   },
 };
 
+/** the saved logo of the settings instead of the site name, in the sidebar and in the top bar below 1024px (a wide fixture from `public/`) */
+export const WithLogo: Story = {
+  ...Default,
+  args: { logoUrl: '/next.svg' },
+};
+
 export const DrawerOpen: Story = {
   render: (args, context) => {
     const l = (context?.globals?.locale as string) ?? 'en';

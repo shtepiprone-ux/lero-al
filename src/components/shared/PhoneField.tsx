@@ -3,7 +3,7 @@
 /**
  * PhoneField — shared two-field phone input (dial-code MantineCombobox + national TextInput).
  *
- * Single canonical implementation used by AuthSheet, RegisterForm, AdminUserCreate,
+ * Single canonical implementation used by AuthSheet, RegisterForm,
  * AdminUserProfile, and ProfileTab/cabinet. Replaces four local copies.
  *
  * DOES NOT validate internally. Consumers call validateNationalPhone() from

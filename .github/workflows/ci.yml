@@ -133,7 +133,7 @@ jobs:
       # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
       - name: No refused connection
         if: always()
-        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log --run-check-follows
 
   unit:
     name: Unit and component tests
@@ -192,7 +192,7 @@ jobs:
       # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
       - name: No refused connection
         if: always()
-        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log --run-check-follows
 
   authz:
     name: Authorization regression (real Supabase development project)
@@ -281,7 +281,7 @@ jobs:
       # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
       - name: No refused connection
         if: always()
-        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log --run-check-follows
 
   dependencies:
     name: Dependency audit (high and critical block)
@@ -337,7 +337,7 @@ jobs:
       # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
       - name: No refused connection
         if: always()
-        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log --run-check-follows
 
   change-report:
     name: Change report (sensitive paths, weakened tests, new dependencies)
@@ -382,7 +382,7 @@ jobs:
       # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
       - name: No refused connection
         if: always()
-        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log --run-check-follows
 
   sbom:
     name: SBOM (CycloneDX, production dependencies)
@@ -432,7 +432,7 @@ jobs:
       # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
       - name: No refused connection
         if: always()
-        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log --run-check-follows
 
   codeql:
     name: CodeQL (SAST)
@@ -483,7 +483,7 @@ jobs:
       # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
       - name: No refused connection
         if: always()
-        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log --run-check-follows
 
   secrets:
     name: Secret scan (gitleaks)
@@ -546,7 +546,7 @@ jobs:
       # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
       - name: No refused connection
         if: always()
-        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log --run-check-follows
 
   workflows:
     name: Workflow security (zizmor)
@@ -581,7 +581,7 @@ jobs:
       # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
       - name: No refused connection
         if: always()
-        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log --run-check-follows
 
   storybook-build:
     name: Storybook build
@@ -633,7 +633,7 @@ jobs:
       # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
       - name: No refused connection
         if: always()
-        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log --run-check-follows
 
   homepage-grid:
     name: Homepage grid
@@ -738,7 +738,7 @@ jobs:
       # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
       - name: No refused connection
         if: always()
-        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log --run-check-follows
 
   locale-leak:
     name: Locale leak (${{ matrix.shard }}/6)
@@ -859,7 +859,7 @@ jobs:
       # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
       - name: No refused connection
         if: always()
-        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log --run-check-follows
 
   click-shield:
     name: Click-shield (production build, real interactions)
@@ -1047,7 +1047,7 @@ jobs:
       # Task 1190 Revision 5 R6 (Review 7 F7): the job fails on a connection its agent refused, so a green run means none.
       - name: No refused connection
         if: always()
-        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log
+        run: node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log --run-check-follows
 
   required:
     name: CI Required
@@ -1055,13 +1055,21 @@ jobs:
     if: always()
     needs: [quality, unit, authz, dependencies, change-report, sbom, codeql, secrets, workflows, storybook-build, homepage-grid, locale-leak, click-shield]
     timeout-minutes: 5
-    permissions: {}
+    # Task 1231: the last step reads the jobs and the logs of this run (`gh api`) with this read-only token.
+    permissions:
+      actions: read # the jobs of this run and their logs
+      contents: read # the checkout
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: block
           allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+            raw.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
             results-receiver.actions.githubusercontent.com:443
+            *.blob.core.windows.net:443
       - name: Egress block in force
         run: |
           [ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }
@@ -1069,6 +1077,12 @@ jobs:
           curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }
           for s in chrony chronyd systemd-timesyncd snapd.socket snapd.service; do if systemctl is-active --quiet "$s"; then sudo systemctl stop "$s"; fi; done
           if curl -sS -o /dev/null --max-time 10 https://example.org; then echo "::error::example.org answered: egress is not blocked"; exit 1; fi
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: "22.22.3"
       # Task 1150 (O1150-1, O1150-2): on a push to main and the weekly run, authz and click-shield may each be skipped;
       # no other job, and no other event, may skip a gate.
       - name: Every gate passed
@@ -1090,13 +1104,13 @@ jobs:
             if [ "$result" = "skipped" ] && [ "$allowed" -gt 0 ]; then allowed=$((allowed - 1)); continue; fi
             if [ "$result" != "success" ]; then echo "::error::A required gate did not pass ($result)"; exit 1; fi
           done
-      # Task 1190 Revision 5 R6 (Review 7 F7): no checkout here, so the verdict of harden-runner-drops.mjs --agent-log in the shell.
+      # Task 1231: the job's own agent log and every other job's agent log of this run, judged with the rules of the whole-run
+      # check (harden-runner-drops.mjs --run-jobs): a drop the job's own step left to this step fails the merge gate unless
+      # another job looked its address up for a stepsecurity.io name. GH_TOKEN is set on this one step only, as GitHub CLI asks
+      # (https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-github-cli).
       - name: No refused connection
         if: always()
-        run: |
-          log=/home/agent/agent.log
-          if [ ! -s "$log" ]; then echo "::error::no agent log: the refused connections cannot be read"; exit 1; fi
-          if grep -qE "GMT:Reverted changes$" "$log"; then echo "::error::the agent reverted its changes: egress was not blocked"; exit 1; fi
-          if ! grep -qE "GMT:domain not allowed: example\.org\.?$" "$log"; then echo "::error::the agent log lacks the canary refusal of example.org"; exit 1; fi
-          if awk 'NR == FNR { if (!first && $0 ~ /GMT:domain not allowed: example\.org\.?$/) first = FNR; if ($0 ~ /GMT:domain resolved: /) { split($0, a, ", ip address: "); split(a[2], b, ","); seen[b[1]] = 1 } next } /GMT:ip address dropped: / { ip = $0; sub(/.*GMT:ip address dropped: /, "", ip); if (ip == "54.185.253.63" || ip == "169.254.169.123") next; if (FNR < first + 0 && ip ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && !(ip in seen)) next; print; bad = 1 } END { exit bad ? 0 : 1 }' "$log" "$log"; then echo "::error::the agent dropped a connection"; exit 1; fi
-          if grep -E "GMT:domain not allowed: " "$log" | grep -vE "GMT:domain not allowed: example\.org\.?$"; then echo "::error::the agent refused a lookup other than example.org"; exit 1; fi
+        env:
+          RUN_ID: ${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/quality/harden-runner-drops.mjs --run-jobs "$RUN_ID" --agent-log /home/agent/agent.log

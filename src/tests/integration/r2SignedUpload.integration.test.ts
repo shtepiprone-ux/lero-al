@@ -4,6 +4,7 @@
  * the purge and the CDN are real. It creates ONE photo under a synthetic owner's folder and removes it at the end; it purges only that photo's folder.
  *  - AC10 [SEC-R2LIVE-UPLOAD]: the REAL route `POST /api/listings/upload-url` answers; both versions are PUT to R2 with the signed headers; `verifyListingPhoto` accepts the photo; a PUT with
  *    another content type, another length or no cache policy is refused; a PUT to another key with the signature of this one is refused.
+ *  - [SEC-1245-PHOTO-ONCE]: an address stores one file once: a second file is refused with 412, and without the signed condition with 403, so a checked photo cannot be exchanged.
  *  - AC13 [SEC-R2LIVE-CACHE]: `full` and `thumb` answer `Cache-Control: public, max-age=3600, s-maxage=31536000` and `cf-cache-status: HIT` on a repeat, plainly, with `Origin: https://lero.al`
  *    and with `?v=1`; [SEC-R2LIVE-PURGE] after `deleteListingPhoto` (R2 delete, purge `purged`) the same six requests answer 404.
  * Run: SECURITY_TEST_TARGET=development SECURITY_TEST_PROJECT_REF=<ref> npm run test:security-integration -- r2SignedUpload
@@ -30,7 +31,7 @@ vi.mock('@/lib/auth/server', () => ({ getUser: async () => ({ id: acting.userId 
 
 import { NextRequest } from 'next/server'
 import { POST } from '@/app/api/listings/upload-url/route'
-import { CACHE_CONTROL, deleteObjects, keyFromPublicUrl } from '@/lib/media/r2'
+import { CACHE_CONTROL, deleteObjects, keyFromPublicUrl, readHead } from '@/lib/media/r2'
 import { deleteListingPhoto, locatePhoto, verifyListingPhoto } from '@/lib/media/listingPhoto'
 
 const live = NAMES.every((name) => Boolean(process.env[name]))
@@ -74,7 +75,7 @@ async function requestAddresses(body: Record<string, unknown>) {
 }
 
 const put = (address: string, headers: Record<string, string>, body: Uint8Array = WEBP) => fetch(address, { method: 'PUT', headers, body: new Blob([new Uint8Array(body)]) })
-const signedHeaders = { 'Content-Type': 'image/webp', 'Cache-Control': CACHE_CONTROL }
+const signedHeaders = { 'Content-Type': 'image/webp', 'Cache-Control': CACHE_CONTROL, 'If-None-Match': '*' }
 const wait = (ms: number) => new Promise((resolveWait) => setTimeout(resolveWait, ms))
 
 /** the six requests of AC13 for one photo: full and thumb, plainly, with an Origin, with a query */
@@ -102,13 +103,25 @@ describe.skipIf(!live)('a listing photo on R2 and the CDN (live)', () => {
     expect(await verifyListingPhoto(answer.body.publicUrl, run.RUN), 'another owner is refused').toBe(false)
   })
 
+  it('[SEC-1245-PHOTO-ONCE] the address of a stored photo takes no second file of the same length and type', async () => {
+    expect(addresses).not.toBeNull()
+    const { fullUrl, publicUrl } = addresses as NonNullable<typeof addresses>
+    const other = Buffer.from(WEBP)
+    other[other.length - 1] ^= 1
+    const { 'If-None-Match': _condition, ...withoutCondition } = signedHeaders
+    expect((await put(fullUrl, signedHeaders, other)).status, 'a second file').toBe(412)
+    expect((await put(fullUrl, withoutCondition, other)).status, 'the condition left out').toBe(403)
+    const key = keyFromPublicUrl(publicUrl) as string
+    expect(Buffer.from(await readHead(key, WEBP.length)).equals(WEBP), 'the first file is still there').toBe(true)
+  })
+
   it('[SEC-R2LIVE-UPLOAD] an upload that is not exactly what was signed is refused by R2', async () => {
     const answer = await requestAddresses({ type: 'image/webp', fullBytes: WEBP.length, thumbBytes: WEBP.length })
     expect(answer.status).toBe(200)
     const other = await requestAddresses({ type: 'image/webp', fullBytes: WEBP.length, thumbBytes: WEBP.length })
     expect((await put(answer.body.fullUrl, { ...signedHeaders, 'Content-Type': 'image/jpeg' })).status, 'another content type').toBe(403)
     expect((await put(answer.body.fullUrl, signedHeaders, Buffer.concat([WEBP, Buffer.from([0])]))).status, 'another length').toBe(403)
-    expect((await put(answer.body.fullUrl, { 'Content-Type': 'image/webp' })).status, 'no cache policy').toBe(403)
+    expect((await put(answer.body.fullUrl, { 'Content-Type': 'image/webp', 'If-None-Match': '*' })).status, 'no cache policy').toBe(403)
     expect((await put(answer.body.fullUrl, { ...signedHeaders, 'Cache-Control': 'no-store' })).status, 'another cache policy').toBe(403)
     const stolen = new URL(answer.body.fullUrl)
     stolen.pathname = new URL(other.body.fullUrl).pathname

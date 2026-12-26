@@ -177,7 +177,7 @@ export function applyPublicVisibility<Q extends { eq: any; in: any; gte: any; no
 // expiry condition hides it. Used by the admin audit panel and filter.
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function applyPublicEligibleButHidden<Q extends { eq: any; in: any; or: any; lt: any; is: any }>(
+export function applyPublicEligibleButHidden<Q extends { eq: any; in: any; or: any; lt: any; is: any; not: any }>(
   query: Q,
   opts?: { reason?: string },
 ): Q {
@@ -202,6 +202,9 @@ export function applyPublicEligibleButHidden<Q extends { eq: any; in: any; or: a
     const now = new Date().toISOString()
     q = q.or(`expires_at.lt.${now},expires_at.is.null`)
   }
+
+  // Task 1238: a synthetic test listing is left out here as in `applyPublicVisibility`, so the public and the hidden count cover the same listings
+  q = q.not('slug', 'like', SYNTHETIC_LISTING_SLUG_LIKE)
 
   return q as Q
 }

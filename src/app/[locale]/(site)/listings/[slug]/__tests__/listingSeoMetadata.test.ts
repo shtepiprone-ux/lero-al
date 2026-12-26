@@ -36,6 +36,7 @@ vi.mock('next-intl/server', async () => {
 import { generateMetadata } from '../page'
 import { localeAlternates } from '@/lib/seo/alternates'
 import { formatCount } from '@/lib/formatters'
+import { toOgImageUrl } from '../../../../siteMetadata'
 
 const DAY = 86_400_000
 const recently = new Date(Date.now() - 2 * DAY).toISOString()
@@ -182,20 +183,28 @@ describe('listing SEO metadata (Task 1036 AC2)', () => {
     expect((await meta('en', 'foto-bez-kopertine')).openGraph?.images?.[0].url).toBe(`${SITE}/en/listings/foto-bez-kopertine/og.jpg`)
   })
 
-  it('Task 1224 AC2: no cover, or a cover of another site, gives the saved image of the site, with no size', async () => {
+  it('Task 1233 AC4: no cover, or a cover of another site, gives the saved image of the site through the transform, with its size, type and the listing\'s title as alt', async () => {
     state.ogImage = SAVED_IMAGE
+    const transformed = toOgImageUrl(SAVED_IMAGE)
     for (const slug of ['apartament-1', 'foto-e-huaj']) {
       const m = await meta('en', slug)
-      expect(m.openGraph?.images, slug).toEqual([{ url: SAVED_IMAGE, alt: AUTHOR_TITLE }])
-      expect(m.twitter?.images, slug).toEqual([SAVED_IMAGE])
+      expect(m.openGraph?.images, slug).toEqual([{ url: transformed, width: 1200, height: 630, type: 'image/jpeg', alt: AUTHOR_TITLE }])
+      expect(m.twitter?.images, slug).toEqual([transformed])
     }
   })
 
-  it('Task 1224 AC2: no cover and no saved image gives og-default.png; a saved address that is not https gives it too', async () => {
+  it('Task 1233 AC4: no cover and a saved image of another host keeps the address as saved, with the alt text and no size', async () => {
+    state.ogImage = 'https://cdn.example.com/a.png'
+    const m = await meta('en', 'apartament-1')
+    expect(m.openGraph?.images).toEqual([{ url: 'https://cdn.example.com/a.png', alt: AUTHOR_TITLE }])
+    expect(m.twitter?.images).toEqual(['https://cdn.example.com/a.png'])
+  })
+
+  it('Task 1233 AC4: no cover and no saved image gives og-default.png as a 1200×630 PNG; a saved address that is not https gives it too', async () => {
     for (const saved of [null, '', 'http://x/a.png', '/a.png']) {
       state.ogImage = saved
       const m = await meta('en', 'apartament-1')
-      expect(m.openGraph?.images?.[0].url, JSON.stringify(saved)).toBe(`${SITE}/og-default.png`)
+      expect(m.openGraph?.images, JSON.stringify(saved)).toEqual([{ url: `${SITE}/og-default.png`, width: 1200, height: 630, type: 'image/png', alt: AUTHOR_TITLE }])
       expect(m.twitter?.images, JSON.stringify(saved)).toEqual([`${SITE}/og-default.png`])
     }
   })

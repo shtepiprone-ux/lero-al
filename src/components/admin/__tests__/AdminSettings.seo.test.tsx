@@ -5,7 +5,7 @@
  */
 import React from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { MantineProvider } from '@mantine/core'
 import { theme } from '@/design-system/mantine/theme'
@@ -35,6 +35,68 @@ const seoTabs = () => within(screen.getAllByRole('tablist')[1]).getAllByRole('ta
 beforeAll(() => setViewport(1280))
 beforeEach(() => mockSave.mockReset().mockResolvedValue({}))
 afterEach(cleanup)
+
+// Owner, 2026-12-23: the form saved a logo address the site does not show and said "Saved"; the field now says which addresses the site shows.
+describe('an image address the site does not show', () => {
+  const REFUSED = 'https://example.com/logo.png'
+  const BRAND = 'https://media.lero.al/general-media/logotype/logo.png'
+
+  it.each([
+    [t.tab_brand, t.field_logo_url],
+    [t.tab_brand, t.field_favicon_url],
+    [t.tab_seo, t.field_og_image],
+  ])('%s: the field "%s" names the error, and an accepted or empty address clears it', (tab, label) => {
+    renderSeo()
+    fireEvent.click(screen.getByRole('tab', { name: tab }))
+    const field = screen.getByLabelText(label)
+    for (const accepted of [BRAND, '']) {
+      fireEvent.change(field, { target: { value: REFUSED } })
+      expect(field).toHaveAccessibleDescription(t.error_image_url)
+      expect(field).toBeInvalid()
+      fireEvent.change(field, { target: { value: accepted } })
+      expect(field).not.toBeInvalid()
+      expect(screen.queryByText(t.error_image_url)).toBeNull()
+    }
+  })
+})
+
+// Owner, 2026-12-25: the timer that takes "Saved" off the button was not cancelled when the page was left, so it fired on a page that was gone.
+describe('"Saved" on the button', () => {
+  const RESET_MS = 3000
+  const press = async () => {
+    fireEvent.click(screen.getByRole('button', { name: t.save_btn }))
+    await act(async () => {})
+  }
+  afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
+
+  it('stays for three seconds', async () => {
+    vi.useFakeTimers()
+    renderSeo()
+    await press()
+    await act(() => vi.advanceTimersByTimeAsync(RESET_MS - 1))
+    expect(screen.getByRole('button', { name: t.saved_btn })).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(screen.getByRole('button', { name: t.save_btn })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['the page is left while it shows', false],
+    ['the answer comes after the page is left', true],
+  ])('no timer is left behind: %s', async (_case, late) => {
+    let answer: (result: object) => void = () => {}
+    mockSave.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    const started = vi.spyOn(globalThis, 'setTimeout')
+    const cleared = vi.spyOn(globalThis, 'clearTimeout')
+    renderSeo()
+    await press()
+    if (late) cleanup()
+    await act(async () => answer({}))
+    if (!late) cleanup()
+    const timers = started.mock.calls.flatMap(([, ms], call) => (ms === RESET_MS ? [started.mock.results[call].value] : []))
+    expect(timers).toHaveLength(late ? 0 : 1)
+    for (const timer of timers) expect(cleared).toHaveBeenCalledWith(timer)
+  })
+})
 
 describe('Task 989 — the SEO section has a tab per language', () => {
   it('shows four language tabs and only the title and description of the chosen one', () => {

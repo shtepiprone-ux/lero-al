@@ -1,4 +1,4 @@
-import imageCompression from 'browser-image-compression'
+import { compressPhoto, FULL_MAX_SIDE, FULL_MAX_SIZE_MB, type PhotoType } from '@/lib/uploads/compressPhoto'
 
 /**
  * The browser pipeline of a listing photo (Task 1038, owner request 2026-11-25: "optimisation entirely in the user's browser ... no compression inside Vercel Functions").
@@ -9,13 +9,13 @@ import imageCompression from 'browser-image-compression'
  * smaller than the limit keeps its size. HEIC is not accepted here (Task 1039).
  */
 
-export const FULL_MAX_SIDE = 1920
+export { FULL_MAX_SIDE }
 export const THUMB_MAX_SIDE = 640
 /** the same limit the route signs and the server checks (`MAX_PHOTO_BYTES` of `src/lib/media/listingPhoto.ts`, which a browser bundle cannot import) */
 export const MAX_PHOTO_BYTES = 819_200
 export const ACCEPTED_INPUT_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 
-export type PhotoType = 'image/webp' | 'image/jpeg'
+export type { PhotoType }
 
 export interface ProcessedPhoto {
   type: PhotoType
@@ -35,19 +35,10 @@ export class PhotoProcessingError extends Error {
   }
 }
 
-/**
- * The Worker's script is the package's own file served by this site (`public/vendor/`, a byte copy of `node_modules/browser-image-compression/dist/browser-image-compression.js`, held by `photoPipeline.test.ts`):
- * without `libURL` the library loads it from cdn.jsdelivr.net at run time. The Worker is made from a blob, where `importScripts` refuses a site-relative path ("The URL ... is invalid") and the library then
- * compresses on the main thread without a word, so the address is absolute, built from the page's own origin when a photo is processed (no host is written in the code; owner decision O1038-6).
- */
-const WORKER_SCRIPT_PATH = '/vendor/browser-image-compression-2.0.2.js'
-const commonOptions = () => ({ initialQuality: 0.85, useWebWorker: true, preserveExif: false, libURL: new URL(WORKER_SCRIPT_PATH, window.location.origin).href }) as const
-
 /** both versions in one type: one after the other, so a phone holds one decoded photo at a time */
 async function encode(file: File, type: PhotoType): Promise<{ full: Blob; thumb: Blob }> {
-  const common = commonOptions()
-  const full = await imageCompression(file, { ...common, maxWidthOrHeight: FULL_MAX_SIDE, maxSizeMB: 0.5, fileType: type })
-  const thumb = await imageCompression(file, { ...common, maxWidthOrHeight: THUMB_MAX_SIDE, fileType: type })
+  const full = await compressPhoto(file, type, FULL_MAX_SIDE, FULL_MAX_SIZE_MB)
+  const thumb = await compressPhoto(file, type, THUMB_MAX_SIDE)
   return { full, thumb }
 }
 

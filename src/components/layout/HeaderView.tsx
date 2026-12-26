@@ -64,6 +64,8 @@ export interface HeaderViewProps {
   mobileOpen: boolean
   onOpenMobile: () => void
   onCloseMobile: () => void
+  /** ChatHeaderButton (Task 1235) — container-owned (own hook), signed-in only; forwarded as-is to HeaderActions, where it stands before the bell. */
+  chatSlot?: ReactNode
   /** NotificationBell — container-owned (own hooks + dynamic ssr:false); forwarded as-is to HeaderActions. */
   notificationSlot?: ReactNode
   /** AuthSheet — container-owned (owns authOpen/authView state + the AUTH_SHEET_EVENT listener). */
@@ -87,6 +89,7 @@ export function HeaderView({
   mobileOpen,
   onOpenMobile,
   onCloseMobile,
+  chatSlot,
   notificationSlot,
   authSheetSlot,
   logoUrl,
@@ -97,23 +100,15 @@ export function HeaderView({
 
   return (
     <Box component="header" className="site-header" pos="sticky" top={0} w="100%" bg="white" style={{ zIndex: theme.other.zIndex.siteHeader }}>
-      {/* Task 590 (owner 2026-07-13) / D30, Task 879 (D81-7): flex-wrap below the `xs1` (390px)
-          theme breakpoint — the right cluster's natural width (LocaleSwitcher + Favorites +
-          notification bell + hamburger, all icon-only/compact controls) sits at an exact 0px-margin
-          fit alongside the logo at 320px in production (no active overflow, but no safety buffer
-          either); 390px+ already measures a comfortable fit, so the wrap is scoped narrowly to
-          <390 only rather than the standard `sm` (640px) breakpoint. Wrapping the logo alone onto
-          row 1 and the full control cluster onto row 2 below 390px gives real breathing room
-          instead of a knife-edge fit; ≥390px keeps the original single-row h-16 layout byte-for-byte
-          (measured 0px overflow margin at 390 itself, comfortable margin above it). */}
+      {/* Task 1235 (owner O1235-1): the bar is ONE row at every width, 320px included. The wrap below 390px (Task 590 / D30, Task 879) is removed: the chat icon joins the bell,
+          Favorites and the burger, and the language switcher leaves the bar below `xs2` (480px) for the drawer, so the logo and the icon cluster fit one row at 320px. */}
       <Flex
         className="container-wide"
-        wrap={{ base: 'wrap', xs1: 'nowrap' }}
+        wrap="nowrap"
         align="center"
         justify="space-between"
         gap="xs"
-        py={{ base: 'xs', xs1: 0 }}
-        h={{ base: 'auto', xs1: theme.other.boxSize.siteHeaderBar }}
+        h={theme.other.boxSize.siteHeaderBar}
       >
         {/* Logo — Task 989: the saved logo at the wordmark's height, else the wordmark */}
         <Anchor component={Link} href={`/${locale}`} underline="never" fz="xl" fw={700} lh={theme.other.lineHeight.siteWordmark}>
@@ -134,44 +129,24 @@ export function HeaderView({
           <NavLinks />
         </Group>
 
-        {/* Right side — <390px (owner 2026-07-13): once this cluster wraps to its own row, it
-            spans the full row width and distributes its controls edge-to-edge (`justify-between`)
-            instead of clustering left; ≥390px reverts to the original compact inline `gap-2` row
-            sharing the line with the logo (byte-identical to pre-Task-590 at that width). */}
-        <Flex
-          align="center"
-          gap="xs"
-          w={{ base: '100%', xs1: 'auto' }}
-          justify={{ base: 'space-between', xs1: 'flex-start' }}
-        >
-          {/* Language switcher — the ONE canonical adaptive LocaleSwitcher at all breakpoints
-              (Task 577): its MantineDropdownMenu is already adaptive (anchored menu ≥640,
-              full-width bottom sheet <640), so the previous separate mobile combobox was a
-              redundant parallel implementation — deleted. Compact `EN ⌄` trigger sits inline
-              next to the other compact header controls (documented icon/compact exemption,
-              clause 11 — unchanged from how the removed combobox trigger was exempted). */}
-          <LocaleSwitcher onSwitch={onSwitchLocale} />
+        {/* Right side — one compact row sharing the line with the logo at every width (Task 1235; the full-width edge-to-edge row of Task 590 went with the wrap). */}
+        <Flex align="center" gap="xs">
+          {/* Language switcher — the ONE canonical adaptive LocaleSwitcher (Task 577): its MantineDropdownMenu is already adaptive (anchored menu ≥640, full-width bottom sheet <640).
+              Task 1235: from `xs2` (480px) it stays in the bar; below it the same switcher is in the mobile drawer (`MobileNavDrawer`), so the chat icon fits the one-row bar at 320px. */}
+          <Box visibleFrom="xs2">
+            <LocaleSwitcher onSwitch={onSwitchLocale} />
+          </Box>
 
-          {/* Trailing cluster — Task 787 (owner mobile top-bar contract, 2026-09-04): notifications,
-              Favorites and the burger must sit GROUPED beside each other, Favorites nearest the
-              burger, below `md`. Below the bar's own 390px wrap point the right side is
-              `width:100%; justify-content:space-between` (Task 590, unchanged) so it can spread a
-              two-item row (locale switcher vs. everything else) full-width for breathing room; with
-              the individual controls as DIRECT right-side children that same space-between would
-              spread every control evenly (measured ~37px gaps at 375px, not the ~8px `gap` token),
-              scattering Favorites away from the burger. Wrapping notifications/Favorites/UserMenu/
-              burger/drawer in ONE inner group turns them into a single flex item, so the right
-              side's space-between spreads only [locale switcher] vs. [this cluster] and the
-              cluster's own `gap="xs"` (same token role as the right side, R7: no new token) keeps
-              its members tightly adjacent at every width. */}
+          {/* Trailing cluster — Task 787 (owner mobile top-bar contract, 2026-09-04): notifications, Favorites and the burger sit GROUPED beside each other, Favorites nearest the
+              burger, below `md`. Task 1235: the chat icon is the first of them, before the bell. */}
           <Group gap="xs" wrap="nowrap">
-            {/* Favorites + notification-bell slot + guest login/register — HeaderActions primitive
-                (Task 575). NotificationBell stays container-owned (own hooks, dynamic ssr:false)
-                and is passed as a slot — never hook-called inside the primitive. */}
+            {/* Chat icon + notification-bell slot + Favorites + guest login/register — HeaderActions primitive (Task 575). The chat icon and the bell stay container-owned
+                (own hooks) and are passed as slots — never hook-called inside the primitive. */}
             <HeaderActions
               isAuthenticated={isAuthenticated}
               favoritesHref={`/${locale}/favorites`}
               onOpenAuth={onOpenAuth}
+              chatSlot={chatSlot}
               notificationSlot={notificationSlot}
             />
 
@@ -212,6 +187,7 @@ export function HeaderView({
               onNavigate={onNavigate}
               onOpenAuth={onOpenAuth}
               onLogout={onLogout}
+              onSwitchLocale={onSwitchLocale}
             />
           </Group>
         </Flex>

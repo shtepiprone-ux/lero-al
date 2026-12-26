@@ -80,6 +80,7 @@ const TRANSLATES = /\b(?:getTranslations|getLocale|getMessages)\(/
 
 /** the key each page heading renders (`AdminPageHeader` title, or the heading of the client view it renders) */
 const HEADINGS: Record<string, string> = {
+  'src/app/[locale]/admin/arbitration/page.tsx': 'admin.pages.arbitration_title',
   'src/app/[locale]/admin/companies/page.tsx': 'admin.pages.companies_title',
   'src/app/[locale]/admin/currency/page.tsx': 'admin.currency.title',
   'src/app/[locale]/admin/email-templates/page.tsx': 'admin.pages.email_templates_title',

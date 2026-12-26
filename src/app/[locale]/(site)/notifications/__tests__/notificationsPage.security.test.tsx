@@ -35,6 +35,8 @@ const state = vi.hoisted(() => ({
   redirected: null as string | null,
   viewProps: null as Record<string, unknown> | null,
   markRead: vi.fn(),
+  /** runs while the LIST read is answered (Task 1237 AC7: what happens during the read) */
+  duringListRead: null as (() => void) | null,
 }))
 
 function makeClient() {
@@ -52,13 +54,16 @@ function makeClient() {
         const id = call.eq.find(([column]) => column === 'id')?.[1]
         return { data: state.rows.find(row => row.id === id) ?? null, error: null }
       }
-      q.then = (resolve: (value: unknown) => void) => resolve(
-        state.listError
-          ? { data: null, count: null, error: state.listError }
-          : state.readFails
-          ? { data: null, count: null, error: { message: 'down' } }
-          : { data: state.rows.slice(call.range?.[0] ?? 0, (call.range?.[1] ?? 0) + 1), count: state.rows.length, error: null },
-      )
+      q.then = (resolve: (value: unknown) => void) => {
+        state.duringListRead?.()
+        resolve(
+          state.listError
+            ? { data: null, count: null, error: state.listError }
+            : state.readFails
+            ? { data: null, count: null, error: { message: 'down' } }
+            : { data: state.rows.slice(call.range?.[0] ?? 0, (call.range?.[1] ?? 0) + 1), count: state.rows.length, error: null },
+        )
+      }
       return q
     },
   }
@@ -101,6 +106,7 @@ beforeEach(() => {
   state.adminUsed = false
   state.redirected = null
   state.viewProps = null
+  state.duringListRead = null
   state.markRead.mockReset()
 })
 
@@ -223,6 +229,33 @@ describe('the notifications page — what is read, and with which client', () =>
     expect(byId).toHaveLength(1)
     expect(byId[0]).toMatchObject({ table: 'notifications', select: COLUMNS, eq: [['id', OWN_ID]] })
     expect(state.viewProps).toMatchObject({ idGiven: true, selected: { id: OWN_ID } })
+  })
+})
+
+describe('the notifications page — the server\'s time goes to the view (Task 1237 AC7)', () => {
+  const SERVER_NOW = '2026-06-15T12:00:00.000Z'
+  let logged: ReturnType<typeof vi.spyOn>
+  beforeEach(() => { vi.setSystemTime(SERVER_NOW); logged = vi.spyOn(console, 'error').mockImplementation(() => {}) })
+  afterEach(() => { vi.useRealTimers(); logged.mockRestore() })
+
+  it('[AC7] a page with rows hands the view `now`', async () => {
+    await renderPage()
+    expect(state.viewProps).toMatchObject({ failed: false, notifications: [{ id: OWN_ID }], now: SERVER_NOW })
+  })
+
+  it.each([
+    ['a failed lookup of the account', () => { state.viewer = { ok: false, reason: 'lookup_failed' } }],
+    ['a failed list read', () => { state.readFails = true }],
+  ])('[AC7] the failed page (%s) hands the view `now` too', async (_label, arrange) => {
+    arrange()
+    await renderPage()
+    expect(state.viewProps).toMatchObject({ failed: true, now: SERVER_NOW })
+  })
+
+  it('[AC7] `now` is read after the rows, so a row stored while they are read is not later than it', async () => {
+    state.duringListRead = () => vi.setSystemTime('2026-06-15T12:00:05.000Z')
+    await renderPage()
+    expect(state.viewProps).toMatchObject({ now: '2026-06-15T12:00:05.000Z' })
   })
 })
 

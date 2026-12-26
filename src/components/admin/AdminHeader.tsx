@@ -2,7 +2,8 @@
 
 import { usePathname } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { Burger, Group, Text } from '@mantine/core'
+import { Box, Burger, Group, Text, useMantineTheme } from '@mantine/core'
+import { AppImage } from '@/design-system/media/AppImage'
 import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
 import { adminRouteOf } from '@/lib/auth/adminPages'
 
@@ -10,9 +11,12 @@ interface Props {
   opened: boolean
   onOpen: () => void
   siteName?: string
+  /** the saved logo of the settings, already accepted by `isBrandImageUrl` in the admin layout; without it the site name (owner, 2026-12-23) */
+  logoUrl?: string | null
 }
 
-export function AdminHeader({ opened, onOpen, siteName = 'Lero.al' }: Props) {
+export function AdminHeader({ opened, onOpen, siteName = 'Lero.al', logoUrl }: Props) {
+  const theme = useMantineTheme()
   const t = useTranslations('admin.sidebar')
   const tm = useTranslations('admin.mobile_header')
   const pathname = usePathname()
@@ -25,6 +29,7 @@ export function AdminHeader({ opened, onOpen, siteName = 'Lero.al' }: Props) {
     '/admin/locations':   t('item_locations'),
     '/admin/companies':   t('item_companies'),
     '/admin/reports':     t('item_reports'),
+    '/admin/arbitration': t('item_arbitration'),
     '/admin/legal':       t('item_legal'),
     '/admin/settings':    t('item_settings'),
     '/admin/pages-admin':       t('item_pages'),
@@ -51,8 +56,16 @@ export function AdminHeader({ opened, onOpen, siteName = 'Lero.al' }: Props) {
           aria-label={tm('aria_open')}
         />
         <Group gap="tight" hiddenFrom="lg" wrap="nowrap">
-          <Text fw={700} size="sm" c="brand">{brand}</Text>
-          <Text fw={700} size="sm">{tld}</Text>
+          {logoUrl ? (
+            <Box component="span" display="block" h={theme.other.boxSize.siteLogo}>
+              <AppImage src={logoUrl} alt={siteName} variant="brand-logo" priority />
+            </Box>
+          ) : (
+            <>
+              <Text fw={700} size="sm" c="brand">{brand}</Text>
+              <Text fw={700} size="sm">{tld}</Text>
+            </>
+          )}
           <MantineBadge variant="tone" tone="brand" size="xs">{t('admin_badge')}</MantineBadge>
         </Group>
       </Group>

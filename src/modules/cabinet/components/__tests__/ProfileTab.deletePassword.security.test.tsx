@@ -39,7 +39,7 @@ vi.mock('@/modules/currency/hooks/useCurrencies', () => ({ useCurrencies: () => 
 vi.mock('@/components/shared/PhoneField', () => ({ PhoneField: () => null }))
 vi.mock('@/components/shared/LocationCombobox', () => ({ LocationCombobox: () => null }))
 vi.mock('@/components/shared/Combobox', () => ({ Combobox: () => null }))
-vi.mock('@/components/admin/AdminUserAvatar', () => ({ AdminUserAvatar: () => null }))
+vi.mock('@/components/admin/AdminUserAvatarField', () => ({ AdminUserAvatarField: () => null }))
 vi.mock('@/modules/cabinet/components/CabinetPasswordSection', () => ({ CabinetPasswordSection: () => null }))
 
 import { ProfileTab } from '../ProfileTab'

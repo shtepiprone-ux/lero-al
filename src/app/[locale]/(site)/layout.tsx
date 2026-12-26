@@ -24,7 +24,7 @@ async function readSettings(keys: string[]): Promise<Record<string, string>> {
   }
 }
 
-/** a saved brand image, only when it is an image of the account's own Cloudinary (Task 989, `SEC-989-BRAND-URL-DENY`) */
+/** a saved brand image, only when `isBrandImageUrl` accepts it (Task 989, `SEC-989-BRAND-URL-DENY`) */
 function brandImage(value: string | undefined): string | null {
   return isBrandImageUrl(value) ? (value as string) : null
 }
@@ -41,18 +41,19 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   // It never throws — on any error it returns { user: null } so the layout
   // always renders and AuthProvider simply starts with no authenticated user.
   const [{ user: initialUser }, settings] = await Promise.all([resolveSession(), readSettings(['logo_url', 'site_name'])])
+  const logoUrl = brandImage(settings.logo_url)
 
   return (
     <AuthProvider initialUser={initialUser}>
       <>
-        <Header logoUrl={brandImage(settings.logo_url)} siteName={settings.site_name ?? 'Lero.al'} />
+        <Header logoUrl={logoUrl} siteName={settings.site_name ?? 'Lero.al'} />
         {/* Task 787 — the fixed mobile bottom bar is deleted (burger-menu-only mobile nav), so
             <main> no longer reserves 56px of bottom clearance for it (was --homepage-runtime-space-14,
             Task 770). */}
         <Box component="main" mih={`calc(100vh - ${theme.other!.boxSize!.mainViewportOffset})`}>
           {children}
         </Box>
-        <Footer />
+        <Footer logoUrl={logoUrl} />
         <WebVitalsReporter />
         <PerformanceStoreInit />
         <PerfDevOverlay />

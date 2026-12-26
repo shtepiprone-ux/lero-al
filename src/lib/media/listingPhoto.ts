@@ -2,6 +2,7 @@ import { checkIsReferenced, deleteAsset } from '@/lib/cloudinaryDelete'
 import { publicIdFromUrl } from '@/lib/cloudinaryUpload'
 import { declaredTypeMatchesBytes } from '@/lib/uploads/imageSniff'
 import { MEDIA_HOST, parseR2ListingPhotoUrl } from '@/lib/uploads/imageUrl'
+import { hasLocation } from '@/lib/uploads/photoLocation'
 import { purgePhotoFolders, type PurgeResult } from './cdnPurge'
 import { deleteObjects, headObject, keyFromPublicUrl, readHead } from './r2'
 
@@ -13,8 +14,6 @@ import { deleteObjects, headObject, keyFromPublicUrl, readHead } from './r2'
 
 /** the most bytes one object of a photo may have: the browser pipeline refuses more, the route signs no more, and the server checks it again before it attaches the photo */
 export const MAX_PHOTO_BYTES = 819_200
-/** how much of an object is read to see what it really is */
-const SNIFF_BYTES = 16
 
 const TYPE_OF: Record<'webp' | 'jpg', 'image/webp' | 'image/jpeg'> = { webp: 'image/webp', jpg: 'image/jpeg' }
 
@@ -40,8 +39,8 @@ export function locatePhoto(url: unknown): PhotoLocation | null {
 
 /**
  * Reads both objects of a photo back before it is attached to a listing: the photo is in the folder of `ownerId`, both objects exist, each is at most `MAX_PHOTO_BYTES`, each is stored
- * with the content type of its extension, and the first bytes of each are that image (File_Upload: the type a sender declares is not trusted). An object that cannot be read, because R2
- * does not answer, refuses the photo.
+ * with the content type of its extension, the first bytes of each are that image (File_Upload: the type a sender declares is not trusted), and neither says where it was taken (`hasLocation`,
+ * Task 1245). An object that cannot be read, because R2 does not answer or its header cannot be read, refuses the photo; the pixels are not decoded, so damage further on is not seen.
  */
 export async function verifyListingPhoto(url: unknown, ownerId: string): Promise<boolean> {
   const photo = locatePhoto(url)
@@ -52,7 +51,8 @@ export async function verifyListingPhoto(url: unknown, ownerId: string): Promise
       const head = await headObject(key)
       if (!head || head.contentLength < 1 || head.contentLength > MAX_PHOTO_BYTES) return false
       if ((head.contentType ?? '').split(';')[0].trim().toLowerCase() !== type) return false
-      return declaredTypeMatchesBytes(type, await readHead(key, SNIFF_BYTES))
+      const bytes = await readHead(key, MAX_PHOTO_BYTES)
+      return declaredTypeMatchesBytes(type, bytes) && !(await hasLocation(bytes))
     }))
     return checks.every(Boolean)
   } catch (err) {

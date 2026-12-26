@@ -3,9 +3,13 @@
  * `notification-chrome.css:31`) each column scrolls on its own inside the bounded height that Mantine's responsive `mah` gives it. `overflow-y` has
  * no Mantine style prop, and it has to start at the same gate, so it is the one declaration here; every other value comes from the Mantine
  * props in the component. Below the gate a pane takes the page's own height and the page scrolls.
+ *
+ * `overscroll-behavior` (Task 1245 R1-13): a column passes no wheel or swipe on to the page. Otherwise a run of wheel events that reaches a column's end moves to
+ * the page and stays there while the mouse rests, so the column no longer answers, and with the page at its own end nothing moves at all.
  */
 @media (min-width: 40em) {
   .scroll {
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
 }

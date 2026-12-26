@@ -1,5 +1,5 @@
 import type { useTranslations } from 'next-intl'
-import { formatDistanceToNow } from 'date-fns'
+import { formatDistance } from 'date-fns'
 import { enUS, it, uk, sq } from 'date-fns/locale'
 import type { Locale as DfLocale } from 'date-fns'
 import { formatCount } from '@/lib/formatters'
@@ -14,9 +14,16 @@ type ListingT = ReturnType<typeof useTranslations<'listing'>>
 
 const DF_LOCALE_MAP: Record<string, DfLocale> = { sq, en: enUS, uk, it }
 
-/** "3 hours ago" in the reader's language */
-export function notificationAge(createdAt: string, locale: string): string {
-  return formatDistanceToNow(new Date(createdAt), { addSuffix: true, locale: DF_LOCALE_MAP[locale] ?? enUS })
+/**
+ * "3 hours ago" in the reader's language. Counted from `now` when it is given: a text that the server renders and the browser hydrates must be counted from one time
+ * (Task 1237 R1-4). Without it, from the reader's clock. An entry stored after the time counted from (read before it was written, or a clock ahead) counts as that time,
+ * so no text names a future one (Task 1238, O1237-5).
+ */
+export function notificationAge(createdAt: string, locale: string, now?: string): string {
+  const options = { addSuffix: true, locale: DF_LOCALE_MAP[locale] ?? enUS }
+  const from = now ? new Date(now) : new Date()
+  const created = new Date(createdAt)
+  return formatDistance(created > from ? from : created, from, options)
 }
 
 /**
@@ -42,12 +49,19 @@ function resolveTitleParams(templateId: string, params: Record<string, unknown>)
   switch (templateId) {
     case 'saved_search_match':
       return { searchName: typeof params.searchName === 'string' ? params.searchName : '' }
+    case 'company_added_active':
+    case 'company_added_pending':
+      return { companyName: typeof params.companyName === 'string' ? params.companyName : '' }
     case 'price_change':
     case 'listing_inquiry':
     case 'listing_inquiry_email_failed':
     case 'listing_report_filed':
     case 'listing_report_resolved_owner':
-    case 'listing_report_dismissed_owner': {
+    case 'listing_report_dismissed_owner':
+    case 'chat_message':
+    case 'chat_arbitration_started':
+    case 'chat_arbitration_in_review':
+    case 'chat_arbitration_done': {
       const listingName = typeof params.listingName === 'string' && params.listingName
         ? params.listingName
         : typeof params.listingId === 'string' ? params.listingId : ''

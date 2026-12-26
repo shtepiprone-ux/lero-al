@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Box, Group, Stack, Text } from '@mantine/core'
+import { Box, Flex, Group, Stack, Text } from '@mantine/core'
 
 export interface MantineStoryShellProps {
   children: ReactNode
@@ -118,5 +118,17 @@ export function MantineStorySection({ label, labelId, children }: { label: strin
       </Text>
       <Group gap="xs">{children}</Group>
     </Stack>
+  )
+}
+
+/**
+ * Task 1235 — a column with a height of its own, for a Story of a component that takes the height its page gives (`MantineListDetailPattern` `fill`). A canonical Story never writes
+ * that height itself (`check:ui-contract`): a minimum below 640px, where the page scrolls, and a height from 640px, where the panes scroll.
+ */
+export function MantineStoryFillColumn({ children }: { children: ReactNode }) {
+  return (
+    <Flex direction="column" mih="70dvh" h={{ sm: '70dvh' }}>
+      {children}
+    </Flex>
   )
 }

@@ -75,10 +75,10 @@
     },
     {
       "id": "admin-reports-status-dialog",
-      "site": "src/components/admin/ReportDetailDialogView.tsx:94",
+      "site": "src/components/admin/ReportDetailDialogView.tsx:96",
       "namespace": "admin.reports",
       "keys": ["status_pending", "status_reviewed", "status_resolved", "status_dismissed"],
-      "note": "ReportStatus — status override select items and the dialog badge (:195) (Task 858)."
+      "note": "ReportStatus — status override select items and the dialog badge (:198) (Task 858)."
     },
     {
       "id": "admin-reports-filter",
@@ -116,22 +116,15 @@
       "note": "TicketStatus (4) — audit §2 sites #20, 21, 24, 25, 27; #25's falsy branch uses static filter_all_status (deliberately excluded)."
     },
     {
-      "id": "admin-user-profile-profile-types",
-      "site": "src/components/admin/AdminUserCreate.tsx:113",
-      "namespace": "admin.user_profile.profile_types",
-      "keys": ["admin", "moderator", "private", "agent", "developer"],
-      "note": "PROFILE_TYPES (5) — audit §2 site #28."
-    },
-    {
       "id": "admin-user-profile-validation-phone",
-      "site": "src/components/admin/AdminUserCreate.tsx:153",
+      "site": "src/components/admin/AdminUserProfile.tsx:262",
       "namespace": "admin.user_profile.validation",
       "keys": ["error_phone_invalid", "error_phone_no_country_code", "error_phone_digits_only"],
       "note": "PhoneErrorKey (3 reachable) — audit §2 sites #29-34. 'error_phone_country_mismatch' is deliberately EXCLUDED — dead union member, never reaches t() (audit §1a)."
     },
     {
       "id": "admin-user-profile-statuses",
-      "site": "src/components/admin/AdminUserProfileView.tsx:868",
+      "site": "src/components/admin/AdminUserProfileView.tsx:892",
       "namespace": "admin.user_profile.statuses",
       "keys": ["active", "blocked", "inactive"],
       "note": "UserStatus (3) — audit §2 sites #35, 36."
@@ -159,14 +152,14 @@
     },
     {
       "id": "cabinet-filter-visibility",
-      "site": "src/modules/cabinet/components/ListingsTab.tsx:174",
+      "site": "src/modules/cabinet/components/ListingsTab.tsx:176",
       "namespace": "cabinet",
       "keys": ["filter_ALL", "filter_VISIBLE", "filter_HIDDEN", "filter_ARCHIVED", "filter_CLOSED"],
       "note": "VALID_VISIBILITY_GROUPS (5) — audit §2 site #43. 'cabinet.filter_PREMIUM' exists in messages but is out-of-family (audit §7.1 row 18 — used via a separate static t('filter_PREMIUM') call, not this dynamic enum)."
     },
     {
       "id": "cabinet-no-listings",
-      "site": "src/modules/cabinet/components/ListingsTab.tsx:240",
+      "site": "src/modules/cabinet/components/ListingsTab.tsx:242",
       "namespace": "cabinet",
       "keys": ["no_listings_VISIBLE", "no_listings_HIDDEN", "no_listings_ARCHIVED", "no_listings_CLOSED", "no_listings_PREMIUM"],
       "note": "audit §2 site #56."
@@ -236,10 +229,38 @@
     },
     {
       "id": "notification-templates",
-      "site": "src/modules/notifications/lib/notificationText.ts:152",
+      "site": "src/modules/notifications/lib/notificationText.ts:166",
       "namespace": "notifications",
-      "keys": ["support_created_title", "support_created_body", "support_resolved_title", "support_resolved_body", "support_closed_title", "support_closed_body", "saved_search_match_title", "saved_search_match_body", "price_change_title", "price_change_body", "report_resolved_title", "report_resolved_body", "report_dismissed_title", "report_dismissed_body"],
-      "note": "Task 319 (Epic II Phase 2) — notification.template_id values (7 canonical IDs from createNotification producers #1-#5) resolved dynamically via t(`${template_id}_title`) / t(`${template_id}_body`) at render time in NotificationItem.tsx. 'saved_search_match_title' gained a {searchName} param (was static); 'saved_search_match_body' unchanged ({count})."
+      "keys": ["support_created_title", "support_created_body", "support_resolved_title", "support_resolved_body", "support_closed_title", "support_closed_body", "saved_search_match_title", "saved_search_match_body", "price_change_title", "price_change_body", "report_resolved_title", "report_resolved_body", "report_dismissed_title", "report_dismissed_body", "company_added_active_title", "company_added_active_body", "company_added_pending_title", "company_added_pending_body", "chat_message_title", "chat_message_body", "chat_arbitration_started_title", "chat_arbitration_started_body", "chat_arbitration_in_review_title", "chat_arbitration_in_review_body", "chat_arbitration_done_title", "chat_arbitration_done_body"],
+      "note": "Task 319 (Epic II Phase 2) — notification.template_id values (7 canonical IDs from createNotification producers #1-#5) resolved dynamically via t(`${template_id}_title`) / t(`${template_id}_body`) at render time in NotificationItem.tsx. 'saved_search_match_title' gained a {searchName} param (was static); 'saved_search_match_body' unchanged ({count}). chat_arbitration_* are Task 1238's (notifyArbitration)."
+    },
+    {
+      "id": "chat-arbitration-status",
+      "site": "src/modules/chats/components/ChatThreadView.tsx:468",
+      "namespace": "chats",
+      "keys": ["arbitration_status_open", "arbitration_status_in_review", "arbitration_status_done"],
+      "note": "ArbitrationStatusValue (3), Task 1238: the pinned line of a chat, and the same labels in AdminArbitrationView.tsx and ArbitrationDetailDialogView.tsx."
+    },
+    {
+      "id": "chat-arbitration-error",
+      "site": "src/modules/chats/components/StartArbitrationDialogView.tsx:43",
+      "namespace": "chats",
+      "keys": ["arbitration_error_already_open", "arbitration_error_rate_limited", "arbitration_error_not_found", "arbitration_error_forbidden", "arbitration_error_validation", "arbitration_error_save_failed"],
+      "note": "ArbitrationError (6), Task 1238."
+    },
+    {
+      "id": "admin-arbitration-filter-and-side",
+      "site": "src/components/admin/AdminArbitrationView.tsx:88",
+      "namespace": "admin.arbitration",
+      "keys": ["filter_open", "filter_in_review", "filter_done", "visitor", "owner"],
+      "note": "ARBITRATION_FILTERS (3) and ChatSide (2, ArbitrationDetailDialogView.tsx), Task 1238."
+    },
+    {
+      "id": "admin-arbitration-error",
+      "site": "src/components/admin/ArbitrationDetailDialogView.tsx:164",
+      "namespace": "admin.arbitration",
+      "keys": ["error_own_chat", "error_moved", "error_validation", "error_failed"],
+      "note": "ArbitrationStepError (4), Task 1238."
     }
   ]
 }

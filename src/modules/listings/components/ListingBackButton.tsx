@@ -2,9 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft } from 'lucide-react'
-import { Button } from '@mantine/core'
-import { theme } from '@/design-system/mantine/theme'
+import { MantineBackButton } from '@/design-system/mantine/patterns/MantineBackButton'
 import { readSavedPosition } from '@/modules/listings/lib/savedListingsPosition'
 
 interface Props {
@@ -25,14 +23,5 @@ export function ListingBackButton({ locale, label }: Props) {
     router.push(returnUrl ?? `/${locale}/listings`)
   }
 
-  return (
-    <Button
-      variant="transparent"
-      size="xs"
-      onClick={handleBack}
-      leftSection={<ArrowLeft size={theme.other!.iconSize!.badge} />}
-    >
-      {label}
-    </Button>
-  )
+  return <MantineBackButton label={label} onClick={handleBack} />
 }

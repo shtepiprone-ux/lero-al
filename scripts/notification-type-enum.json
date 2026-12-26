@@ -9,6 +9,7 @@
     "agent_verified",
     "marketing",
     "report_outcome",
-    "price_change"
+    "price_change",
+    "company_status"
   ]
 }

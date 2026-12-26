@@ -6,7 +6,7 @@ import { FIXTURE_FOOTER_ROWS, FIXTURE_FOOTER_SHARED } from '@/stories/fixtures/a
 
 // Task 989 — the `/admin/footer` editor on Mantine, the one place for everything the footer shows (O989-3). Above the language tabs the shared block: the phone,
 // the support and sales e-mails, each with its show switch on the label row, the footer-text switch and the social list for all languages (each link with its
-// switch). Below, one tab per language: brand title, footer text, copyright, section titles, navigation and information links (an unknown internal link shows its
+// switch). Below, one tab per language: footer text, copyright, section titles, navigation and information links (an unknown internal link shows its
 // error under the address). The save buttons call the real actions, which a Story cannot reach. Fixtures are labelled data; viewport and locale come from the toolbar.
 const meta: Meta<typeof AdminFooterManager> = {
   title: 'Patterns/Mantine/AdminFooterManager',

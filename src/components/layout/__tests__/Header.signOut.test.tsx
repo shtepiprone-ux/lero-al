@@ -50,6 +50,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/modules/notifications/components/NotificationBell', () => ({
   NotificationBell: ({ userId }: { userId?: string | null }) => { bellUserIds.push(userId); return null },
 }))
+// Task 1235: the chat icon owns a Realtime hook and the browser client; like the bell it is a double here
+vi.mock('@/modules/chats/components/ChatHeaderButton', () => ({ ChatHeaderButton: () => null }))
 vi.mock('@/modules/auth/components/AuthSheet', () => ({
   AuthSheet: () => null,
 }))

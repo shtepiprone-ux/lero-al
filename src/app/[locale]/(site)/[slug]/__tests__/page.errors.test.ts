@@ -12,6 +12,7 @@
  *   - `generateMetadata`'s own, independent `pages` query (R2): the identical two-arm distinction,
  *     with its own log prefix, returning `{}` in both cases (its return value never changes).
  */
+import type { ResolvingMetadata } from 'next'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 type QueryResult = { data: Record<string, unknown> | null; error: { code?: string; message: string } | null }
@@ -58,6 +59,8 @@ vi.mock('@/lib/supabase/server', () => ({
 const { default: CmsSlugPage, generateMetadata } = await import('../page')
 
 const params = Promise.resolve({ locale: 'en', slug: 'test-cms-page' })
+// Task 1233 AC5: `generateMetadata` takes the layout's resolved metadata as its second argument (the parent)
+const parent = Promise.resolve({ openGraph: { type: 'website', siteName: 'Lero.al' } }) as unknown as ResolvingMetadata
 
 beforeEach(() => {
   state.pageResult = { data: null, error: null }
@@ -103,7 +106,7 @@ describe('generateMetadata — pages query error surfacing (R2)', () => {
     state.metaResult = { data: null, error }
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    const result = await generateMetadata({ params })
+    const result = await generateMetadata({ params }, parent)
 
     expect(result).toEqual({})
     expect(errorSpy).toHaveBeenCalledTimes(1)
@@ -118,7 +121,7 @@ describe('generateMetadata — pages query error surfacing (R2)', () => {
     state.metaResult = { data: null, error: null }
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    const result = await generateMetadata({ params })
+    const result = await generateMetadata({ params }, parent)
 
     expect(result).toEqual({})
     expect(errorSpy).not.toHaveBeenCalled()

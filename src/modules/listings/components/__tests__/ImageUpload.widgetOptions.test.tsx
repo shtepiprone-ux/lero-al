@@ -111,7 +111,7 @@ describe('ImageUpload with the real upload queue and no Cloudinary variable (Tas
     expect(Object.keys(JSON.parse(calls()[0][1].body as string) as object).sort()).toEqual(['fullBytes', 'thumbBytes', 'type'])
   })
 
-  it('[AC5] the browser never signs: both versions are PUT to the addresses the route gave, carrying only the type and the cache policy that were signed, and no credential', async () => {
+  it('[AC5] the browser never signs: both versions are PUT to the addresses the route gave, carrying only the type, the cache policy and the condition that were signed, and no credential', async () => {
     mount()
     choose(photoFile())
     await waitFor(() => expect(net.puts).toHaveLength(2))
@@ -119,7 +119,7 @@ describe('ImageUpload with the real upload queue and no Cloudinary variable (Tas
     expect(byUrl(ADDRESSES.fullUrl)).toMatchObject({ method: 'PUT', size: 300 })
     expect(byUrl(ADDRESSES.thumbUrl)).toMatchObject({ method: 'PUT', size: 40 })
     for (const put of net.puts) {
-      expect(Object.keys(put.headers).sort()).toEqual(['Cache-Control', 'Content-Type'])
+      expect(Object.keys(put.headers).sort()).toEqual(['Cache-Control', 'Content-Type', 'If-None-Match'])
       expect(put.headers['Content-Type']).toBe('image/webp')
       expect(put.headers['Cache-Control']).toBe('public, max-age=3600, s-maxage=31536000')
     }

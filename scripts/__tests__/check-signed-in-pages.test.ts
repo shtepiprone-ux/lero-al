@@ -113,10 +113,10 @@ function setup(options: Setup = {}) {
 // ── AC3 ──────────────────────────────────────────────────────────────────────
 
 describe('AC3 — the route table covers every signed-in page, for every role', () => {
-  it('the real table matches the pages of the repository: 27 pages (22 admin, 2 cabinet, favorites, listings/create, listings/[slug]/edit)', () => {
+  it('the real table matches the pages of the repository: 28 pages (23 admin, 2 cabinet, favorites, listings/create, listings/[slug]/edit)', () => {
     const pages = listPages(REPO)
-    expect(pages).toHaveLength(27)
-    expect(pages.filter(page => page.startsWith('src/app/[locale]/admin/'))).toHaveLength(22)
+    expect(pages).toHaveLength(28)
+    expect(pages.filter(page => page.startsWith('src/app/[locale]/admin/'))).toHaveLength(23)
     expect(checkRouteTable(ROUTES, pages)).toEqual([])
     expect((ROUTES as Row[]).filter(row => row.path.includes('{')).map(row => row.path).sort()).toEqual([
       '/sq/admin/listings/{listingId}/preview', '/sq/admin/users/{userId}', '/sq/listings/{listingSlug}/edit',
@@ -272,10 +272,10 @@ describe('AC2 — each defect the walk exists for fails the row', () => {
     expect(result.ok).toBe(true)
     expect(WIDTHS).toEqual([1280, 390])
     expect(result.rows).toHaveLength((ROUTES as Row[]).length * 4 * 2)
-    expect(result.rows).toHaveLength(216)
+    expect(result.rows).toHaveLength(224)
     const perRole = (ROUTES as Row[]).length * 2
     for (const role of ROLES) expect(env.logs.join('\n')).toContain(`${role}: ${perRole} rows, ${perRole} passed`)
-    expect(env.logs).toContain('signed-in pages: 216 rows passed')
+    expect(env.logs).toContain('signed-in pages: 224 rows passed')
     // every page is opened at both widths, 1280 first, then 390
     expect(env.calls.visited.filter(visit => visit.startsWith('admin /sq/admin/reports '))).toEqual(['admin /sq/admin/reports @1280', 'admin /sq/admin/reports @390'])
     expect(env.calls.makeUser).toEqual(['walk_admin:admin', 'walk_moderator:moderator', 'walk_agent:agent', 'walk_user:user'])

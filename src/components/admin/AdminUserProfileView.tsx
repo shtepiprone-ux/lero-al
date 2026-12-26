@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import { ActionIcon, Alert, Anchor, Box, Button, Checkbox, Flex, Grid, Group, Paper, Stack, Text, TextInput, Title, useMantineTheme } from '@mantine/core'
 import { displayWebsite, safeExternalUrl } from '@/lib/security/safeUrl'
 import {
-  ChevronLeft, History, MapPin, Pencil, RotateCcw, Save, ShieldCheck, ShieldOff, Trash2, UserPlus, X,
+  History, MapPin, Pencil, RotateCcw, Save, ShieldCheck, ShieldOff, Trash2, UserPlus, X,
 } from 'lucide-react'
 import { MantineFormSection, MantineSelect } from '@/design-system/mantine/patterns'
 import { RangeDatePicker } from '@/design-system/mantine/patterns/RangeDatePicker'
@@ -14,7 +14,8 @@ import type { PhoneFieldValue } from '@/components/shared/PhoneField'
 import { LocationCombobox } from '@/components/shared/LocationCombobox'
 import { formatDate, formatDateTime } from '@/lib/formatters'
 import type { ProfileType } from '@/modules/admin/actions'
-import type { User, UserChangeLog, UserStatusHistory, HistoryClearSource } from '@/types/database'
+import type { Company, User, UserChangeLog, UserStatusHistory, HistoryClearSource } from '@/types/database'
+import { MantineBackButton } from '@/design-system/mantine/patterns/MantineBackButton'
 import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
 import { MantineCopyIdButton } from '@/design-system/mantine/patterns/MantineCopyIdButton'
 import { MantineDetailList } from '@/design-system/mantine/patterns/MantineDetailList'
@@ -42,6 +43,8 @@ export interface AdminUserProfileFormValues {
   whatsapp?: string
   locationId: number
   companyName?: string
+  /** Task 994: the company of an agent, picked from the list (`users.company_id`); a developer keeps the free-text `companyName` */
+  companyId?: string | null
   companyLogoUrl?: string
   website?: string
   position?: string
@@ -72,6 +75,8 @@ export interface AdminUserProfileViewProps {
   emailConfirmedAt?: string | null
   cities: CityOption[]
   regions: RegionOption[]
+  /** Task 994: the listed companies an agent's company is picked from (`getCompanies()`); empty while loading */
+  companies?: Pick<Company, 'id' | 'name'>[]
   changeLog: UserChangeLog[]
   statusHistory: UserStatusHistory[]
   isAdmin: boolean
@@ -254,6 +259,7 @@ export function AdminUserProfileView({
   emailConfirmedAt,
   cities,
   regions,
+  companies = [],
   changeLog,
   statusHistory,
   isAdmin,
@@ -499,9 +505,7 @@ export function AdminUserProfileView({
   return (
     <Stack data-testid="admin-user-profile" gap="md">
       <Group>
-        <Button variant="subtle" color="gray" leftSection={<ChevronLeft size={iconSize} />} onClick={onBack}>
-          {t('actions.back_to_users')}
-        </Button>
+        <MantineBackButton label={t('actions.back_to_users')} onClick={onBack} />
       </Group>
 
       {saveError && (
@@ -572,7 +576,8 @@ export function AdminUserProfileView({
                     {user.location_request.region ? `, ${user.location_request.region}` : ''}
                   </Text>
                   <Group gap="sm" align="center" wrap="wrap">
-                    <Box flex={1} miw={0} opacity={locationRequestLoading ? 0.5 : 1} inert={locationRequestLoading}>
+                    {/* below 640px beside the button the field was a few letters wide (Task 1245 R1-10): it takes the line, the button the next one */}
+                    <Box flex={{ base: '1 0 100%', sm: '1 1 0%' }} miw={0} opacity={locationRequestLoading ? 0.5 : 1} inert={locationRequestLoading}>
                       <LocationCombobox
                         locations={cities}
                         value=""
@@ -731,19 +736,38 @@ export function AdminUserProfileView({
             {(isBusiness || (mode === 'view' && user && ['agent', 'developer'].includes(profileTypeFromUser(user)))) && (
               <MantineFormSection id="section-business" title={t('sections.company')}>
                 <Stack gap="md">
-                  <FieldRow label={t('fields.company_name')} htmlFor="admin-user-company-name" editing={editing}>
-                    {editing ? (
-                      <TextInput
-                        id="admin-user-company-name"
-                        value={values.companyName ?? ''}
-                        onChange={e => onFieldChange('companyName', e.target.value)}
-                        placeholder={t('placeholders.company_name')}
-                        error={errors.companyName}
-                      />
-                    ) : (
-                      <ViewValue>{user?.company_name}</ViewValue>
-                    )}
-                  </FieldRow>
+                  {/* Task 994: an agent's company is one of the list, and optional; a developer keeps the free-text name */}
+                  {(editing ? values.profileType === 'agent' : user?.role === 'agent') ? (
+                    <FieldRow label={t('fields.company_name').replace(' *', '')} htmlFor="admin-user-company" editing={editing}>
+                      {editing ? (
+                        <MantineSelect
+                          id="admin-user-company"
+                          data={companies.map(c => ({ value: c.id, label: c.name }))}
+                          value={values.companyId ?? null}
+                          onChange={next => onFieldChange('companyId', next)}
+                          placeholder={t('placeholders.company_name')}
+                          searchable
+                          clearable
+                        />
+                      ) : (
+                        <ViewValue>{companies.find(c => c.id === user?.company_id)?.name}</ViewValue>
+                      )}
+                    </FieldRow>
+                  ) : (
+                    <FieldRow label={t('fields.company_name')} htmlFor="admin-user-company-name" editing={editing}>
+                      {editing ? (
+                        <TextInput
+                          id="admin-user-company-name"
+                          value={values.companyName ?? ''}
+                          onChange={e => onFieldChange('companyName', e.target.value)}
+                          placeholder={t('placeholders.company_name')}
+                          error={errors.companyName}
+                        />
+                      ) : (
+                        <ViewValue>{user?.company_name}</ViewValue>
+                      )}
+                    </FieldRow>
+                  )}
                   <FieldRow label={t('fields.website')} htmlFor="admin-user-website" editing={editing}>
                     {editing ? (
                       <TextInput

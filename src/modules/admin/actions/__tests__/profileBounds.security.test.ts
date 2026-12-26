@@ -121,8 +121,9 @@ describe('profileBounds', () => {
     arrange(OWN)
     expect(await updateCabinetProfile({ ...CABINET, name: long(101) }), 'updateCabinetProfile: a 101-character name').toEqual({ error: 'name_too_long' })
     expect(await updateCabinetProfile({ ...CABINET, name: `${long(50)}  ${long(51)}` }), 'updateCabinetProfile: 101 characters with spaces inside').toEqual({ error: 'name_too_long' })
-    expect(await updateCabinetProfile({ ...CABINET, userType: 'agent', companyName: long(201) }), 'updateCabinetProfile: a 201-character company name').toEqual({ error: 'company_name_too_long' })
-    expect(await updateCabinetProfile({ ...CABINET, userType: 'agent', companyName: `${long(100)}  ${long(101)}` }), 'updateCabinetProfile: 203 characters with spaces inside').toEqual({ error: 'company_name_too_long' })
+    // Task 994: the cabinet save no longer takes a company name or an account type, so an over-long name sent anyway is not read, saved or refused
+    expect(await updateCabinetProfile({ ...CABINET, companyName: long(201) } as never), 'updateCabinetProfile: a 201-character company name is ignored').toEqual({})
+    expect(storedUser(OWN).company_name, 'updateCabinetProfile: no company name is stored').not.toBe(long(201))
 
     // the avatar route: an address that is not on this project's Cloudinary is never stored, and the file just uploaded is released
     arrange(ADMIN)
@@ -175,8 +176,8 @@ describe('profileBounds', () => {
     arrange(OWN)
     expect(await updateCabinetProfile({ ...CABINET, name: ` ${long(100)} ` })).toEqual({})
     expect(storedUser(OWN).name).toBe(long(100))
-    expect(await updateCabinetProfile({ ...CABINET, userType: 'agent', companyName: ` ${long(200)} ` }), 'updateCabinetProfile: 200 characters between spaces').toEqual({})
-    expect(storedUser(OWN).company_name, 'stored trimmed').toBe(long(200))
+    expect(await updateCabinetProfile({ ...CABINET, companyName: ` ${long(200)} ` } as never), 'updateCabinetProfile: a company name sent anyway is ignored').toEqual({})
+    expect(storedUser(OWN).company_name, 'the cabinet save stores no company name').not.toBe(long(200))
 
     // the avatar route stores an address on this project's Cloudinary
     arrange(ADMIN)
@@ -185,5 +186,56 @@ describe('profileBounds', () => {
     expect(await response.json()).toEqual({ url: trusted('new-avatar.jpg') })
     expect(storedUser(ADMIN).avatar_url).toBe(trusted('new-avatar.jpg'))
     expect(state.deletes, 'nothing was released').toEqual([])
+  })
+
+  // Task 994: an agent's company is an id from the list; the id comes from the browser, so the server checks it before any write
+  describe('[SEC-X-SRV-ADMIN-AGENT-COMPANY] an agent\'s company id', () => {
+    const LISTED = '00000000-0000-4000-8000-0000000000c1'
+    const VERIFIED = '00000000-0000-4000-8000-0000000000c2'
+    const PENDING = '00000000-0000-4000-8000-0000000000c3'
+    const SUSPENDED = '00000000-0000-4000-8000-0000000000c4'
+    const MISSING = '00000000-0000-4000-8000-0000000000c9'
+    const withCompanies = () => {
+      db.tables.companies = [
+        { id: LISTED, name: 'Listed', status: 'active' },
+        { id: VERIFIED, name: 'Verified', status: 'verified' },
+        { id: PENDING, name: 'Pending', status: 'pending' },
+        { id: SUSPENDED, name: 'Suspended', status: 'suspended' },
+      ]
+    }
+
+    it.each([['a company that does not exist', MISSING], ['a Pending company', PENDING], ['a Suspended company', SUSPENDED], ['not an id', "x' or '1'='1"], ['a number', 7 as never]])('is refused before any write: %s', async (_name, companyId) => {
+      withCompanies()
+      expect(await updateUserProfileFull(TARGET, { ...AGENT, companyId }), 'updateUserProfileFull').toEqual({ error: 'invalid_company' })
+      expect(userWrites(), 'updateUserProfileFull: no write').toEqual([])
+      expect(await createAdminUser({ ...NEW_ACCOUNT, profileType: 'agent', companyId }), 'createAdminUser').toEqual({ error: 'invalid_company' })
+      expect(state.authAdminCalls, 'createAdminUser: no Auth account').toEqual([])
+    })
+
+    it('is stored for an agent when it names an Active or Verified company, and for no one else', async () => {
+      withCompanies()
+      expect(await updateUserProfileFull(TARGET, { ...AGENT, companyId: LISTED })).toEqual({})
+      expect(storedUser(TARGET).company_id, 'Active').toBe(LISTED)
+      expect(await updateUserProfileFull(TARGET, { ...AGENT, companyId: VERIFIED })).toEqual({})
+      expect(storedUser(TARGET).company_id, 'Verified').toBe(VERIFIED)
+      expect(await updateUserProfileFull(TARGET, { ...AGENT, companyId: null })).toEqual({})
+      expect(storedUser(TARGET).company_id, 'no company is a choice').toBeNull()
+      // a private account holds no company, whatever the browser sent
+      expect(await updateUserProfileFull(TARGET, { ...FULL, companyId: LISTED })).toEqual({})
+      expect(storedUser(TARGET).company_id, 'a private account').toBeNull()
+    })
+
+    it('keeps the company the account already holds even when it is no longer listed', async () => {
+      withCompanies()
+      db.tables.users.find((u) => u.id === TARGET)!.company_id = SUSPENDED
+      expect(await updateUserProfileFull(TARGET, { ...AGENT, companyId: SUSPENDED })).toEqual({})
+      expect(storedUser(TARGET).company_id).toBe(SUSPENDED)
+    })
+
+    it('createAdminUser stores a listed company on the new agent', async () => {
+      withCompanies()
+      expect(await createAdminUser({ ...NEW_ACCOUNT, profileType: 'agent', companyId: LISTED })).toEqual({ userId: 'new-auth-user' })
+      expect(db.tables.users.filter((u) => u.id === 'new-auth-user').at(-1)).toMatchObject({ company_id: LISTED })
+    })
   })
 })

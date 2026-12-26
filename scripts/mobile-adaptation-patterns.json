@@ -74,11 +74,13 @@
       "mantineMechanismIds": ["responsive-props", "visibility-props"],
       "members": [
         "src/design-system/mantine/patterns/MantineAdminSurfacePattern.tsx",
+        "src/design-system/mantine/patterns/MantineChatBubble.tsx",
         "src/design-system/mantine/patterns/MantineDashboardStatCard.tsx",
         "src/design-system/mantine/patterns/MantineDashboardStatRows.tsx",
         "src/design-system/mantine/patterns/MantineDashboardWorkList.tsx",
         "src/design-system/mantine/patterns/MantineDataTableToCards.tsx",
         "src/design-system/mantine/patterns/MantineDetailList.tsx",
+        "src/design-system/mantine/patterns/MantineLinkPreviewCard.tsx",
         "src/design-system/mantine/patterns/MantineListingCardPattern.tsx",
         "src/design-system/mantine/patterns/MantineListingDetailPattern.tsx",
         "src/design-system/mantine/patterns/MantineListingPrice.tsx",
@@ -153,6 +155,7 @@
         "src/design-system/mantine/patterns/GalleryDesktopNavigation.tsx",
         "src/design-system/mantine/patterns/GalleryNavActionIcon.tsx",
         "src/design-system/mantine/patterns/GalleryThumbnailButton.tsx",
+        "src/design-system/mantine/patterns/LightboxView.tsx",
         "src/design-system/mantine/patterns/MantineListingCardTrack.tsx",
         "src/design-system/mantine/patterns/MantineListingContactPattern.tsx",
         "src/design-system/mantine/patterns/MantineListingGalleryPattern.tsx"
@@ -180,6 +183,7 @@
       "mantineMechanismIds": ["responsive-props", "media-query-exception"],
       "members": [
         "src/design-system/mantine/patterns/MantineBadge.tsx",
+        "src/design-system/mantine/patterns/MantineBackButton.tsx",
         "src/design-system/mantine/patterns/MantineCopyIdButton.tsx",
         "src/design-system/mantine/patterns/MantineCountButton.tsx",
         "src/design-system/mantine/patterns/MantineDeleteIconButton.tsx",

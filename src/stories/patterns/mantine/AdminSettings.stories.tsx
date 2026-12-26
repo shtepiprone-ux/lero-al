@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import { expect, userEvent, within } from 'storybook/test'
 import { AdminSettings } from '@/components/admin/AdminSettings'
 import { AdminPageFrame } from '@/components/admin/AdminPageFrame'
 import { withAdminShell } from '@/stories/_StoryAdminShell'
@@ -28,6 +29,20 @@ export const Default: Story = {
       <AdminSettings {...args} />
     </AdminPageFrame>
   ),
+}
+
+/** a saved logo address the site does not show: the Brand tab names the error under the field and what to paste instead */
+export const RefusedImageAddress: Story = {
+  args: { initialSettings: { ...FIXTURE_SETTINGS, logo_url: 'https://example.com/logo.png' } },
+  render: (args) => (
+    <AdminPageFrame>
+      <AdminSettings {...args} />
+    </AdminPageFrame>
+  ),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getAllByRole('tab')[1])
+    await expect(canvasElement.querySelector('#logo-url')).toHaveAttribute('aria-invalid', 'true')
+  },
 }
 
 /** every value empty: the form of a fresh project */

@@ -1,13 +1,18 @@
 'use client'
 
-import { Group, Flex, Title, Button, Stack, Text } from '@mantine/core'
+import { Group, Flex, Title, Stack, Text } from '@mantine/core'
 import { TITLE_FZ } from '@/design-system/mantine/typography'
+import { MantineCountButton } from './MantineCountButton'
 
 export interface PageHeaderAction {
   label: string
   onClick?: () => void
   variant?: 'filled' | 'outline' | 'light' | 'subtle'
   color?: string
+  /** a number in the button, after the label (the canonical count button); 0 or none shows no badge */
+  count?: number
+  /** the accessible name when the label alone does not say what the number is; it starts with the visible label */
+  ariaLabel?: string
 }
 
 export interface MantinePageHeaderWithActionsProps {
@@ -66,14 +71,16 @@ export function MantinePageHeaderWithActions({
             align={{ base: 'stretch', sm: 'center' }}
           >
             {actions.map((action, i) => (
-              <Button
+              <MantineCountButton
                 key={i}
                 variant={action.variant ?? (i === 0 ? 'filled' : 'outline')}
                 color={action.color ?? 'brand'}
                 onClick={action.onClick}
+                count={action.count}
+                aria-label={action.ariaLabel}
               >
                 {action.label}
-              </Button>
+              </MantineCountButton>
             ))}
           </Flex>
         )}

@@ -134,6 +134,7 @@ describe('what is sent', () => {
     for (const p of puts) {
       expect(p.headers['Content-Type']).toBe('image/webp')
       expect(p.headers['Cache-Control']).toBe('public, max-age=3600, s-maxage=31536000')
+      expect(p.headers['If-None-Match']).toBe('*')
     }
     expect(puts.find((p) => p.address.endsWith('/full'))?.blob.size).toBe(300_000)
     expect(puts.find((p) => p.address.endsWith('/thumb'))?.blob.size).toBe(40_000)
@@ -215,6 +216,17 @@ describe('retries of the PUT', () => {
     expect(puts.filter((p) => p.address.endsWith('/full'))).toHaveLength(3)
   })
 
+  it.each([[0], [503]])('[SEC-1245-PHOTO-ONCE] an answer lost (%s) after R2 had stored the file: the retry is told 412, there is a file, and the photo is done', async (lost) => {
+    let calls = 0
+    putStatus = (call) => (call.address.endsWith('/full') ? (calls++ === 0 ? lost : 412) : 200)
+    const { queue } = make()
+    queue.add([file()])
+    await finish(queue)
+    expect(queue.items()[0].state).toBe('done')
+    expect(puts.filter((p) => p.address.endsWith('/full'))).toHaveLength(2)
+    expect(routeCalls).toBe(1)
+  })
+
   it('[AC2] a 503 from R2 is retried twice and then fails the photo as unavailable', async () => {
     putStatus = () => 503
     const { queue } = make()
@@ -224,7 +236,7 @@ describe('retries of the PUT', () => {
     expect(puts.filter((p) => p.address.endsWith('/thumb'))).toHaveLength(3)
   })
 
-  it.each([[400, 'rejected'], [404, 'rejected'], [413, 'too_large']])('[AC2] a %s from R2 is not retried and fails the photo as %s', async (status, failure) => {
+  it.each([[400, 'rejected'], [404, 'rejected'], [412, 'rejected'], [413, 'too_large']])('[AC2] a %s from R2 is not retried and fails the photo as %s', async (status, failure) => {
     putStatus = () => status
     const { queue } = make()
     queue.add([file()])
@@ -434,7 +446,7 @@ describe('the browser PUT', () => {
     expect(sent.map((s) => s.url).sort()).toEqual(['https://r2.test/1/full', 'https://r2.test/1/thumb'])
     for (const s of sent) {
       expect(s.body).toBeInstanceOf(Blob)
-      expect(s.headers).toEqual({ 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=3600, s-maxage=31536000' })
+      expect(s.headers).toEqual({ 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=3600, s-maxage=31536000', 'If-None-Match': '*' })
     }
     expect(sent.some((s) => 'Content-Length' in s.headers)).toBe(false)
   })

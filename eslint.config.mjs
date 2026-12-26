@@ -88,7 +88,7 @@ const IMAGE_RENDER_EXCEPTIONS = [
 // (src/__tests__/eslintConfig.test.ts fails while one is missing).
 export const MODULE_LAYERS = [
   ["analytics", "cms", "companies", "currency", "locations", "notifications"],
-  ["auth", "contacts"],
+  ["auth", "contacts", "chats"],
   ["listings"],
   ["cabinet"],
   ["admin"],
@@ -153,6 +153,8 @@ const eslintConfig = defineConfig([
     // Byte copies of third-party files (Task 1038, owner decision O1038-6): not authored code. Each is held by its sha256 test in
     // src/modules/listings/lib/__tests__/photoPipeline.test.ts against the installed package and the version in package-lock.json.
     "public/vendor/**",
+    // Task 1245: third-party builds committed as they come (PDFium); a test pins their sha256 (owner, 2026-12-23).
+    "vendor/**",
   ]),
   // ── Import governance ─────────────────────────────────────────────────────
   //

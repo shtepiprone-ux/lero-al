@@ -153,10 +153,10 @@ describe('AdminPermissionsManager — view states (Task 892)', () => {
     expect(screen.getAllByRole('switch')).toHaveLength(PERMISSION_KEYS.length + ADMIN_PAGE_KEYS.length)
   })
 
-  it('T6 (Task 1007): the section "Admin panel pages" has fifteen switches, each reachable by its sidebar label, with its path', () => {
+  it('T6 (Task 1007): the section "Admin panel pages" has sixteen switches, each reachable by its sidebar label, with its path', () => {
     renderManager()
     expect(screen.getByText(t.pages_section_title)).toBeTruthy()
-    expect(ADMIN_PAGES).toHaveLength(15)
+    expect(ADMIN_PAGES).toHaveLength(16)
     for (const page of ADMIN_PAGES) {
       expect(screen.getByRole('switch', { name: pageLabel(page.labelKey) }), `${page.key}: ${pageLabel(page.labelKey)}`).toBeTruthy()
       expect(screen.getAllByText(page.paths[0]).length, `${page.key}: its path is shown`).toBeGreaterThan(0)

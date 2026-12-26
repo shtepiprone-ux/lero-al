@@ -130,22 +130,27 @@ describe('saved searches', () => {
 })
 
 describe('updateCabinetProfile', () => {
-  const base = { name: 'Alba', phone: '+355691234567', whatsapp: '', companyName: null, userType: 'private' as const, locationId: 1, preferredCurrency: 'EUR' as never }
+  const base = { name: 'Alba', phone: '+355691234567', whatsapp: '', locationId: 1, preferredCurrency: 'EUR' as never }
 
   it('writes only the whitelist of columns, for the caller\'s own row, ignoring extra fields', async () => {
     const hostile = { ...base, role: 'admin', is_verified: true, status: 'active', id: 'user-a', block_reason: 'x', company_id: 'c1' }
     expect(await updateCabinetProfile(hostile as never)).toEqual({})
     const update = db.log.find((l) => l.table === 'users' && l.op === 'update')!
-    expect(Object.keys(update.values as object).sort()).toEqual(['company_name', 'location_id', 'name', 'phone', 'preferred_currency', 'user_type', 'whatsapp'])
+    expect(Object.keys(update.values as object).sort()).toEqual(['location_id', 'name', 'phone', 'preferred_currency', 'whatsapp'])
     expect(update.filters).toEqual([['id', 'eq', 'user-b']])
     expect(db.tables.users.find((u) => u.id === 'user-b')).toMatchObject({ role: 'user', is_verified: false })
     expect(db.tables.users.find((u) => u.id === 'user-a')?.name).toBe('A')
   })
 
-  it.each(['admin', 'developer', 'moderator', '', 'AGENT'])('refuses the user type %j', async (userType) => {
-    const res = await updateCabinetProfile({ ...base, userType } as never)
-    expect(res.error).toBeTruthy()
-    expect(db.log.filter((l) => l.table === 'users' && l.op === 'update')).toEqual([])
+  // Task 994 (AC1): the profile save no longer writes the account type or the free-text company name; the type changes only by `upgradeToAgent`
+  it.each(['agent', 'private', 'admin', 'developer', 'moderator', '', 'AGENT'])('ignores the user type %j: it is written neither as user_type nor as a role', async (userType) => {
+    const res = await updateCabinetProfile({ ...base, userType, companyName: 'Nova' } as never)
+    expect(res).toEqual({})
+    const update = db.log.find((l) => l.table === 'users' && l.op === 'update')!
+    expect(Object.keys(update.values as object)).not.toContain('user_type')
+    expect(Object.keys(update.values as object)).not.toContain('company_name')
+    expect(Object.keys(update.values as object)).not.toContain('role')
+    expect(db.tables.users.find((u) => u.id === 'user-b')).toMatchObject({ role: 'user', user_type: 'private' })
   })
 
   it('refuses a currency that is not an active one of the catalogue', async () => {
@@ -153,11 +158,10 @@ describe('updateCabinetProfile', () => {
     expect(await updateCabinetProfile({ ...base, preferredCurrency: 'DROP TABLE' as never })).toEqual({ error: 'save_failed' })
   })
 
-  it('a business account keeps its company name, a private one drops it', async () => {
-    await updateCabinetProfile({ ...base, userType: 'agent', companyName: ' Nova ' } as never)
-    expect(db.log.find((l) => l.op === 'update')?.values).toMatchObject({ company_name: 'Nova', user_type: 'agent' })
-    await updateCabinetProfile({ ...base, userType: 'private', companyName: 'Nova' } as never)
-    expect(db.log.filter((l) => l.op === 'update').at(-1)?.values).toMatchObject({ company_name: null })
+  it('an agent\'s stored company name and company link are left as they are by a profile save', async () => {
+    Object.assign(db.tables.users.find((u) => u.id === 'user-b')!, { role: 'agent', user_type: 'agent', company_name: 'Old Co', company_id: 'c-1' })
+    expect(await updateCabinetProfile({ ...base, companyName: ' Nova ', userType: 'private' } as never)).toEqual({})
+    expect(db.tables.users.find((u) => u.id === 'user-b')).toMatchObject({ role: 'agent', user_type: 'agent', company_name: 'Old Co', company_id: 'c-1' })
   })
 
   it('an anonymous caller is refused and nothing is written', async () => {
@@ -317,7 +321,7 @@ describe('changeCabinetPassword', () => {
 })
 
 describe('phone numbers are stored in the form the forms produce (finding S54)', () => {
-  const profile = { name: 'Alba', phone: '+355691234567', whatsapp: '', companyName: null, userType: 'private' as const, locationId: 1, preferredCurrency: 'EUR' as never }
+  const profile = { name: 'Alba', phone: '+355691234567', whatsapp: '', locationId: 1, preferredCurrency: 'EUR' as never }
   const writes = () => db.log.filter((l) => l.table === 'users' && l.op === 'update')
 
   it.each([['067 123 4567'], ['355691234567'], ['+355 69 123 4567'], ['javascript:alert(1)'], ['+355691234567?text=x'], ['+0691234567'], ['+3556912'], ['<b>x</b>']])('refuses the phone %j and writes nothing', async (phone) => {
@@ -339,13 +343,15 @@ describe('phone numbers are stored in the form the forms produce (finding S54)',
 })
 
 // Task 923 R38 (cases SEC-S29-SRV-DENY, SEC-S30-SRV-DENY, SEC-S35-SRV-DENY)
-it('[SEC-S29-SRV-DENY] updateCabinetProfile accepts only the account types private and agent', async () => {
-  const base = { name: 'Alba', phone: '+355691234567', whatsapp: '', companyName: null, locationId: 1, preferredCurrency: 'EUR' as never }
-  for (const userType of ['admin', 'definitely-unknown']) {
-    expect((await updateCabinetProfile({ ...base, userType } as never)).error, userType).toBeTruthy()
+it('[SEC-S29-SRV-DENY] updateCabinetProfile writes no account type at all: the type changes only by upgradeToAgent (Task 994)', async () => {
+  const base = { name: 'Alba', phone: '+355691234567', whatsapp: '', locationId: 1, preferredCurrency: 'EUR' as never }
+  for (const userType of ['admin', 'definitely-unknown', 'agent']) {
+    expect(await updateCabinetProfile({ ...base, userType } as never), userType).toEqual({})
   }
-  expect(db.log.filter((l) => l.table === 'users' && l.op === 'update')).toEqual([])
-  expect(await updateCabinetProfile({ ...base, userType: 'agent' } as never)).toEqual({})     // the control: a permitted type is stored
+  const updates = db.log.filter((l) => l.table === 'users' && l.op === 'update')
+  expect(updates).toHaveLength(3)
+  for (const update of updates) expect(Object.keys(update.values as object)).not.toContain('user_type')
+  expect(db.tables.users.find((u) => u.id === 'user-b')).toMatchObject({ role: 'user', user_type: 'private' })
 })
 
 it('[SEC-S30-SRV-DENY] updateSavedSearchFrequency accepts only the known frequencies', async () => {
@@ -371,13 +377,13 @@ it('[SEC-S35-SRV-DENY] A new e-mail address is one plain address of at most 254 
 it('[SEC-X-SRV-PROFILE-PROTECTED-DENY] A session cannot change the protected profile columns role, status, verification, block, suspension, deletion or public id', async () => {
   Object.assign(db.tables.users.find((u) => u.id === 'user-b')!, { status: 'inactive' })
   const hostile = {
-    name: 'Alba', phone: '+355691234567', whatsapp: '', companyName: null, userType: 'private', locationId: 1, preferredCurrency: 'EUR',
+    name: 'Alba', phone: '+355691234567', whatsapp: '', locationId: 1, preferredCurrency: 'EUR',
     role: 'admin', status: 'active', is_verified: true, blocked_at: null, block_reason: null, suspended_until: null, deleted_at: null, public_id: 'P-1', id: 'user-a',
   }
   expect(await updateCabinetProfile(hostile as never), 'the form fields are saved').toEqual({})
   const updates = db.log.filter((l) => l.table === 'users' && l.op === 'update')
   expect(updates, 'one users update').toHaveLength(1)
-  expect(Object.keys(updates[0].values as object).sort(), 'only the form columns are written').toEqual(['company_name', 'location_id', 'name', 'phone', 'preferred_currency', 'user_type', 'whatsapp'])
+  expect(Object.keys(updates[0].values as object).sort(), 'only the form columns are written').toEqual(['location_id', 'name', 'phone', 'preferred_currency', 'whatsapp'])
   expect(updates[0].filters, 'only the caller\'s own row').toEqual([['id', 'eq', 'user-b']])
   expect(db.tables.users.find((u) => u.id === 'user-b'), 'role, status and verification are unchanged').toMatchObject({ role: 'user', status: 'inactive', is_verified: false })
 })

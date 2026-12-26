@@ -37,3 +37,18 @@ export const Default: Story = {
     );
   },
 };
+
+/** an action with a number in it (the canonical count button) */
+export const WithCount: Story = {
+  render: (_, context) => {
+    const l = (context?.globals?.locale as string) ?? 'en';
+    return (
+      <StoryPageGutter>
+        <MantinePageHeaderWithActions
+          title={storyT(l, 'storybook.mantine.page_title_listings')}
+          actions={[{ label: storyT(l, 'chats.open_archive'), variant: 'outline', count: 2, ariaLabel: storyT(l, 'chats.open_archive_unread').replace('{count}', '2') }]}
+        />
+      </StoryPageGutter>
+    );
+  },
+};

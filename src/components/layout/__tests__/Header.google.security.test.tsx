@@ -31,6 +31,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push, refresh:
 const toasts = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }))
 vi.mock('@/lib/toast', () => ({ toast: toasts }))
 vi.mock('@/modules/notifications/components/NotificationBell', () => ({ NotificationBell: () => null }))
+// Task 1235: the chat icon owns a Realtime hook and the browser client; like the bell it is a double here
+vi.mock('@/modules/chats/components/ChatHeaderButton', () => ({ ChatHeaderButton: () => null }))
 vi.mock('@/modules/admin/actions/locale', () => ({ setAccountLocale: vi.fn() }))
 vi.mock('@/modules/auth/actions/recovery', () => ({ logPasswordRecoveryRequest: vi.fn() }))
 vi.mock('@/modules/auth/actions/captcha', () => ({ signUpWithCaptcha: vi.fn(), requestPasswordResetWithCaptcha: vi.fn() }))

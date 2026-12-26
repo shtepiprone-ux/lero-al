@@ -167,6 +167,9 @@ test('size limit and binary signatures', () => {
   assert.ok(rules('big.txt', Buffer.alloc(20 * 1024 * 1024 + 1, 0x61), none).includes('too-large'));
   assert.deepEqual(rules('p.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2]), none), []);
   assert.ok(rules('p.png', Buffer.from('<html>'), none).includes('binary-type'));
+  // Task 1245: a vendored WebAssembly build is a binary file with a signature of its own
+  assert.deepEqual(rules('a.wasm', Buffer.from([0x00, 0x61, 0x73, 0x6d, 1, 0, 0, 0]), none), []);
+  assert.ok(rules('a.wasm', Buffer.from('#!/bin/sh'), none).includes('binary-type'));
   assert.ok(rules('a.txt', Buffer.from([0x61, 0, 0x62]), none).includes('nul-byte'));
   assert.ok(rules('a.txt', Buffer.from([0xc3, 0x28]), none).includes('not-utf8'));
 });

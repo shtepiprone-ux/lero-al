@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Stack, Text, Button } from '@mantine/core'
 import { within, userEvent } from 'storybook/test'
 import { storyT } from '../../_storyI18n'
-import { LightboxView } from '@/modules/listings/components/LightboxView'
+import { LightboxView } from '@/design-system/mantine/patterns/LightboxView'
 import { MantineStoryShell } from '../_MantineStoryShell'
 
 /**
@@ -56,10 +56,10 @@ const EXTRA_FIXTURE_COLORS = [
 ]
 
 const DEMO_IMAGES = [
-  { url: fixtureSvg(1200, 675, 'Landscape', '#2b6cb0') }, // index 0 — landscape, R31
-  { url: fixtureSvg(675, 1200, 'Portrait', '#c53030') }, // index 1 — portrait, R31
-  ...EXTRA_FIXTURE_COLORS.map((color, i) => ({ url: fixtureSvg(1200, 675, `Photo ${i + 3}`, color) })), // R35
-]
+  fixtureSvg(1200, 675, 'Landscape', '#2b6cb0'), // index 0 — landscape, R31
+  fixtureSvg(675, 1200, 'Portrait', '#c53030'), // index 1 — portrait, R31
+  ...EXTRA_FIXTURE_COLORS.map((color, i) => fixtureSvg(1200, 675, `Photo ${i + 3}`, color)), // R35
+].map((url) => ({ url, downloadHref: url })) // the download control of the gallery (Task 1245 R2-4)
 
 function LightboxMultiImageSection({ locale }: { locale: string }) {
   const [opened, setOpened] = useState(false)
@@ -83,6 +83,7 @@ function LightboxMultiImageSection({ locale }: { locale: string }) {
           close: t('lightbox_close'),
           prev: t('lightbox_prev'),
           next: t('lightbox_next'),
+          download: storyT(locale, 'chats.download_photo'),
           // No i18n key: the real container (`ListingGallery.tsx`) formats this as a plain
           // `${index} / ${total}` numeric string too — no translatable words, matching
           // production behavior exactly (not a hardcode-gate violation — pure digits/slash).
@@ -119,6 +120,7 @@ function LightboxSingleImageSection({ locale }: { locale: string }) {
           close: t('lightbox_close'),
           prev: t('lightbox_prev'),
           next: t('lightbox_next'),
+          download: storyT(locale, 'chats.download_photo'),
           // No i18n key: the real container (`ListingGallery.tsx`) formats this as a plain
           // `${index} / ${total}` numeric string too — no translatable words, matching
           // production behavior exactly (not a hardcode-gate violation — pure digits/slash).
@@ -151,6 +153,7 @@ function LightboxMobileSwipeSection({ locale, images = DEMO_IMAGES }: { locale: 
           close: t('lightbox_close'),
           prev: t('lightbox_prev'),
           next: t('lightbox_next'),
+          download: storyT(locale, 'chats.download_photo'),
           counter: (index, total) => `${index} / ${total}`,
         }}
         onClose={() => {}}

@@ -13,7 +13,7 @@ import { expirePublic } from '@/lib/cache/publicData'
 import type { PreferredCurrency } from '@/types/database'
 import { sendEmailChangeEmails } from '@/modules/notifications/lib/emails/emailChange'
 import { allPasswordRulesMet } from '@/lib/passwordRules'
-import { isE164, isPlainEmail, isProfileCompanyFieldWithinBound, isProfileNameWithinBound } from '@/lib/security/inputs'
+import { isE164, isPlainEmail, isProfileNameWithinBound } from '@/lib/security/inputs'
 import { sendPasswordChangedEmail } from '@/modules/notifications/lib/emails/passwordChanged'
 import { deleteAccount } from '@/lib/account/deleteAccount'
 import { emailChangeErrorText as emailError } from '@/modules/cabinet/lib/emailChangeErrors'
@@ -180,8 +180,6 @@ export async function updateCabinetProfile(data: {
   name: string
   phone?: string
   whatsapp?: string
-  companyName: string | null
-  userType: 'private' | 'agent'
   locationId: number | null
   preferredCurrency: PreferredCurrency
 }): Promise<{ error?: string }> {
@@ -190,8 +188,8 @@ export async function updateCabinetProfile(data: {
   const blockError = await getBlockedError(userId)
   if (blockError) return { error: blockError }
 
-  // TypeScript types do not exist at runtime: the browser can send any `userType`. A person chooses between exactly these two (Task 923 Revision 7).
-  if (data.userType !== 'private' && data.userType !== 'agent') return { error: 'save_failed' }
+  // Task 994: the account type is no field of this form: a private person becomes an agent only by `upgradeToAgent` (agent.ts), and the company is set by `setCabinetCompany`;
+  // an extra `userType` or `companyName` the browser sends is not read, and the `users` guard refuses a session that writes `user_type`.
   // a number is stored only in the form the forms produce (E.164); it ends up in tel: and wa.me addresses (Task 923 Revision 7, S54)
   for (const number of [data.phone, data.whatsapp]) {
     if (number !== undefined && number !== null && number.trim() !== '' && !isE164(number.trim())) return { error: 'invalid_phone' }
@@ -199,9 +197,6 @@ export async function updateCabinetProfile(data: {
   // Task 923 R100: the name is stored trimmed and at most as long as the `users` CHECK of hardening v8b allows; checked before anything is read or written
   if (typeof data.name !== 'string') return { error: 'save_failed' }
   if (!isProfileNameWithinBound(data.name)) return { error: 'name_too_long' }
-  // Task 956 F8: the company name is stored (trimmed) only for an agent; the stored value is held to the `users` CHECK of hardening v8b, with its own field error (never `save_failed`)
-  const storedCompanyName = data.userType === 'agent' ? (typeof data.companyName === 'string' ? data.companyName.trim() : data.companyName) : null
-  if (!isProfileCompanyFieldWithinBound(storedCompanyName)) return { error: 'company_name_too_long' }
 
   const supabase = await createClient()
 
@@ -222,8 +217,6 @@ export async function updateCabinetProfile(data: {
       name: data.name.trim() || null,
       phone: data.phone?.trim() || null,
       whatsapp: data.whatsapp?.trim() || null,
-      company_name: data.userType === 'agent' ? (data.companyName?.trim() || null) : null,
-      user_type: data.userType,
       location_id: data.locationId,
       preferred_currency: data.preferredCurrency,
     })

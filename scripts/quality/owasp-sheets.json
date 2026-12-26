@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "9da7fb35786c97aae2325687ae34c4b4a225adfc",
- "fetchedOn": "2026-12-26T08:10:45.739Z",
+ "commit": "e26f3cfd2131f36621a594f626fcba6ab6babfe3",
+ "fetchedOn": "2026-12-26T12:37:25.853Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -22,7 +22,7 @@
    "name": "AI_Agent_Security",
    "file": "AI_Agent_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html",
-   "sha": "e1d58bf8d2c2f382ff2931179527fdaf51c82da7",
+   "sha": "97cbabacd54af73dc65f72d9d80fcbd95322862f",
    "title": "AI Agent Security Cheat Sheet"
   },
   {

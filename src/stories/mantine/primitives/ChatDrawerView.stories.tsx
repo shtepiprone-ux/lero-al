@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { ChatDrawerView, type ChatDrawerScreen } from '@/modules/chats/components/ChatDrawerView'
-import { ChatThreadView } from '@/modules/chats/components/ChatThreadView'
-import { CHAT_NOW, chatItem, chatItems, chatMessages, chatViewer } from '../../fixtures/chats.fixture'
+import { ChatThreadView, type ChatThreadViewProps } from '@/modules/chats/components/ChatThreadView'
+import { CHAT_NOW, chatArbitrations, chatItem, chatItems, chatMessages, chatViewer } from '../../fixtures/chats.fixture'
 import { MantineStoryShell } from '../_MantineStoryShell'
 
 /**
@@ -19,7 +19,7 @@ type Story = StoryObj<typeof ChatDrawerView>
 
 const localeOf = (globals: Record<string, unknown> | undefined) => (globals?.locale as string) ?? 'en'
 
-function Thread({ locale }: { locale: string }) {
+function Thread({ locale, arbitrations }: { locale: string; arbitrations?: ChatThreadViewProps['arbitrations'] }) {
   const [draft, setDraft] = useState('')
   return (
     <ChatThreadView
@@ -27,6 +27,7 @@ function Thread({ locale }: { locale: string }) {
       notice={null}
       messages={chatMessages(locale)}
       viewer={chatViewer(locale)}
+      arbitrations={arbitrations}
       now={CHAT_NOW}
       hasEarlier={false}
       earlierState="idle"
@@ -68,6 +69,8 @@ function stateOf(box: 'active' | 'archive', make: (locale: string) => ChatDrawer
 
 /** the open chat: its own header is the panel's (back, the other side, the menu, the X), the composer at the bottom */
 export const Chat: Story = stateOf('active', (locale) => ({ kind: 'thread', thread: <Thread locale={locale} /> }), true)
+/** the open chat with an unfinished arbitration: its line is pinned under the panel's header, as wide as the thread */
+export const ChatWithArbitration: Story = stateOf('active', (locale) => ({ kind: 'thread', thread: <Thread locale={locale} arbitrations={chatArbitrations(locale)} /> }), true)
 /** the list of the active chats with its search, under the name of the box and its menu */
 export const List: Story = stateOf('active', (locale) => listScreen(locale, 'active'))
 export const EmptyArchive: Story = stateOf('archive', (locale) => listScreen(locale, 'archive', true))

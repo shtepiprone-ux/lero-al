@@ -236,7 +236,7 @@
     },
     {
       "id": "chat-arbitration-status",
-      "site": "src/modules/chats/components/ChatThreadView.tsx:469",
+      "site": "src/modules/chats/components/ChatThreadView.tsx:468",
       "namespace": "chats",
       "keys": ["arbitration_status_open", "arbitration_status_in_review", "arbitration_status_done"],
       "note": "ArbitrationStatusValue (3), Task 1238: the pinned line of a chat, and the same labels in AdminArbitrationView.tsx and ArbitrationDetailDialogView.tsx."

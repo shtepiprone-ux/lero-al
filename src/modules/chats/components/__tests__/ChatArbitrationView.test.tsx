@@ -1,6 +1,6 @@
 /**
- * ChatArbitrationView (Task 1238 AC7) — what a side of a chat sees under its messages: the short chat ID as a button that copies the whole ID, and the line that says the administration
- * may view the chat in a dispute. The arbitrations themselves are the pinned line and the system messages of `ChatThreadView` (owner, 2026-12-25), tested there.
+ * ChatArbitrationView (Task 1238 AC7) — what a side of a chat sees under its messages: the short chat ID as a button that copies the whole ID. It stands only in a chat with an arbitration
+ * (owner, 2026-12-26). The arbitrations themselves are the pinned line and the system messages of `ChatThreadView` (owner, 2026-12-25), tested there.
  */
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

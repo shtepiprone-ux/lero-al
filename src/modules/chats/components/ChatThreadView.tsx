@@ -45,7 +45,7 @@ export interface ChatThreadViewProps {
   onAction?: (action: ChatMenuAction) => void
   /** an arbitration of the chat is not finished yet: the menu offers no second one (Task 1238) */
   arbitrationOpen?: boolean
-  /** the chat ID and the line about the administration, between the messages and the notice (Task 1238) */
+  /** the chat ID, only in a chat with an arbitration, between the messages and the notice (Task 1238) */
   arbitrationSlot?: ReactNode
   /** the arbitrations of the chat, oldest first: an unfinished one is pinned under the header, and each is told by system messages in the thread (owner, 2026-12-25) */
   arbitrations?: ArbitrationItem[]
@@ -86,7 +86,7 @@ interface ArbitrationEvent {
 }
 
 /** what scrolls `node`: the nearest box around it that holds more than it shows (the pane), else the window */
-function scrollerOf(node: Element): Pick<Element, 'scrollBy'> {
+function scrollerOf(node: Element): Element | Window {
   for (let box = node.parentElement; box && box !== document.body; box = box.parentElement) {
     if (/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight) return box
   }
@@ -201,11 +201,10 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
   }
   // Only what scrolls the thread is scrolled (owner, 2026-12-26): `scrollIntoView` scrolls every box above its target too, the page included, which took the chat's header out of the window.
   const centre = (target: HTMLElement) => {
-    let box = target.parentElement
-    while (box && box !== document.body && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement
+    const box = scrollerOf(target)
     const at = target.getBoundingClientRect()
     const middle = at.top + at.height / 2
-    if (box && box !== document.body) {
+    if (box instanceof Element) {
       const view = box.getBoundingClientRect()
       box.scrollBy?.({ top: middle - (view.top + view.height / 2), behavior: 'instant' })
       return
@@ -460,7 +459,7 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
         </Group>
         {/* the unfinished arbitration stays under the header (Task 1238, owner, 2026-12-25); a press leads to its system message */}
         {pinned && (
-          <UnstyledButton display="block" w="100%" mt="xs" mih={theme.other.touchTarget} onClick={() => toArbitration(pinned.id)}>
+          <UnstyledButton display="block" w="100%" mt="xs" px={inPane ? 'xs' : undefined} mih={theme.other.touchTarget} onClick={() => toArbitration(pinned.id)}>
             <Group wrap="nowrap" gap="sm">
               <Scale size={theme.other.iconSize.roomy} aria-hidden />
               <Box flex="1 1 0%" miw={0}>

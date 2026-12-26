@@ -10071,6 +10071,69 @@
       "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
+      "id": "mantine-primitives-chatdrawerview--chat",
+      "story": "mantine-primitives-chatdrawerview--chat",
+      "open": { "kind": "mount" },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [],
+      "reason": "the Story harness leaves onClose a no-op, so no dismissal gesture can be exercised"
+    },
+    {
+      "id": "mantine-primitives-chatdrawerview--chat-not-found",
+      "story": "mantine-primitives-chatdrawerview--chat-not-found",
+      "open": { "kind": "mount" },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [],
+      "reason": "the Story harness leaves onClose a no-op, so no dismissal gesture can be exercised"
+    },
+    {
+      "id": "mantine-primitives-chatdrawerview--chat-with-arbitration",
+      "story": "mantine-primitives-chatdrawerview--chat-with-arbitration",
+      "open": { "kind": "mount" },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [],
+      "reason": "the Story harness leaves onClose a no-op, so no dismissal gesture can be exercised"
+    },
+    {
+      "id": "mantine-primitives-chatdrawerview--empty-archive",
+      "story": "mantine-primitives-chatdrawerview--empty-archive",
+      "open": { "kind": "mount" },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [],
+      "reason": "the Story harness leaves onClose a no-op, so no dismissal gesture can be exercised"
+    },
+    {
+      "id": "mantine-primitives-chatdrawerview--failed",
+      "story": "mantine-primitives-chatdrawerview--failed",
+      "open": { "kind": "mount" },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [],
+      "reason": "the Story harness leaves onClose a no-op, so no dismissal gesture can be exercised"
+    },
+    {
+      "id": "mantine-primitives-chatdrawerview--list",
+      "story": "mantine-primitives-chatdrawerview--list",
+      "open": { "kind": "mount" },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [],
+      "reason": "the Story harness leaves onClose a no-op, so no dismissal gesture can be exercised"
+    },
+    {
+      "id": "mantine-primitives-chatdrawerview--loading",
+      "story": "mantine-primitives-chatdrawerview--loading",
+      "open": { "kind": "mount" },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [],
+      "reason": "the Story harness leaves onClose a no-op, so no dismissal gesture can be exercised"
+    },
+    {
       "id": "mantine-primitives-startarbitrationdialogview--empty",
       "story": "mantine-primitives-startarbitrationdialogview--empty",
       "open": { "kind": "mount" },

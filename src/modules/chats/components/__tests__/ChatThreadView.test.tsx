@@ -971,10 +971,10 @@ describe('the chat menu and the earlier messages (AC6)', () => {
     for (let frame = 0; frame < 4; frame++) await new Promise((resolve) => requestAnimationFrame(resolve))
   })
   const down = () => screen.queryByRole('button', { name: t.scroll_to_newest })
-  /** an arbitration whose opening and decision are written after the newest message of `MESSAGES` */
   /** jsdom has no `getAnimations`; a case that stands in for the transitions puts its own */
   const animations = Element.prototype.getAnimations
   afterEach(() => { Element.prototype.getAnimations = animations })
+  /** an arbitration whose opening and decision are written after the newest message of `MESSAGES` */
   const lateOpening = () => arbitration({ createdAt: '2026-12-20T10:02:00.000Z' })
   const lateDecision = () => finished({ createdAt: '2026-12-20T10:02:00.000Z', decidedAt: '2026-12-20T10:03:00.000Z' })
   /** one opened and decided before the first message */
@@ -1181,6 +1181,14 @@ describe('the chat menu and the earlier messages (AC6)', () => {
     expect(header().style.borderBottom).toBe('1px solid var(--mantine-color-gray-3)')
     rerender(<ChatThreadView {...props({ arbitrations: [finished()] })} />)
     expect(header().style.borderBottom).toBe('')
+  })
+
+  // the panel's header stands 8px (`xs`) from its edges and the thread 16px (`md`): the pinned line adds the difference. The page's header stands where its thread does
+  it('[1238-PIN-ALIGN] in a panel the pinned line starts and ends where the thread does (owner, 2026-12-26)', () => {
+    const { rerender } = again(<ChatThreadView {...props({ arbitrations: [arbitration()], inPane: true })} />)
+    expect(pinned()!.style.paddingInline).toBe('var(--mantine-spacing-xs)')
+    rerender(<ChatThreadView {...props({ arbitrations: [arbitration()] })} />)
+    expect(pinned()!.style.paddingInline).toBe('')
   })
 
   it('[1238-CARD-OPENED] the opening stands in the thread at its time, and the one who wrote the reason reads it', () => {

@@ -13,6 +13,7 @@ describe('messageParts', () => {
     ['http://a.example and https://b.example', [['http://a.example', 'http://a.example/'], ['https://b.example', 'https://b.example/']]],
     ['Look (https://a.example/x).', [['https://a.example/x', 'https://a.example/x']]],
     ['https://en.wikipedia.org/wiki/Tirana_(city), really?!', [['https://en.wikipedia.org/wiki/Tirana_(city)', 'https://en.wikipedia.org/wiki/Tirana_(city)']]],
+    ['https://en.wikipedia.org/wiki/Tirana_(city))).', [['https://en.wikipedia.org/wiki/Tirana_(city)', 'https://en.wikipedia.org/wiki/Tirana_(city)']]],
     ['line\nhttps://a.example\nline', [['https://a.example', 'https://a.example/']]],
   ])('%s', (body, links) => {
     expect(linksOf(body)).toEqual(links)
@@ -27,6 +28,18 @@ describe('messageParts', () => {
   it('an invisible bidirectional character ends the address, so it cannot show another one', () => {
     const override = String.fromCharCode(0x202e)
     expect(linksOf(`https://a.example/${override}gpj.exe`)).toEqual([['https://a.example/', 'https://a.example/']])
+  })
+
+  it('a property of Object.prototype named like a character does not change where an address ends', () => {
+    const address = 'https://en.wikipedia.org/wiki/Tirana_(city)'
+    Object.defineProperty(Object.prototype, ')', { value: 5, writable: true, configurable: true })
+    let links
+    try {
+      links = linksOf(address)
+    } finally {
+      Reflect.deleteProperty(Object.prototype, ')')
+    }
+    expect(links).toEqual([[address, address]])
   })
 
   it('the longest message of brackets and dots is cut without a long wait', () => {

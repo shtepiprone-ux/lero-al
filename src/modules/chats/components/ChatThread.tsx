@@ -268,7 +268,7 @@ export function ChatThread({ selected, viewerId, readAt, onChanged, onLeave, sta
       onLoadEarlier={loadEarlier}
       onAction={startsFor ? undefined : act}
       arbitrationOpen={selected.arbitrations.some((item) => item.status !== 'done')}
-      arbitrationSlot={startsFor ? undefined : <ChatArbitrationView chatId={chat.id} />}
+      arbitrationSlot={selected.arbitrations.length > 0 ? <ChatArbitrationView chatId={chat.id} /> : undefined}
       arbitrations={selected.arbitrations}
       previews={previews}
       renderLinkPreview={(message) => {

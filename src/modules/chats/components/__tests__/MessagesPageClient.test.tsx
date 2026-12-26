@@ -83,6 +83,17 @@ describe('the arbitration on the chat page (Task 1238)', () => {
     expect(screen.getByRole('menuitem', { name: t.arbitration_start })).toBeTruthy()
   })
 
+  it('[1238-ID-WITH-ARBITRATION] the chat ID stands under the messages only in a chat with an arbitration, a finished one too; no chat says who reads it (owner, 2026-12-26)', () => {
+    const copy = () => screen.queryByRole('button', { name: t.arbitration_copy_id.replace('{id}', CHAT) })
+    const view = render(shownWith([]), { wrapper: Providers })
+    expect(copy()).toBeNull()
+    expect(screen.queryByText(/administration may/i)).toBeNull()
+    view.unmount()
+    render(shownWith([ticket('done')]), { wrapper: Providers })
+    expect(copy()).toBeTruthy()
+    expect(screen.queryByText(/administration may/i)).toBeNull()
+  })
+
   it('the menu opens the dialog, and a send calls the action and reads the page again', async () => {
     page1235.refresh.mockClear()
     vi.mocked(startArbitration).mockReset().mockResolvedValue({ ok: true })

@@ -123,13 +123,39 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
   /** clears the file input: it keeps its last choice, and the same file chosen again would then change nothing and not be sent */
   const resetFileRef = useRef<() => void>(null)
   const firstRef = useRef<{ node: Element; top: number; hasEarlier: boolean; earlierState: ChatThreadViewProps['earlierState'] } | null>(null)
-  /** whether the newest message was in view when last looked at: true until the person scrolls up from it */
+  /** whether the end of the thread (the newest message, or a card of an arbitration after it) was in view when last looked at: true until the person scrolls up from it */
   const atEndRef = useRef(true)
+  /** the height of the thread and the composer seen last, kept while their observers are made anew, so what has grown meanwhile is still followed */
+  const heightRef = useRef<number | null>(null)
+  /** asks where the end of the thread is now: a new observation is answered at once, also for what never left the view */
+  const askEndRef = useRef<() => void>(() => {})
+  /** the text of a card is opening or closing: no step of it is followed */
+  const growingRef = useRef<object | null>(null)
   /** a message of the other side arrived below what the person reads, and is not yet seen */
   const unseenRef = useRef(false)
   const [offerNewest, setOfferNewest] = useState(false)
   /** the newest message is out of view: the button with the down arrow leads to it */
   const [away, setAway] = useState(false)
+  // The system messages of the arbitrations (Task 1238): each was opened at one time and, once finished, decided at another. One older than the loaded messages waits for the earlier ones.
+  const since = hasEarlier && messages.length > 0 ? Date.parse(messages[0].createdAt) : -Infinity
+  const events = arbitrations
+    .flatMap((item) => [
+      { key: `${item.id}:opened`, at: item.createdAt, item, decided: false, message: undefined },
+      ...(item.status === 'done' && item.decision !== null ? [{ key: `${item.id}:decided`, at: item.decidedAt ?? item.createdAt, item, decided: true, message: undefined }] : []),
+    ])
+    .filter((event) => Date.parse(event.at) >= since)
+    .sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
+  // the thread, oldest first: the messages in the order given, each system message before the first message written after it
+  const entries: ({ key: string; at: string; message: ChatMessageItem } | ArbitrationEvent)[] = []
+  let next = 0
+  for (const message of messages) {
+    while (next < events.length && Date.parse(events[next].at) < Date.parse(message.createdAt)) entries.push(events[next++])
+    entries.push({ key: message.id, at: message.createdAt, message })
+  }
+  const after = events.slice(next)
+  entries.push(...after)
+  /** which cards stand after the newest message: when it changes, the end of the thread has changed */
+  const cardsAfterKey = after.map((event) => event.key).join(' ')
   const newestId = messages.length > 0 ? messages[messages.length - 1].id : null
   const newestMine = messages.length > 0 && messages[messages.length - 1].mine
   const firstId = messages.length > 0 ? messages[0].id : null
@@ -156,17 +182,55 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
   // The scrolled element stands after the composer, not on the newest message: the sticky composer makes no room for itself and would cover what is aligned with the bottom edge.
   // The scroll is instant: during a smooth one the top of the thread is still on screen, and the earlier messages would be asked for though nobody scrolled up.
   const toEnd = () => endRef.current?.scrollIntoView?.({ block: 'end', behavior: 'instant' })
+  /** the cards of arbitrations that stand after the newest message: with it they are the end of the thread */
+  const cardsAfter = (newest: Element) => Array.from(threadRef.current?.querySelectorAll<HTMLElement>('[data-arbitration]') ?? []).filter((card) => newest.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING)
   const toNewest = () => {
     toEnd()
-    // the pressed button goes away: the focus moves to what it led to
-    newestRef.current?.focus({ preventScroll: true })
+    // the pressed button goes away: the focus moves to what it led to, the last entry of the thread
+    const newest = newestRef.current
+    if (newest) (cardsAfter(newest).at(-1) ?? newest).focus({ preventScroll: true })
   }
   // The pinned line leads to the system message of its arbitration. One older than the loaded messages is not there yet: the place of the earlier ones is shown, which reads them.
   const toArbitration = (id: string) => {
     const card = threadRef.current?.querySelector<HTMLElement>(`[data-arbitration="${id}:opened"]`)
     atEndRef.current = false
-    ;(card ?? topRef.current)?.scrollIntoView?.({ block: 'center', behavior: 'instant' })
+    const target = card ?? topRef.current
+    if (target) centre(target)
     card?.focus({ preventScroll: true })
+    askEndRef.current()
+  }
+  // Only what scrolls the thread is scrolled (owner, 2026-12-26): `scrollIntoView` scrolls every box above its target too, the page included, which took the chat's header out of the window.
+  const centre = (target: HTMLElement) => {
+    let box = target.parentElement
+    while (box && box !== document.body && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement
+    const at = target.getBoundingClientRect()
+    const middle = at.top + at.height / 2
+    if (box && box !== document.body) {
+      const view = box.getBoundingClientRect()
+      box.scrollBy?.({ top: middle - (view.top + view.height / 2), behavior: 'instant' })
+      return
+    }
+    // the page itself scrolls the thread, or nothing does: what already stands between the header and the composer needs no movement
+    const from = headerRef.current?.getBoundingClientRect().bottom ?? 0
+    const to = composerRef.current?.getBoundingClientRect().top ?? window.innerHeight
+    if (at.top >= from && at.bottom <= to) return
+    window.scrollBy({ top: middle - window.innerHeight / 2, behavior: 'instant' })
+  }
+  // The text of a card opens or closes over a time (`Spoiler`), in steps. None of them is followed, and when the last one is over the observer is asked where the person is now.
+  const grow = (key: string) => {
+    const growth = {}
+    growingRef.current = growth
+    requestAnimationFrame(() => {
+      const card = threadRef.current?.querySelector(`[data-arbitration="${key}"]`)
+      void Promise.allSettled((card?.getAnimations?.({ subtree: true }) ?? []).map((animation) => animation.finished)).then(() => {
+        // the size observer is told of the last step after the transition says it is over: two frames later it has been
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (growingRef.current !== growth) return
+          growingRef.current = null
+          askEndRef.current()
+        }))
+      })
+    })
   }
 
   // The end of the thread comes into view when the chat opens, when the person sends and when a message arrives while they are at the end; earlier ones loaded above leave the view where it is.
@@ -190,43 +254,56 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
   }, [hasEarlier, earlierState, firstId, onLoadEarlier])
 
   // What grows after that scroll is followed too: the card of a web address arrives from another request and, under any message, pushes the newest one under the composer, and so does
-  // the composer itself as its field grows. Both are followed only while the newest message is in view, so a person who reads above is not moved.
-  // What the composer covers is not in view (owner, 2026-12-25), so the watched screen ends above it; it is watched again when the composer's height changes.
+  // the composer itself as its field grows. Both are followed only while the end of the thread is in view, so a person who reads above is not moved. The end is the newest message and
+  // every card of an arbitration that stands after it: the person is at the end while any of them is in view.
+  // What the composer covers is not in view (owner, 2026-12-25), and neither is what stands under it, so the watched screen ends at the composer's top edge; it is watched again when that
+  // edge moves against the bottom of the window.
   useEffect(() => {
     const thread = threadRef.current
     const newest = newestRef.current
     const composer = composerRef.current
     if (!thread || !newest || !composer) return
     const tall = () => thread.offsetHeight + composer.offsetHeight
-    let height = tall()
+    heightRef.current ??= tall()
+    const end = [newest, ...cardsAfter(newest)]
+    /** from the composer's top edge to the bottom of the window, in px */
+    const under = () => Math.max(0, Math.ceil(window.innerHeight - composer.getBoundingClientRect().top))
     let covered = 0
     let view: IntersectionObserver | undefined
     const watch = () => {
       view?.disconnect()
-      covered = composer.offsetHeight
+      covered = under()
+      /** what of the end is in view: an entry comes only for a target that changed, so the state of each is kept */
+      const seen = new Set<Element>()
       // the button is set only from what is seen, so it never shows for a moment to a person who is taken to the end
       view = new IntersectionObserver((entries) => {
-        atEndRef.current = entries[entries.length - 1].isIntersecting
+        for (const { target, isIntersecting } of entries) {
+          if (isIntersecting) seen.add(target)
+          else seen.delete(target)
+        }
+        atEndRef.current = seen.size > 0
         if (atEndRef.current) unseenRef.current = false
         setOfferNewest(unseenRef.current)
         setAway(!atEndRef.current)
       }, { rootMargin: `0px 0px -${covered}px 0px` })
-      view.observe(newest)
+      for (const target of end) view.observe(target)
     }
     watch()
+    askEndRef.current = watch
     const size = new ResizeObserver(() => {
       const next = tall()
-      if (atEndRef.current && next > height) toEnd()
-      height = next
-      if (composer.offsetHeight !== covered) watch()
+      if (!growingRef.current && atEndRef.current && next > (heightRef.current ?? next)) toEnd()
+      heightRef.current = next
+      if (under() !== covered) watch()
     })
     size.observe(thread)
     size.observe(composer)
     return () => {
+      askEndRef.current = () => {}
       size.disconnect()
       view?.disconnect()
     }
-  }, [newestId])
+  }, [newestId, cardsAfterKey])
 
   /**
    * A file of a message. A photo is a picture that opens the gallery. A PDF with a picture of its first page is that picture over its name, one link that opens it in a new tab. Anything
@@ -279,23 +356,6 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
   const today = now ? new Date(now) : new Date()
   const latest = arbitrations.length > 0 ? arbitrations[arbitrations.length - 1] : null
   const pinned = latest && latest.status !== 'done' ? latest : null
-  // The system messages of the arbitrations (Task 1238): each was opened at one time and, once finished, decided at another. One older than the loaded messages waits for the earlier ones.
-  const since = hasEarlier && messages.length > 0 ? Date.parse(messages[0].createdAt) : -Infinity
-  const events = arbitrations
-    .flatMap((item) => [
-      { key: `${item.id}:opened`, at: item.createdAt, item, decided: false, message: undefined },
-      ...(item.status === 'done' && item.decision !== null ? [{ key: `${item.id}:decided`, at: item.decidedAt ?? item.createdAt, item, decided: true, message: undefined }] : []),
-    ])
-    .filter((event) => Date.parse(event.at) >= since)
-    .sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
-  // the thread, oldest first: the messages in the order given, each system message before the first message written after it
-  const entries: ({ key: string; at: string; message: ChatMessageItem } | ArbitrationEvent)[] = []
-  let next = 0
-  for (const message of messages) {
-    while (next < events.length && Date.parse(events[next].at) < Date.parse(message.createdAt)) entries.push(events[next++])
-    entries.push({ key: message.id, at: message.createdAt, message })
-  }
-  entries.push(...events.slice(next))
   const days = entries.map((entry) => (mounted ? chatDay(entry.at, locale, today) : null))
   const partner: ChatPerson = { name: chat.accountDeleted ? null : chat.partnerName, avatarUrl: chat.partnerAvatarUrl }
   /** the last of the messages one person wrote in a row on one day: the one the picture stands beside (owner, 2026-12-23, as in Telegram) */
@@ -336,7 +396,7 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
         {!decided && <Text size="xs" c="dimmed" style={{ overflowWrap: 'anywhere' }}>{item.mine ? t('arbitration_opened_by_you') : t('arbitration_opened_by', { name: partnerName })}</Text>}
         {words !== null && (
           // the text that opens grows the thread under what is being read, which must not carry the person to the end
-          <Spoiler mt="xs" maxHeight={CLAMP_HEIGHT} showLabel={t('arbitration_show_all')} hideLabel={t('arbitration_show_less')} onExpandedChange={() => { atEndRef.current = false }} classNames={{ root: styles.clamp, control: styles.clampControl }}>
+          <Spoiler mt="xs" maxHeight={CLAMP_HEIGHT} showLabel={t('arbitration_show_all')} hideLabel={t('arbitration_show_less')} onExpandedChange={() => grow(key)} classNames={{ root: styles.clamp, control: styles.clampControl }}>
             <Text size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><Text span inherit fw={500}>{t(decided ? 'arbitration_decision' : 'arbitration_reason')}: </Text>{words}</Text>
           </Spoiler>
         )}
@@ -361,8 +421,9 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
     <Stack gap="md" flex="1 0 auto" onFocus={uncover}>
       {/* Stays in view while the thread scrolls (owner, 2026-12-23): at the top of the pane, which scrolls from 640 px; below it the page scrolls, so under the site header.
           The padding is taken back by the margin, so nothing moves from where it was. In a panel it is the panel's only header (owner, 2026-12-24): at the top of the panel's body at every
-          width, as wide as the panel, with the line under it that `MantineDrawer` draws under its own. */}
-      <Box ref={headerRef} data-testid="chat-header" pos="sticky" top={inPane ? 0 : { base: theme.other.boxSize.siteHeaderBar, sm: 0 }} bg="var(--mantine-color-body)" pt={inPane ? 'xs' : { base: 'xs', sm: 0 }} mt={inPane ? 0 : { base: '-xs', sm: 0 }} pb="xs" mb="-xs" mx={inPane ? '-md' : undefined} px={inPane ? 'xs' : undefined} style={{ zIndex: theme.other.zIndex.paneHeader, borderBottom: inPane ? '1px solid var(--mantine-color-gray-3)' : undefined }}>
+          width, as wide as the panel, with the line under it that `MantineDrawer` draws under its own. The page draws the same line while an arbitration is pinned, so that line does
+          not run into the thread (owner, 2026-12-26). */}
+      <Box ref={headerRef} data-testid="chat-header" pos="sticky" top={inPane ? 0 : { base: theme.other.boxSize.siteHeaderBar, sm: 0 }} bg="var(--mantine-color-body)" pt={inPane ? 'xs' : { base: 'xs', sm: 0 }} mt={inPane ? 0 : { base: '-xs', sm: 0 }} pb="xs" mb="-xs" mx={inPane ? '-md' : undefined} px={inPane ? 'xs' : undefined} style={{ zIndex: theme.other.zIndex.paneHeader, borderBottom: inPane || pinned ? '1px solid var(--mantine-color-gray-3)' : undefined }}>
         {/* the panel is 320 px wide on a small phone and the header holds three buttons: the gaps are the small ones there */}
         <Group wrap="nowrap" align="flex-start" gap={inPane ? 'xs' : 'sm'}>
           {onBack && (

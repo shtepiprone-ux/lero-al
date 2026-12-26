@@ -901,16 +901,201 @@ describe('the chat menu and the earlier messages (AC6)', () => {
     return { sizes, views }
   }
 
-  it('[1238-UNDER-COMPOSER] what the composer covers is not in view: the observer leaves out the composer\'s height, also after the field grew (owner, 2026-12-25)', () => {
+  it('[1238-UNDER-COMPOSER] what the composer covers, and what stands under it, is not in view: the observer leaves out the distance from the composer\'s top edge to the bottom of the window, also after the field grew (owner, 2026-12-25)', () => {
     const { sizes, views } = observed()
+    let top = 700
+    vi.stubGlobal('innerHeight', 800)
+    const box = Element.prototype.getBoundingClientRect
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.querySelector('textarea') && !this.querySelector('[data-own]') ? ({ top }) as DOMRect : box.call(this)
+    })
     renderApp(<ChatThreadView {...props()} />)
     const send = screen.getByRole('button', { name: t.send })
     const composer = sizes.find(({ target }) => target.contains(send) && !target.querySelector('[data-own]'))!
     const margins = () => views.filter((each) => !each.gone && each.targets.some((target) => target.querySelector('[data-own]'))).map((each) => each.margin)
-    expect(margins()).toEqual(['0px 0px -0px 0px'])
+    // 84px of composer that ends 16px above the window's bottom edge (Review 2 F3): 100px are left out, not 84
+    Object.defineProperty(composer.target, 'offsetHeight', { configurable: true, value: 84 })
+    act(() => composer.report())
+    expect(margins()).toEqual(['0px 0px -100px 0px'])
+    top = 634
     Object.defineProperty(composer.target, 'offsetHeight', { configurable: true, value: 150 })
     act(() => composer.report())
-    expect(margins()).toEqual(['0px 0px -150px 0px'])
+    expect(margins()).toEqual(['0px 0px -166px 0px'])
+    // a composer that stands below the window covers nothing
+    top = 900
+    act(() => composer.report())
+    expect(margins()).toEqual(['0px 0px -0px 0px'])
+    rect.mockRestore()
+  })
+
+  /**
+   * The screen as an observer of the browser sees it (Review 2 F1, F2): a new observation is answered at once with what is in view then, and after that only a change is told, only of
+   * the targets that changed. A target is named by its card key, or `newest` for the newest message.
+   */
+  function screenOf() {
+    let onScreen: string[] = []
+    const shows = (target: Element) => onScreen.includes((target as HTMLElement).dataset.arbitration ?? (target.hasAttribute('data-message') ? 'newest' : ''))
+    const live = new Set<{ tell: () => void }>()
+    /** how many observations were started, each one answered at once */
+    let asked = 0
+    vi.stubGlobal('IntersectionObserver', class {
+      private targets: Element[] = []
+      private told = new Map<Element, boolean>()
+      constructor(private readonly report: (entries: { target: Element; isIntersecting: boolean }[]) => void) {}
+      tell() {
+        const changed = this.targets.filter((target) => this.told.get(target) !== shows(target))
+        if (!live.has(this) || changed.length === 0) return
+        changed.forEach((target) => this.told.set(target, shows(target)))
+        this.report(changed.map((target) => ({ target, isIntersecting: shows(target) })))
+      }
+      observe(target: Element) {
+        if (this.targets.push(target) > 1) return
+        asked += 1
+        live.add(this)
+        queueMicrotask(() => this.tell())
+      }
+      unobserve() {}
+      disconnect() { live.delete(this) }
+    })
+    return {
+      /** these, and nothing else, are in view now */
+      show: async (...names: string[]) => {
+        onScreen = names
+        await act(async () => { live.forEach((each) => each.tell()) })
+      },
+      settle: () => act(async () => {}),
+      asked: () => asked,
+    }
+  }
+  const frames = () => act(async () => {
+    for (let frame = 0; frame < 4; frame++) await new Promise((resolve) => requestAnimationFrame(resolve))
+  })
+  const down = () => screen.queryByRole('button', { name: t.scroll_to_newest })
+  /** an arbitration whose opening and decision are written after the newest message of `MESSAGES` */
+  /** jsdom has no `getAnimations`; a case that stands in for the transitions puts its own */
+  const animations = Element.prototype.getAnimations
+  afterEach(() => { Element.prototype.getAnimations = animations })
+  const lateOpening = () => arbitration({ createdAt: '2026-12-20T10:02:00.000Z' })
+  const lateDecision = () => finished({ createdAt: '2026-12-20T10:02:00.000Z', decidedAt: '2026-12-20T10:03:00.000Z' })
+  /** one opened and decided before the first message */
+  const early = () => finished({ id: 'a0', createdAt: '2026-12-20T08:00:00.000Z', decidedAt: '2026-12-20T09:00:00.000Z' })
+
+  it('[1238-END-CARDS] the newest message out of view and a card after it in view is the end: no button, and a new message is followed; with none in view the button is there', async () => {
+    const view = screenOf()
+    const { rerender } = again(<ChatThreadView {...props({ arbitrations: [early(), lateDecision()] })} />)
+    await view.show('newest', 'a1:decided')
+    // the newest message leaves the screen, and only that is told: the card keeps the person at the end
+    await view.show('a1:decided')
+    expect(down()).toBeNull()
+    await view.show()
+    expect(down()).not.toBeNull()
+    // a card that stands before the newest message is not its end
+    await view.show('a0:decided')
+    expect(down()).not.toBeNull()
+    await view.show('a1:opened')
+    expect(down()).toBeNull()
+    scroll.mockClear()
+    rerender(<ChatThreadView {...props({ arbitrations: [early(), lateDecision()], messages: newer('m4', false) })} />)
+    await view.settle()
+    expect(scroll).toHaveBeenCalledTimes(1)
+    expect(offer()).toBeNull()
+  })
+
+  it('[1238-END-CARDS] a decision that arrives at the end is followed, and its card counts as the end from then on', async () => {
+    const sizes: { target: Element; report: () => void }[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly report: () => void) {}
+      observe(target: Element) { sizes.push({ target, report: () => this.report() }) }
+      unobserve() {}
+      disconnect() {}
+    })
+    const view = screenOf()
+    const { rerender } = again(<ChatThreadView {...props({ arbitrations: [lateOpening()] })} />)
+    await view.show('newest', 'a1:opened')
+    const thread = sizes.find(({ target }) => target.querySelector('[data-own]'))!.target
+    Object.defineProperty(thread, 'offsetHeight', { configurable: true, value: 900 })
+    scroll.mockClear()
+    rerender(<ChatThreadView {...props({ arbitrations: [lateDecision()] })} />)
+    // the browser tells a size observer made anew what it watches at once
+    act(() => sizes.filter(({ target }) => target === thread).at(-1)!.report())
+    expect(scroll).toHaveBeenCalledTimes(1)
+    await view.show('a1:decided')
+    expect(down()).toBeNull()
+  })
+
+  it('[1238-END-FOCUS] a press on either button leaves the focus on the last card after the newest message', async () => {
+    const view = screenOf()
+    const { rerender } = again(<ChatThreadView {...props({ arbitrations: [lateDecision()] })} />)
+    await view.show()
+    fireEvent.click(down()!)
+    expect((document.activeElement as HTMLElement).dataset.arbitration).toBe('a1:decided')
+    rerender(<ChatThreadView {...props({ arbitrations: [lateDecision()], messages: newer('m4', false) })} />)
+    await view.show()
+    fireEvent.click(offer()!)
+    expect((document.activeElement as HTMLElement).dataset.arbitration).toBe('a1:decided')
+  })
+
+  it('[1238-KEEPS-END] a press on the pinned line, on "Show all" and on "Show less" leaves a person at the end while it stays in view: a new message is followed, and no step of the growth moved anything', async () => {
+    const { sizes } = observed()
+    const view = screenOf()
+    /** the running transitions of the card, ended by the case */
+    const ends: (() => void)[] = []
+    Element.prototype.getAnimations = () => [{ finished: new Promise<void>((resolve) => ends.push(resolve)) }] as unknown as Animation[]
+    const items = [arbitration()]
+    let thread = MESSAGES
+    const { rerender } = again(<ChatThreadView {...props({ arbitrations: items })} />)
+    /** the next message of the other side arrives: how often the thread is taken to its end by it */
+    const arrives = async (id: string) => {
+      scroll.mockClear()
+      thread = [...thread, text(id, `newer ${id}`, false)]
+      rerender(<ChatThreadView {...props({ arbitrations: items, messages: thread })} />)
+      await view.settle()
+      return scroll.mock.calls.length
+    }
+    /** one step of the text's transition: the thread is taller than before */
+    const grows = (height: number) => {
+      const watched = sizes.filter(({ target }) => target.querySelector('[data-own]') && !target.querySelector('textarea')).at(-1)!
+      Object.defineProperty(watched.target, 'offsetHeight', { configurable: true, value: height })
+      act(() => watched.report())
+    }
+    await view.show('newest')
+
+    fireEvent.click(pinned()!)
+    await view.settle()
+    expect(await arrives('m4'), 'after the pinned line').toBe(1)
+
+    const reason = sizes.find(({ target }) => target.textContent?.includes('money back') && !target.querySelector('[data-own]'))!
+    act(() => reason.report(500))
+    fireEvent.click(await screen.findByRole('button', { name: t.arbitration_show_all }))
+    scroll.mockClear()
+    grows(900)
+    await frames()
+    grows(950)
+    expect(scroll, 'no step of the growth is followed').not.toHaveBeenCalled()
+    // closed and opened again before the first transition ended: the second one still runs when the first is over
+    fireEvent.click(screen.getByRole('button', { name: t.arbitration_show_less }))
+    await frames()
+    fireEvent.click(screen.getByRole('button', { name: t.arbitration_show_all }))
+    await frames()
+    ends[0]()
+    ends[1]()
+    await frames()
+    scroll.mockClear()
+    grows(1000)
+    expect(scroll, 'the last transition still runs').not.toHaveBeenCalled()
+    let asked = view.asked()
+    ends[2]()
+    await frames()
+    expect(view.asked(), 'the observer is asked anew once the growth is over').toBe(asked + 1)
+    expect(await arrives('m5'), 'after "Show all"').toBe(1)
+
+    fireEvent.click(screen.getByRole('button', { name: t.arbitration_show_less }))
+    await frames()
+    asked = view.asked()
+    ends[3]()
+    await frames()
+    expect(view.asked(), 'and once the text has closed').toBe(asked + 1)
+    expect(await arrives('m6'), 'after "Show less"').toBe(1)
   })
 
   // Task 1238, the owner's redesign of 2026-12-25: an arbitration is a line pinned under the header and system messages in the thread at their time
@@ -921,6 +1106,8 @@ describe('the chat menu and the earlier messages (AC6)', () => {
   const finished = (overrides: Partial<ArbitrationItem> = {}) => arbitration({ status: 'done', decision: 'refunded', decidedAt: DECIDED_AT, ...overrides })
   const pinned = () => within(screen.getByTestId('chat-header')).queryByRole('button', { name: (name) => name.includes(t.arbitration_opened) })
   const cards = () => Array.from(document.querySelectorAll<HTMLElement>('[data-arbitration]'))
+  /** jsdom lays nothing out: where an element stands in the window is told to it */
+  const placed = (element: Element, top: number, height: number) => { element.getBoundingClientRect = () => ({ top, height, bottom: top + height }) as DOMRect }
   /** the thread from top to bottom: each message and each system message */
   const order = () => Array.from(document.querySelectorAll<HTMLElement>('[data-message], [data-arbitration]')).map((node) => node.dataset.arbitration ?? 'message')
 
@@ -933,10 +1120,49 @@ describe('the chat menu and the earlier messages (AC6)', () => {
     expect(line.textContent).toContain(t[key])
     expect(line.textContent).toContain(chatDay(OPENED_AT, 'en', new Date(NOW)))
     expect(line.textContent).not.toContain('money back')
-    scroll.mockClear()
+    // the card stands far below the window
+    placed(cards()[0], 2000, 100)
+    const page = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
     fireEvent.click(line)
-    expect(scroll.mock.contexts.at(-1)).toBe(cards()[0])
+    expect(page).toHaveBeenCalledExactlyOnceWith({ top: 2050 - window.innerHeight / 2, behavior: 'instant' })
     expect(document.activeElement).toBe(cards()[0])
+    page.mockRestore()
+  })
+
+  it('[1238-PIN-SCROLL] a press on the pinned line scrolls only what scrolls the thread, so the page and the chat\'s header stay where they are (owner, 2026-12-26)', () => {
+    const page = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    renderApp(<div data-testid="pane" style={{ overflowY: 'auto' }}><ChatThreadView {...props({ arbitrations: [arbitration()] })} /></div>)
+    const pane = screen.getByTestId('pane')
+    const paneScroll = vi.fn()
+    Object.defineProperties(pane, { scrollHeight: { value: 1000 }, clientHeight: { value: 500 }, scrollBy: { value: paneScroll } })
+    placed(pane, 100, 500)
+    placed(cards()[0], 700, 100)
+    scroll.mockClear()
+    fireEvent.click(pinned()!)
+    // the middle of the card (750) is brought to the middle of the pane (350)
+    expect(paneScroll).toHaveBeenCalledExactlyOnceWith({ top: 400, behavior: 'instant' })
+    expect(scroll).not.toHaveBeenCalled()
+    expect(page).not.toHaveBeenCalled()
+    page.mockRestore()
+  })
+
+  it('[1238-PIN-SCROLL] where the page itself scrolls the thread, a card already in view moves nothing', () => {
+    const page = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
+    renderApp(<ChatThreadView {...props({ arbitrations: [arbitration()] })} />)
+    const box = Element.prototype.getBoundingClientRect
+    // the composer begins at 700
+    const composer = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.querySelector('textarea') && !this.querySelector('[data-own]') ? ({ top: 700 }) as DOMRect : box.call(this)
+    })
+    placed(screen.getByTestId('chat-header'), 0, 60)
+    placed(cards()[0], 300, 100)
+    scroll.mockClear()
+    fireEvent.click(pinned()!)
+    expect(page).not.toHaveBeenCalled()
+    expect(scroll).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(cards()[0])
+    composer.mockRestore()
+    page.mockRestore()
   })
 
   it('[1238-PIN] a finished arbitration and a chat without one pin nothing; of two the unfinished one is pinned', () => {
@@ -947,6 +1173,14 @@ describe('the chat menu and the earlier messages (AC6)', () => {
     rerender(<ChatThreadView {...props({ arbitrations: [finished(), arbitration({ id: 'a2', createdAt: '2026-12-20T10:02:00.000Z' })] })} />)
     fireEvent.click(pinned()!)
     expect((document.activeElement as HTMLElement).dataset.arbitration).toBe('a2:opened')
+  })
+
+  it('[1238-PIN-LINE] with a pinned line the header ends in a grey line that sets it apart from the thread; without one the page header has none (owner, 2026-12-26)', () => {
+    const header = () => screen.getByTestId('chat-header')
+    const { rerender } = again(<ChatThreadView {...props({ arbitrations: [arbitration()] })} />)
+    expect(header().style.borderBottom).toBe('1px solid var(--mantine-color-gray-3)')
+    rerender(<ChatThreadView {...props({ arbitrations: [finished()] })} />)
+    expect(header().style.borderBottom).toBe('')
   })
 
   it('[1238-CARD-OPENED] the opening stands in the thread at its time, and the one who wrote the reason reads it', () => {
@@ -979,9 +1213,12 @@ describe('the chat menu and the earlier messages (AC6)', () => {
     const old = arbitration({ createdAt: '2026-12-19T10:00:00.000Z' })
     const { rerender } = again(<ChatThreadView {...props({ arbitrations: [old], hasEarlier: true })} />)
     expect(cards()).toEqual([])
-    scroll.mockClear()
+    // the place of the earlier messages is scrolled away above the window
+    placed(screen.getByTestId('chat-earlier'), -900, 2)
+    const page = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
     fireEvent.click(pinned()!)
-    expect(scroll.mock.contexts.at(-1)).toBe(screen.getByTestId('chat-earlier'))
+    expect(page).toHaveBeenCalledExactlyOnceWith({ top: -899 - window.innerHeight / 2, behavior: 'instant' })
+    page.mockRestore()
     rerender(<ChatThreadView {...props({ arbitrations: [old] })} />)
     expect(order()).toEqual(['a1:opened', 'message', 'message', 'message'])
   })

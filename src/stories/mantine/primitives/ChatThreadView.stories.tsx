@@ -4,14 +4,15 @@ import { within } from 'storybook/test'
 import { MantineLinkPreviewCard } from '@/design-system/mantine/patterns/MantineLinkPreviewCard'
 import { ChatArbitrationView } from '@/modules/chats/components/ChatArbitrationView'
 import { ChatThreadView, type ChatThreadViewProps } from '@/modules/chats/components/ChatThreadView'
-import { CHAT_IDS, CHAT_NOW, CHAT_PDF_ID, CHAT_PHOTO_IDS, CHAT_TIMES, chatArbitrations, chatItem,chatMessages, chatOwnArbitration, chatPhotoMessages, chatSeriesMessages, chatViewer } from '../../fixtures/chats.fixture'
+import { CHAT_IDS, CHAT_NOW, CHAT_PDF_ID, CHAT_PHOTO_IDS, CHAT_TIMES, chatArbitrations, chatDecidedArbitration, chatItem,chatMessages, chatOwnArbitration, chatPhotoMessages, chatSeriesMessages, chatViewer } from '../../fixtures/chats.fixture'
 import { storyT } from '../../_storyI18n'
 import { MantineStoryShell } from '../_MantineStoryShell'
 
 /**
  * Task 1235 — canonical Mantine story for the real production `ChatThreadView`: the open chat (the other side and the listing, the chat menu, the messages, the notice of a
  * read-only chat and the composer). Fixtures are labelled data (`chats.fixture.ts`), no Supabase. The draft is held by a harness, as the page's client holds it in production,
- * so typing works. One export per state; locale and viewport come from the Storybook toolbar.
+ * so typing works. One export per state; locale and viewport come from the Storybook toolbar. As in the product, a chat with an arbitration shows its ID under the messages
+ * (`ChatArbitrationView`).
  */
 const meta: Meta<typeof ChatThreadView> = {
   title: 'Mantine/Primitives/ChatThreadView',
@@ -35,6 +36,7 @@ function stateOf(make: (locale: string) => StateProps): Story {
   return {
     render: (_args, context) => {
       const locale = localeOf(context?.globals)
+      const state = make(locale)
       return (
         <MantineStoryShell>
           <Harness
@@ -51,7 +53,8 @@ function stateOf(make: (locale: string) => StateProps): Story {
             onPickFile={() => {}}
             onLoadEarlier={() => {}}
             onAction={() => {}}
-            {...make(locale)}
+            arbitrationSlot={state.arbitrations?.length ? <ChatArbitrationView chatId={CHAT_IDS[0]} /> : undefined}
+            {...state}
           />
         </MantineStoryShell>
       )
@@ -121,8 +124,10 @@ export const AccountDeleted: Story = stateOf((locale) => ({ chat: chatItem(local
 export const ListingClosed: Story = stateOf((locale) => ({ chat: chatItem(locale, { listingStatus: 'sold', writable: false }), notice: 'listing_closed' }))
 export const ReadOnly: Story = stateOf((locale) => ({ chat: chatItem(locale, { writable: false }), notice: 'read_only' }))
 /** a finished arbitration of the person and an unfinished one of the other side: system messages at their times (the decision too), the unfinished one pinned under the header, the chat ID under the messages */
-export const WithArbitration: Story = stateOf((locale) => ({ arbitrationOpen: true, arbitrations: chatArbitrations(locale), arbitrationSlot: <ChatArbitrationView chatId={CHAT_IDS[0]} /> }))
+export const WithArbitration: Story = stateOf((locale) => ({ arbitrationOpen: true, arbitrations: chatArbitrations(locale) }))
 /** the person's own arbitration with the longest reason while staff review it: pinned under the header, its reason cut to three lines with «Show all» */
-export const ArbitrationByMe: Story = stateOf((locale) => ({ arbitrationOpen: true, arbitrations: chatOwnArbitration(locale), arbitrationSlot: <ChatArbitrationView chatId={CHAT_IDS[0]} /> }))
+export const ArbitrationByMe: Story = stateOf((locale) => ({ arbitrationOpen: true, arbitrations: chatOwnArbitration(locale) }))
+/** a decided arbitration that nobody has written after: the thread ends with the card of its opening and the card of its decision, each text of 2000 characters */
+export const ArbitrationDecided: Story = stateOf((locale) => ({ arbitrations: chatDecidedArbitration(locale) }))
 /** an archived chat: `Return from archive` in the menu */
 export const Archived: Story = stateOf((locale) => ({ chat: chatItem(locale, { box: 'archive' }) }))

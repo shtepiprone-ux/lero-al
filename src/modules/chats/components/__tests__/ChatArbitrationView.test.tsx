@@ -24,7 +24,7 @@ afterEach(() => {
 })
 
 describe('the chat ID', () => {
-  it('shows the first 8 characters, names the whole ID, copies it, and stands with the administration\'s line', () => {
+  it('[1238-NO-NOTICE] shows the first 8 characters, names the whole ID, copies it, and says nothing about who reads the chat (owner, 2026-12-26)', () => {
     renderApp(<ChatArbitrationView chatId={CHAT} />)
     const button = screen.getByRole('button', { name: t.arbitration_copy_id.replace('{id}', CHAT) })
     expect(button.textContent).toContain('33333333')
@@ -32,7 +32,7 @@ describe('the chat ID', () => {
     fireEvent.click(button)
     expect(writeText).toHaveBeenCalledExactlyOnceWith(CHAT)
     expect(screen.getByRole('button', { name: t.arbitration_id_copied })).toBeTruthy()
-    expect(screen.getByText(t.arbitration_notice)).toBeTruthy()
+    expect(screen.queryByText(/administration/i)).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 })

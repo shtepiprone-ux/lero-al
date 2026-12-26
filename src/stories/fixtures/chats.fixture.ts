@@ -88,6 +88,15 @@ export function chatOwnArbitration(locale: string): ArbitrationItem[] {
   return [{ id: '66666666-6666-4666-8666-666666666663', status: 'in_review', mine: true, reason: reason.repeat(Math.ceil(2000 / reason.length)).slice(0, 2000), decision: null, createdAt: '2026-07-29T10:00:00.000Z', decidedAt: null }]
 }
 
+/** one finished arbitration of the person's own, opened and decided after the newest message, with a reason and a decision of 2000 characters: the thread ends with its two cards */
+export function chatDecidedArbitration(locale: string): ArbitrationItem[] {
+  const longest = (key: string) => {
+    const words = `${storyT(locale, `storybook.chats.${key}`)} `
+    return words.repeat(Math.ceil(2000 / words.length)).slice(0, 2000)
+  }
+  return [{ id: '66666666-6666-4666-8666-666666666664', status: 'done', mine: true, reason: longest('dispute_reason'), decision: longest('dispute_decision'), createdAt: '2026-07-29T14:30:00.000Z', decidedAt: '2026-07-29T15:00:00.000Z' }]
+}
+
 /** the file id of the PDF of `chatMessages` */
 export const CHAT_PDF_ID = '44444444-4444-4444-8444-444444444444'
 /** the open chat's messages, oldest first: the other side's, the person's, a multi-line one and a file */

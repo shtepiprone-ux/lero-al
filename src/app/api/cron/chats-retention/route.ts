@@ -1,5 +1,5 @@
 /**
- * GET /api/cron/chats-retention — Task 1239 (O1234-9, O1239-1), daily `15 5 * * *` (vercel.json).
+ * GET /api/cron/chats-retention — Task 1239 (O1234-4, O1234-12, O1234-13), daily `15 5 * * *` (vercel.json).
  *
  * A chat is deleted for good six calendar months after its last activity, unless its arbitration is unfinished, with its messages, files, arbitrations, staff log and bell entries, and the files
  * of its folder in the private mail bucket. Then the folders of chats that are gone are emptied (a failed emptying of an earlier run, or a file stored for a chat that was never written).

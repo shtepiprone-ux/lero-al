@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Task 1239 (O1234-9, O1239-1): the daily job deletes the chats silent for six calendar months and empties their folders of the private mail bucket, and the folders whose chat is gone.
+ * Task 1239 (O1234-4, O1234-12, O1234-13): the daily job deletes the chats silent for six calendar months and empties their folders of the private mail bucket, and the folders whose chat is gone.
  *  - SEC-1239-CRON-DENY / SEC-1239-CRON-ALLOW (AC1): no header, a wrong secret and an unset `CRON_SECRET` give 401, no storage call and no database call; the right secret gives 200 and counts
  *    only; no log line holds an id; `vercel.json` names the path once, with a schedule that runs once a day.
  *  - SEC-1239-ORPHAN-ALLOW (AC5): emptied: the folder of each chat this run deleted with files; a folder whose newest file is over 24 hours old and whose chat is gone.

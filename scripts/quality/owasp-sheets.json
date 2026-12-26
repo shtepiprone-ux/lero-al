@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "1981dbc3f2c7edf63afb8255d20dfe1d9d3821c3",
- "fetchedOn": "2026-12-25T10:07:58.953Z",
+ "commit": "9da7fb35786c97aae2325687ae34c4b4a225adfc",
+ "fetchedOn": "2026-12-26T08:10:45.739Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -64,7 +64,7 @@
    "name": "Authorization",
    "file": "Authorization_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html",
-   "sha": "88100548cf356df15a1a8bd86e974ac221c0e9f2",
+   "sha": "24b839683e2c6d99e68819019c8bd9eba0b8c123",
    "title": "Authorization Cheat Sheet"
   },
   {
@@ -155,7 +155,7 @@
    "name": "CI_CD_Security",
    "file": "CI_CD_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/CI_CD_Security_Cheat_Sheet.html",
-   "sha": "0d3ad957f7fb6634782ba85a2ff9eb052eb57f59",
+   "sha": "8c890aebe110d8207ea93eca437161866a7802c7",
    "title": "CI/CD Security Cheat Sheet"
   },
   {
@@ -204,7 +204,7 @@
    "name": "Cross_Site_Scripting_Prevention",
    "file": "Cross_Site_Scripting_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
-   "sha": "fa766a8c125f471f92c7acd5c87183ae7acee070",
+   "sha": "7c52c4ea668b8c2dbd2b1a7428b833ab3e5a0f2f",
    "title": "Cross Site Scripting Prevention Cheat Sheet"
   },
   {
@@ -267,7 +267,7 @@
    "name": "Docker_Security",
    "file": "Docker_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html",
-   "sha": "19ce707d752d9a53907799840b8c23edfe5250c9",
+   "sha": "549d108a8802e0114e5e98abbfcf6c3e1dfa4439",
    "title": "Docker Security Cheat Sheet"
   },
   {
@@ -351,7 +351,7 @@
    "name": "gRPC_Security",
    "file": "gRPC_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/gRPC_Security_Cheat_Sheet.html",
-   "sha": "53fc7c97be551438875f6838fb394104d5d3bfdc",
+   "sha": "887166713dcee71d2e8463aeb18460cfc027e6a1",
    "title": "gRPC Security Cheat Sheet"
   },
   {
@@ -519,7 +519,7 @@
    "name": "MCP_Security",
    "file": "MCP_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html",
-   "sha": "e6f1d0c3f6aa781f35014d99c835c61023e359d9",
+   "sha": "49ff7496deacdb745ed98e165f98e1ebea74da40",
    "title": "MCP (Model Context Protocol) Security Cheat Sheet"
   },
   {
@@ -561,7 +561,7 @@
    "name": "Multifactor_Authentication",
    "file": "Multifactor_Authentication_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html",
-   "sha": "7a403bb67561d7a2159d584d097327facd0e7458",
+   "sha": "9222117bbc6da2177316b3486dbf8222c6a37752",
    "title": "Multifactor Authentication Cheat Sheet"
   },
   {

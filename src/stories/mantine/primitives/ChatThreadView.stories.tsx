@@ -104,6 +104,8 @@ export const NewMessageBelow: Story = {
     </MantineStoryShell>
   ),
   play: async ({ canvasElement, globals }) => {
+    // Two frames: a production Storybook starts `play` before the effects, and the thread's size observer would take an earlier scroll back to the end.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
     canvasElement.querySelector('[data-own]')?.scrollIntoView({ block: 'center' })
     await within(canvasElement).findByRole('button', { name: storyT(localeOf(globals), 'chats.new_messages') }, { timeout: 5000 })
     await within(canvasElement).findByRole('button', { name: storyT(localeOf(globals), 'chats.scroll_to_newest') })

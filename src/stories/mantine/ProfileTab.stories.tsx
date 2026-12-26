@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { expect, within } from 'storybook/test'
 import { useLocale } from 'next-intl'
 import { MantineStoryShell } from './_MantineStoryShell'
+import { storyT } from '../_storyI18n'
 import { setStubRows } from '../../../.storybook/stubs/supabase-client'
 import { ProfileTab } from '@/modules/cabinet/components/ProfileTab'
 import type { User } from '@/types/database'
@@ -78,9 +79,9 @@ export const AgentWithCompany: Story = {
 export const AgentWithPendingCompany: Story = {
   ...withCompanies,
   render: () => <Demo role="agent" userType="agent" companyId="c-2" />,
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, globals }) => {
     await expect(await within(canvasElement).findByDisplayValue('Nova Homes')).toBeVisible()
-    await expect(await within(canvasElement).findByText('Pending')).toBeVisible()
+    await expect(await within(canvasElement).findByText(storyT((globals?.locale as string) ?? 'en', 'cabinet.company_field_pending'))).toBeVisible()
   },
 }
 

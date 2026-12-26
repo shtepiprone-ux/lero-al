@@ -17,13 +17,15 @@
  *    newest file date, skips a key that is not `mail/<uuid>/<name>`, stops at 20 pages without the folder of the last key (`complete` false), and throws on every page it cannot read in every
  *    part (a status other than 200, HTML, nothing, a missing or doubled `IsTruncated`, a missing or unreadable date, a truncated page without a key, a key outside `mail/`) or without a
  *    mail variable (before any call); no error text holds a key or an id.
+ *  - SEC-1239-R2-CHAT (Task 1239 AC4): `deleteChatFolder` and `listChatFolders` ask the mail bucket for keys under `chat/` only, with the mail key id and the limits and checks of the two mail
+ *    functions; a folder id that is not a lower-case UUID throws before any call; a listed key outside the root or the folder throws.
  * The code under test is the real module. The only double is the network (`fetch`). Every value is synthetic.
  */
 import { createHash, createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CACHE_CONTROL, MAIL_GET_EXPIRES_SECONDS, PRESIGN_EXPIRES_SECONDS, R2ConfigError, R2TooLargeError, deleteMailFolder, deleteMailObjects, deleteObjects, getMailObject, headObject, keyFromPublicUrl, listMailFolders, presignMailGet, presignPut, publicUrl, putMailObject, readHead } from '../r2'
+import { CACHE_CONTROL, MAIL_GET_EXPIRES_SECONDS, PRESIGN_EXPIRES_SECONDS, R2ConfigError, R2TooLargeError, deleteChatFolder, deleteMailFolder, deleteMailObjects, deleteObjects, getMailObject, headObject, keyFromPublicUrl, listChatFolders, listMailFolders, presignMailGet, presignPut, publicUrl, putMailObject, readHead } from '../r2'
 
 const ENV = {
   R2_ACCESS_KEY_ID: 'AKTESTACCESSKEY1038',
@@ -889,5 +891,118 @@ describe('the folders of the mail bucket (Task 1049)', () => {
       expect(text).not.toContain('0f8e4c1a')
       expect(text).not.toContain(ENV.R2_MAIL_SECRET_ACCESS_KEY)
     }
+  })
+})
+
+describe('the folders of the chats in the mail bucket (Task 1239)', () => {
+  const CHAT = '5b2e8d91-7c04-4a6f-9b3d-2f1a0c9e8d77'
+  const OTHER = 'c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f'
+  const PREFIX = `chat/${CHAT}/`
+  const file = (n: number, chat = CHAT) => `chat/${chat}/00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+  const DATE = (day: number) => `2026-12-${String(day).padStart(2, '0')}T10:00:00.000Z`
+
+  /** one ListObjectsV2 page: `Contents` with a key and a date, the key count and `IsTruncated` */
+  function page(entries: { key: string; day?: number }[], truncated = false): string {
+    const contents = entries.map((e) => `<Contents><Key>${e.key}</Key><LastModified>${DATE(e.day ?? 1)}</LastModified><Size>10</Size></Contents>`).join('')
+    return `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><KeyCount>${entries.length}</KeyCount><IsTruncated>${truncated}</IsTruncated>${contents}</ListBucketResult>`
+  }
+
+  /** answers every GET with `body(n)` (n counts the listings) and every DELETE with 204; `calls` is every request */
+  function network(body: (n: number) => string) {
+    const calls: Request[] = []
+    let listings = 0
+    vi.stubGlobal('fetch', vi.fn(async (input: Request) => {
+      calls.push(input)
+      if (input.method === 'GET') { listings += 1; return new Response(body(listings), { status: 200 }) }
+      return new Response(null, { status: 204 })
+    }))
+    const deletedKeys = () => calls.filter((r) => r.method === 'DELETE').map((r) => new URL(r.url).pathname.slice(`/${ENV.R2_MAIL_BUCKET_NAME}/`.length))
+    return { calls, deletedKeys }
+  }
+
+  it('[SEC-1239-R2-CHAT] deleteChatFolder lists chat/<chat id>/ of the mail bucket with the mail key id and deletes every listed key, a PDF picture too', async () => {
+    const files = [file(1), `${file(2)}.preview`, file(2)]
+    const { calls, deletedKeys } = network((n) => page(n === 1 ? files.map((key) => ({ key })) : []))
+    await expect(deleteChatFolder(CHAT)).resolves.toBeUndefined()
+    const first = new URL(calls[0].url)
+    expect(first.pathname).toBe(`/${ENV.R2_MAIL_BUCKET_NAME}`)
+    expect(first.searchParams.get('list-type')).toBe('2')
+    expect(first.searchParams.get('max-keys')).toBe('100')
+    expect(first.searchParams.get('prefix')).toBe(PREFIX)
+    expect(calls[0].headers.get('authorization')).toContain(`Credential=${ENV.R2_MAIL_ACCESS_KEY_ID}/`)
+    expect(deletedKeys().sort()).toEqual([...files].sort())
+    expect(calls.map((r) => r.method)).toEqual(['GET', 'DELETE', 'DELETE', 'DELETE', 'GET'])
+  })
+
+  it.each([
+    ['of another chat', file(1, OTHER)],
+    ['of a conversation of the mail', `mail/${CHAT}/00000000-0000-4000-8000-000000000001`],
+    ['that leaves the folder by ..', `${PREFIX}../x`],
+  ])('[SEC-1239-R2-CHAT] deleteChatFolder: a listed key %s throws before any delete', async (_label, key) => {
+    const { deletedKeys } = network(() => page([{ key: file(1) }, { key }]))
+    await expect(deleteChatFolder(CHAT)).rejects.toThrow()
+    expect(deletedKeys()).toEqual([])
+  })
+
+  it('[SEC-1239-R2-CHAT] deleteChatFolder: a folder that never empties throws after 20 rounds', async () => {
+    const { deletedKeys } = network(() => page([{ key: file(1) }]))
+    await expect(deleteChatFolder(CHAT)).rejects.toThrow('R2 folder still holds files')
+    expect(deletedKeys()).toHaveLength(20)
+  })
+
+  it.each([
+    ['an empty id', ''],
+    ['an upper-case id', CHAT.toUpperCase()],
+    ['text that is not a UUID', 'not-a-uuid'],
+    ['an id with a path', `${CHAT}/../${OTHER}`],
+    ['an id with a query', `${CHAT}?x=1`],
+    ['nothing', undefined as unknown as string],
+  ])('[SEC-1239-R2-CHAT] deleteChatFolder: %s throws before any call', async (_label, id) => {
+    const { calls } = network(() => page([]))
+    await expect(deleteChatFolder(id)).rejects.toThrow('R2 folder refused')
+    expect(calls).toHaveLength(0)
+  })
+
+  it('[SEC-1239-R2-CHAT] listChatFolders lists the prefix chat/ with 1000 keys, reads further pages by start-after, and gives each folder its newest file date', async () => {
+    const { calls } = network((n) => (n === 1
+      ? page([{ key: file(1), day: 3 }, { key: file(2), day: 9 }], true)
+      : page([{ key: file(1, OTHER), day: 5 }, { key: 'chat/not-a-folder/file', day: 20 }, { key: 'chat/file', day: 20 }])))
+    await expect(listChatFolders()).resolves.toEqual({
+      folders: [{ id: CHAT, newest: Date.parse(DATE(9)) }, { id: OTHER, newest: Date.parse(DATE(5)) }],
+      complete: true,
+    })
+    const first = new URL(calls[0].url)
+    expect(first.searchParams.get('prefix')).toBe('chat/')
+    expect(first.searchParams.get('max-keys')).toBe('1000')
+    expect(new URL(calls[1].url).searchParams.get('start-after')).toBe(file(2))
+    expect(new URL(calls[1].url).searchParams.get('prefix')).toBe('chat/')
+    expect(calls[0].headers.get('authorization')).toContain(`Credential=${ENV.R2_MAIL_ACCESS_KEY_ID}/`)
+    expect(calls.every((r) => r.method === 'GET')).toBe(true)
+  })
+
+  it('[SEC-1239-R2-CHAT] listChatFolders: the 20th page, when still truncated, gives complete false and leaves out the folder of its last key', async () => {
+    const uid = (n: number) => `1111111${n % 10}-0000-4000-8000-${String(n).padStart(12, '0')}`
+    const { calls } = network((n) => page([{ key: file(1, uid(n)) }], true))
+    const result = await listChatFolders()
+    expect(calls).toHaveLength(20)
+    expect(result.complete).toBe(false)
+    expect(result.folders.map((f) => f.id)).toEqual(Array.from({ length: 19 }, (_, i) => uid(i + 1)))
+  })
+
+  it.each([
+    ['a key of the mail', () => page([{ key: file(1) }, { key: `mail/${CHAT}/00000000-0000-4000-8000-000000000001` }])],
+    ['an HTML body', () => '<html><body>Service unavailable</body></html>'],
+    ['a truncated page without a key', () => page([], true)],
+  ])('[SEC-1239-R2-CHAT] listChatFolders: %s throws, never an empty or a complete bucket', async (_label, body) => {
+    network(body)
+    await expect(listChatFolders()).rejects.toThrow()
+  })
+
+  it.each(['R2_MAIL_ACCESS_KEY_ID', 'R2_MAIL_SECRET_ACCESS_KEY', 'R2_MAIL_BUCKET_NAME', 'R2_ENDPOINT'])('[SEC-1239-R2-CHAT] without %s both throw R2ConfigError before any call', async (name) => {
+    delete process.env[name]
+    const { calls } = network(() => page([]))
+    await expect(deleteChatFolder(CHAT)).rejects.toBeInstanceOf(R2ConfigError)
+    await expect(listChatFolders()).rejects.toBeInstanceOf(R2ConfigError)
+    expect(calls).toHaveLength(0)
   })
 })

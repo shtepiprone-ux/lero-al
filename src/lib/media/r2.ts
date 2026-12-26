@@ -173,17 +173,20 @@ function listedKeys(status: number, body: string, prefix: string): string[] {
   return keys
 }
 
+/** the folders of the mail bucket that are listed and emptied: a conversation's (`mail/<inquiry id>/`) or a chat's (`chat/<chat id>/`); never a caller's text */
+type FolderRoot = 'mail' | 'chat'
+
 /**
- * Deletes every object under `mail/<inquiryId>/` of the mail bucket (Task 1048). Only a listing finds them all: the keys in a database row are not all of them (an answer received during the
- * deletion puts its files before its row, and a failed discard leaves a file no row names). Cloudflare: ListObjectsV2 takes `list-type`, `prefix` and `max-keys`, and the list is strongly
- * consistent (developers.cloudflare.com/r2/api/s3/api/, /r2/reference/consistency/).
+ * Deletes every object under `<root>/<id>/` of the mail bucket (Task 1048; chats, Task 1239). Only a listing finds them all: the keys in a database row are not all of them (an answer received
+ * during the deletion puts its files before its row, and a failed discard leaves a file no row names). Cloudflare: ListObjectsV2 takes `list-type`, `prefix` and `max-keys`, and the list is
+ * strongly consistent (developers.cloudflare.com/r2/api/s3/api/, /r2/reference/consistency/).
  * A round lists up to 100 keys and deletes them. It returns only after a round whose listing is readable and holds no key; a folder that still holds keys after 20 rounds throws. A bad id
  * or a missing mail variable throws before any call.
  */
-export async function deleteMailFolder(inquiryId: string): Promise<void> {
-  if (typeof inquiryId !== 'string' || !FOLDER_ID.test(inquiryId)) throw new Error('R2 folder refused')
+async function deleteFolder(root: FolderRoot, id: string): Promise<void> {
+  if (typeof id !== 'string' || !FOLDER_ID.test(id)) throw new Error('R2 folder refused')
   const s = settings('mail')
-  const prefix = `mail/${inquiryId}/`
+  const prefix = `${root}/${id}/`
   const query = new URLSearchParams({ 'list-type': '2', 'max-keys': String(LIST_KEYS_PER_ROUND), prefix })
   const listUrl = `${s.origin}/${s.bucket}?${query.toString()}`
   for (let round = 0; round < FOLDER_ROUNDS; round += 1) {
@@ -195,18 +198,28 @@ export async function deleteMailFolder(inquiryId: string): Promise<void> {
   throw new Error('R2 folder still holds files')
 }
 
+/** deletes every object under `mail/<inquiryId>/` (Task 1048) */
+export async function deleteMailFolder(inquiryId: string): Promise<void> {
+  await deleteFolder('mail', inquiryId)
+}
+
+/** deletes every object under `chat/<chatId>/`, the chat's files and the pictures of its PDFs (Task 1239) */
+export async function deleteChatFolder(chatId: string): Promise<void> {
+  await deleteFolder('chat', chatId)
+}
+
 const LISTED_DATE = /<LastModified>([^<]*)<\/LastModified>/g
 const LISTED_TRUNCATED = /<IsTruncated>([^<]*)<\/IsTruncated>/g
 const FOLDER_LIST_KEYS_PER_PAGE = 1000
 const FOLDER_LIST_PAGES = 20
 
 /**
- * One page of the listing of the whole mail bucket: the keys (read by `listedKeys`, all under `mail/`), the date of each, and whether more keys follow. Readable only when there is exactly one
+ * One page of the listing of one root of the mail bucket: the keys (read by `listedKeys`, all under `<root>/`), the date of each, and whether more keys follow. Readable only when there is exactly one
  * `<IsTruncated>`, `true` or `false`, as many `<LastModified>` as `<Key>`, each a date `Date.parse` reads, and a truncated page holds a key (a page without one would never advance). No error
  * text holds a key.
  */
-function listedPage(status: number, body: string): { keys: string[]; dates: number[]; truncated: boolean } {
-  const keys = listedKeys(status, body, 'mail/')
+function listedPage(status: number, body: string, root: FolderRoot): { keys: string[]; dates: number[]; truncated: boolean } {
+  const keys = listedKeys(status, body, `${root}/`)
   const flags = [...body.matchAll(LISTED_TRUNCATED)].map((match) => match[1])
   if (flags.length !== 1 || (flags[0] !== 'true' && flags[0] !== 'false')) throw new Error('R2 LIST unreadable')
   const dates = [...body.matchAll(LISTED_DATE)].map((match) => Date.parse(match[1]))
@@ -216,37 +229,47 @@ function listedPage(status: number, body: string): { keys: string[]; dates: numb
   return { keys, dates, truncated }
 }
 
-/** the folder id of a key `mail/<lower-case uuid>/<name>`, or null for any other key */
-function folderOf(key: string): string | null {
+/** the folder id of a key `<root>/<lower-case uuid>/<name>`, or null for any other key */
+function folderOf(key: string, root: FolderRoot): string | null {
   const parts = key.split('/')
-  return parts.length >= 3 && parts[0] === 'mail' && FOLDER_ID.test(parts[1]) ? parts[1] : null
+  return parts.length >= 3 && parts[0] === root && FOLDER_ID.test(parts[1]) ? parts[1] : null
 }
 
 /**
- * The folders `mail/<inquiry id>/` of the mail bucket with the date of the newest file of each, in ms (Task 1049). Pages of up to 1,000 keys, the next one after the last key of the page before
- * (`start-after`, developers.cloudflare.com/r2/api/s3/api/), at most 20 pages. A key that is not `mail/<lower-case uuid>/<name>` is skipped. When the 20th page is still truncated, `complete` is
- * false and the folder of its last key is left out, because a younger file of it may be on the next page. A page that cannot be read in every part throws, never an empty or complete bucket; a
- * missing mail variable throws before any call.
+ * The folders `<root>/<id>/` of the mail bucket with the date of the newest file of each, in ms (Task 1049; chats, Task 1239). Pages of up to 1,000 keys, the next one after the last key of the
+ * page before (`start-after`, developers.cloudflare.com/r2/api/s3/api/), at most 20 pages. A key that is not `<root>/<lower-case uuid>/<name>` is skipped. When the 20th page is still truncated,
+ * `complete` is false and the folder of its last key is left out, because a younger file of it may be on the next page. A page that cannot be read in every part throws, never an empty or complete
+ * bucket; a missing mail variable throws before any call.
  */
-export async function listMailFolders(): Promise<{ folders: { id: string; newest: number }[]; complete: boolean }> {
+async function listFolders(root: FolderRoot): Promise<{ folders: { id: string; newest: number }[]; complete: boolean }> {
   const s = settings('mail')
   const newest = new Map<string, number>()
   let startAfter: string | null = null
   for (let page = 1; page <= FOLDER_LIST_PAGES; page += 1) {
-    const query = new URLSearchParams({ 'list-type': '2', 'max-keys': String(FOLDER_LIST_KEYS_PER_PAGE), prefix: 'mail/' })
+    const query = new URLSearchParams({ 'list-type': '2', 'max-keys': String(FOLDER_LIST_KEYS_PER_PAGE), prefix: `${root}/` })
     if (startAfter !== null) query.set('start-after', startAfter)
     const res = await client(s).fetch(`${s.origin}/${s.bucket}?${query.toString()}`, { method: 'GET' })
-    const { keys, dates, truncated } = listedPage(res.status, await res.text())
+    const { keys, dates, truncated } = listedPage(res.status, await res.text(), root)
     keys.forEach((key, index) => {
-      const id = folderOf(key)
+      const id = folderOf(key, root)
       if (id !== null) newest.set(id, Math.max(newest.get(id) ?? 0, dates[index]))
     })
     if (!truncated) return { folders: [...newest].map(([id, date]) => ({ id, newest: date })), complete: true }
     startAfter = keys[keys.length - 1]
   }
-  const last = folderOf(startAfter as string)
+  const last = folderOf(startAfter as string, root)
   if (last !== null) newest.delete(last)
   return { folders: [...newest].map(([id, date]) => ({ id, newest: date })), complete: false }
+}
+
+/** the folders of the conversations, `mail/<inquiry id>/` (Task 1049) */
+export async function listMailFolders(): Promise<{ folders: { id: string; newest: number }[]; complete: boolean }> {
+  return listFolders('mail')
+}
+
+/** the folders of the chats, `chat/<chat id>/` (Task 1239) */
+export async function listChatFolders(): Promise<{ folders: { id: string; newest: number }[]; complete: boolean }> {
+  return listFolders('chat')
 }
 
 /**

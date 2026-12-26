@@ -3570,8 +3570,8 @@
       "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > button:nth-child(1)"
     },
     {
-      "id": "patterns-mantine-adminpageframe--form~en-english",
-      "story": "patterns-mantine-adminpageframe--form",
+      "id": "patterns-mantine-adminpageframe--default~en-english",
+      "story": "patterns-mantine-adminpageframe--default",
       "open": {
         "kind": "click",
         "selector": ":scope > div:nth-child(3) > div:nth-child(2) > nav:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > button:nth-child(1)"
@@ -3588,193 +3588,8 @@
       }
     },
     {
-      "id": "patterns-mantine-adminpageframe--form~open-menu",
-      "story": "patterns-mantine-adminpageframe--form",
-      "open": {
-        "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > header:nth-child(1) > div:nth-child(1) > div:nth-child(1) > button:nth-child(1)"
-      },
-      "portals": 1,
-      "focus": "trap",
-      "dismiss": [
-        "escape",
-        "close-control",
-        "outside"
-      ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > header:nth-child(1) > div:nth-child(1) > div:nth-child(1) > button:nth-child(1)",
-      "widths": {
-        "max": 1023
-      }
-    },
-    {
-      "id": "patterns-mantine-adminpageframe--narrow~en-english",
-      "story": "patterns-mantine-adminpageframe--narrow",
-      "open": {
-        "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > nav:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > button:nth-child(1)"
-      },
-      "portals": 1,
-      "focus": "inside",
-      "dismiss": [
-        "escape",
-        "outside"
-      ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > nav:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > button:nth-child(1)",
-      "widths": {
-        "min": 1024
-      }
-    },
-    {
-      "id": "patterns-mantine-adminpageframe--narrow~open-menu",
-      "story": "patterns-mantine-adminpageframe--narrow",
-      "open": {
-        "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > header:nth-child(1) > div:nth-child(1) > div:nth-child(1) > button:nth-child(1)"
-      },
-      "portals": 1,
-      "focus": "trap",
-      "dismiss": [
-        "escape",
-        "close-control",
-        "outside"
-      ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > header:nth-child(1) > div:nth-child(1) > div:nth-child(1) > button:nth-child(1)",
-      "widths": {
-        "max": 1023
-      }
-    },
-    {
-      "id": "patterns-mantine-adminpageframe--page~en-english",
-      "story": "patterns-mantine-adminpageframe--page",
-      "open": {
-        "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > nav:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > button:nth-child(1)"
-      },
-      "portals": 1,
-      "focus": "inside",
-      "dismiss": [
-        "escape",
-        "outside"
-      ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > nav:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > button:nth-child(1)",
-      "widths": {
-        "min": 1024
-      }
-    },
-    {
-      "id": "patterns-mantine-adminpageframe--page~open-menu",
-      "story": "patterns-mantine-adminpageframe--page",
-      "open": {
-        "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > header:nth-child(1) > div:nth-child(1) > div:nth-child(1) > button:nth-child(1)"
-      },
-      "portals": 1,
-      "focus": "trap",
-      "dismiss": [
-        "escape",
-        "close-control",
-        "outside"
-      ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > header:nth-child(1) > div:nth-child(1) > div:nth-child(1) > button:nth-child(1)",
-      "widths": {
-        "max": 1023
-      }
-    },
-    {
-      "id": "patterns-mantine-adminpageframe--panel~en-english",
-      "story": "patterns-mantine-adminpageframe--panel",
-      "open": {
-        "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > nav:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > button:nth-child(1)"
-      },
-      "portals": 1,
-      "focus": "inside",
-      "dismiss": [
-        "escape",
-        "outside"
-      ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > nav:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > button:nth-child(1)",
-      "widths": {
-        "min": 1024
-      }
-    },
-    {
-      "id": "patterns-mantine-adminpageframe--panel~open-menu",
-      "story": "patterns-mantine-adminpageframe--panel",
-      "open": {
-        "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > header:nth-child(1) > div:nth-child(1) > div:nth-child(1) > button:nth-child(1)"
-      },
-      "portals": 1,
-      "focus": "trap",
-      "dismiss": [
-        "escape",
-        "close-control",
-        "outside"
-      ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > header:nth-child(1) > div:nth-child(1) > div:nth-child(1) > button:nth-child(1)",
-      "widths": {
-        "max": 1023
-      }
-    },
-    {
-      "id": "patterns-mantine-adminpageframe--shell-fixed-gutter~en-english",
-      "story": "patterns-mantine-adminpageframe--shell-fixed-gutter",
-      "open": {
-        "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > nav:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > button:nth-child(1)"
-      },
-      "portals": 1,
-      "focus": "inside",
-      "dismiss": [
-        "escape",
-        "outside"
-      ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > nav:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > button:nth-child(1)",
-      "widths": {
-        "min": 1024
-      }
-    },
-    {
-      "id": "patterns-mantine-adminpageframe--shell-fixed-gutter~open-menu",
-      "story": "patterns-mantine-adminpageframe--shell-fixed-gutter",
-      "open": {
-        "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > header:nth-child(1) > div:nth-child(1) > div:nth-child(1) > button:nth-child(1)"
-      },
-      "portals": 1,
-      "focus": "trap",
-      "dismiss": [
-        "escape",
-        "close-control",
-        "outside"
-      ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > header:nth-child(1) > div:nth-child(1) > div:nth-child(1) > button:nth-child(1)",
-      "widths": {
-        "max": 1023
-      }
-    },
-    {
-      "id": "patterns-mantine-adminpageframe--shell~en-english",
-      "story": "patterns-mantine-adminpageframe--shell",
-      "open": {
-        "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > nav:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > button:nth-child(1)"
-      },
-      "portals": 1,
-      "focus": "inside",
-      "dismiss": [
-        "escape",
-        "outside"
-      ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > nav:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > button:nth-child(1)",
-      "widths": {
-        "min": 1024
-      }
-    },
-    {
-      "id": "patterns-mantine-adminpageframe--shell~open-menu",
-      "story": "patterns-mantine-adminpageframe--shell",
+      "id": "patterns-mantine-adminpageframe--default~open-menu",
+      "story": "patterns-mantine-adminpageframe--default",
       "open": {
         "kind": "click",
         "selector": ":scope > div:nth-child(3) > div:nth-child(2) > header:nth-child(1) > div:nth-child(1) > div:nth-child(1) > button:nth-child(1)"
@@ -9820,7 +9635,7 @@
       "story": "mantine-primitives-chatthreadview--default",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -9828,14 +9643,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--with-company~chat-menu",
       "story": "mantine-primitives-chatthreadview--with-company",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -9843,14 +9658,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--with-earlier~chat-menu",
       "story": "mantine-primitives-chatthreadview--with-earlier",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -9858,14 +9673,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--earlier-loading~chat-menu",
       "story": "mantine-primitives-chatthreadview--earlier-loading",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -9873,14 +9688,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--earlier-failed~chat-menu",
       "story": "mantine-primitives-chatthreadview--earlier-failed",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -9888,14 +9703,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--sending~chat-menu",
       "story": "mantine-primitives-chatthreadview--sending",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -9903,14 +9718,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--send-failed~chat-menu",
       "story": "mantine-primitives-chatthreadview--send-failed",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -9918,14 +9733,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--file-too-large~chat-menu",
       "story": "mantine-primitives-chatthreadview--file-too-large",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -9933,14 +9748,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--blocked-by-me~chat-menu",
       "story": "mantine-primitives-chatthreadview--blocked-by-me",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -9948,14 +9763,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--blocked-by-other~chat-menu",
       "story": "mantine-primitives-chatthreadview--blocked-by-other",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -9963,14 +9778,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--listing-deleted~chat-menu",
       "story": "mantine-primitives-chatthreadview--listing-deleted",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -9978,14 +9793,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--account-deleted~chat-menu",
       "story": "mantine-primitives-chatthreadview--account-deleted",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -9993,14 +9808,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--listing-closed~chat-menu",
       "story": "mantine-primitives-chatthreadview--listing-closed",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -10008,14 +9823,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--read-only~chat-menu",
       "story": "mantine-primitives-chatthreadview--read-only",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -10023,14 +9838,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--archived~chat-menu",
       "story": "mantine-primitives-chatthreadview--archived",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -10038,14 +9853,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--with-arbitration~chat-menu",
       "story": "mantine-primitives-chatthreadview--with-arbitration",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -10053,14 +9868,14 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatthreadview--arbitration-by-me~chat-menu",
       "story": "mantine-primitives-chatthreadview--arbitration-by-me",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -10068,7 +9883,97 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+    },
+    {
+      "id": "mantine-primitives-chatthreadview--arbitration-decided~chat-menu",
+      "story": "mantine-primitives-chatthreadview--arbitration-decided",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [
+        "escape",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+    },
+    {
+      "id": "mantine-primitives-chatthreadview--series~chat-menu",
+      "story": "mantine-primitives-chatthreadview--series",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [
+        "escape",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+    },
+    {
+      "id": "mantine-primitives-chatthreadview--with-link~chat-menu",
+      "story": "mantine-primitives-chatthreadview--with-link",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [
+        "escape",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+    },
+    {
+      "id": "mantine-primitives-chatthreadview--with-photos~chat-menu",
+      "story": "mantine-primitives-chatthreadview--with-photos",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [
+        "escape",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+    },
+    {
+      "id": "mantine-primitives-chatthreadview--new-message-below~chat-menu",
+      "story": "mantine-primitives-chatthreadview--new-message-below",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [
+        "escape",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+    },
+    {
+      "id": "mantine-primitives-chatthreadview--long-draft~chat-menu",
+      "story": "mantine-primitives-chatthreadview--long-draft",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [
+        "escape",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     },
     {
       "id": "mantine-primitives-chatdrawerview--chat",
@@ -10346,7 +10251,7 @@
       "story": "mantine-primitives-messagespageview--selected",
       "open": {
         "kind": "click",
-        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(3) > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(3) > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(4) > div:nth-child(5) > div:nth-child(1) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(4) > div:nth-child(5) > div:nth-child(1) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
       },
       "portals": 1,
       "focus": "inside",
@@ -10354,7 +10259,7 @@
         "escape",
         "outside"
       ],
-      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(3) > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(3) > div:nth-child(4) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(4) > div:nth-child(5) > div:nth-child(1) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(4) > div:nth-child(5) > div:nth-child(1) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
     }
   ]
 }

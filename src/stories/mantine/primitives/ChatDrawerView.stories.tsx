@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
+import { ChatArbitrationView } from '@/modules/chats/components/ChatArbitrationView'
 import { ChatDrawerView, type ChatDrawerScreen } from '@/modules/chats/components/ChatDrawerView'
 import { ChatThreadView, type ChatThreadViewProps } from '@/modules/chats/components/ChatThreadView'
-import { CHAT_NOW, chatArbitrations, chatItem, chatItems, chatMessages, chatViewer } from '../../fixtures/chats.fixture'
+import { CHAT_IDS, CHAT_NOW, chatArbitrations, chatItem, chatItems, chatMessages, chatViewer } from '../../fixtures/chats.fixture'
 import { MantineStoryShell } from '../_MantineStoryShell'
 
 /**
@@ -27,6 +28,8 @@ function Thread({ locale, arbitrations }: { locale: string; arbitrations?: ChatT
       notice={null}
       messages={chatMessages(locale)}
       viewer={chatViewer(locale)}
+      arbitrationOpen={arbitrations?.some((item) => item.status !== 'done')}
+      arbitrationSlot={arbitrations?.length ? <ChatArbitrationView chatId={CHAT_IDS[0]} /> : undefined}
       arbitrations={arbitrations}
       now={CHAT_NOW}
       hasEarlier={false}

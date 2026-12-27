@@ -1,4 +1,4 @@
-import { createTheme, darken, lighten, parseThemeColor, type MantineColorsTuple, type MantineTheme, type MantineGradient, type ButtonProps, type BadgeProps, type AlertProps, type ProgressProps, type NotificationProps } from '@mantine/core'
+import { createTheme, darken, lighten, parseThemeColor, type MantineColorsTuple, type MantineTheme, type ButtonProps, type BadgeProps, type AlertProps, type ProgressProps, type NotificationProps } from '@mantine/core'
 import { brand } from '@/design-system/brand'
 
 // Task 775 (D775-C = C1) — native Mantine typing for the two additive spacing keys below.
@@ -103,10 +103,12 @@ declare module '@mantine/core' {
                               // but a DIFFERENT rendered role (rule 3: same value, different
                               // owner) — a phone-field trigger width, not a card thumbnail.
       | 'truncateLabel'   // 120px — UserMenu truncated user-name max-width
-      | 'dashboardStatCardMinHeight' // 132px — Task 843: dashboard top card min height (spec v3.3
-                                      // §17.2 ADM-01 / §17.3 AGT-01, "Height 132 px" (translated)). Applied as
-                                      // `mih`, never a fixed height, so a translated label may
-                                      // still grow the card.
+      | 'dashboardStatCardMinHeight' // 96px — Task 843, compact since Task 1258 (D78-36): dashboard
+                                      // statistics tile min height. Applied as `mih` on the card only,
+                                      // never a fixed height, so a translated label may still grow it.
+      | 'dashboardTrendChartMinHeight' // 240px — Task 1258: `MantineDashboardLineChart` plot and its
+                                       // loading/empty/error frame
+      | 'dashboardBarRowMinHeight' // 32px — Task 1258: a `MantineDashboardStatRows` row drawn with its bar
       | 'dashboardPeriodColumn' // 212px — Task 845 Pass 15 (owner-reported): the dashboard chart
                                 // family's period `MantineCombobox` (`headerAction`) and, at ≥640px,
                                 // each chart pattern's legend column share this exact width so both
@@ -136,8 +138,6 @@ declare module '@mantine/core' {
                                    // legacy body `Textarea` `minRows={10}` (§3.3), ten lines of the content's own line height
       | 'ctaSection'       // 672px — homepage CTA box max-width
       | 'content'        // 768px — homepage hero title / HowItWorksSteps grid / HeroSearchFallback max-width
-      | 'dashboardContentMaxWidth' // 1440px — Task 846: dashboard content cap (spec v3.3 §17.1,
-                                    // "max content width 1440"). `MantineDashboardGrid` root `maw`.
       // Task 879 (D81-7, F7) — the header bar's own block-size ≥390px. Same 4rem value as
       // `mainViewportOffset` (they happen to coincide numerically) but a DISTINCT rendered role
       // (rule 3): this one sizes the sticky header bar itself, not the main-content top offset.
@@ -352,10 +352,8 @@ declare module '@mantine/core' {
       lineGradientStops: number[] // [0, 90, 100] — MantineDashboardLineChart area-fill `gradient.stops` (percent offsets), TailAdmin Line Chart 1
       sparklineMinWidth: number // Task 889 rev 4 (O889-1 row 1): minimum sparkline width (Lahomes KPI canvas, D78-9); the chart fills its container above it
       sparklineHeight: number // Task 889: Lahomes KPI sparkline canvas, measured live 2026-09-27 (owner reference, D78-9)
-      statTextMinWidth: number // 200px — Task 1256 Revision 1: the narrowest `MantineDashboardStatCard`'s text block counts beside a chart, so the card's width, not the label's length, decides where the chart stands
+      statTextMinWidth: number // 112px — Task 1256 Revision 1, compact since Task 1258: the narrowest `MantineDashboardStatCard`'s text block counts beside a chart, so the card's width, not the label's length, decides where the chart stands
     }
-    // Task 889 rev 3, D889-2: brand coral hero-card gradient, light top → dark bottom; the text stack sits in the lower half, on the dark end
-    accentHeroGradient: MantineGradient
     // Task 1235 (O1234-10, S39): the chat's own values, no other consumer — the two bubble fills, the unread dot of a chat row and the widest a bubble grows
     chat: {
       ownBubbleBg: string       // the person's own bubble: a stop of the owner's `chat` colour (the same colour as the chat button of Task 1236)
@@ -806,7 +804,9 @@ export const theme = createTheme({
                                     // Task 556 STOP-AND-ASK #1). Same value as `thumbnail`, distinct
                                     // rendered role (rule 3).
       truncateLabel: '7.5rem',   // 120px
-      dashboardStatCardMinHeight: '8.25rem', // 132px — Task 843: dashboard top card min height (spec v3.3 §17.2 ADM-01 / §17.3 AGT-01)
+      dashboardStatCardMinHeight: '6rem', // 96px — Task 1258 (D78-36): compact dashboard statistics tile
+      dashboardTrendChartMinHeight: '15rem', // 240px — Task 1258: line chart plot and its state frame
+      dashboardBarRowMinHeight: '2rem', // 32px — Task 1258: statistics row drawn with its bar
       dashboardPeriodColumn: '13.25rem', // 212px — Task 845 Pass 15, see the `MantineThemeOther` augmentation above for the full measurement
       dropdownPanel: '13.75rem', // 220px
       galleryNavDemoHeight: '16.875rem', // 270px — Task 824 R17 revision, D824-4/AC17 audit
@@ -821,7 +821,6 @@ export const theme = createTheme({
       richTextContentMinHeight: '10lh', // Task 868 R24: ten lines, as the legacy `Textarea` `minRows={10}`
       ctaSection: '42rem',       // 672px
       content: '48rem',          // 768px
-      dashboardContentMaxWidth: '90rem', // 1440px — Task 846: dashboard content cap (spec v3.3 §17.1)
       siteHeaderBar: '4rem',      // 64px — Task 879: HeaderView `.bar` height ≥390px (R3/F7)
       siteLogo: '1.75rem',        // 28px — Task 989: HeaderView saved logo height, the wordmark line height (`lineHeight.siteWordmark`)
       providerLogoTile: '2.25rem', // 36px — Task 879: AuthSheet company-logo tile (R10)
@@ -946,12 +945,10 @@ export const theme = createTheme({
       radialHollowSize: '56%',
       barColumnWidth: '40%',
       lineGradientStops: [0, 90, 100],
-      sparklineMinWidth: 154, // Task 889 rev 4 (O889-1 row 1): minimum sparkline width (Lahomes KPI canvas, D78-9); the chart fills its container above it
-      sparklineHeight: 95, // Task 889: Lahomes KPI sparkline canvas, measured live 2026-09-27 (owner reference, D78-9)
-      statTextMinWidth: 200, // Task 1256 Revision 1: minimum of the stat card's text block beside a chart
+      sparklineMinWidth: 96, // Task 1258 (D78-36): minimum sparkline width of a compact tile; the chart fills its container above it
+      sparklineHeight: 40, // Task 1258 (D78-36): sparkline canvas of a compact tile
+      statTextMinWidth: 112, // Task 1256 Revision 1, Task 1258: minimum of the stat card's text block beside a chart
     },
-    // Task 889 rev 3, D889-2: brand coral hero-card gradient, light top → dark bottom; the text stack sits in the lower half, on the dark end
-    accentHeroGradient: { from: 'brand.7', to: 'brand.9', deg: 180 },
     // Task 1235 (O1234-10, S39) — see the `MantineThemeOther` augmentation above; the fills are stops of colours the theme already holds
     chat: {
       ownBubbleBg: 'var(--mantine-color-chat-0)',

@@ -107,7 +107,7 @@ describe('listing status options', () => {
     for (const current of STATUSES) {
       const staff = buildListingStatusOptions(current, { canPublish: true }, labelOf, ownerLabels)
       expect(staff[0].code, `staff list of ${current}`).toBe(current)
-      expect(staff.find(o => o.code === 'inactive')?.label, `staff read "Inactive", not "Deactivate" (${current})`).toBe('Inactive')
+      expect(staff.find(o => o.code === 'inactive')?.label, `staff read "Draft", not "Deactivate" (${current})`).toBe('Draft')
     }
 
     // through the real select: the owner of an inactive listing is offered exactly the other four operations and picks "Publish": the gateway is asked for pending

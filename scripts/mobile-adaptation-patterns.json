@@ -171,6 +171,7 @@
         "src/design-system/mantine/patterns/MantineDashboardChartStateFrame.tsx",
         "src/design-system/mantine/patterns/MantineDashboardDonut.tsx",
         "src/design-system/mantine/patterns/MantineDashboardLineChart.tsx",
+        "src/design-system/mantine/patterns/MantineDashboardMetricPanel.tsx",
         "src/design-system/mantine/patterns/MantineDashboardRadar.tsx",
         "src/design-system/mantine/patterns/MantineDashboardRadialProgress.tsx",
         "src/design-system/mantine/patterns/MantineDashboardSemiDonut.tsx",

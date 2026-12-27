@@ -25,8 +25,8 @@ import {
 
 // Task 853 — canonical Mantine story for the `/admin` operations dashboard (16c/GR-3a: no prior
 // canonical Story renders this production component; CREATE per the kickoff's GR-3a receipt).
-// Task 890 (GR-3a: EXTEND this same Story, no new file) — the dashboard is rebuilt around charts, so
-// every export below composes the same fixtures explicitly: 847's `AdminDashboardData`, the
+// Task 890, Task 1258 (GR-3a: EXTEND this same Story, no new file) — every export below composes the
+// same fixtures explicitly: 847's `AdminDashboardData`, the
 // platform activity series (849; the agent dashboard's own fixtures, since both read the same
 // aggregate shape), the trend/city reads of `trends.ts`, and a frozen `now`.
 // `AdminDashboardView` calls `useRouter()`/`usePathname()` for its own retry and period callbacks
@@ -51,7 +51,7 @@ const meta: Meta<typeof AdminDashboardView> = {
     docs: {
       description: {
         component:
-          "Task 853/890 — the `/admin` operations dashboard, recomposed to the owner's Lahomes/Omah references. Composes the 843–846 + 889 canonical patterns over 847's `AdminDashboardData`, 849's platform activity series and `trends.ts`; `src/app/[locale]/admin/page.tsx` fetches every block server-side and passes them here unchanged (the 791 server→client boundary — this component owns every callback itself).",
+          "Task 853/1258 — the `/admin` operations dashboard, compact: four statistics tiles, one metric panel (views, WhatsApp clicks, new listings, new users), the listing status and the cities as ranked lists, the work lists and the recent listings. Composes canonical patterns over 847's `AdminDashboardData`, 849's platform activity series and `trends.ts`; `src/app/[locale]/admin/page.tsx` fetches every block server-side and passes them here unchanged (the 791 server→client boundary — this component owns every callback itself).",
       },
     },
   },
@@ -96,7 +96,8 @@ export const AllQueuesZero: Story = {
   },
 }
 
-/** R7 state — ADM-09's visibility-check breakdown is all zero (the positive zero state). */
+/** ADM-09 is all zero. The view has shown no visibility-check tile since Task 1258 (owner, 2026-12-27), so this
+ *  renders as `Default` does; it stays while `scripts/rendered-interaction-states.json` names it. */
 export const Adm09Zero: Story = {
   render: (_args, context) => {
     const locale = (context?.globals?.locale as string) ?? 'en'
@@ -130,7 +131,7 @@ export const ActivityError: Story = {
   },
 }
 
-/** Task 890 — the whole period has no recorded activity: the chart's empty state, no totals strip. */
+/** Task 890 — the whole period has no recorded activity: the chart's empty state, and both activity totals read 0. */
 export const ActivityEmptyPeriod: Story = {
   render: (_args, context) => {
     const locale = (context?.globals?.locale as string) ?? 'en'
@@ -138,8 +139,8 @@ export const ActivityEmptyPeriod: Story = {
   },
 }
 
-/** Task 890 R2 — every trend read failed (or hit the row limit): the new-listings/new-users card and
- *  the three queue sparklines error; the queue counts themselves are unaffected. */
+/** Task 890 R2 — every trend read failed (or hit the row limit): the new-listings and new-users tabs of
+ *  the panel error and the three queue sparklines are left out; the queue counts themselves are unaffected. */
 export const TrendsError: Story = {
   render: (_args, context) => {
     const locale = (context?.globals?.locale as string) ?? 'en'
@@ -147,7 +148,7 @@ export const TrendsError: Story = {
   },
 }
 
-/** Task 890 R3 — no visible listing resolves to a city: the city card shows a single "Other" bar. */
+/** Task 890 R3 — no visible listing resolves to a city: the city card shows a single "Other" row. */
 export const CitiesOnlyOther: Story = {
   render: (_args, context) => {
     const locale = (context?.globals?.locale as string) ?? 'en'

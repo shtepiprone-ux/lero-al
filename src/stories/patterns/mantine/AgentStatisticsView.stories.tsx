@@ -26,9 +26,9 @@ import type { Agt10Table } from '@/modules/cabinet/statistics/types'
 
 // Task 854 — canonical Mantine story for `/{locale}/cabinet/statistics` (16c/GR-3a: no prior
 // canonical Story renders this production component; CREATE per the kickoff's GR-3a receipt).
-// Rebuilt by Task 891 (§2.1) around 849's activity aggregate: KPI mini-charts, the activity area
-// chart, the top-listings bar chart and the portfolio donut all consume the same fixtures every
-// story below composes explicitly (854 R9 `EXTEND`, no new Story file).
+// Rebuilt compact by Task 1258 (D78-36): three tiles, the metric panel over 849's activity aggregate
+// and the two ranked lists consume the same fixtures every story below composes explicitly (854 R9
+// `EXTEND`, no new Story file).
 // `AgentStatisticsView` calls `useRouter()`/`usePathname()` for its own period/table/pagination
 // callbacks (791 boundary — the view owns every callback itself), so the Next.js navigation mock is
 // required here, the same way `AdminDashboardView.stories.tsx` needs it. Viewport and locale are
@@ -44,7 +44,7 @@ const meta: Meta<typeof AgentStatisticsView> = {
     docs: {
       description: {
         component:
-          "Task 854/891 — the agent dashboard. Composes the 843-846/845/889 canonical patterns over 848's `AgentStatisticsData` and 849's activity aggregate (series, by-listing, freshness); `src/app/[locale]/(site)/cabinet/statistics/page.tsx` fetches every block server-side and passes them here unchanged (the 791 server→client boundary — this component owns every callback itself).",
+          "Task 854/1258 — the agent dashboard: three statistics tiles, one metric panel (views and WhatsApp clicks), the top listings and the portfolio by status as ranked lists, and the results table. Composes canonical patterns over 848's `AgentStatisticsData` and 849's activity aggregate (series, by-listing, freshness); `src/app/[locale]/(site)/cabinet/statistics/page.tsx` fetches every block server-side and passes them here unchanged (the 791 server→client boundary — this component owns every callback itself).",
       },
     },
   },
@@ -75,7 +75,7 @@ export const Default: Story = {
   },
 }
 
-/** R7 state — AGT-01's three actions are all genuinely empty (the positive empty text, never a bare 0). */
+/** R7 state — AGT-01's actions are all genuinely empty (the positive empty text, never a bare 0). */
 export const Agt01AllZero: Story = {
   render: (_args, context) => {
     const locale = (context?.globals?.locale as string) ?? 'en'
@@ -98,7 +98,7 @@ export const Agt01AllZero: Story = {
 }
 
 /** R7 state — AGT-10 is genuinely empty: "You have no listings yet" + the Add listing CTA; the
- *  top-listings chart and the portfolio donut are correspondingly empty (a brand-new agent). */
+ *  top-listings list is empty and every portfolio row is 0 (a brand-new agent). */
 export const Agt10Empty: Story = {
   render: (_args, context) => {
     const locale = (context?.globals?.locale as string) ?? 'en'
@@ -167,8 +167,8 @@ export const ActivityStale: Story = {
   },
 }
 
-/** Task 891 R9 — the freshness read itself failed: the activity chart and all three KPI
- *  mini-charts show their error state with Retry — never a false `0` (R10). */
+/** Task 891 R9 — the freshness read itself failed: both metrics of the activity panel read "—" and
+ *  show their error state with Retry — never a false `0` (R10). */
 export const ActivityError: Story = {
   render: (_args, context) => {
     const locale = (context?.globals?.locale as string) ?? 'en'
@@ -190,9 +190,9 @@ export const ActivityError: Story = {
   },
 }
 
-/** Task 891 R9 — a real, successfully-read all-zero period: every KPI reads 0 with "no base for
- *  comparison", the activity chart shows its empty state (review 1, F2 — never a flat zero-axis
- *  line), and the top-listings chart is empty — all after a SUCCESSFUL read, never a failure
+/** Task 891 R9 — a real, successfully-read all-zero period: both activity metrics read 0 with "no base
+ *  for comparison", the activity chart shows its empty state (review 1, F2 — never a flat zero-axis
+ *  line), and the top-listings list is empty — all after a SUCCESSFUL read, never a failure
  *  disguised as zero. AGT-10's own rows carry no activity either (review 1, F4b — `data` is
  *  `agentStatisticsNoActivity`, not the normal fixture, so its rows never contradict the empty
  *  chart/top-listings with real views/clicks/inquiries/last-activity). */

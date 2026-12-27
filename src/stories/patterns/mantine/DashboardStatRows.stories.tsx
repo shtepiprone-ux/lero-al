@@ -100,6 +100,31 @@ export const NoLinks: Story = {
   },
 };
 
+/** Task 1258 (D78-36) — `bars`, the ranked list: rows with links, rows without, and a row at zero (no bar). */
+export const Bars: Story = {
+  render: (_, context) => {
+    const l = (context?.globals?.locale as string) ?? 'en';
+    const linked = threeRows(l).map(({ label, count, href }) => ({ label, count: count * 4, href }));
+    return (
+      <StoryPageGutter>
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <MantineDashboardStatRows bars rows={linked} state="ready" />
+          <MantineDashboardStatRows bars rows={linked.map(({ label, count }) => ({ label, count }))} state="ready" />
+        </SimpleGrid>
+      </StoryPageGutter>
+    );
+  },
+  parameters: { throwPlayFunctionExceptions: true },
+  // Each list has counts 12, 0 and 4: two bars, the second a third of the first.
+  play: async ({ canvasElement }) => {
+    const bars = [...canvasElement.querySelectorAll<HTMLElement>('[data-bar]')];
+    expect(bars.length).toBe(4);
+    for (const bar of bars) expect(bar.getAttribute('aria-hidden')).toBe('true');
+    expect(Math.round(bars[0].getBoundingClientRect().width / bars[1].getBoundingClientRect().width)).toBe(3);
+    expect(canvasElement.querySelectorAll('a').length).toBe(3);
+  },
+};
+
 export const Loading: Story = {
   render: (_, context) => {
     const l = (context?.globals?.locale as string) ?? 'en';

@@ -152,6 +152,9 @@ export type { MantineDashboardWorkListProps, DashboardWorkListRow } from './Mant
 export { MantineDashboardLineChart } from './MantineDashboardLineChart'
 export type { MantineDashboardLineChartProps, DashboardLineChartSeries, DashboardLineChartDatum, DashboardChartState } from './MantineDashboardLineChart'
 
+export { MantineDashboardMetricPanel } from './MantineDashboardMetricPanel'
+export type { MantineDashboardMetricPanelProps, DashboardMetric } from './MantineDashboardMetricPanel'
+
 export { MantineDashboardSparkline } from './MantineDashboardSparkline'
 export type { MantineDashboardSparklineProps, DashboardSparklineDatum } from './MantineDashboardSparkline'
 

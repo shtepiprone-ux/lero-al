@@ -180,7 +180,7 @@ export function AdminSupportView({ tickets, counts, filters, onFiltersChange, on
         {stats.map(({ key, label, count, icon: Icon }) => (
           <MantineDashboardStatCard
             key={key}
-            icon={<Icon size={theme.other.iconSize.decorative} aria-hidden="true" />}
+            icon={<Icon size={theme.other.iconSize.standard} aria-hidden="true" />}
             label={label}
             value={String(count)}
             state="ready"

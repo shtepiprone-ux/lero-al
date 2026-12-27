@@ -103,3 +103,71 @@ describe('MantineDashboardStatRows — allZeroState gate (Revision 1, F1)', () =
     expect(screen.queryByText('1234')).not.toBeInTheDocument()
   })
 })
+
+describe('MantineDashboardStatRows — bars (Task 1258)', () => {
+  const RANKED: DashboardStatRow[] = [
+    { label: 'Studio in Tirana', count: 10, href: '/a' },
+    { label: 'Villa', count: 5 },
+    { label: 'Garage', count: 0 },
+  ]
+  const bars = () => [...document.querySelectorAll<HTMLElement>('[data-bar]')]
+
+  it('[AC3] the largest row is 100% wide, each other its share, a zero row has no bar, and no bar is read aloud', () => {
+    render(withProvider(<MantineDashboardStatRows rows={RANKED} bars state="ready" />))
+    expect(bars().map((b) => b.style.width)).toEqual(['100%', '50%'])
+    for (const bar of bars()) {
+      expect(bar).toHaveAttribute('aria-hidden', 'true')
+      expect(bar.style.background).toContain('var(--mantine-color-brand-1)')
+    }
+  })
+
+  it('[AC3] two rows with one label keep their own keys', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const rows: DashboardStatRow[] = [
+      { key: 'l1', label: 'Studio', count: 3 },
+      { key: 'l2', label: 'Studio', count: 1 },
+    ]
+    render(withProvider(<MantineDashboardStatRows rows={rows} bars state="ready" />))
+    expect(screen.getAllByText('Studio')).toHaveLength(2)
+    expect(errors.mock.calls.filter((call) => String(call[0]).includes('same key'))).toEqual([])
+    errors.mockRestore()
+  })
+
+  it('[AC3] links, counts and the all-zero text stay', () => {
+    const { unmount } = render(withProvider(<MantineDashboardStatRows rows={RANKED} bars state="ready" />))
+    expect(screen.getAllByRole('link')).toHaveLength(1)
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/a')
+    for (const count of ['10', '5', '0']) expect(screen.getByText(count)).toBeInTheDocument()
+    unmount()
+    render(withProvider(<MantineDashboardStatRows rows={[{ label: 'Garage', count: 0 }]} allZeroState={ALL_ZERO_STATE} bars state="ready" />))
+    expect(screen.getByText(ALL_ZERO_STATE.text)).toBeInTheDocument()
+    expect(bars()).toHaveLength(0)
+  })
+
+  it('a linked row is 44px below lg, an unlinked row is the bar row token, and the rows share the card height', () => {
+    render(withProvider(<MantineDashboardStatRows rows={RANKED} bars state="ready" />))
+    const linked = screen.getByRole('link').querySelector<HTMLElement>('.mantine-Group-root')!
+    const plain = screen.getByText('Villa').closest<HTMLElement>('.mantine-Group-root')!
+    // A responsive object goes into the element's own stylesheet rule, the base value included.
+    const own = [...linked.classList].find((name) => name.startsWith('__m__-'))!
+    const css = [...document.querySelectorAll('style[data-mantine-styles="inline"]')].map((s) => s.textContent ?? '').filter((text) => text.includes(`.${own}{`)).join('')
+    expect(css).toContain(`.${own}{min-height:2.75rem;}`)
+    expect(css).toMatch(/@media\(min-width: 64em\)\{[^}]*min-height:2rem;/)
+    expect(plain.style.minHeight).toBe('2rem')
+    const list = screen.getByRole('link').parentElement!
+    expect(list.style.flex).toBe('1 0 auto')
+    expect(list.style.getPropertyValue('--stack-justify')).toBe('space-between')
+  })
+
+  it('a row without a link keeps the chevron place of the linked rows', () => {
+    render(withProvider(<MantineDashboardStatRows rows={RANKED} bars state="ready" />))
+    const trailing = (label: string) => screen.getByText(label).closest('.mantine-Group-root')!.lastElementChild!
+    expect(trailing('Villa').childElementCount).toBe(trailing('Studio in Tirana').childElementCount)
+  })
+
+  it('[AC3] without bars no bar is rendered and the rows keep their height', () => {
+    render(withProvider(<MantineDashboardStatRows rows={RANKED} state="ready" />))
+    expect(bars()).toHaveLength(0)
+    expect(screen.getByText('Villa').closest<HTMLElement>('.mantine-Group-root')!.style.minHeight).toBe('2.75rem')
+  })
+})

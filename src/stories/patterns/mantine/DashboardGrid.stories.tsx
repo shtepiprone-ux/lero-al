@@ -18,7 +18,7 @@ const meta: Meta<typeof MantineDashboardGrid> = {
   parameters: {
     skipCanvas: true,
     layout: 'fullscreen',
-    docs: { description: { component: 'Canonical dashboard layout (spec v3.3 §17.1): content capped at the theme\'s `dashboardContentMaxWidth`, theme gutters, and three rows — `TopRow` (up to 4 cards, closes over a missing card), `Split` (8 + 4) and `Full`. Columns: 4/3 across from `lg`, 2 at `md`, 1 below. Task 846. Viewport and locale switched via Storybook toolbar (Task 799 caveat — open iframe.html directly and resize the browser window for owner review).' } },
+    docs: { description: { component: 'Canonical dashboard layout (spec v3.3 §17.1): the site\'s page container (`.container-wide`), and three rows — `TopRow` (up to 4 cards, closes over a missing card), `Split` (8 + 4) and `Full`. Columns: 4/3 across from `lg`, 2 at `md`, 1 below. Task 846. Viewport and locale switched via Storybook toolbar (Task 799 caveat — open iframe.html directly and resize the browser window for owner review).' } },
   },
 };
 export default meta;
@@ -34,7 +34,7 @@ function statCards(l: string) {
   ];
 }
 
-// GR-3d (owner 2026-10-01): MantineDashboardGrid carries its own page gutter (MantineDashboardGrid.tsx:56), so no
+// GR-3d (owner 2026-10-01): MantineDashboardGrid carries its own page gutter (`.container-wide`), so no
 // export adds a Box, StoryPageGutter or padding around it.
 export const Default: Story = {
   render: (_, context) => {

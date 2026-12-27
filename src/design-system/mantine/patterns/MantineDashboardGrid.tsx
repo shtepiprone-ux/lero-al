@@ -1,14 +1,14 @@
 'use client'
 
 import { Children, type ReactNode } from 'react'
-import { Box, Flex, Grid, SimpleGrid, useMantineTheme } from '@mantine/core'
+import { Box, Flex, Grid, SimpleGrid } from '@mantine/core'
 
 const TOP_ROW_MAX_COLUMNS = 4
 
 export interface MantineDashboardGridProps {
   children?: ReactNode
-  /** Task 1007 (owner decision O1007-2): `true` (default) is the box the cabinet statistics use, capped and padded as on `main`; `false` drops the cap, the centring and the
-   * padding because a page frame (`AdminPageFrame`) already owns them — the admin dashboard. The gap between rows stays. */
+  /** `true` (default) is the site's page container, `.container-wide` (the width and side gutters of the header and every public page; owner, 2026-12-27), used by the
+   * cabinet statistics; `false` drops the width, the centring and the padding because a page frame (`AdminPageFrame`, Task 1007) already owns them. The gap between rows stays. */
   framed?: boolean
 }
 
@@ -37,11 +37,10 @@ export interface MantineDashboardGridFullProps {
 }
 
 /**
- * Canonical dashboard layout (spec v3.3 §17.1; TailAdmin `gap-4 md:gap-6` / `p-4 md:p-6`).
+ * Canonical dashboard layout (spec v3.3 §17.1; TailAdmin `gap-4 md:gap-6`).
  *
- * Root: content capped at `theme.other.boxSize.dashboardContentMaxWidth` (spec: 1440), centred, with
- * theme padding `{ base: 'md', md: 'xl' }` (16 → 24) on all four sides — TailAdmin's content-column wrapper
- * `mx-auto max-w-(--breakpoint-2xl) p-4 md:p-6` (`docs/tailadmin-style-reference.md:531-536`) — and the same
+ * Root: the site's page container `.container-wide` (`docs/design-system.md`: 88rem, centred, side gutters
+ * 16 → 48px), with theme padding `{ base: 'md', md: 'xl' }` (16 → 24) above and below, and the same
  * gap between rows.
  *
  * The three row pieces are separate named exports rather than static properties of this
@@ -51,13 +50,10 @@ export interface MantineDashboardGridFullProps {
  * Breakpoints map spec §17.1 onto the theme's own: `xl` (1280) and `lg` (1024) both keep the
  * 12-column layout, `md` (768) shows 2-column cards, below `md` 1 column.
  *
- * `'use client'`: `useMantineTheme` supplies the width cap (`theme.other.boxSize`).
- *
  * Production consumers: 853, 854.
  */
 export function MantineDashboardGrid({ children, framed = true }: MantineDashboardGridProps) {
-  const theme = useMantineTheme()
-  const box = framed ? { maw: theme.other.boxSize.dashboardContentMaxWidth, mx: 'auto', p: { base: 'md', md: 'xl' } } : {}
+  const box = framed ? { className: 'container-wide', py: { base: 'md', md: 'xl' } } : {}
   return (
     <Box w="100%" {...box}>
       <Flex direction="column" gap={{ base: 'md', md: 'xl' }}>

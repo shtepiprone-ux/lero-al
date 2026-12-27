@@ -17,6 +17,7 @@ import { blockFail, blockOk, type BlockResult } from '@/lib/dashboard/blockResul
 import { DASHBOARD_PERIOD_NOW } from '@/stories/fixtures/dashboardPeriod.fixture'
 import { rankTopListings, type OwnListingTitle, type TopListingRow } from '@/modules/cabinet/statistics/topListings'
 import { portfolioSegments, type PortfolioSegments } from '@/modules/cabinet/statistics/portfolio'
+import { PUBLIC_VISIBLE_STATUSES } from '@/modules/listings/lib/visibility'
 import type { AgentStatisticsData, Agt10Row } from '@/modules/cabinet/statistics/types'
 import type { ActivityByListingRow, ActivityFreshness, ActivityPoint } from '@/modules/analytics/activity/types'
 import type { ListingStatus, ListingType } from '@/types/database'
@@ -75,13 +76,15 @@ function agt10Row(
   overrides: Partial<Agt10Row> = {},
 ): Agt10Row {
   const activity = activityById.get(`l${index}`)
+  // As in the app: only a public status is visible (every expiry here is ahead of the frozen clock).
+  const isPublic = PUBLIC_VISIBLE_STATUSES[overrides.status ?? 'active'].publicEligible
   return {
     id: `l${index}`,
     slug: `listing-${index}`,
     title: listingTitle(locale, index),
     status: 'active',
-    visible: true,
-    hiddenReason: null,
+    visible: isPublic,
+    hiddenReason: isPublic ? null : 'status_not_public',
     expiresAt: daysAhead(20),
     listingType: index % 2 === 0 ? 'sale' : 'rent',
     createdAt: daysAgo(index + 1),

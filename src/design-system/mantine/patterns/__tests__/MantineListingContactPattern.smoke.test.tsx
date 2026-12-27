@@ -7,14 +7,16 @@
 
 import type { ComponentProps } from 'react'
 import { describe, it, expect, vi, beforeAll } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
 import { theme } from '@/design-system/mantine/theme'
 import {
+  ListingContactEmailTrigger,
   MantineListingContactPattern,
   type MantineListingContactPriceInfo,
   type MantineListingContactLabels,
 } from '../MantineListingContactPattern'
+import { ListingContactEmailTrigger as barrelTrigger } from '..'
 
 beforeAll(() => {
   vi.stubGlobal(
@@ -36,7 +38,7 @@ const LABELS: MantineListingContactLabels = {
   verified: 'Verified',
   call: 'Call',
   whatsapp: 'WhatsApp',
-  inquiry: 'Send message',
+  chat: 'Chat',
   report: 'Report',
   loginCta: 'Log in',
   guestTitle: 'Guest title',
@@ -202,6 +204,92 @@ describe('MantineListingContactPattern — the revealed number and the WhatsApp 
     expect(screen.queryByRole('status')).toBeNull()
     expect(screen.getByRole('button', { name: 'Call' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'WhatsApp' })).toBeDisabled()
+  })
+})
+
+describe('MantineListingContactPattern — the message row (Task 1236)', () => {
+  const chat = () => screen.getByRole('button', { name: 'Chat' })
+  const email = () => screen.getByRole('button', { name: 'Send message' })
+
+  it.each(['normal', 'closedListing'] as const)('in the %s state Chat stands before the trigger in one row', (state) => {
+    renderWithSlot({ state })
+    expect(chat()).toHaveAttribute('data-testid', 'open-chat')
+    expect(chat().parentElement).toBe(email().parentElement)
+    expect(chat().compareDocumentPosition(email()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(chat().querySelector('.lucide-message-circle')).not.toBeNull()
+  })
+
+  it.each(['guestCta', 'ownerDeleted', 'ownerUnavailable'] as const)('there is no row in the %s state', (state) => {
+    renderWithSlot({ state })
+    expect(screen.queryByTestId('open-chat')).toBeNull()
+  })
+
+  it('there is no row without the e-mail trigger', () => {
+    renderWithSlot({ inquiryTrigger: undefined })
+    expect(screen.queryByTestId('open-chat')).toBeNull()
+  })
+
+  it('a press of Chat calls onChat once', () => {
+    const onChat = vi.fn()
+    renderWithSlot({ onChat })
+    fireEvent.click(chat())
+    expect(onChat).toHaveBeenCalledTimes(1)
+  })
+
+  it('loading="chat": Chat is disabled and holds the spinner; Call and WhatsApp are enabled', () => {
+    renderWithSlot({ loading: 'chat' })
+    expect(chat()).toBeDisabled()
+    expect(chat().querySelector('.mantine-Loader-root')).not.toBeNull()
+    expect(chat().querySelector('.lucide-message-circle')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Call' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'WhatsApp' })).toBeEnabled()
+  })
+
+  it('contactDisabled: Chat is disabled with the reason and a press calls nothing', () => {
+    const onChat = vi.fn()
+    renderWithSlot({ contactDisabled: true, contactDisabledLabel: 'Sold', onChat })
+    expect(chat()).toBeDisabled()
+    expect(chat()).toHaveAttribute('aria-disabled', 'true')
+    expect(chat()).toHaveAttribute('title', 'Sold')
+    fireEvent.click(chat())
+    expect(onChat).not.toHaveBeenCalled()
+  })
+})
+
+describe('ListingContactEmailTrigger (Task 1236)', () => {
+  const renderTrigger = (props: Partial<ComponentProps<typeof ListingContactEmailTrigger>>) => render(
+    <MantineProvider theme={theme} env="test">
+      <ListingContactEmailTrigger label="Send an e-mail message" {...props} />
+    </MantineProvider>,
+  )
+  const button = () => screen.getByRole('button', { name: 'Send an e-mail message' })
+
+  it('is exported by the patterns index', () => {
+    expect(barrelTrigger).toBe(ListingContactEmailTrigger)
+  })
+
+  it('passes onClick and data-track to the icon button, and shows its name in a tooltip on keyboard focus', async () => {
+    const onClick = vi.fn()
+    renderTrigger({ onClick, 'data-track': 'contact_owner' } as never)
+    expect(button()).toHaveAttribute('data-track', 'contact_owner')
+    expect(button().querySelector('.lucide-mail')).not.toBeNull()
+    fireEvent.click(button())
+    expect(onClick).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    fireEvent.focus(button())
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Send an e-mail message')
+  })
+
+  it('disabled: the reason is its title, a press calls nothing and no tooltip opens', () => {
+    const onClick = vi.fn()
+    renderTrigger({ disabled: true, title: 'Sold', onClick })
+    expect(button()).toBeDisabled()
+    expect(button()).toHaveAttribute('title', 'Sold')
+    fireEvent.click(button())
+    fireEvent.focus(button())
+    fireEvent.mouseEnter(button())
+    expect(onClick).not.toHaveBeenCalled()
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 })
 

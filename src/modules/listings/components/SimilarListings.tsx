@@ -20,6 +20,7 @@ import {
   type SimilarityListingInput,
 } from '@/modules/listings/domain/similarity'
 import { SimilarListingsView } from './SimilarListingsView'
+import { SpeculationRulesScript } from './SpeculationRulesScript'
 
 interface Props {
   currentId: string
@@ -242,19 +243,15 @@ export async function SimilarListings({
       />
 
       {speculationUrls.length > 0 && (
-        <script
-          type="speculationrules"
+        <SpeculationRulesScript
           // Task 923 R66 (g): the URLs hold a stored slug; `jsonForScript` keeps a slug with `</script>` inside the JSON (JSON.stringify alone would close the element)
-          // eslint-disable-next-line react/no-danger -- JSON escaped for a script element by jsonForScript
-          dangerouslySetInnerHTML={{
-            __html: jsonForScript({
-              prerender: [{
-                source: 'list',
-                urls: speculationUrls,
-                eagerness: 'conservative',
-              }],
-            }),
-          }}
+          json={jsonForScript({
+            prerender: [{
+              source: 'list',
+              urls: speculationUrls,
+              eagerness: 'conservative',
+            }],
+          })}
         />
       )}
     </div>

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
-import { Box, Button, Paper, Stack, Text, useMantineTheme } from '@mantine/core';
-import { MessageCircle, BedDouble, Bath, Maximize2, Building2 } from 'lucide-react';
+import { Box, Paper, Stack, Text, useMantineTheme } from '@mantine/core';
+import { BedDouble, Bath, Maximize2, Building2 } from 'lucide-react';
 import { storyT } from '@/stories/_storyI18n';
 import { StoryPageGutter } from '@/stories/_StoryPageGutter';
 import { formatPrice } from '@/lib/formatters';
@@ -14,6 +14,7 @@ import {
   type ListingAmenity,
 } from '@/design-system/mantine/patterns/MantineListingDetailPattern';
 import type { MantineListingContactPatternProps } from '@/design-system/mantine/patterns';
+import { ListingContactEmailTrigger } from '@/design-system/mantine/patterns/MantineListingContactPattern';
 // Task 837 R1/R3 — the favorite slot, the share slot and the contact card's saveTrigger now render
 // the REAL production components (clause 16c), not demo stand-ins. `FavoriteButton` and
 // `SaveToCollectionButton` call `useAuth()` unconditionally — same technique as
@@ -90,21 +91,10 @@ const MOCK_SIGNED_IN_AUTH = {
   refreshUser: () => {},
 };
 
-// Task 837 R3 — one of the positioned nodes is still a demo stand-in (no real, importable
-// production component exists to render in its place): `DemoInquiryTrigger` mirrors
-// `ListingContact.tsx:201-206`'s inline `<Button>` exactly (`variant="filled" color="chat"`, the
-// theme's `chat` colour token, distinct from Call/WhatsApp; Task 886 R37). There is no standalone
-// `ListingInquiryTrigger` component to import; this is "proven-equal" (R3), not "real". The report
-// trigger is the real `ListingReportDialog` (Task 795), as the save trigger is the real
-// `SaveToCollectionButton`.
-function DemoInquiryTrigger({ l }: { l: string }) {
-  const theme = useMantineTheme();
-  return (
-    <Button fullWidth variant="filled" color="chat" leftSection={<MessageCircle size={theme.other.iconSize.standard} />}>
-      {storyT(l, 'storybook.mantine.listing_detail_inquiry')}
-    </Button>
-  );
-}
+// Task 837 R3, Task 1236 — every positioned node of the card is a real production component: the e-mail trigger is `ListingContactEmailTrigger`
+// (without its dialog), the report trigger is `ListingReportDialog` (Task 795), the save trigger is `SaveToCollectionButton`. The Chat button is the
+// pattern's own; `demoPress` stands for the container's `openChat` call.
+const demoPress = () => {};
 
 // Key features — mirrors getDetailFeatures() (presentationEngine.ts:138) order + icons, cited
 // to propertyTypeSchema.ts FIELD_DEFAULTS (rooms iconInCard='bed-double', bathrooms icon='bath',
@@ -169,7 +159,7 @@ function demoContact(l: string): MantineListingContactPatternProps {
       verified: storyT(l, 'storybook.mantine.listing_detail_verified_label'),
       call: storyT(l, 'listing.show_number'),
       whatsapp: storyT(l, 'storybook.mantine.listing_contact_wa'),
-      inquiry: storyT(l, 'storybook.mantine.listing_detail_inquiry'),
+      chat: storyT(l, 'listing.chat_button'),
       report: storyT(l, 'storybook.mantine.listing_detail_report'),
       loginCta: storyT(l, 'storybook.mantine.listing_detail_login_cta'),
       guestTitle: storyT(l, 'storybook.mantine.listing_detail_guest_title'),
@@ -181,7 +171,8 @@ function demoContact(l: string): MantineListingContactPatternProps {
     },
     hasPhone: true,
     hasWhatsapp: true,
-    inquiryTrigger: <DemoInquiryTrigger l={l} />,
+    onChat: demoPress,
+    inquiryTrigger: <ListingContactEmailTrigger label={storyT(l, 'listing.send_email_message')} onClick={demoPress} />,
     // Task 837 R3 — real production component (`ListingContact.tsx:228`'s exact call shape:
     // `variant="default"`, `size="lg"`, no className/overlay override).
     saveTrigger: <SaveToCollectionButton listingId="story-detail-1" />,

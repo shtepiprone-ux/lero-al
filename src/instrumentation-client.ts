@@ -5,7 +5,7 @@
 import * as Sentry from "@sentry/nextjs";
 import { GOOGLE_IDENTITY_SCRIPT_URL } from "@/lib/auth/googleIdentity";
 import { NAVIGATION_START_EVENT } from "@/lib/navigation/navigationStart";
-import { SENTRY_DATA_COLLECTION, scrubSentryEvent, scrubSentryLog, scrubSentrySpan } from "@/lib/security/sentryScrub";
+import { SENTRY_DATA_COLLECTION, SENTRY_TRACES_SAMPLE_RATE, scrubSentryEvent, scrubSentryLog, scrubSentrySpan } from "@/lib/security/sentryScrub";
 
 // Task 987 R1-6 (Sentry issue LERO-AL-2J): an error thrown inside Google's One Tap script (`GOOGLE_IDENTITY_SCRIPT_URL`) is Google's, not ours. The Next.js client rewrites every frame
 // address to `app://<path>` (`clientNormalizationIntegration.js`, "Turn `<origin>/<path>/_next/static/...` into `app:///_next/static/...`"), so the script's frames read `app:///gsi/client`
@@ -30,7 +30,7 @@ Sentry.init({
   beforeSend: (event) => (isGoogleIdentityScriptError(event) ? null : scrubSentryEvent(event)),
   beforeSendSpan: (span) => scrubSentrySpan(span),
   beforeSendLog: (log) => scrubSentryLog(log),
-  tracesSampleRate: 1,
+  tracesSampleRate: SENTRY_TRACES_SAMPLE_RATE,
   // default PII is NOT collected (Task 923 R66 (j)); Sentry 11 removed `sendDefaultPii` and `enableLogs` (MIGRATION.md "Removed APIs"), so the v10 baseline is set with `dataCollection` (Task 987):
   // it collects request and response headers except those its denylist names, and no cookies, request bodies, user info or IP address; the scrubber removes the credential headers from events and spans
   dataCollection: SENTRY_DATA_COLLECTION,

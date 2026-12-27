@@ -18,14 +18,16 @@
 //   exactly the time service 169.254.169.123 passes, a drop of 169.254.169.254 fails.
 // - Revision 8 R4 (Review 12 F12): that shell form passes a no-lookup drop before the canary refusal and fails a drop
 //   after it, a looked-up address, a log without the canary and an empty log.
+// - Task 1231 (run 50462460575): every job but `required` ends on `--agent-log … --run-check-follows`; `required` has a
+//   checkout and runs `--run-jobs "$RUN_ID" --agent-log …` with `actions: read` and `contents: read`, so the shell form is
+//   gone and every case of its two tests runs through the run form (`runJobsVerdict`, the own agent log as `required`'s).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
+import { runJobsVerdict } from './harden-runner-drops.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ci = yaml.load(readFileSync(path.join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'));
@@ -50,22 +52,19 @@ export const BLOCK_CHECKS = [
 // and storybook.js.org): read by node_modules/next/dist/telemetry/storage.js and storybook's common-preset.js.
 export const TELEMETRY_OFF = ['NEXT_TELEMETRY_DISABLED', 'STORYBOOK_DISABLE_TELEMETRY'];
 // Revision 5 R6 (Review 7 F7): the last step of every job reads the job's own agent log and fails on a refused
-// connection; `required` has no checkout, so it runs the same verdict in the shell. Revision 6 R2 (Review 8 F8): and on
+// connection. Revision 6 R2 (Review 8 F8): and on
 // the agent line `Reverted changes` (agent v0.18.2 `agent.go:479`), written when the agent takes its block away.
 // Revision 7 R2 (Review 10 F10): a drop of exactly 169.254.169.123, the Amazon Time Sync Service, is left out.
+// Task 1231: the job's step leaves a no-lookup drop after the canary refusal to `CI Required`, whose own step reads every
+// job's agent log of the run (`--run-jobs`) and judges every drop with the rules of the whole-run check, its own included.
 export const DROPS_STEP = 'No refused connection';
-export const DROPS_RUN = 'node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log';
-export const DROPS_SHELL = [
-  'log=/home/agent/agent.log',
-  'if [ ! -s "$log" ]; then echo "::error::no agent log: the refused connections cannot be read"; exit 1; fi',
-  'if grep -qE "GMT:Reverted changes$" "$log"; then echo "::error::the agent reverted its changes: egress was not blocked"; exit 1; fi',
-  'if ! grep -qE "GMT:domain not allowed: example\\.org\\.?$" "$log"; then echo "::error::the agent log lacks the canary refusal of example.org"; exit 1; fi',
-  // Revision 8 R2 (Review 12 F12): a drop before the first canary line of an address no `domain resolved` line returned
-  // is left out (POSIX awk: the log read twice, `NR == FNR` the first pass finds the first canary line and the looked-up
-  // addresses; `split` takes an ERE separator).
-  `if awk 'NR == FNR { if (!first && $0 ~ /GMT:domain not allowed: example\\.org\\.?$/) first = FNR; if ($0 ~ /GMT:domain resolved: /) { split($0, a, ", ip address: "); split(a[2], b, ","); seen[b[1]] = 1 } next } /GMT:ip address dropped: / { ip = $0; sub(/.*GMT:ip address dropped: /, "", ip); if (ip == "54.185.253.63" || ip == "169.254.169.123") next; if (FNR < first + 0 && ip ~ /^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$/ && !(ip in seen)) next; print; bad = 1 } END { exit bad ? 0 : 1 }' "$log" "$log"; then echo "::error::the agent dropped a connection"; exit 1; fi`,
-  'if grep -E "GMT:domain not allowed: " "$log" | grep -vE "GMT:domain not allowed: example\\.org\\.?$"; then echo "::error::the agent refused a lookup other than example.org"; exit 1; fi',
-];
+export const DROPS_RUN = 'node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log --run-check-follows';
+export const DROPS_REQUIRED_RUN = 'node scripts/quality/harden-runner-drops.mjs --run-jobs "$RUN_ID" --agent-log /home/agent/agent.log';
+export const REQUIRED_ENV = { RUN_ID: '${{ github.run_id }}', GH_TOKEN: '${{ github.token }}' };
+export const REQUIRED_PERMISSIONS = { actions: 'read', contents: 'read' };
+// Task 1231 Revision 1 (Review 1 F1): GitHub answers the download of a job's log with a redirect to the results storage, whose
+// host name changes per run; the run form reads every log, so `required` lists the one wildcard the policy keeps for it.
+export const REQUIRED_LOG_HOST = '*.blob.core.windows.net:443';
 // Revision 5 R1 (Review 7 F6): Chromium's QUIC (UDP 443) is dropped by the agent; every launch CI runs turns it off.
 export const LAUNCH_FILES = {
   'scripts/check-locale-leak.mjs': 1,
@@ -151,6 +150,7 @@ export function telemetryProblems(workflow, file = 'ci.yml') {
 /** Every job whose last step does not fail it on a refused connection (Revision 5 R6, AC6); empty when every job holds. */
 export function lastStepProblems(workflow, file = 'ci.yml') {
   const out = [];
+  const ids = Object.keys(workflow?.jobs ?? {});
   for (const [id, job] of Object.entries(workflow?.jobs ?? {})) {
     const name = `${file} ${id}`;
     const steps = job.steps ?? [];
@@ -158,13 +158,23 @@ export function lastStepProblems(workflow, file = 'ci.yml') {
     if (last?.name !== DROPS_STEP) { out.push(`${name}: the last step is not "${DROPS_STEP}"`); continue; }
     if (last.if !== 'always()') out.push(`${name}: "${DROPS_STEP}" lacks if: always(), so a failed step skips it`);
     if (last['continue-on-error'] !== undefined) out.push(`${name}: "${DROPS_STEP}" has continue-on-error, so it may not fail the job`);
-    const checkout = steps.some((s) => String(s.uses ?? '').startsWith('actions/checkout@'));
+    const checkout = steps.find((s) => String(s.uses ?? '').startsWith('actions/checkout@'));
+    if (!checkout) out.push(`${name}: no checkout, so "${DROPS_STEP}" cannot run the script`);
     const lines = String(last.run ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
-    if (checkout) {
-      if (lines.length !== 1 || lines[0] !== DROPS_RUN) out.push(`${name}: "${DROPS_STEP}" does not run ${DROPS_RUN}`);
-    } else {
-      for (const check of DROPS_SHELL) if (!lines.includes(check)) out.push(`${name}: "${DROPS_STEP}" lacks the check ${check}`);
-    }
+    const want = id === 'required' ? DROPS_REQUIRED_RUN : DROPS_RUN;
+    if (lines.length !== 1 || lines[0] !== want) out.push(`${name}: "${DROPS_STEP}" does not run ${want}`);
+    if (id !== 'required') continue;
+    // `required` reads the jobs and logs of the run with a read-only token and judges every job of the run.
+    const same = (a, b) => JSON.stringify(Object.entries(a ?? {}).sort()) === JSON.stringify(Object.entries(b).sort());
+    if (!same(last.env, REQUIRED_ENV)) out.push(`${name}: "${DROPS_STEP}" env is not exactly ${JSON.stringify(REQUIRED_ENV)}`);
+    if (!same(job.permissions, REQUIRED_PERMISSIONS)) out.push(`${name}: permissions are not exactly ${JSON.stringify(REQUIRED_PERMISSIONS)}`);
+    const needs = [].concat(job.needs ?? []).sort().join(',');
+    const others = ids.filter((other) => other !== id).sort().join(',');
+    if (needs !== others) out.push(`${name}: needs [${needs}], not every other job [${others}]`);
+    if (checkout && checkout.with?.['persist-credentials'] !== false) out.push(`${name}: the checkout persists the token`);
+    const hardener = steps.find((s) => String(s.uses ?? '').startsWith('step-security/harden-runner@'));
+    const listed = String(hardener?.with?.['allowed-endpoints'] ?? '').split(/\s+/).filter(Boolean);
+    if (!listed.includes(REQUIRED_LOG_HOST)) out.push(`${name}: allowed-endpoints lacks ${REQUIRED_LOG_HOST}, where the log download of a job is redirected`);
   }
   return out;
 }
@@ -229,10 +239,8 @@ test('planted: no telemetry variable, another last step, a launch without the sw
 
   const checkout = { uses: 'actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09' };
   const last = { name: DROPS_STEP, if: 'always()', run: `${DROPS_RUN}\n` };
-  const shell = { name: DROPS_STEP, if: 'always()', run: `${DROPS_SHELL.join('\n')}\n` };
   const one = (steps) => lastStepProblems({ jobs: { a: { steps } } });
   assert.deepEqual(one([checkout, { run: 'npm ci' }, last]), []);
-  assert.deepEqual(one([{ run: 'echo gates' }, shell]), []);
   assert.equal(one([checkout, last, { run: 'npm ci' }]).length, 1, 'another last step');
   assert.equal(one([checkout, { run: 'npm ci' }]).length, 1, 'no such step');
   assert.equal(one([checkout, { ...last, if: undefined }]).length, 1, 'no if: always()');
@@ -240,11 +248,52 @@ test('planted: no telemetry variable, another last step, a launch without the sw
   assert.equal(one([checkout, { ...last, 'continue-on-error': true }]).length, 1, 'continue-on-error');
   assert.equal(one([checkout, { ...last, run: 'node scripts/quality/harden-runner-drops.mjs 1' }]).length, 1, 'not --agent-log');
   assert.equal(one([checkout, { ...last, run: `${DROPS_RUN} || true` }]).length, 1, 'a swallowed exit code');
+  assert.equal(one([checkout, { ...last, run: 'node scripts/quality/harden-runner-drops.mjs --agent-log /home/agent/agent.log' }]).length, 1, 'without --run-check-follows');
+  assert.equal(one([checkout, { ...last, run: DROPS_REQUIRED_RUN }]).length, 1, 'the run form in a job that is not required');
   assert.ok(one([{ run: 'echo gates' }, last]).length >= 1, 'the node form without a checkout');
-  for (const check of DROPS_SHELL) {
-    const without = { ...shell, run: DROPS_SHELL.filter((l) => l !== check).join('\n') };
-    assert.equal(one([{ run: 'echo gates' }, without]).length, 1, `without ${check}`);
+
+  // Task 1231: the job `required` (AC3): the run form with its two variables, exactly the two read scopes, every other job in
+  // `needs`, and a checkout that keeps no token.
+  const hardener = (endpoints) => ({ uses: PIN, with: { 'egress-policy': 'block', 'allowed-endpoints': endpoints } });
+  const needsA = { needs: ['a'], permissions: { ...REQUIRED_PERMISSIONS }, steps: [hardener(`api.github.com:443 ${REQUIRED_LOG_HOST}`), { ...checkout, with: { 'persist-credentials': false } }, { ...last, run: DROPS_REQUIRED_RUN, env: { ...REQUIRED_ENV } }] };
+  const gate = (change) => lastStepProblems({ jobs: { a: { steps: [checkout, last] }, required: { ...needsA, ...change } } });
+  assert.deepEqual(gate({}), []);
+  const lastOf = (change) => [needsA.steps[0], needsA.steps[1], { ...needsA.steps[2], ...change }];
+  assert.equal(gate({ steps: lastOf({ run: DROPS_RUN }) }).length, 1, 'the per-job form in required');
+  assert.equal(gate({ steps: lastOf({ run: `${DROPS_REQUIRED_RUN} || true` }) }).length, 1, 'required: a swallowed exit code');
+  assert.equal(gate({ steps: lastOf({ env: { RUN_ID: REQUIRED_ENV.RUN_ID } }) }).length, 1, 'required: no GH_TOKEN');
+  assert.equal(gate({ steps: lastOf({ env: { GH_TOKEN: REQUIRED_ENV.GH_TOKEN } }) }).length, 1, 'required: no RUN_ID');
+  assert.equal(gate({ steps: lastOf({ env: { ...REQUIRED_ENV, GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' } }) }).length, 1, 'required: another token');
+  assert.equal(gate({ steps: lastOf({ env: { ...REQUIRED_ENV, EXTRA: '1' } }) }).length, 1, 'required: another variable');
+  assert.equal(gate({ steps: lastOf({ env: undefined }) }).length, 1, 'required: no env');
+  assert.equal(gate({ steps: lastOf({ if: undefined }) }).length, 1, 'required: no if: always()');
+  assert.equal(gate({ steps: lastOf({ 'continue-on-error': true }) }).length, 1, 'required: continue-on-error');
+  assert.equal(gate({ steps: [needsA.steps[0], needsA.steps[2]] }).length, 1, 'required: no checkout');
+  assert.equal(gate({ steps: [needsA.steps[0], checkout, needsA.steps[2]] }).length, 1, 'required: the checkout keeps the token');
+  assert.equal(gate({ steps: [needsA.steps[0], { ...checkout, with: { 'persist-credentials': true } }, needsA.steps[2]] }).length, 1, 'required: persist-credentials true');
+  // Task 1231 Revision 1 R1-2 (Review 1 F1): the log download is redirected to the results storage; `required` lists its wildcard.
+  const withList = (endpoints) => gate({ steps: [hardener(endpoints), needsA.steps[1], needsA.steps[2]] });
+  assert.deepEqual(withList(`${REQUIRED_LOG_HOST} api.github.com:443`), [], 'the entry in another place of the list');
+  const lacks = withList('api.github.com:443 github.com:443 raw.githubusercontent.com:443 release-assets.githubusercontent.com:443 results-receiver.actions.githubusercontent.com:443');
+  assert.equal(lacks.length, 1, 'required: the list of the reviewed tree, without the results storage');
+  assert.match(lacks[0], /allowed-endpoints lacks \*\.blob\.core\.windows\.net:443/);
+  assert.equal(withList('api.github.com:443 productionresultssa31.blob.core.windows.net:443').length, 1, 'required: one shard host is not the wildcard');
+  assert.equal(withList('api.github.com:443 *.blob.core.windows.net').length, 1, 'required: the wildcard without its port');
+  assert.equal(withList('').length, 1, 'required: an empty list');
+  assert.equal(gate({ steps: [needsA.steps[1], needsA.steps[2]] }).length, 1, 'required: no Harden-Runner step');
+  for (const [why, permissions] of [
+    ['no permissions', undefined],
+    ['{}', {}],
+    ['contents only', { contents: 'read' }],
+    ['actions only', { actions: 'read' }],
+    ['actions write', { actions: 'write', contents: 'read' }],
+    ['contents write', { actions: 'read', contents: 'write' }],
+    ['a third scope', { ...REQUIRED_PERMISSIONS, 'pull-requests': 'read' }],
+  ]) assert.equal(gate({ permissions }).length, 1, `required permissions: ${why}`);
+  for (const [why, needs] of [['no needs', undefined], ['an empty list', []], ['another job', ['a', 'b']], ['the wrong job', ['b']]]) {
+    assert.equal(gate({ needs }).length, 1, `required needs: ${why}`);
   }
+  assert.deepEqual(gate({ needs: 'a' }), [], 'a single job as a string');
   const wf = structuredClone(ci);
   wf.jobs.newgate = { 'runs-on': 'ubuntu-24.04', steps: [checkout, { run: 'npm ci' }] };
   assert.ok(lastStepProblems(wf).includes(`ci.yml newgate: the last step is not "${DROPS_STEP}"`));
@@ -264,58 +313,57 @@ test('planted: no telemetry variable, another last step, a launch without the sw
   assert.equal(dsnProblems('', 'f').length, 1, 'an empty file is not a pass');
 });
 
-// GitHub runs a `run:` with no `shell:` as `bash -e {0}` on Linux (docs: workflow syntax, `jobs.<job_id>.defaults.run.shell`).
-// The planted log sits in a directory of its own and the step reads it by a relative name, so any bash on the PATH finds it.
-test('the required job\'s shell form passes a time-service drop and fails a metadata-service drop (Revision 7 R2, R4)', (t) => {
+// Task 1231: the two former shell-form tests (Revision 7 R2, R4 and Revision 8 R2) keep every case and run it through the run
+// form: the planted agent log is the own log of `required` (the job `CI Required`), and one other job `Quality`, with the
+// canary refusal and nothing else, is the run's only other job log. The step itself is held to the run form by
+// `lastStepProblems(ci)`; an empty own log is exit 2, never a pass.
+const REQUIRED_OTHER_JOB = { id: 1, name: 'Quality', status: 'completed', conclusion: 'success' };
+const CANARY_REFUSAL = ['domain not allowed: example.org.', 'ip address dropped: 54.185.253.63'];
+function requiredRun(lines) {
+  const stamp = (prefix, day) => (l) => `${prefix}${day} GMT:${l}\n`;
+  const own = lines.map(stamp('', 'Sat, 12 Dec 2026 14:12:50')).join('');
+  const other = CANARY_REFUSAL.map(stamp('2026-12-12T14:12:00.0000000Z ', 'Sat, 12 Dec 2026 14:12:50')).join('');
+  return runJobsVerdict({ jobs: [REQUIRED_OTHER_JOB], readLog: () => other, ownText: own });
+}
+
+test('the required job\'s run form passes a time-service drop and fails a metadata-service drop (Revision 7 R2, R4, Task 1231)', () => {
   const step = (ci.jobs?.required?.steps ?? []).at(-1);
   assert.equal(step?.name, DROPS_STEP);
-  const script = String(step.run).replace(/^log=\/home\/agent\/agent\.log$/m, 'log=agent.log');
-  assert.notEqual(script, String(step.run), 'the step reads /home/agent/agent.log');
-  const dir = mkdtempSync(path.join(tmpdir(), 'hr-shell-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const shell = (lines) => {
-    writeFileSync(path.join(dir, 'agent.log'), lines.map((l) => `Sat, 12 Dec 2026 14:12:50 GMT:${l}\n`).join(''));
-    return spawnSync('bash', ['-e', '-c', script], { cwd: dir, encoding: 'utf8' });
-  };
-  const canary = ['domain not allowed: example.org.', 'ip address dropped: 54.185.253.63'];
-  const time = shell(['ip address dropped: 169.254.169.123', ...canary]);
-  assert.equal(time.status, 0, time.stdout + time.stderr);
-  const metadata = shell([...canary, 'ip address dropped: 169.254.169.254']);
-  assert.equal(metadata.status, 1, metadata.stdout + metadata.stderr);
-  assert.match(metadata.stdout, /::error::the agent dropped a connection/);
-  assert.equal(shell(canary).status, 0, 'only the canary');
-  const empty = shell([]);
-  assert.equal(empty.status, 1, 'an empty agent log is not a pass');
-  assert.match(empty.stdout, /::error::no agent log/);
-  const noCanary = shell(['ip address dropped: 169.254.169.123']);
-  assert.equal(noCanary.status, 1, 'a time-service drop without the canary refusal is not a pass');
+  assert.equal(String(step.run).trim(), DROPS_REQUIRED_RUN, 'the step reads /home/agent/agent.log and the jobs of the run');
+  const time = requiredRun(['ip address dropped: 169.254.169.123', ...CANARY_REFUSAL]);
+  assert.equal(time.code, 0, time.lines.join('\n'));
+  const metadata = requiredRun([...CANARY_REFUSAL, 'ip address dropped: 169.254.169.254']);
+  assert.equal(metadata.code, 1);
+  assert.deepEqual(metadata.lines, ["CI Required: ip address dropped: 169.254.169.254 (resolved for: no lookup of it in the job's agent log)"]);
+  assert.equal(requiredRun(CANARY_REFUSAL).code, 0, 'only the canary');
+  const empty = requiredRun([]);
+  assert.equal(empty.code, 2, 'an empty agent log is not a pass');
+  assert.match(empty.lines[0], /holds no agent line/);
+  const noCanary = requiredRun(['ip address dropped: 169.254.169.123']);
+  assert.equal(noCanary.code, 1, 'a time-service drop without the canary refusal is not a pass');
+  assert.deepEqual(noCanary.lines, ['CI Required: no agent log with the canary refusal']);
 });
 
 // Revision 8 R2 (Review 12 F12): a drop before the first canary line of an address no `domain resolved` line returned is
 // left out (run 49079953097, authz: a pool.ntp.org server chrony queried before the step stopped it).
-test('the required job\'s shell form leaves out a no-lookup drop before the canary refusal and no other (Revision 8 R2)', (t) => {
-  const step = (ci.jobs?.required?.steps ?? []).at(-1);
-  const script = String(step?.run).replace(/^log=\/home\/agent\/agent\.log$/m, 'log=agent.log');
-  const dir = mkdtempSync(path.join(tmpdir(), 'hr-shell8-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const shell = (lines) => {
-    writeFileSync(path.join(dir, 'agent.log'), lines.map((l) => `Sun, 13 Dec 2026 07:06:07 GMT:${l}\n`).join(''));
-    return spawnSync('bash', ['-e', '-c', script], { cwd: dir, encoding: 'utf8' });
-  };
+test('the required job\'s run form leaves out a no-lookup drop before the canary refusal and no other (Revision 8 R2, Task 1231)', () => {
   const drop = 'ip address dropped: 216.230.233.39';
-  const canary = ['domain not allowed: example.org.', 'ip address dropped: 54.185.253.63'];
-  const before = shell([drop, ...canary]);
-  assert.equal(before.status, 0, before.stdout + before.stderr);
-  const after = shell([...canary, drop]);
-  assert.equal(after.status, 1, after.stdout + after.stderr);
-  assert.match(after.stdout, /::error::the agent dropped a connection/);
-  assert.equal(shell([drop, ...canary, drop]).status, 1, 'the same address again after the canary refusal');
-  assert.equal(shell([...canary, drop, ...canary]).status, 1, 'a drop between two canary refusals is after the first');
+  const before = requiredRun([drop, ...CANARY_REFUSAL]);
+  assert.equal(before.code, 0, before.lines.join('\n'));
+  const after = requiredRun([...CANARY_REFUSAL, drop]);
+  assert.equal(after.code, 1);
+  assert.deepEqual(after.lines, ["CI Required: ip address dropped: 216.230.233.39 (resolved for: no lookup of it in the job's agent log)"]);
+  assert.equal(requiredRun([drop, ...CANARY_REFUSAL, drop]).code, 1, 'the same address again after the canary refusal');
+  assert.equal(requiredRun([...CANARY_REFUSAL, drop, ...CANARY_REFUSAL]).code, 1, 'a drop between two canary refusals is after the first');
   const resolved = 'domain resolved: api.github.com., ip address: 216.230.233.39, TTL: 30';
-  assert.equal(shell([resolved, drop, ...canary]).status, 1, 'a looked-up address before the canary refusal');
-  assert.equal(shell([drop, ...canary, resolved]).status, 1, 'an address looked up later');
-  assert.equal(shell([drop]).status, 1, 'no canary refusal');
-  assert.equal(shell([]).status, 1, 'an empty agent log');
+  assert.equal(requiredRun([resolved, drop, ...CANARY_REFUSAL]).code, 1, 'a looked-up address before the canary refusal');
+  assert.equal(requiredRun([drop, ...CANARY_REFUSAL, resolved]).code, 1, 'an address looked up later');
+  assert.equal(requiredRun([drop]).code, 1, 'no canary refusal');
+  assert.equal(requiredRun([]).code, 2, 'an empty agent log');
+  const refused = requiredRun([...CANARY_REFUSAL, 'domain not allowed: telemetry.nextjs.org.']);
+  assert.equal(refused.code, 1, 'a lookup other than example.org');
+  const reverted = requiredRun([...CANARY_REFUSAL, 'Reverted changes']);
+  assert.equal(reverted.code, 1, 'the agent took its block away');
 });
 
 test('planted: a job without the step, in audit, with an empty or missing list, unpinned or not first is refused (AC3)', () => {

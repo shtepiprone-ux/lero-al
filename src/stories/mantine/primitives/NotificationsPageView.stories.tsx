@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { NotificationsPageView } from '@/modules/notifications/components/NotificationsPageView'
-import { longReportRow, notificationRows } from '../../fixtures/notifications.fixture'
+import { longReportRow, notificationRows, PAGE_NOW } from '../../fixtures/notifications.fixture'
 import { MantineStoryShell } from '../_MantineStoryShell'
 
 /**
@@ -32,7 +32,7 @@ export const List: Story = {
   },
   render: (_args, context) => (
     <MantineStoryShell>
-      <NotificationsPageView failed={false} notifications={rowsFor(localeOf(context?.globals))} total={45} page={1} perPage={20} idGiven={false} selected={null} />
+      <NotificationsPageView failed={false} notifications={rowsFor(localeOf(context?.globals))} total={45} page={1} perPage={20} idGiven={false} selected={null} now={PAGE_NOW} />
     </MantineStoryShell>
   ),
 }
@@ -50,7 +50,7 @@ export const Selected: Story = {
     const readRow = rows.find(row => row.is_read && row.id !== '14') ?? rows[0]
     return (
       <MantineStoryShell>
-        <NotificationsPageView failed={false} notifications={rows} total={rows.length} page={1} perPage={20} idGiven selected={readRow} />
+        <NotificationsPageView failed={false} notifications={rows} total={rows.length} page={1} perPage={20} idGiven selected={readRow} now={PAGE_NOW} />
       </MantineStoryShell>
     )
   },
@@ -69,7 +69,7 @@ export const ListingRemoved: Story = {
     const readRow = rows.find(row => row.is_read && row.id !== '14') ?? rows[0]
     return (
       <MantineStoryShell>
-        <NotificationsPageView failed={false} notifications={rows} total={rows.length} page={1} perPage={20} idGiven selected={readRow} selectedLinkGone />
+        <NotificationsPageView failed={false} notifications={rows} total={rows.length} page={1} perPage={20} idGiven selected={readRow} selectedLinkGone now={PAGE_NOW} />
       </MantineStoryShell>
     )
   },
@@ -87,7 +87,7 @@ export const LongBody: Story = {
     const rows = rowsFor(localeOf(context?.globals))
     return (
       <MantineStoryShell>
-        <NotificationsPageView failed={false} notifications={rows} total={rows.length} page={1} perPage={20} idGiven selected={rows[0]} />
+        <NotificationsPageView failed={false} notifications={rows} total={rows.length} page={1} perPage={20} idGiven selected={rows[0]} now={PAGE_NOW} />
       </MantineStoryShell>
     )
   },
@@ -101,7 +101,7 @@ export const NotFound: Story = {
     const rows = rowsFor(localeOf(context?.globals))
     return (
       <MantineStoryShell>
-        <NotificationsPageView failed={false} notifications={rows} total={rows.length} page={1} perPage={20} idGiven selected={null} />
+        <NotificationsPageView failed={false} notifications={rows} total={rows.length} page={1} perPage={20} idGiven selected={null} now={PAGE_NOW} />
       </MantineStoryShell>
     )
   },
@@ -111,7 +111,7 @@ export const Empty: Story = {
   parameters: { docs: { description: { story: 'Empty — no notifications.' } } },
   render: () => (
     <MantineStoryShell>
-      <NotificationsPageView failed={false} notifications={[]} total={0} page={1} perPage={20} idGiven={false} selected={null} />
+      <NotificationsPageView failed={false} notifications={[]} total={0} page={1} perPage={20} idGiven={false} selected={null} now={PAGE_NOW} />
     </MantineStoryShell>
   ),
 }
@@ -120,7 +120,7 @@ export const Error: Story = {
   parameters: { docs: { description: { story: 'Error — the list could not be loaded.' } } },
   render: () => (
     <MantineStoryShell>
-      <NotificationsPageView failed notifications={[]} total={0} page={1} perPage={20} idGiven={false} selected={null} />
+      <NotificationsPageView failed notifications={[]} total={0} page={1} perPage={20} idGiven={false} selected={null} now={PAGE_NOW} />
     </MantineStoryShell>
   ),
 }

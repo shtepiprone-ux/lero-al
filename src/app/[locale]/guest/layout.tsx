@@ -29,15 +29,16 @@ export default async function GuestLayout({ children, params }: { children: Reac
   setRequestLocale(locale)
   // Revision 2 (R2-2): a failed settings read throws (`(site)/layout.tsx` falls back to the defaults): ISR then keeps the last good page, not a page without the logo for five minutes
   const settings = await getSettings(['logo_url', 'site_name'])
+  const logoUrl = isBrandImageUrl(settings.logo_url) ? (settings.logo_url as string) : null
 
   return (
     <AuthProvider initialUser={null}>
       <>
-        <Header logoUrl={isBrandImageUrl(settings.logo_url) ? (settings.logo_url as string) : null} siteName={settings.site_name ?? 'Lero.al'} />
+        <Header logoUrl={logoUrl} siteName={settings.site_name ?? 'Lero.al'} />
         <Box component="main" mih={`calc(100vh - ${theme.other!.boxSize!.mainViewportOffset})`}>
           {children}
         </Box>
-        <Footer strict />
+        <Footer strict logoUrl={logoUrl} />
         <WebVitalsReporter />
         <PerformanceStoreInit />
         <PerfDevOverlay />

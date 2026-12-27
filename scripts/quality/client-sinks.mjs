@@ -45,8 +45,6 @@ export const REVIEWED = [
     why: 'the template preview renders in <iframe sandbox="">: no script, no same-origin access, no form submission' },
   { file: 'src/modules/cms/components/CmsPageView.tsx', line: '__html: sanitizeCmsHtml(', rule: 'K8',
     why: 'the CMS body passes through sanitizeCmsHtml (sanitize-html, allow-listed tags, attributes and schemes) in the same expression' },
-  { file: 'src/modules/listings/components/SimilarListings.tsx', line: 'dangerouslySetInnerHTML={{', rule: 'K8',
-    why: 'a speculation-rules script whose JSON jsonForScript builds from internal listing paths and escapes for a script element' },
   { file: 'src/components/layout/Header.tsx', line: 'router.push(target)', rule: 'K7', why: 'resolvePostSignOutPath returns only /<locale> or null' },
   { file: 'src/components/layout/Header.tsx', line: 'router.push(path)', rule: 'K7', why: 'HeaderView passes the paths of its own navigation items' },
   { file: 'src/hooks/useUnsavedChangesGuard.ts', line: 'router.push(href)', rule: 'K7', why: 'href is the in-app destination the guard intercepted (callers pass literal internal paths)' },
@@ -59,6 +57,7 @@ export const REVIEWED = [
   { file: 'src/modules/listings/components/FavoritesTypeFilter.tsx', line: 'router.push(url)', rule: 'K7', why: 'url is /<locale>/favorites with an optional type from the property type list' },
   { file: 'src/modules/listings/components/ListingContact.tsx', line: "window.open(href, '_blank', 'noopener,noreferrer')", rule: 'K7', why: 'href is https://wa.me/<digits only>?text=<encoded>, built two lines above' },
   { file: 'src/modules/listings/hooks/useListingsUrlFilters.ts', line: 'router.push(pathname)', rule: 'K7', why: 'the current pathname from usePathname' },
+  { file: 'src/modules/chats/components/MessagesPageClient.tsx', line: 'router.push(listHref)', rule: 'K7', why: 'listHref = messagesHref(locale, box, ...): always /<locale>/messages or /<locale>/messages/archive with encodeURIComponent query values; the page checks the locale by isAppLocale before it renders (Task 1235)' },
 ];
 
 /** Findings for a set of `{ file, text }`; `reviewed` defaults to REVIEWED. */

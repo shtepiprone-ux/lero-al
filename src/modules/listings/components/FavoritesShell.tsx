@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { useStateFromProp } from '@/hooks/useStateFromProp'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { Heart, AlertCircle } from 'lucide-react'
 import { Stack, Button } from '@mantine/core'
 import { theme } from '@/design-system/mantine/theme'
@@ -38,6 +39,7 @@ interface Props {
 export function FavoritesShell({ listings: initialListings, userId, typeFilter, typeCounts, page, perPage, error, initialCollections, now }: Props) {
   const t = useTranslations('favorites')
   const locale = useLocale()
+  const router = useRouter()
   const { rates } = useExchangeRate()
   const { user } = useAuth()
   const displayCurrency = user?.preferred_currency ?? 'ALL'
@@ -71,7 +73,9 @@ export function FavoritesShell({ listings: initialListings, userId, typeFilter, 
     userId,
     displayedIdsRef,
     onEvent: (event) => {
-      if (event.type === 'DELETE') {
+      if (event.type === 'READY') {
+        router.refresh()
+      } else if (event.type === 'DELETE') {
         // Use functional prev to get the committed state. If the listing is already
         // absent (handleFavoriteToggled ran first), we skip the liveCounts decrement —
         // preventing the race where both handlers decrement for the same removal.

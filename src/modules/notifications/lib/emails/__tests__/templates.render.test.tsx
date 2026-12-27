@@ -108,6 +108,18 @@ describe('AC2: markup typed by a user appears escaped, never as a tag', () => {
   })
 })
 
+// Task 1245 R1-8: the plain text of an e-mail is made by html-to-text, which parses with htmlparser2 12 by the override in package.json
+describe('the plain text of an e-mail', () => {
+  it('[EMAIL-PLAIN-TEXT] holds the link and the text with no markup, and keeps what a user typed as text', async () => {
+    const text = await render(<VerifyEmail confirmUrl={LINK} locale="en" />, { plainText: true })
+    expect(text).toContain(LINK)
+    expect(text).toContain('https://lero.al/help')
+    expect(text).not.toMatch(/<\/?[a-z]/i)
+    const named = await render(<PasswordChangedEmail name={HOSTILE} changedAt={new Date('2026-03-01T10:30:00Z')} />, { plainText: true })
+    expect(named).toContain(`Përshëndetje, ${HOSTILE}!`)
+  })
+})
+
 describe('AC3 and AC5: the deprecated package is gone and the manifest is as the task states', () => {
   // the name is built from parts so that this file does not name the package in one piece
   const DEPRECATED = ['@react-email', 'components'].join('/')

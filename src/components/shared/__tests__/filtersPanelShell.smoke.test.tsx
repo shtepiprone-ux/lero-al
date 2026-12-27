@@ -368,7 +368,7 @@ describe('FiltersPanel shell — round-2 Fix 2 blast-radius: mobile bottom-sheet
 
 // ── Task 675 F6/I3/I5: Drawer title DOM nesting ─────────────────────────────────────────────────
 // `responsiveBottomSheet.tsx`'s title slot wraps its `title` prop in `<Text fw={600} size="sm"
-// c="gray.8">`, which renders a `<p>`. Task 671 left the title itself as `<Text fw={600}
+// c="gray.8">`, which rendered a `<p>` until Task 1245 made it a `div`. Task 671 left the title itself as `<Text fw={600}
 // size="md">` (also a `<p>` by Mantine's default `component="p"`), producing `<p>` cannot be a
 // descendant of `<p>` on the mobile bottom-sheet path. `<span>` is phrasing content and legal;
 // `<p>` is not. This test must fail if `component="span"` is dropped from FiltersPanel.tsx's

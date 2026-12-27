@@ -48,6 +48,8 @@ const MAGIC = {
   '.woff2': [[0x77, 0x4f, 0x46, 0x32]],
   '.ttf': [[0x00, 0x01, 0x00, 0x00], [0x74, 0x72, 0x75, 0x65]],
   '.otf': [[0x4f, 0x54, 0x54, 0x4f]],
+  // Task 1245: the PDFium build of vendor/ (owner, 2026-12-23); its sha256 is pinned by drawPdfPreview.test.ts
+  '.wasm': [[0x00, 0x61, 0x73, 0x6d]],
   '.pdf': [[0x25, 0x50, 0x44, 0x46]],
   '.zip': [[0x50, 0x4b]],
   '.gz': [[0x1f, 0x8b]],
@@ -100,7 +102,8 @@ export const CAUSE_GRANDFATHERED = new Map([
   ['951', '099ddc5e0b2e02a186f10ea3434bcc406a895e3c3f18888fc1769a08dbf91e78'],
   ['952', 'b15e41f19a20eab6ed5b59ac3f33c76bd11b0da497d99f4eac4b1fda0c06738b'],
   ['953', 'b10536cbdee8e2da96847502354e7debb33d72fafd883cd0f05f3358a0772ec2'],
-  ['954', '3d232dd0cd9eb1f5f04220611fd430f4d8f17b6e6ff3338de893d0d6007f4646'],
+  // 954: again on 2026-12-24, its JSON_Web_Token quote replaced when OWASP rewrote the sheet; no design change (owner, 2026-12-24)
+  ['954', 'c7eba4f76e6c6616044900de65ba8e0a8f4e3833e82976e03d99b6f055fe0165'],
   ['955', 'bd2148064d63723bc0d756ce52c9185ea2d542a2ee0b008b41d245acd39319dc'],
   // 957: its text with the Ukrainian quotes and labels translated on 2026-12-13, because project files are English only, the site's Ukrainian text kept verbatim in a code span (owner, 2026-12-13, "Allow the quote"); no design change (owner, 2026-12-13, A11)
   ['957', '006bef69f393f318c4b25ffc10832f43f422e78542e9ce713424c1bbfe0f2168'],

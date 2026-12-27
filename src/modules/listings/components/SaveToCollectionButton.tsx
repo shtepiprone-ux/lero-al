@@ -6,6 +6,7 @@ import { FolderOpen, Folder } from 'lucide-react'
 import { toast } from '@/lib/toast'
 import { Button as MantineButton, Checkbox, Loader, Stack, Text, TextInput, Flex, useMantineTheme } from '@mantine/core'
 import { MantineModal } from '@/design-system/mantine/patterns/MantineModal'
+import { useResponsiveDropdown } from '@/design-system/mantine/patterns/responsiveBottomSheet'
 import { MantineDialogSections, MantineDialogSection } from '@/design-system/mantine/patterns/MantineDialogSections'
 import { MantineDialogFooter } from '@/design-system/mantine/patterns/MantineDialogFooter'
 import {
@@ -34,8 +35,11 @@ export function SaveToCollectionButton({ listingId }: Props) {
   const [newName, setNewName] = useState('')
   const [isCreating, setIsCreating] = useState(false)
   // Focus stays in the dialog while a request is in flight (WCAG 2.4.3): the Create button turns `disabled` when it starts, and a disabled
-  // focused control drops the focus to `body`, so focus moves to Close, which stays enabled (Task 923, R33, owner D6).
+  // focused control drops the focus to `body`. Below 640px focus moves to Close, which stays enabled (Task 923, R33, owner D6). From 640px
+  // the header's X closes the dialog and the footer has no Close (owner, 2026-12-25), so the name field keeps the focus, read-only.
+  const { isMobile } = useResponsiveDropdown()
   const closeRef = useRef<HTMLButtonElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
 
   if (!user) return null
 
@@ -81,7 +85,8 @@ export function SaveToCollectionButton({ listingId }: Props) {
     const trimmed = newName.trim()
     if (!trimmed || isCreating) return
     setIsCreating(true)
-    closeRef.current?.focus()
+    const focusTarget = closeRef.current ?? nameRef.current
+    focusTarget?.focus()
     const result = await createCollection(trimmed)
     if ('error' in result) {
       toast.error(t('error_generic'))
@@ -128,7 +133,7 @@ export function SaveToCollectionButton({ listingId }: Props) {
         title={t('save_to')}
         footer={
           <MantineDialogFooter
-            secondary={<MantineButton ref={closeRef} type="button" variant="default" onClick={() => setOpen(false)}>{tc('close')}</MantineButton>}
+            secondary={isMobile ? <MantineButton ref={closeRef} type="button" variant="default" onClick={() => setOpen(false)}>{tc('close')}</MantineButton> : null}
             primary={
               <MantineButton
                 type="button"
@@ -180,12 +185,14 @@ export function SaveToCollectionButton({ listingId }: Props) {
             {!loading && (
               <MantineDialogSection>
                 <TextInput
+                  ref={nameRef}
                   value={newName}
                   onChange={e => setNewName(e.target.value)}
                   placeholder={t('name_placeholder')}
                   maxLength={100}
                   onKeyDown={e => { if (e.key === 'Enter') handleCreate() }}
-                  disabled={isCreating}
+                  disabled={isCreating && isMobile}
+                  readOnly={isCreating && !isMobile}
                 />
               </MantineDialogSection>
             )}

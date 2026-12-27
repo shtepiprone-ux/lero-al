@@ -3,13 +3,20 @@
  *  - showing an unread item calls `markNotificationRead` once, then refreshes the page; a read item never does;
  *  - the pane and the list row show the full text (no line clamp);
  *  - "Open" uses `notificationHref` (the reader's language, a path of this site) and is absent for a link of `null` or a foreign one;
- *  - titles and bodies render as text nodes, never as markup.
+ *  - titles and bodies render as text nodes, never as markup;
+ *  - the server's markup and the browser count the age from the same time (Task 1237 AC7).
  */
-import React from 'react'
+import React, { act } from 'react'
+import { hydrateRoot, type Root } from 'react-dom/client'
+import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { MantineProvider } from '@mantine/core'
+import { NextIntlClientProvider } from 'next-intl'
+import { theme } from '@/design-system/mantine/theme'
 import { renderApp, setViewport } from '@/design-system/mantine/patterns/__tests__/viewportKit'
 import type { Notification } from '@/types/database'
+import messages from '../../../../../messages/en.json'
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }))
 const mutations = vi.hoisted(() => ({ markNotificationRead: vi.fn() }))
@@ -59,6 +66,7 @@ function view(overrides: Partial<NotificationsPageViewProps> = {}) {
     perPage: 20,
     idGiven: true,
     selected: row,
+    now: '2026-06-15T15:00:00.000Z',
     ...overrides,
   }
   return <NotificationsPageView {...props} />
@@ -204,6 +212,41 @@ describe('NotificationsPageView — a link to a deleted listing (Task 1108 AC5)'
       const bundle = (await import(`../../../../../messages/${locale}.json`)).default as { notifications: Record<string, string> }
       expect(typeof bundle.notifications.page_listing_removed, locale).toBe('string')
       expect(bundle.notifications.page_listing_removed.length, locale).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe('NotificationsPageView — one time for the server and the browser (Task 1237 AC7)', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('[AC7] the server markup hydrates under a clock two minutes later with the same age in the row and the pane, and React recovers from nothing', async () => {
+    const serverNow = '2026-06-15T12:00:20.000Z'
+    vi.setSystemTime(serverNow)
+    const row = make({ is_read: true })
+    const tree = (
+      <NextIntlClientProvider locale="en" messages={messages as never} timeZone="Europe/Tirane">
+        <MantineProvider theme={theme} env="test">{view({ notifications: [row], total: 1, selected: row, now: serverNow })}</MantineProvider>
+      </NextIntlClientProvider>
+    )
+    const container = document.createElement('div')
+    container.innerHTML = renderToString(tree)
+    document.body.appendChild(container)
+    const ages = () => within(container).getAllByText(/ago$/).map((element) => element.textContent)
+    const recoverable: string[] = []
+    let root: Root | undefined
+    try {
+      const serverAges = ages()
+      vi.setSystemTime('2026-06-15T12:02:20.000Z')
+      await act(async () => {
+        root = hydrateRoot(container, tree, { onRecoverableError: (error) => { recoverable.push(String((error as Error).message)) } })
+      })
+      expect(recoverable).toEqual([])
+      // the row of the list and the reading pane, before and after hydration
+      expect(serverAges).toEqual(['less than a minute ago', 'less than a minute ago'])
+      expect(ages()).toEqual(serverAges)
+    } finally {
+      await act(async () => root?.unmount())
+      container.remove()
     }
   })
 })

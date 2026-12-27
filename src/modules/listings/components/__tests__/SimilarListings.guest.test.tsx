@@ -44,6 +44,7 @@ vi.mock('@/lib/cache/publicData', () => ({
 }))
 
 import { SimilarListings } from '../SimilarListings'
+import { SpeculationRulesScript } from '../SpeculationRulesScript'
 
 const NOW = new Date('2026-12-11T12:00:00Z')
 const DAY = 86_400_000
@@ -93,8 +94,8 @@ const listingsOf = (tree: unknown): string[] => {
   return ((view[0].props.listings as { id: string }[]) ?? []).map((l) => l.id)
 }
 const scriptOf = (tree: unknown): string | null => {
-  const script = ((tree as El).props.children as (El | false)[]).find((c): c is El => isEl(c) && c.type === 'script')
-  return script ? ((script.props.dangerouslySetInnerHTML as { __html: string }).__html) : null
+  const script = ((tree as El).props.children as (El | false)[]).find((c): c is El => isEl(c) && c.type === SpeculationRulesScript)
+  return script ? (script.props.json as string) : null
 }
 
 describe('[SEC-1201-GUEST-REQUEST-DENY] SimilarListings with `guest` reads nothing of the request', () => {

@@ -23,6 +23,7 @@ const TYPE_ICON: Record<NotificationType, string> = {
   marketing:              '📢',
   report_outcome:         '🛡️',
   price_change:           '💰',
+  company_status:         '🏢',
 }
 
 interface Props {

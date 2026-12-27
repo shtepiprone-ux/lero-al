@@ -89,7 +89,7 @@ const countsOf = (calls: Call[], table: string) => calls.filter(isQuery).filter(
 describe('removeRun: the rows a suite writes by the run prefix (Task 1080)', () => {
   it('[1080-REMOVE] PREFIXED_COLUMNS names every (table, column) a suite writes the run prefix to', () => {
     expect(PREFIXED_COLUMNS.map(([table, column]) => `${table}.${column}`)).toEqual([
-      'amenities.name_al', 'companies.name', 'contact_inquiries.name', 'email_templates.key', 'listing_reports.comment', 'locations.name_al', 'pages.slug',
+      'amenities.name_al', 'chats.listing_title', 'companies.name', 'contact_inquiries.name', 'email_templates.key', 'listing_reports.comment', 'locations.name_al', 'pages.slug',
       'rate_limit_hits.bucket', 'site_settings.key', 'support_tickets.subject', 'verification_requests.document_url',
     ])
   })

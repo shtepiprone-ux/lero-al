@@ -7,13 +7,15 @@ import { useResponsiveDropdown, ResponsiveBottomSheet, SheetContent } from './re
 export interface MantineTooltipProps {
   /** Short tooltip text/content (label-like; not rich/interactive content) */
   label: ReactNode
-  /** The single trigger element the tooltip describes — an INFO affordance (e.g. an
-   *  info icon), NOT an already-interactive control. Must be focusable/tappable. */
+  /** The single trigger element the tooltip describes: an INFO affordance (e.g. an
+   *  info icon), or with `control` a control with its own action. Must be focusable/tappable. */
   children: ReactNode
   /** Desktop tooltip position; 'top' | 'bottom' | 'left' | 'right'. Default 'top'. Ignored <640. */
   position?: 'top' | 'bottom' | 'left' | 'right'
   /** Optional heading shown above the label inside the mobile bottom sheet only. */
   title?: ReactNode
+  /** The trigger is a control of its own (Task 1236): the same tooltip on hover and focus at every width and no bottom sheet on a phone, so a tap is only the control's action. */
+  control?: boolean
 }
 
 // TailAdmin §6k (docs/tailadmin-style-reference.md) — chrome extracted 2026-07-02 from
@@ -38,6 +40,8 @@ const TOOLTIP_SHADOW_MD = '0 4px 6px -1px rgba(0,0,0,.1), 0 2px 4px -2px rgba(0,
  * keyboard focus (Mantine default — not disabled). Chrome is ENTIRELY the §6k
  * extracted values — zero invented color/px/radius/shadow.
  *
+ * A `control` trigger takes the desktop form at every width: its tap is its own action, and no sheet opens over it (owner, 2026-12-24).
+ *
  * Mobile (<640px): hover does not exist on touch, so `children` is wrapped in an
  * inline-block span that captures the tap and calls `openDrawer()` (from
  * `useResponsiveDropdown`) → the shared `ResponsiveBottomSheet` (Task 514 source)
@@ -55,11 +59,12 @@ export function MantineTooltip({
   children,
   position = 'top',
   title,
+  control = false,
 }: MantineTooltipProps) {
   const theme = useMantineTheme()
   const { isMobile, drawerOpened, openDrawer, closeDrawer } = useResponsiveDropdown()
 
-  if (isMobile) {
+  if (isMobile && !control) {
     return (
       <>
         <Box

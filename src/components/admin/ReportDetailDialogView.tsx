@@ -22,6 +22,7 @@ import { RelativeTime } from '@/components/shared/RelativeTime'
 import type { ReportRow } from '@/components/admin/AdminReportsManager'
 import type { ReportStatus } from '@/types/database'
 import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
+import { useResponsiveDropdown } from '@/design-system/mantine/patterns/responsiveBottomSheet'
 import { adminHref } from '@/lib/auth/adminPages'
 
 export const REPORT_STATUSES: ReportStatus[] = ['pending', 'reviewed', 'resolved', 'dismissed']
@@ -55,9 +56,10 @@ export interface ReportDetailDialogViewProps {
  * `ReportDetailDialog`; Task 859 Revision 2, R29: the canonical dialog anatomy, §23.7). A structured `MantineModal`
  * (bottom sheet below 640px): the facts as `MantineDetailList`, the comment, the moderation section (notes, the
  * status override as a select) and navigation rows for the secondary moderation actions (review, dismiss, apply) and
- * the links (listing, owner profile). The footer is a `MantineDialogFooter` pair: Delete (the resting destructive
- * action) and the one primary of the state (Resolve, Reopen or Close). The delete confirmation is the canonical
- * `MantineDeleteConfirmModal`. `useTranslations` / `useMantineTheme` only: no state, no server action, no toast.
+ * the links (listing, owner profile). The footer is a `MantineDialogFooter`: Delete (the resting destructive
+ * action) and the one primary of the state (Resolve or Reopen; Close below 640px only, from 640px the header's X
+ * closes, owner 2026-12-25). The delete confirmation is the canonical `MantineDeleteConfirmModal`.
+ * `useTranslations` / `useMantineTheme` / the breakpoint only: no state of its own, no server action, no toast.
  */
 export function ReportDetailDialogView({
   report,
@@ -134,6 +136,10 @@ export function ReportDetailDialogView({
       : []),
   ]
 
+  const { isMobile } = useResponsiveDropdown()
+  /** from 640px the header's X closes the dialog; the sheet below it has no X, so there the footer holds "Close" (owner, 2026-12-25) */
+  const close = isMobile ? <Button type="button" variant="default" onClick={onClose}>{tc('close')}</Button> : null
+
   const primary = isOpen ? (
     <Button type="button" loading={isPending} disabled={isPending} onClick={() => onAction('resolved')}>
       {t('action_resolve')}
@@ -149,32 +155,26 @@ export function ReportDetailDialogView({
     >
       {t('action_reopen')}
     </Button>
-  ) : (
-    <Button type="button" variant="default" onClick={onClose}>
-      {tc('close')}
-    </Button>
-  )
+  ) : close
 
-  const footer = (
-    <MantineDialogFooter
-      secondary={
-        canDeleteReports ? (
-          <Button
-            type="button"
-            variant="default"
-            c="red.7"
-            leftSection={<TrashBinTrashIcon size={iconSize} aria-hidden="true" />}
-            disabled={isPending}
-            onClick={onRequestDelete}
-            data-testid="delete-btn"
-          >
-            {t('action_delete')}
-          </Button>
-        ) : undefined
-      }
-      primary={primary}
-    />
-  )
+  const remove = canDeleteReports ? (
+    <Button
+      type="button"
+      variant="default"
+      c="red.7"
+      leftSection={<TrashBinTrashIcon size={iconSize} aria-hidden="true" />}
+      disabled={isPending}
+      onClick={onRequestDelete}
+      data-testid="delete-btn"
+    >
+      {t('action_delete')}
+    </Button>
+  ) : null
+
+  /** a lone Delete takes the whole footer; a dialog with no action has no footer */
+  const footer = primary
+    ? <MantineDialogFooter secondary={remove} primary={primary} />
+    : remove && <MantineDialogFooter primary={remove} />
 
   return (
     <>

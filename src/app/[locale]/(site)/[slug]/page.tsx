@@ -8,7 +8,7 @@ import { isReservedSlug } from '@/lib/reserved-slugs'
 import { localeAlternates } from '@/lib/seo/alternates'
 import { CmsPageView } from '@/modules/cms/components/CmsPageView'
 import type { PageContent } from '@/types/database'
-import type { Metadata } from 'next'
+import type { Metadata, ResolvingMetadata } from 'next'
 
 type Props = { params: Promise<{ locale: string; slug: string }> }
 
@@ -30,7 +30,7 @@ async function readGuestPage(slug: string, locale: string) {
   })
 }
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: Props, parent: ResolvingMetadata): Promise<Metadata> {
   const { locale, slug } = await params
   if (isReservedSlug(slug)) return {}
   const supabase = await createClient()
@@ -49,7 +49,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!content) return {}
   const loc = locale as keyof PageContent
   const localeContent = (content[loc]?.title ? content[loc] : content.sq) ?? null
-  return { title: localeContent?.title ?? '', alternates: localeAlternates(locale, `/${encodeURIComponent(slug)}`) }
+  // Task 1233: the layout's Open Graph with this page's own address (`og:url`, its canonical)
+  const alternates = localeAlternates(locale, `/${encodeURIComponent(slug)}`)
+  return { title: localeContent?.title ?? '', alternates, openGraph: { ...(await parent).openGraph, url: alternates.canonical } }
 }
 
 export default async function CmsSlugPage({ params }: Props) {

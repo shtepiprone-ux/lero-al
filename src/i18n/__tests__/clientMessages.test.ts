@@ -195,7 +195,7 @@ function publicClientModules(appDir = join(SRC, 'app')): Set<string> {
 /** an empty walk proves nothing: it must reach at least 300 client modules (this walk reached 374 on 2026-12-16, type-only imports followed) and the avatar */
 function assertReach(modules: Set<string>) {
   if (modules.size < 300) throw new Error(`the walk reached ${modules.size} client modules, fewer than 300`)
-  if (!modules.has(join(SRC, 'components', 'admin', 'AdminUserAvatar.tsx'))) throw new Error('the walk did not reach AdminUserAvatar.tsx')
+  if (!modules.has(join(SRC, 'components', 'admin', 'AdminUserAvatarField.tsx'))) throw new Error('the walk did not reach AdminUserAvatarField.tsx')
 }
 
 // ── the tests ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -255,10 +255,10 @@ describe('what the browser code of the public pages reads', () => {
   let client: Set<string>
   beforeAll(() => { client = publicClientModules() })
 
-  it('the walk reaches at least 300 client modules and AdminUserAvatar.tsx, and fails on an empty input', () => {
+  it('the walk reaches at least 300 client modules and AdminUserAvatarField.tsx, and fails on an empty input', () => {
     expect(() => assertReach(client)).not.toThrow()
     expect(() => assertReach(new Set())).toThrow('fewer than 300')
-    expect(() => assertReach(new Set(Array.from({ length: 400 }, (_, index) => `m${index}.ts`)))).toThrow('AdminUserAvatar')
+    expect(() => assertReach(new Set(Array.from({ length: 400 }, (_, index) => `m${index}.ts`)))).toThrow('AdminUserAvatarField')
     expect(publicClientModules(join(ROOT, 'node_modules', '.empty-task-1002')).size).toBe(0)
   })
 

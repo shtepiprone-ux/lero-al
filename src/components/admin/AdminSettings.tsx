@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { useTranslations } from 'next-intl'
 import { Box, Button, Code, Divider, Group, NumberInput, Paper, ScrollArea, Stack, Tabs, Text, TextInput, Textarea, useMantineTheme } from '@mantine/core'
 import { Check, CheckCircle2, Save, AlertCircle } from 'lucide-react'
@@ -8,7 +8,7 @@ import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
 import { MantineFormSection } from '@/design-system/mantine/patterns/MantineFormSectionStack'
 import { MantineSelect } from '@/design-system/mantine/patterns/MantineSelect'
 import { saveSettings } from '@/modules/admin/actions'
-import { META_DESC_KEYS, META_TITLE_KEYS, SITE_LOCALES } from '@/modules/admin/lib/settingKeys'
+import { META_DESC_KEYS, META_TITLE_KEYS, SITE_LOCALES, validSettingValue } from '@/modules/admin/lib/settingKeys'
 
 // Task 989: the Footer tab left (its fields are on the admin "Footer" page, O989-3); the SEO tab holds the title and description of each language.
 type Tab = 'general' | 'brand' | 'seo' | 'i18n'
@@ -60,6 +60,11 @@ export function AdminSettings({ initialSettings }: Props) {
     return (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setValue(key, e.target.value)
   }
 
+  /** what is wrong with an image address, a saved one included: the server refuses the same address (owner, 2026-12-23) */
+  function imageError(key: string) {
+    return validSettingValue(key, settings[key] ?? '') ? undefined : t('error_image_url')
+  }
+
   function handleSave() {
     const entries: Record<string, string> = {}
     TAB_KEYS[tab].forEach(k => { entries[k] = settings[k] ?? '' })
@@ -70,10 +75,16 @@ export function AdminSettings({ initialSettings }: Props) {
         setSaveState('error')
       } else {
         setSaveState('saved')
-        setTimeout(() => setSaveState('idle'), 3000)
       }
     })
   }
+
+  /** "Saved" stays three seconds. The timer goes with the state, so leaving the page cancels it, and an answer that comes after that starts none. */
+  useEffect(() => {
+    if (saveState !== 'saved') return
+    const reset = setTimeout(() => setSaveState('idle'), 3000)
+    return () => clearTimeout(reset)
+  }, [saveState])
 
   const icon = theme.other.iconSize.compact
   const defaultLocale = settings.default_locale || 'sq'
@@ -100,8 +111,8 @@ export function AdminSettings({ initialSettings }: Props) {
           <Stack gap="lg">
             <MantineFormSection title={t('section_branding')}>
               <Stack gap="md">
-                <TextInput id="logo-url" label={t('field_logo_url')} value={settings.logo_url ?? ''} onChange={set('logo_url')} placeholder="https://res.cloudinary.com/..." />
-                <TextInput id="favicon" label={t('field_favicon_url')} value={settings.favicon_url ?? ''} onChange={set('favicon_url')} placeholder="https://res.cloudinary.com/..." />
+                <TextInput id="logo-url" label={t('field_logo_url')} value={settings.logo_url ?? ''} onChange={set('logo_url')} error={imageError('logo_url')} placeholder="https://res.cloudinary.com/..." />
+                <TextInput id="favicon" label={t('field_favicon_url')} value={settings.favicon_url ?? ''} onChange={set('favicon_url')} error={imageError('favicon_url')} placeholder="https://res.cloudinary.com/..." />
               </Stack>
             </MantineFormSection>
             <MantineFormSection title={t('section_brand_colors')}>
@@ -150,7 +161,7 @@ export function AdminSettings({ initialSettings }: Props) {
                   ))}
                 </Tabs>
                 <Divider />
-                <TextInput id="og-image" label={t('field_og_image')} value={settings.og_image ?? ''} onChange={set('og_image')} placeholder="https://lero.al/og-image.jpg" />
+                <TextInput id="og-image" label={t('field_og_image')} value={settings.og_image ?? ''} onChange={set('og_image')} error={imageError('og_image')} placeholder="https://res.cloudinary.com/..." />
               </Stack>
             </MantineFormSection>
             <MantineFormSection title={t('section_archived')}>

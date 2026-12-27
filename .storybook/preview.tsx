@@ -155,7 +155,12 @@ const withTheme: Decorator = (Story, context) => {
     if (theme === 'dark') document.documentElement.classList.add('dark');
   }
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    // `parameters.sitePage`: the Story stands on the page colour of the site, which Mantine paints over the app's
+    // `bg-background` (the chats: a light bubble is invisible on #FAFAFA).
+    <div
+      className="min-h-screen bg-background text-foreground"
+      style={context.parameters.sitePage ? { backgroundColor: 'var(--mantine-color-body)' } : undefined}
+    >
       <Story />
     </div>
   );

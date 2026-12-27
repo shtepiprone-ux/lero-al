@@ -43,8 +43,9 @@ export type { MantineListingGalleryPatternProps, MantineListingGalleryImage } fr
 export { MantineListingPrice } from './MantineListingPrice'
 export type { MantineListingPriceProps, MantineListingPriceOwnerCurrency } from './MantineListingPrice'
 
-export { MantineListingContactPattern } from './MantineListingContactPattern'
+export { MantineListingContactPattern, ListingContactEmailTrigger } from './MantineListingContactPattern'
 export type {
+  ListingContactEmailTriggerProps,
   MantineListingContactPatternProps,
   MantineListingContactAgent,
   MantineListingContactPriceInfo,

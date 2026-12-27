@@ -14,6 +14,7 @@ import messages from '../../messages/en.json'
 const state = vi.hoisted(() => ({
   searchParams: new URLSearchParams(),
   push: vi.fn(),
+  refresh: vi.fn(),
   favoritesEvent: null as null | ((event: unknown) => void),
   favoritesIdsRef: null as null | { readonly current: ReadonlySet<string> },
   cabinetEvent: null as null | ((event: unknown) => void),
@@ -21,7 +22,7 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: state.push, refresh: vi.fn(), replace: vi.fn() }),
+  useRouter: () => ({ push: state.push, refresh: state.refresh, replace: vi.fn() }),
   usePathname: () => '/en/cabinet',
   useSearchParams: () => state.searchParams,
 }))
@@ -84,6 +85,7 @@ const wrap = (node: React.ReactNode) => (
 beforeEach(() => {
   state.searchParams = new URLSearchParams()
   state.push.mockReset()
+  state.refresh.mockReset()
   state.favoritesEvent = null
   state.favoritesIdsRef = null
   state.cabinetEvent = null
@@ -112,6 +114,14 @@ describe('FavoritesShell', () => {
     <FavoritesShell listings={listings as never} userId="u1" typeFilter={undefined} typeCounts={typeCounts} page={1} perPage={25} initialCollections={[]} {...over} />,
   )
   const titles = () => screen.queryAllByTestId('card').map(c => c.textContent)
+
+  it('asks the server for the list again when the live channel says it is ready, and only then', () => {
+    render(shell([listing('a', 'Flat A')], { apartment: 1 }))
+    act(() => state.favoritesEvent!({ type: 'DELETE', listingId: 'zz' }))
+    expect(state.refresh).not.toHaveBeenCalled()
+    act(() => state.favoritesEvent!({ type: 'READY' }))
+    expect(state.refresh).toHaveBeenCalledTimes(1)
+  })
 
   it('shows the listings it was given and replaces them, with the counts, when the server sends new ones', () => {
     const view = render(shell([listing('a', 'Flat A'), listing('b', 'Flat B')], { apartment: 2 }))
@@ -242,6 +252,14 @@ describe('ListingsTab', () => {
     <ListingsTab listings={listings as never} locale="en" initialFilter="ALL" initialPremium={false} userId="u1" />,
   )
   const present = (title: string) => screen.queryAllByText(title).length > 0
+
+  it('asks the server for the list again when the live channel says it is ready, and only then', () => {
+    render(tab([listing('a', 'Flat A')]))
+    act(() => state.cabinetEvent!({ type: 'DELETE', listingId: 'zz' }))
+    expect(state.refresh).not.toHaveBeenCalled()
+    act(() => state.cabinetEvent!({ type: 'READY' }))
+    expect(state.refresh).toHaveBeenCalledTimes(1)
+  })
 
   it('shows the server listings; a live change shows at once and stays until the server sends a new list', () => {
     const listings = [listing('a', 'Flat A'), listing('b', 'Flat B')]

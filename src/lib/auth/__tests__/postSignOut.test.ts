@@ -21,6 +21,13 @@ describe('resolvePostSignOutPath — classification table', () => {
       it(`${locale}: /notifications -> /${locale}`, () => {
         expect(resolvePostSignOutPath(`/${locale}/notifications`, locale)).toBe(`/${locale}`)
       })
+      // Task 1235 AC5: signing out on a chat page leaves it
+      it(`${locale}: /messages -> /${locale}`, () => {
+        expect(resolvePostSignOutPath(`/${locale}/messages`, locale)).toBe(`/${locale}`)
+      })
+      it(`${locale}: /messages/archive -> /${locale}`, () => {
+        expect(resolvePostSignOutPath(`/${locale}/messages/archive`, locale)).toBe(`/${locale}`)
+      })
       it(`${locale}: /listings/create -> /${locale}`, () => {
         expect(resolvePostSignOutPath(`/${locale}/listings/create`, locale)).toBe(`/${locale}`)
       })

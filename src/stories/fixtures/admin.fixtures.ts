@@ -499,8 +499,8 @@ export const FIXTURE_TICKET_EVENTS: SupportTicketEventRow[] = [
 /** Task 989: one value per key of the settings form (`SETTINGS_FORM_KEYS`); the contacts and the footer switches are on the Footer page (`FIXTURE_FOOTER_SHARED`) */
 export const FIXTURE_SETTINGS: AllSettings = {
   site_name: 'Lero.al',
-  logo_url: 'https://res.cloudinary.com/lero/image/upload/v1/Lero/logo.svg',
-  favicon_url: 'https://res.cloudinary.com/lero/image/upload/v1/Lero/favicon.png',
+  logo_url: 'https://media.lero.al/general-media/logotype/logo.svg',
+  favicon_url: 'https://media.lero.al/general-media/favicon.png',
   meta_title_sq: 'Lero.al — Imobiliare në Shqipëri',
   meta_title_en: 'Lero.al — Real estate in Albania',
   meta_title_uk: '',

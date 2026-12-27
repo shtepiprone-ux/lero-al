@@ -103,9 +103,11 @@ export function ListingsTab({ listings: initial, locale, initialFilter, initialP
         })
       } else if (event.type === 'DELETE') {
         setDeletedIds(prev => new Set([...prev, event.listingId]))
+      } else if (event.type === 'READY') {
+        router.refresh()
       }
     },
-    [],
+    [router],
   )
 
   useCabinetListingsRealtime({ userId, onEvent: handleRealtimeEvent })

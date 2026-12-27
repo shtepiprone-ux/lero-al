@@ -246,7 +246,7 @@ describe('locations and pages write only their own columns', () => {
 
 describe('saveSettings', () => {
   it('stores the settings the form offers', async () => {
-    expect(await saveSettings({ site_name: 'Lero.al', default_locale: 'it', archived_noindex_days: '30', logo_url: '/logo.svg', og_image: '' })).toEqual({})
+    expect(await saveSettings({ site_name: 'Lero.al', default_locale: 'it', archived_noindex_days: '30', logo_url: 'https://media.lero.al/general-media/logotype/logo.png', og_image: '' })).toEqual({})
     expect(db.tables.site_settings.map((s) => s.key).sort()).toEqual(['archived_noindex_days', 'default_locale', 'logo_url', 'og_image', 'site_name'])
   })
 
@@ -258,6 +258,21 @@ describe('saveSettings', () => {
   ])('refuses %s and writes nothing', async (_l, entries) => {
     expect(await saveSettings(entries as never)).toEqual({ error: 'validation' })
     expect(db.tables.site_settings).toEqual([])
+  })
+
+  // Owner, 2026-12-23: an address the site would not show is refused instead of being saved in silence
+  it.each(['logo_url', 'favicon_url', 'og_image'].flatMap((key) => ['/logo.svg', 'https://example.com/logo.png', 'http://media.lero.al/general-media/logo.png', 'https://media.lero.al/other/logo.png'].map((url) => [key, url])))(
+    '[SEC-BRAND-MEDIA-DENY] refuses %s = %s and writes nothing',
+    async (key, url) => {
+      expect(await saveSettings({ [key]: url })).toEqual({ error: 'validation' })
+      expect(db.tables.site_settings).toEqual([])
+    },
+  )
+
+  it.each(['logo_url', 'favicon_url', 'og_image'])('[SEC-BRAND-MEDIA-ALLOW] stores %s from the brand folder and from Cloudinary', async (key) => {
+    for (const url of ['https://media.lero.al/general-media/logotype/logo.png', `https://res.cloudinary.com/${process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME ?? 'lero'}/image/upload/v1/logo.png`]) {
+      expect(await saveSettings({ [key]: url })).toEqual({})
+    }
   })
 
   it('one bad entry stops the whole save', async () => {

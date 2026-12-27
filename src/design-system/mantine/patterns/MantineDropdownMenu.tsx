@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { Fragment } from 'react'
 import { Check } from 'lucide-react'
@@ -9,6 +10,8 @@ import { useResponsiveDropdown, ResponsiveBottomSheet } from './responsiveBottom
 export interface DropdownMenuItemDef {
   label: ReactNode
   onClick?: () => void
+  /** Task 1236: the item is a link to this address, not a button */
+  href?: string
   /** Leading icon — optional */
   icon?: ReactNode
   /** Mantine color key (e.g. 'red' for destructive). Applied to icon and label text. */
@@ -80,6 +83,10 @@ export interface MantineDropdownMenuProps {
 const focusPressed = (event: React.MouseEvent<HTMLElement>) =>
   (event.target as HTMLElement).closest<HTMLElement>('button, a[href], [role="button"]')?.focus({ preventScroll: true })
 
+/** an item with an address renders as a link in both presentations (Mantine `renderRoot`); a disabled one stays a button */
+const linkRoot = ({ href, disabled }: DropdownMenuItemDef) =>
+  href && !disabled ? (props: Record<string, unknown>) => <Link {...props} href={href} /> : undefined
+
 export function MantineDropdownMenu({
   trigger,
   items,
@@ -127,6 +134,7 @@ export function MantineDropdownMenu({
                 <Fragment key={i}>
                   {item.separator && <Menu.Divider />}
                   <Menu.Item
+                    renderRoot={linkRoot(item)}
                     leftSection={item.icon}
                     rightSection={item.active ? <Check size={theme.other.iconSize.compact} aria-hidden /> : undefined}
                     data-active={item.active || undefined}
@@ -152,6 +160,7 @@ export function MantineDropdownMenu({
                 <Fragment key={i}>
                   {item.separator && <Menu.Divider />}
                   <Menu.Item
+                    renderRoot={linkRoot(item)}
                     leftSection={item.icon}
                     rightSection={item.active ? <Check size={theme.other.iconSize.compact} aria-hidden /> : undefined}
                     data-active={item.active || undefined}
@@ -185,6 +194,7 @@ export function MantineDropdownMenu({
                 <Fragment key={i}>
                   {item.separator && <Divider />}
                   <UnstyledButton
+                    renderRoot={linkRoot(item)}
                     onClick={() => {
                       if (!item.disabled) {
                         item.onClick?.()

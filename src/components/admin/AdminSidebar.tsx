@@ -5,9 +5,10 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useLocale, useTranslations } from 'next-intl'
 import {
   LayoutDashboard, ListChecks, Users, MessageSquare,
-  MapPin, FileText, Settings, LogOut, ExternalLink, Building2, CircleDollarSign, Briefcase, Flag, Mail, Star, ShieldCheck, LifeBuoy, TrendingUp, PanelBottom,
+  MapPin, FileText, Settings, LogOut, ExternalLink, Building2, CircleDollarSign, Briefcase, Flag, Mail, Star, ShieldCheck, LifeBuoy, TrendingUp, PanelBottom, Scale,
 } from 'lucide-react'
-import { Stack, Text, NavLink, Group, Anchor, ScrollArea, useMantineTheme } from '@mantine/core'
+import { Box, Stack, Text, NavLink, Group, Anchor, ScrollArea, useMantineTheme } from '@mantine/core'
+import { AppImage } from '@/design-system/media/AppImage'
 import { signOut } from '@/lib/auth/browser'
 import { AdminLocaleSwitcher } from '@/components/admin/AdminLocaleSwitcher'
 import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
@@ -17,6 +18,8 @@ interface AdminSidebarProps {
   /** Called after a nav item is activated (Task 852 — closes the AppShell drawer below `lg`). */
   onNavigate?: () => void
   siteName?: string
+  /** the saved logo of the settings, already accepted by `isBrandImageUrl` in the admin layout; without it the site name (owner, 2026-12-23) */
+  logoUrl?: string | null
   /**
    * Task 1007: the addresses of the items to show (a moderator: the pages the administrator switched on; an administrator: every item). Absent means every item, as the
    * Stories render it; the admin layout always passes the list, `[]` after a failed key read. Display only: every page and loader checks its own key.
@@ -24,7 +27,7 @@ interface AdminSidebarProps {
   allowedPaths?: readonly string[]
 }
 
-export function AdminSidebar({ onNavigate, siteName = 'Lero.al', allowedPaths }: AdminSidebarProps) {
+export function AdminSidebar({ onNavigate, siteName = 'Lero.al', logoUrl, allowedPaths }: AdminSidebarProps) {
   const t = useTranslations('admin.sidebar')
   const locale = useLocale()
   const pathname = usePathname()
@@ -49,6 +52,7 @@ export function AdminSidebar({ onNavigate, siteName = 'Lero.al', allowedPaths }:
         { href: '/admin/inquiries/support', label: t('item_inquiries_support'), icon: LifeBuoy },
         { href: '/admin/inquiries/sales',   label: t('item_inquiries_sales'),   icon: TrendingUp },
         { href: '/admin/reports',           label: t('item_reports'),           icon: Flag },
+        { href: '/admin/arbitration',       label: t('item_arbitration'),       icon: Scale },
       ],
     },
     {
@@ -112,9 +116,13 @@ export function AdminSidebar({ onNavigate, siteName = 'Lero.al', allowedPaths }:
               onClick={onNavigate}
               styles={{ root: { display: 'inline-flex', alignItems: 'center', minHeight: theme.other.touchTarget, minWidth: theme.other.touchTarget } }}
             >
-              {brand}
+              {logoUrl ? (
+                <Box component="span" display="block" h={theme.other.boxSize.siteLogo}>
+                  <AppImage src={logoUrl} alt={siteName} variant="brand-logo" priority />
+                </Box>
+              ) : brand}
             </Anchor>
-            <Text fw={700} size="md">{tld}</Text>
+            {!logoUrl && <Text fw={700} size="md">{tld}</Text>}
             <MantineBadge variant="tone" tone="brand" size="xs">{t('admin_badge')}</MantineBadge>
           </Group>
 

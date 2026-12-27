@@ -200,8 +200,8 @@ test('a page that cannot be read confirms nothing: an error, a redirect, another
 });
 
 test('only a page of the documentation sites is opened, over https', async () => {
-  for (const ok of ['https://nodejs.org/api/fs.html#x', 'https://raw.githubusercontent.com/nodejs/node/main/a.md']) assert.equal(allowedPage(ok), true, ok);
-  for (const no of ['http://nodejs.org/', 'https://nodejs.org.evil.example/', 'https://evil.example/nodejs.org', 'https://u:p@nodejs.org/', 'https://nodejs.org:8443/', 'https://127.0.0.1/', 'https://localhost/', 'file:///c:/a', 'https://raw.githubusercontent.com/someone/x/main/a.md', 'https://raw.githubusercontent.com/nodejsx/a.md', 'nodejs.org']) assert.equal(allowedPage(no), false, no);
+  for (const ok of ['https://nodejs.org/api/fs.html#x', 'https://docs.docker.com/engine/network/port-publishing/', 'https://raw.githubusercontent.com/nodejs/node/main/a.md']) assert.equal(allowedPage(ok), true, ok);
+  for (const no of ['http://nodejs.org/', 'https://hub.docker.com/_/alpine', 'https://docs.docker.com.evil.example/','https://nodejs.org.evil.example/', 'https://evil.example/nodejs.org', 'https://u:p@nodejs.org/', 'https://nodejs.org:8443/', 'https://127.0.0.1/', 'https://localhost/', 'file:///c:/a', 'https://raw.githubusercontent.com/someone/x/main/a.md', 'https://raw.githubusercontent.com/nodejsx/a.md', 'nodejs.org']) assert.equal(allowedPage(no), false, no);
   for (const site of DOC_SITES) assert.equal(allowedPage(`https://${site}${site.includes('/') ? 'a/b.md' : '/a'}`), true, site);
   let opened = 0;
   assert.match(await quoteProblem({ id: 'S1', quote: SENTENCE, source: 'https://evil.example/a' }, { get: async () => { opened++; } }), /not an https page of the documentation sites/);

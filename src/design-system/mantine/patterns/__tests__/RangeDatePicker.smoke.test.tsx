@@ -573,6 +573,14 @@ describe.each([
     expect(onChange).toHaveBeenCalledWith({ from: undefined, to: undefined })
     expect(surface(baseElement)).toBeNull()
   })
+
+  // the same small clear button as the chat search (Task 1245, owner, 2026-12-23): its hover does not reach the field's edges
+  it('[CLEAR-SIZE] clear-X is the md ActionIcon, with no 44px minimum of its own', () => {
+    const { container } = render(withProviders(<RangeDatePicker value={{ from: DAY_10, to: DAY_15 }} onChange={vi.fn()} />))
+    const clear = container.querySelector('button[aria-label="Clear"]') as HTMLButtonElement
+    expect(clear.style.getPropertyValue('--ai-size')).toBe('var(--ai-size-md)')
+    expect([clear.style.minWidth, clear.style.minHeight]).toEqual(['', ''])
+  })
 })
 
 // Task 891 review 6 (F17) — the mobile fixed header's month must reflect the section actually

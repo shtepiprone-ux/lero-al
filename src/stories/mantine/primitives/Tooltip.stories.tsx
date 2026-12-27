@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { Stack, Group, Text, ActionIcon } from '@mantine/core'
+import { Stack, Group, Text, ActionIcon, useMantineTheme } from '@mantine/core'
 import { Info } from 'lucide-react'
 import { storyT } from '../../_storyI18n'
 // Direct file import (not the `patterns` barrel) — check:story-coverage resolves import specifiers
@@ -13,6 +13,19 @@ const meta: Meta = {
 }
 export default meta
 type Story = StoryObj<typeof meta>
+
+function ControlTrigger({ locale }: { locale: string }) {
+  const theme = useMantineTheme()
+  const t = (key: string) => storyT(locale, `storybook.mantine.${key}`)
+
+  return (
+    <MantineTooltip label={t('tooltip_label')} control>
+      <ActionIcon variant="default" aria-label={t('tooltip_trigger_aria')} size={theme.other.touchTarget}>
+        <Info size={theme.other.iconSize.standard} />
+      </ActionIcon>
+    </MantineTooltip>
+  )
+}
 
 export const Default: Story = {
   render: (_args, context) => {
@@ -121,4 +134,13 @@ export const Default: Story = {
       </MantineStoryShell>
     )
   },
+}
+
+// `control` (Task 1236): a trigger that acts when pressed. Hover and keyboard focus show the tooltip at every width; a tap does only the trigger's own action, with no bottom sheet on a phone.
+export const Control: Story = {
+  render: (_args, context) => (
+    <MantineStoryShell>
+      <ControlTrigger locale={(context?.globals?.locale as string) ?? 'en'} />
+    </MantineStoryShell>
+  ),
 }

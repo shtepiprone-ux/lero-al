@@ -5,6 +5,8 @@ export const SESSION_REQUIRED_ROUTE_PATTERNS = [
   '/cabinet/statistics',
   '/favorites',
   '/notifications',
+  '/messages',
+  '/messages/archive',
   '/listings/create',
   '/listings/[slug]/edit',
 ] as const

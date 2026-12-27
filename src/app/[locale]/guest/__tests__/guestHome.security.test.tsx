@@ -83,7 +83,9 @@ vi.mock('@/modules/listings/lib/homeListings', async (importOriginal) => {
 
 import GuestLayout from '../layout'
 import { Footer } from '@/components/layout/Footer'
-import GuestHomePage, { generateStaticParams, revalidate } from '../page'
+import GuestHomePage, { generateMetadata as guestHomeMetadata, generateStaticParams, revalidate } from '../page'
+import { localeAlternates } from '@/lib/seo/alternates'
+import type { ResolvingMetadata } from 'next'
 import SiteLayout from '../../(site)/layout'
 import HomePage from '../../(site)/page'
 import { HomeContent } from '../../homeContent'
@@ -337,6 +339,19 @@ describe('the footer and the metadata of the guest page are not cached with defa
     expect(await generateMetadata({ params })).toEqual(siteMetadata('sq', {}))
     expect(await generateMetadata({ params: Promise.resolve({ locale: 'xx' }) })).toEqual(siteMetadata('sq', {}))
     expect(siteMetadata('en', { meta_title_en: ' Title ', meta_desc_en: ' Text ', favicon_url: '' })).toMatchObject({ title: 'Title', description: 'Text', icons: { icon: '/favicon.ico' } })
+  })
+
+  it('Task 1233 AC6: the metadata of the guest home gives openGraph.url = its canonical (the home page\'s, never /guest) and the image of the layout, with its size, type and alt text', async () => {
+    h.deny = false
+    const { generateMetadata: layoutMetadata } = await import('../layout')
+    const parentMetadata = await layoutMetadata({ params })
+    const parent = Promise.resolve(parentMetadata) as unknown as ResolvingMetadata
+    const m = await guestHomeMetadata({ params }, parent)
+    const canonical = localeAlternates('sq', '').canonical
+    expect(m.alternates?.canonical).toBe(canonical)
+    expect(canonical).not.toContain('/guest')
+    expect(m.openGraph).toEqual({ ...parentMetadata.openGraph, url: canonical })
+    expect((m.openGraph?.images as unknown[])[0]).toMatchObject({ width: 1200, height: 630, type: 'image/png', alt: DEFAULT_TITLE })
   })
 
   it('the (site) metadata keeps main\'s defaults when the settings read fails', async () => {

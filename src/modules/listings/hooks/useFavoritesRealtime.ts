@@ -8,6 +8,8 @@ import { LISTING_SELECT } from '@/modules/listings/lib/listingSelect'
 export type FavoritesRealtimeEvent =
   | { type: 'INSERT'; listing: CardListingData }
   | { type: 'DELETE'; listingId: string }
+  /** the server listens to the database: a change made before this moment was not delivered, so the list is to be read again */
+  | { type: 'READY' }
 
 interface FavoriteRow {
   id: string
@@ -121,6 +123,10 @@ export function useFavoritesRealtime({ userId, displayedIdsRef, onEvent }: Optio
           }
         },
       )
+      // `SUBSCRIBED` comes before the server listens to the database.
+      .on('system', {}, (payload: { extension?: unknown; status?: unknown }) => {
+        if (!cancelled && payload?.extension === 'postgres_changes' && payload.status === 'ok') onEventRef.current({ type: 'READY' })
+      })
       .subscribe((status: string, err?: Error) => {
         if (err) {
           console.error('[FavoritesRealtime] subscription error', { error: err, userId, status })

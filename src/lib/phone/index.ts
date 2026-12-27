@@ -1,6 +1,6 @@
 /**
  * Shared phone-number utilities — single source of truth for every phone-entry
- * surface in the app (AuthSheet, RegisterForm, AdminUserCreate, AdminUserProfile,
+ * surface in the app (AuthSheet, RegisterForm, AdminUserProfile,
  * ProfileTab/cabinet).
  *
  * Design:

@@ -6,7 +6,7 @@
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { MantineDropdownMenu, type DropdownMenuItemDef } from '../MantineDropdownMenu'
 import { renderApp, setViewport } from './viewportKit'
 
@@ -89,6 +89,18 @@ describe('items', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
     expect(document.querySelector('.mantine-Menu-dropdown')).toBeNull()
     expect(document.querySelector('.mantine-Drawer-content')).toBeNull()
+  })
+
+  it.each([1024, 320])('an item with an address is a link to it, and pressing it closes the menu (%ipx)', async (w) => {
+    setViewport(w)
+    renderApp(<MantineDropdownMenu trigger={<button type="button">Actions</button>} items={[{ label: 'All chats', href: '/en/messages' }]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
+    const link = await screen.findByRole(w < 640 ? 'link' : 'menuitem', { name: 'All chats' })
+    expect(link.tagName).toBe('A')
+    expect(link.getAttribute('href')).toBe('/en/messages')
+    link.addEventListener('click', (event) => event.preventDefault())
+    fireEvent.click(link)
+    await waitFor(() => expect(screen.queryByText('All chats')).toBeNull())
   })
 
   it('the current item is marked on the desktop menu', () => {

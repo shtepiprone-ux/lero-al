@@ -3,7 +3,7 @@ import { storyT } from '../../_storyI18n'
 import { FooterView } from '@/components/layout/FooterView'
 import type { FooterLink } from '@/types/database'
 
-const meta: Meta = {
+const meta: Meta<{ logoUrl?: string }> = {
   title: 'Mantine/Primitives/FooterView',
   parameters: {
     skipCanvas: true,
@@ -23,7 +23,7 @@ const link = (id: string, label: string, url: string, order: number): FooterLink
 })
 
 export const Default: Story = {
-  render: (_args, context) => {
+  render: (args, context) => {
     const locale = (context?.globals?.locale as string) ?? 'en'
     const t = (key: string) => storyT(locale, `nav.${key}`)
 
@@ -31,6 +31,8 @@ export const Default: Story = {
       <FooterView
         brand="Lero"
         tld=".al"
+        logoUrl={args.logoUrl}
+        siteName="Lero.al"
         tagline={t('tagline')}
         navTitle={t('navigation')}
         infoTitle={t('information')}
@@ -57,7 +59,13 @@ export const Default: Story = {
   },
 }
 
-// Task 989 — what the admin "Footer" page holds: the brand title, the text, a contacts column (phone as `tel:`, e-mails as `mailto:`) and the social links. Three
+/** the saved logo of the settings instead of the site name, at the height of the header's logo (a wide fixture from `public/`) */
+export const WithLogo: Story = {
+  ...Default,
+  args: { logoUrl: '/next.svg' },
+}
+
+// Task 989 — what the admin "Footer" page holds: the text, a contacts column (phone as `tel:`, e-mails as `mailto:`) and the social links. Three
 // footers one under the other: everything on; some elements switched off (the container passes an empty value: the sales e-mail and Instagram are gone, the
 // text too); empty values (no contact at all: no contacts column, no social link). A long address wraps at any character.
 export const ContactsAndSocial: Story = {

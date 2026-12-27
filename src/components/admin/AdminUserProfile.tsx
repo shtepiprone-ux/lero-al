@@ -32,6 +32,7 @@ import {
 import { AdminUserProfileDialogsView, type AdminUserProfileDialog } from '@/components/admin/AdminUserProfileDialogsView'
 import { AdminUserAvatarField } from '@/components/admin/AdminUserAvatarField'
 import { adminHref } from '@/lib/auth/adminPages'
+import { useCompanies } from '@/modules/companies/hooks/useCompanies'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -73,6 +74,7 @@ function buildProfileSchema(t: ReturnType<typeof useTranslations<'admin.user_pro
     whatsapp:       z.string().optional(),
     locationId:     z.number().int().min(1, t('validation.location_required')),
     companyName:    z.string().optional(),
+    companyId:      z.string().nullable().optional(),
     companyLogoUrl: z.string().optional(),
     website:        z.string().optional(),
     position:       z.string().optional(),
@@ -83,7 +85,8 @@ function buildProfileSchema(t: ReturnType<typeof useTranslations<'admin.user_pro
   })
   .refine(d => d.status !== 'blocked' || !!d.blockReason?.trim(),
     { message: t('validation.block_reason_required'), path: ['blockReason'] })
-  .refine(d => !['agent', 'developer'].includes(d.profileType) || !!d.companyName?.trim(),
+  // Task 994: an agent's company is optional (a pick from the list); only a developer must name one
+  .refine(d => d.profileType !== 'developer' || !!d.companyName?.trim(),
     { message: t('validation.company_name_required'), path: ['companyName'] })
   .refine(d => !['agent', 'developer'].includes(d.profileType) || !!d.website?.trim(),
     { message: t('validation.website_required'), path: ['website'] })
@@ -109,6 +112,8 @@ export function AdminUserProfile({ user, email: authEmail, emailConfirmedAt, cit
   const locale = useLocale()
   const t = useTranslations('admin.user_profile')
   const tUsers = useTranslations('admin.users')
+  // Task 994: the listed companies an agent's company is picked from
+  const { companies } = useCompanies()
 
   // Mode derivation — create if no user, otherwise view/edit toggle
   const isCreate = user === null
@@ -165,6 +170,7 @@ export function AdminUserProfile({ user, email: authEmail, emailConfirmedAt, cit
           whatsapp: user.whatsapp ?? '',
           locationId: user.location_id ?? (undefined as unknown as number),
           companyName: user.company_name ?? '',
+          companyId: user.company_id ?? null,
           companyLogoUrl: user.company_logo_url ?? '',
           // Task 956 AC13: the website is typed and shown without its scheme (`lero.al`); the server stores it as `https://lero.al/`
           website: displayWebsite(user.website),
@@ -208,6 +214,7 @@ export function AdminUserProfile({ user, email: authEmail, emailConfirmedAt, cit
   useEffect(() => { if (statusValue !== 'blocked') setValue('blockReason', '') }, [statusValue, setValue])
   useEffect(() => {
     if (!isBusiness) { setValue('companyName', ''); setValue('website', ''); setValue('position', ''); setValue('yearStarted', undefined) }
+    if (profileType !== 'agent') setValue('companyId', null)
   }, [profileType, isBusiness, setValue])
 
   // The error banner shows the translated text of every code `updateUserProfileFull` and `createAdminUser` return (src/modules/admin/actions/index.ts; Task 923 R100: an over-long name; Task 956 F8:
@@ -224,6 +231,7 @@ export function AdminUserProfile({ user, email: authEmail, emailConfirmedAt, cit
       case 'invalid_suspension': return t('save_errors.invalid_suspension')
       case 'invalid_website': return t('save_errors.invalid_website')
       case 'company_name_too_long': return t('validation.company_name_too_long')
+      case 'invalid_company': return t('save_errors.invalid_company')
       case 'position_too_long': return t('validation.position_too_long')
       case 'update_failed': return t('save_errors.update_failed')
       case 'access_sync_failed': return t('save_errors.access_sync_failed')
@@ -269,7 +277,9 @@ export function AdminUserProfile({ user, email: authEmail, emailConfirmedAt, cit
       whatsapp: data.useMainPhone ? phoneE164 : (whatsappE164 || undefined),
       locationId: data.locationId,
       ...(isBusiness && {
-        companyName: data.companyName,
+        // Task 994: an agent has no free-text name field any more, so an empty name is not sent (the server stores nothing)
+        companyName: data.companyName?.trim() ? data.companyName : undefined,
+        companyId: data.profileType === 'agent' ? (data.companyId ?? null) : null,
         website: data.website,
         position: data.position,
         yearStarted: data.yearStarted ?? null,
@@ -320,7 +330,7 @@ export function AdminUserProfile({ user, email: authEmail, emailConfirmedAt, cit
       phone: phoneE164,
       whatsapp: data.useMainPhone ? phoneE164 : (whatsappE164 || undefined),
       locationId: data.locationId,
-      companyName: data.companyName, companyLogoUrl: data.companyLogoUrl,
+      companyName: data.companyName?.trim() ? data.companyName : undefined, companyId: data.profileType === 'agent' ? (data.companyId ?? null) : null, companyLogoUrl: data.companyLogoUrl,
       website: data.website, position: data.position, yearStarted: data.yearStarted ?? null,
       status: data.status, blockReason: data.blockReason,
       suspendedUntil: data.suspendedUntil ?? null,
@@ -542,6 +552,7 @@ export function AdminUserProfile({ user, email: authEmail, emailConfirmedAt, cit
         emailConfirmedAt={emailConfirmedAt}
         cities={cities}
         regions={regions}
+        companies={companies}
         changeLog={changeLog}
         statusHistory={statusHistory}
         isAdmin={isAdmin}

@@ -1,6 +1,7 @@
 import { ClientLink } from '@/lib/navigation/ClientLink'
 import { Anchor, Box, Stack, Group, Flex, SimpleGrid, Text } from '@mantine/core'
 import { theme } from '@/design-system/mantine/theme'
+import { AppImage } from '@/design-system/media/AppImage'
 import { cn } from '@/lib/utils'
 import type { FooterLink } from '@/types/database'
 import { resolveLinkTarget } from '@/lib/security/safeUrl'
@@ -36,6 +37,10 @@ function FooterLink_({ link, locale }: { link: FooterLink; locale: string }) {
 export interface FooterViewProps {
   brand: string
   tld: string
+  /** the saved logo of the settings, already accepted by `isBrandImageUrl` in the layout; it stands instead of `brand` and `tld` (owner, 2026-12-23) */
+  logoUrl?: string | null
+  /** the site name, the text alternative of the logo */
+  siteName?: string
   tagline: string
   navTitle: string
   infoTitle: string
@@ -63,6 +68,8 @@ export interface FooterViewProps {
 export function FooterView({
   brand,
   tld,
+  logoUrl,
+  siteName,
   tagline,
   navTitle,
   infoTitle,
@@ -86,8 +93,16 @@ export function FooterView({
           {/* Brand */}
           <Stack gap="md">
             <Anchor unstyled component={ClientLink} href={`/${locale}`} className={styles.brandLink}>
-              <Text unstyled component="span" className={styles.textPrimary}>{brand}</Text>
-              <Text unstyled component="span" className={styles.textForeground}>{tld}</Text>
+              {logoUrl ? (
+                <Box component="span" display="block" h={theme.other!.boxSize!.siteLogo}>
+                  <AppImage src={logoUrl} alt={siteName ?? 'Lero.al'} variant="brand-logo" />
+                </Box>
+              ) : (
+                <>
+                  <Text unstyled component="span" className={styles.textPrimary}>{brand}</Text>
+                  <Text unstyled component="span" className={styles.textForeground}>{tld}</Text>
+                </>
+              )}
             </Anchor>
             {tagline && <Text unstyled className={styles.tagline}>{tagline}</Text>}
           </Stack>

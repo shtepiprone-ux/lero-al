@@ -105,6 +105,10 @@ export function useNotifications(userId: string | null) {
           { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` },
           () => { fetchAll() },
         )
+        // `SUBSCRIBED` comes before the server listens to the database: a change of that moment is never delivered, so the list is read again when it says it does.
+        .on('system', {}, (payload: { extension?: unknown; status?: unknown }) => {
+          if (!cancelled && payload?.extension === 'postgres_changes' && payload.status === 'ok') fetchAll()
+        })
         .subscribe((status: string, err?: Error) => {
           if (cancelled) return
 

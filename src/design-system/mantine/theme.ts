@@ -161,7 +161,8 @@ declare module '@mantine/core' {
     // as a plain theme number, not a `var(--z-…)` reference.
     // Task 877 (D71-4): second role `tableStickyColumn` = the legacy `AdminTable`'s `z-[1]` sticky
     // column, local to one table (Mantine has no z-index style prop, so it is read for one `zIndex`).
-    zIndex: Record<'siteHeader' | 'tableStickyColumn', number>
+    // Task 1245 (owner, 2026-12-23): third role `paneHeader` = the pinned header of the open chat, over the positioned content that scrolls under it and below the site header.
+    zIndex: Record<'siteHeader' | 'tableStickyColumn' | 'paneHeader', number>
     // Task 784 Revision 3 (D69-18) — a single shared micro-tracking role for uppercase filter/
     // section headings. Source: the pre-D69-16 `MantineFilterSection.tsx`/`ListingsFilters.tsx`
     // `letterSpacing: '0.05em'` value (identical in both consumers — one shared role, not two).
@@ -354,6 +355,18 @@ declare module '@mantine/core' {
     }
     // Task 889 rev 3, D889-2: brand coral hero-card gradient, light top → dark bottom; the text stack sits in the lower half, on the dark end
     accentHeroGradient: MantineGradient
+    // Task 1235 (O1234-10, S39): the chat's own values, no other consumer — the two bubble fills, the unread dot of a chat row and the widest a bubble grows
+    chat: {
+      ownBubbleBg: string       // the person's own bubble: a stop of the owner's `chat` colour (the same colour as the chat button of Task 1236)
+      otherBubbleBg: string     // the other side's bubble: the site's light grey
+      unreadDot: string         // O1234-10: the unread dot is yellow
+      activeRowBg: string       // the open chat in the list (owner, 2026-12-23): a light stop of the brand, so it stands out
+      activeRowBar: string      // and a brand bar on its left edge
+      activeRowText: string     // every word of that row: the dimmed grey is too light on that fill
+      bubbleMaxWidth: string    // a bubble never takes more than this of the thread's width
+      linkCardWidth: string     // the card of a shared web address inside a bubble; it narrows with the bubble
+      linkCardRatio: number     // its picture: the 1200×630 of an Open Graph image
+    }
     // Task 891 review 5 (F13 item 1, GR-0 EXTEND): `RangeDatePicker`'s own raw-value role group.
     // Every value already existed as a literal in that file with recorded provenance (cited per
     // key below) — this gives each one a named owner instead of inventing a replacement.
@@ -623,9 +636,9 @@ export const theme = createTheme({
     xs: '20em',   // 320px — mobile minimum
     // Task 590 (owner 2026-07-13) / D30, promoted to a named theme breakpoint by Task 879 (D81-7):
     // the header's own wrap point, previously a one-off `@media (min-width: 390px)` rule inside
-    // `HeaderView.module.css`. 390px / 16px root = 24.375em. Sole consumer: `HeaderView.tsx`'s
-    // `.bar`/`.rightCluster` responsive props (R3/R4).
-    xs1: '24.375em', // 390px — HeaderView wrap point (Task 590/D30, Task 879 R3)
+    // `HeaderView.module.css`. 390px / 16px root = 24.375em. Task 1235 (O1235-1): the bar no longer wraps at any width, so `HeaderView.tsx` has no consumer of it now; the rung stays
+    // in the scale (the rendered-state census reads the breakpoint list from the theme).
+    xs1: '24.375em', // 390px — formerly HeaderView wrap point (Task 590/D30, Task 879 R3; unused by the bar since Task 1235)
     // Task 784 (D69-22, owner instruction 2026-09-04) — a new rung between xs and sm. Sole
     // consumer: `MantineListingContactPattern.tsx`'s Call/WhatsApp CTA `Flex`, which the owner
     // directed to switch to a two-per-row layout starting at 480px — narrower than `sm` would
@@ -745,6 +758,7 @@ export const theme = createTheme({
     zIndex: {
       siteHeader: 30,
       tableStickyColumn: 1, // Task 877: legacy AdminTable `z-[1]` sticky column
+      paneHeader: 1, // Task 1245: the pinned header of the open chat
     },
     // Task 782 — canonical icon/control dimension scale (D69-6). Plain numbers, consumed directly
     // by a lucide `size` prop / Mantine `Avatar`/`Loader` numeric `size` — see the `MantineThemeOther`
@@ -936,6 +950,18 @@ export const theme = createTheme({
     },
     // Task 889 rev 3, D889-2: brand coral hero-card gradient, light top → dark bottom; the text stack sits in the lower half, on the dark end
     accentHeroGradient: { from: 'brand.7', to: 'brand.9', deg: 180 },
+    // Task 1235 (O1234-10, S39) — see the `MantineThemeOther` augmentation above; the fills are stops of colours the theme already holds
+    chat: {
+      ownBubbleBg: 'var(--mantine-color-chat-0)',
+      otherBubbleBg: 'var(--mantine-color-gray-0)',
+      unreadDot: 'var(--mantine-color-yellow-5)',
+      activeRowBg: 'var(--mantine-color-brand-1)',
+      activeRowBar: 'inset 4px 0 0 var(--mantine-color-brand-7)',
+      activeRowText: 'var(--mantine-color-gray-8)',
+      bubbleMaxWidth: '80%',
+      linkCardWidth: '20rem',
+      linkCardRatio: 1200 / 630,
+    },
     // Task 891 review 5 (F13 item 1) — see the `MantineThemeOther` augmentation above for each
     // key's provenance. Every value is the exact pre-existing `RangeDatePicker.tsx` literal it
     // replaces (Task 561 §6t; Task 774's measured dropdown floors) — D891-1 keeps every size.
@@ -1229,6 +1255,11 @@ export const theme = createTheme({
     // Size is NOT baked in here — passed by consumers (40 default, 44 form).
     Avatar: {
       defaultProps: { radius: 'pill' },
+      // Owner, 2026-12-23: initials in the primary colour are readable. Mantine writes them in the index-7 stop on its own
+      // 10% tint, 3.14:1. The index-9 stop keeps 4.5:1 over white and over gray-50 (WCAG 2.2 SC 1.4.3); index 8 does not
+      // over gray-50. Only the text colour of the `light` placeholder changes.
+      vars: (_theme: MantineTheme, props: { color?: string; variant?: string }) =>
+        props.color === 'brand' && (props.variant ?? 'light') === 'light' ? { root: { '--avatar-color': 'var(--mantine-color-brand-9)' } } : { root: {} },
     },
     // ThemeIcon (Task 782, R2/§3.1) — Mantine's own built-in scale tops out at `xl`=44px
     // (`node_modules/@mantine/core/styles/ThemeIcon.css`: --ti-size-xs/sm/md/lg/xl = 18/22/28/34/44)
@@ -1361,8 +1392,11 @@ export const theme = createTheme({
     // (`border-2 border-primary`). The card keeps its 1px border (now primary: Paper's `withBorder` colour is its own, so `borderColor` is set here) and the rest of the frame is an outline of the
     // difference (`selectedCard` − `hairline`, 1px) drawn outside it, so a selected card and the others have the same size and a row of cards stays aligned. A card without the variant keeps the
     // flat border above.
+    // Task 1242 Revision 1 (R1-4): every card takes Mantine's focus ring class. `Paper`, the card's root, sets `outline: 0`, which hid the ring of a card that is a link or takes focus; the class
+    // draws it on `:focus-visible` only, so a card that takes no focus does not change.
     Card: {
       defaultProps: { radius: '2xl', padding: 'lg' },
+      classNames: { root: 'mantine-focus-auto' },
       styles: (theme: MantineTheme, props: { variant?: string }) => ({
         root: props.variant === 'selected'
           ? {

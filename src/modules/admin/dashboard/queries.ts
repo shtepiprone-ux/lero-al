@@ -2,6 +2,7 @@ import 'server-only'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { blockFail, blockOk, type BlockResult } from '@/lib/dashboard/blockResult'
 import { applyPublicEligibleButHidden, applyPublicVisibility } from '@/modules/listings/lib/visibility'
+import { SYNTHETIC_LISTING_SLUG_LIKE } from '@/modules/listings/lib/indexing'
 import type { ListingCurrency, ListingStatus, ReportStatus, TicketStatus } from '@/types/database'
 import type {
   Adm01,
@@ -237,8 +238,8 @@ export async function getAdminDashboardData(): Promise<AdminDashboardData> {
     countOf(() => applyPublicEligibleButHidden(listingCount(), { reason: 'no_expiry' })),
 
     // ADM-11 consistency check ONLY (R3): the raw active count must equal visible + hidden-but-eligible.
-    // It is never displayed and never becomes a segment.
-    countOf(() => listingCount().eq('status', 'active')),
+    // It is never displayed and never becomes a segment. Both of those leave synthetic test listings out (Task 1238), so this one does too.
+    countOf(() => listingCount().eq('status', 'active').not('slug', 'like', SYNTHETIC_LISTING_SLUG_LIKE)),
 
     // ADM-11 — the remaining status segments.
     statusCount('inactive'),

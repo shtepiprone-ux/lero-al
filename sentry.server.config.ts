@@ -3,7 +3,7 @@
 // https://docs.sentry.io/platforms/javascript/guides/nextjs/
 
 import * as Sentry from "@sentry/nextjs";
-import { SENTRY_DATA_COLLECTION, scrubSentryEvent, scrubSentryLog, scrubSentrySpan } from "./src/lib/security/sentryScrub";
+import { SENTRY_DATA_COLLECTION, SENTRY_SERVER_TRACING, scrubSentryEvent, scrubSentryLog, scrubSentrySpan } from "./src/lib/security/sentryScrub";
 
 Sentry.init({
   dsn: process.env.GITHUB_ACTIONS === "true" ? undefined : "https://7fcf7dd0859713c0b1f918d49bb3366b@o4511243338973184.ingest.de.sentry.io/4511243349131344",
@@ -15,8 +15,8 @@ Sentry.init({
   beforeSendSpan: (span) => scrubSentrySpan(span),
   beforeSendLog: (log) => scrubSentryLog(log),
 
-  // Define how likely traces are sampled. Adjust this value in production, or use tracesSampler for greater control.
-  tracesSampleRate: 1,
+  // Traces (Task 1238, O1238-4): the server's own share is recorded whatever a caller's headers say, and none of its requests carries a trace header (SENTRY_SERVER_TRACING in sentryScrub.ts).
+  ...SENTRY_SERVER_TRACING,
 
   // Default PII is NOT collected (Task 923 R66 (j)); it used to be on, and the cookies carry the session tokens. `dataCollection` (SENTRY_DATA_COLLECTION in sentryScrub.ts) collects
   // request and response headers except those its denylist names, and no cookies, request bodies, user info or IP address; the scrubber removes the credential headers from events and spans.

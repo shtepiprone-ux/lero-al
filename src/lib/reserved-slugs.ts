@@ -12,6 +12,7 @@ export const RESERVED_SLUGS: readonly string[] = [
   'favorites',
   'guest', // the cached guest tree (src/app/[locale]/guest, Task 1200): the proxy answers it 404 and rewrites a guest's `/<locale>` to it, so a CMS page with this slug would never be reachable
   'listings',
+  'messages', // the chats page (Task 1235): a CMS page with this slug would never be reachable
   'notifications', // the notifications page (Task 993): a CMS page with this slug would never be reachable
   ...LOCALE_CODES,
 ]

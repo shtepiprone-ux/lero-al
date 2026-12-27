@@ -13,6 +13,7 @@ import {
   type HiddenReason,
   type VisibilityRule,
 } from '../visibility'
+import { SYNTHETIC_LISTING_SLUG_LIKE } from '../indexing'
 import type { ListingStatus } from '@/types/database'
 
 const ALL_STATUSES: ListingStatus[] = ['active', 'inactive', 'sold', 'rented', 'archived', 'pending', 'expired']
@@ -306,15 +307,19 @@ describe('applyPublicEligibleButHidden (Task 456)', () => {
       or(filter: unknown) { calls.push({ method: 'or', args: [filter] }); return mockQuery },
       lt(col: unknown, val: unknown) { calls.push({ method: 'lt', args: [col, val] }); return mockQuery },
       is(col: unknown, val: unknown) { calls.push({ method: 'is', args: [col, val] }); return mockQuery },
+      not(col: unknown, operator: unknown, val: unknown) { calls.push({ method: 'not', args: [col, operator, val] }); return mockQuery },
     }
     return { mockQuery, calls }
   }
+  /** Task 1238: like `applyPublicVisibility`, the hidden set leaves synthetic test listings out */
+  const NOT_SYNTHETIC = { method: 'not', args: ['slug', 'like', SYNTHETIC_LISTING_SLUG_LIKE] }
 
   it('no reason → filters to eligible statuses + (expires_at < now OR null)', () => {
     const { mockQuery, calls } = makeMockQuery()
     applyPublicEligibleButHidden(mockQuery)
 
-    expect(calls).toHaveLength(2)
+    expect(calls).toHaveLength(3)
+    expect(calls[2]).toEqual(NOT_SYNTHETIC)
     expect(calls[0]).toEqual({ method: 'eq', args: ['status', 'active'] })
     expect(calls[1].method).toBe('or')
     const orFilter = calls[1].args[0] as string
@@ -326,7 +331,8 @@ describe('applyPublicEligibleButHidden (Task 456)', () => {
     const { mockQuery, calls } = makeMockQuery()
     applyPublicEligibleButHidden(mockQuery, { reason: 'expired' })
 
-    expect(calls).toHaveLength(2)
+    expect(calls).toHaveLength(3)
+    expect(calls[2]).toEqual(NOT_SYNTHETIC)
     expect(calls[0]).toEqual({ method: 'eq', args: ['status', 'active'] })
     expect(calls[1].method).toBe('lt')
     expect(calls[1].args[0]).toBe('expires_at')
@@ -336,7 +342,8 @@ describe('applyPublicEligibleButHidden (Task 456)', () => {
     const { mockQuery, calls } = makeMockQuery()
     applyPublicEligibleButHidden(mockQuery, { reason: 'no_expiry' })
 
-    expect(calls).toHaveLength(2)
+    expect(calls).toHaveLength(3)
+    expect(calls[2]).toEqual(NOT_SYNTHETIC)
     expect(calls[0]).toEqual({ method: 'eq', args: ['status', 'active'] })
     expect(calls[1]).toEqual({ method: 'is', args: ['expires_at', null] })
   })
@@ -345,7 +352,8 @@ describe('applyPublicEligibleButHidden (Task 456)', () => {
     const { mockQuery, calls } = makeMockQuery()
     applyPublicEligibleButHidden(mockQuery, { reason: 'garbage' })
 
-    expect(calls).toHaveLength(2)
+    expect(calls).toHaveLength(3)
+    expect(calls[2]).toEqual(NOT_SYNTHETIC)
     expect(calls[0]).toEqual({ method: 'eq', args: ['status', 'active'] })
     expect(calls[1].method).toBe('or')
   })

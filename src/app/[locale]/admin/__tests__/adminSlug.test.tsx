@@ -94,7 +94,7 @@ beforeEach(() => {
 describe('adminSlug', () => {
   it('[AC6] every admin page lies under src/app/[locale]/admin, and nothing is left under src/app/admin', () => {
     const pages = walk(join(ROOT, 'src', 'app', '[locale]', 'admin'), (n) => n === 'page.tsx')
-    expect(pages.length, 'the 22 admin pages').toBe(22)
+    expect(pages.length, 'the 23 admin pages').toBe(23)
     expect(walk(join(ROOT, 'src', 'app', 'admin'), () => true), 'src/app/admin is empty').toEqual([])
   })
 

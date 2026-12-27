@@ -3,6 +3,7 @@ import { Stack, Text } from '@mantine/core'
 import { storyT } from '../../_storyI18n'
 import { HeaderActions } from '@/components/layout/HeaderActions'
 import { MantineStoryShell } from '../_MantineStoryShell'
+import { ChatHeaderButtonView } from '@/modules/chats/components/ChatHeaderButtonView'
 import { NotificationBellView } from '@/modules/notifications/components/NotificationBellView'
 import { notificationRows } from '../../fixtures/notifications.fixture'
 
@@ -62,6 +63,7 @@ export const Default: Story = {
               isAuthenticated
               favoritesHref={`/${locale}/favorites`}
               onOpenAuth={() => {}}
+              chatSlot={<ChatHeaderButtonView count={3} href={`/${locale}/messages`} />}
               notificationSlot={realBell}
             />
           </Stack>

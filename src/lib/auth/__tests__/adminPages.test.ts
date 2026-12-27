@@ -36,8 +36,8 @@ function guardCalls(text: string): string[] {
 }
 
 describe('adminPages', () => {
-  it('lists fifteen unique page keys, each with a sidebar label and at least one path', () => {
-    expect(ADMIN_PAGES).toHaveLength(15)
+  it('lists sixteen unique page keys, each with a sidebar label and at least one path', () => {
+    expect(ADMIN_PAGES).toHaveLength(16)
     expect(ADMIN_PAGE_KEYS).toEqual(ADMIN_PAGES.map((p) => p.key))
     expect(new Set(ADMIN_PAGE_KEYS).size).toBe(ADMIN_PAGE_KEYS.length)
     for (const page of ADMIN_PAGES) {

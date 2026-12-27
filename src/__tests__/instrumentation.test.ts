@@ -41,6 +41,8 @@ vi.mock('@sentry/nextjs', () => ({
   captureRequestError,
   captureRouterTransitionStart,
 }))
+// For the `i18n/request` cases below: `getRequestConfig` hands its factory back. Vitest runs a `vi.mock` before every import, wherever it is written, so it is written here
+vi.mock('next-intl/server', () => ({ getRequestConfig: (fn: unknown) => fn }))
 
 const loaded: string[] = []
 
@@ -305,8 +307,6 @@ describe('instrumentation-client: an error thrown inside Google\'s One Tap scrip
 })
 
 describe('i18n/request', () => {
-  vi.mock('next-intl/server', () => ({ getRequestConfig: (fn: unknown) => fn }))
-
   const config = async (requestLocale: Promise<string | undefined>) => {
     const mod = await import('../i18n/request')
     return (mod.default as unknown as (a: { requestLocale: Promise<string | undefined> }) => Promise<{ locale: string; messages: Record<string, unknown> }>)({ requestLocale })

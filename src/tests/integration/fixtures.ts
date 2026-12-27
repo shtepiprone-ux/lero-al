@@ -33,7 +33,7 @@ const clientOptions = { auth: { persistSession: false, autoRefreshToken: false, 
  * and the sweep reads each for a stale prefix. Their children (translations, replies, actions, events) go with them by `ON DELETE CASCADE`.
  */
 export const PREFIXED_COLUMNS: readonly (readonly [table: string, column: string])[] = [
-  ['amenities', 'name_al'], ['companies', 'name'], ['contact_inquiries', 'name'], ['email_templates', 'key'], ['listing_reports', 'comment'], ['locations', 'name_al'],
+  ['amenities', 'name_al'], ['chats', 'listing_title'], ['companies', 'name'], ['contact_inquiries', 'name'], ['email_templates', 'key'], ['listing_reports', 'comment'], ['locations', 'name_al'],
   ['pages', 'slug'], ['rate_limit_hits', 'bucket'], ['site_settings', 'key'], ['support_tickets', 'subject'], ['verification_requests', 'document_url'],
 ]
 

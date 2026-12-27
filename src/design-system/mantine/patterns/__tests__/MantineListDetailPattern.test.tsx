@@ -20,21 +20,21 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function pattern(hasSelection: boolean, onBack: () => void = () => {}) {
+function pattern(hasSelection: boolean, onBack: () => void = () => {}, fill?: boolean) {
   return (
     <MantineListDetailPattern
+      fill={fill}
       list={<div data-testid="the-list">list</div>}
       detail={<div data-testid="the-pane">pane</div>}
       hasSelection={hasSelection}
-      listWidth={320}
       backLabel="Back to the list"
       onBack={onBack}
     />
   )
 }
 
-function serverMarkup(hasSelection: boolean): string {
-  return renderToString(<MantineProvider theme={theme} env="test">{pattern(hasSelection)}</MantineProvider>)
+function serverMarkup(hasSelection: boolean, fill?: boolean): string {
+  return renderToString(<MantineProvider theme={theme} env="test">{pattern(hasSelection, undefined, fill)}</MantineProvider>)
 }
 
 /** The element's opening tag of the first element in the markup whose opening tag contains `marker`. */
@@ -108,10 +108,33 @@ describe('MantineListDetailPattern — the server markup is the final layout', (
     }
   })
 
+  it('[LIST-30] from 640px the list column is 30% of the row and the pane takes the rest; below it neither has a width of its own', () => {
+    for (const fill of [undefined, true]) {
+      const list = ruleOf(serverMarkup(true, fill), 'the-list')
+      expect(list.fromRule).toContain('width:30%')
+      expect(list.fromRule).toContain('flex:0 0 auto')
+      expect(list.baseRule).not.toContain('width:30%')
+      expect(ruleOf(serverMarkup(true, fill), 'the-pane').fromRule).toContain('flex:1 1 0%')
+      const line = openingTag(serverMarkup(true, fill), 'mantine-Divider-root')
+      expect(line).toContain('data-orientation="vertical"')
+      expect(line).toContain('mantine-visible-from-sm')
+    }
+  })
+
   it('the Back button comes before the pane\'s own content (the first control of the pane)', () => {
     const markup = serverMarkup(true)
     expect(markup.indexOf('Back to the list')).toBeGreaterThan(-1)
     expect(markup.indexOf('Back to the list')).toBeLessThan(markup.indexOf('data-testid="the-pane"'))
+  })
+})
+
+describe('MantineListDetailPattern — fill (Task 1235 R3-9)', () => {
+  it('[1235-FILL] takes the height its page gives: no bounded column, the pane a column that holds its item; without fill as before', () => {
+    expect(serverMarkup(true)).toContain('70dvh')
+    expect(serverMarkup(true, true)).not.toContain('70dvh')
+    expect(displayRules(serverMarkup(true, true), 'the-pane')).toEqual({ below: 'flex', from: 'flex' })
+    expect(displayRules(serverMarkup(false, true), 'the-pane').below).toBe('none')
+    expect(displayRules(serverMarkup(true, true), 'the-list')).toEqual(displayRules(serverMarkup(true), 'the-list'))
   })
 })
 

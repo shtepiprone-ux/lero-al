@@ -25,6 +25,8 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/en/listings/abc-123',
 }))
 vi.mock('@/modules/notifications/components/NotificationBell', () => ({ NotificationBell: () => null }))
+// Task 1235: the chat icon owns a Realtime hook and the browser client; like the bell it is a double here
+vi.mock('@/modules/chats/components/ChatHeaderButton', () => ({ ChatHeaderButton: () => null }))
 vi.mock('@/modules/auth/components/AuthSheet', () => ({ AuthSheet: () => null }))
 vi.mock('@/modules/admin/actions/locale', () => ({ setAccountLocale: vi.fn() }))
 

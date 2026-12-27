@@ -110,7 +110,7 @@ describe('MantineListingPrice colour (Task 912 R22, D89-7)', () => {
 
   it('(g) the same through MantineListingDetailPattern and MantineListingContactPattern', () => {
     const labels = {
-      verified: 'Verified', call: 'Call', whatsapp: 'WhatsApp', inquiry: 'Send message', report: 'Report',
+      verified: 'Verified', call: 'Call', whatsapp: 'WhatsApp', chat: 'Chat', report: 'Report',
       loginCta: 'Log in', guestTitle: 'g', guestDesc: 'g', deletedTitle: 'd', deletedDesc: 'd', unavailableDesc: 'u', closedLabel: 'c',
     }
     const detail = (priceOld?: string) => (

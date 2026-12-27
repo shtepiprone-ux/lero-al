@@ -10,7 +10,7 @@
  *
  * It does not pretend a static scan can prove rendered reflow.  The contract separately requires the built-Storybook
  * probe across the project's actual compact range and at the 640px transition. There is intentionally no baseline,
- * suppression, or "temporary" exception route.
+ * suppression, or "temporary" exception route. One clipping is allowed, the owner's (`ALLOWED_CLIPPING` below).
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
@@ -31,6 +31,16 @@ const FORBIDDEN_TEXT_CLIPPING = [
   { id: 'ellipsis', re: /\btextOverflow\s*:\s*['"]ellipsis['"]|text-overflow\s*:\s*ellipsis|\btext-ellipsis\b/i },
   { id: 'nowrap', re: /\bwhiteSpace\s*:\s*['"]nowrap['"]|white-space\s*:\s*nowrap|\bwhitespace-nowrap\b/i },
 ]
+
+/**
+ * The one clipping the owner allowed (2026-12-23, "One exception (Recommended)", translated; Task 1245 Review 2 F5): the listing link in the header of an open chat is one line with an
+ * ellipsis. The file, the rule and the whole trimmed line are each compared by `===`, and only while that line stands once in the file.
+ */
+export const ALLOWED_CLIPPING = {
+  path: 'src/modules/chats/components/ChatThreadView.tsx',
+  rule: 'truncate',
+  text: '? <Anchor component={Link} href={listingHref} size="sm" truncate="end" display="block" w="fit-content" maw="100%">{chat.title}</Anchor>',
+}
 
 function git(args) {
   try {
@@ -131,13 +141,17 @@ function readRegistry() {
   return { registry, standardIds: ids, mechanismIds, patterns, families, memberToFamily }
 }
 
-export function clippingProblems(rel, lines) {
+/** `lines` are the ones to judge; `fileLines` is the whole file they stand in, which the owner's exception is read against. */
+export function clippingProblems(rel, lines, fileLines = lines) {
   const problems = []
+  const allowedOnce = rel === ALLOWED_CLIPPING.path && fileLines.filter((line) => line.trim() === ALLOWED_CLIPPING.text).length === 1
   lines.forEach((line, index) => {
     // A rule comment can explain a forbidden primitive; only executable/style content is a violation.
     const code = line.replace(/\/\*.*?\*\//g, '').replace(/\/\/.*$/, '')
     for (const rule of FORBIDDEN_TEXT_CLIPPING) {
-      if (rule.re.test(code)) problems.push({ rel, line: index + 1, rule: rule.id, text: line.trim() })
+      if (!rule.re.test(code)) continue
+      if (allowedOnce && rule.id === ALLOWED_CLIPPING.rule && line.trim() === ALLOWED_CLIPPING.text) continue
+      problems.push({ rel, line: index + 1, rule: rule.id, text: line.trim() })
     }
   })
   return problems
@@ -210,7 +224,9 @@ function runGate(base, head) {
   const clipping = []
   for (const rel of files) {
     // Task 1225: a route that next/og draws into an image is no page UI (the renderer clamps its card), so it is not scanned.
-    if (scansClipping(rel)) clipping.push(...clippingProblems(rel, addedLines(base, head, rel)))
+    if (!scansClipping(rel)) continue
+    const whole = rel === ALLOWED_CLIPPING.path ? git(['show', `${head}:${rel}`]).split(/\r?\n/) : undefined
+    clipping.push(...clippingProblems(rel, addedLines(base, head, rel), whole))
   }
   // Every active kickoff, not only the changed ones, and as it is on disk: a record that is missing from an unchanged
   // kickoff, or from work not yet committed, is found by the same run locally and in CI.
@@ -254,6 +270,22 @@ function verify() {
   const pagePass = scansClipping(pagePath) && clippingProblems(pagePath, ['<Text lineClamp={2}>Name</Text>']).some((p) => p.rule === 'line-clamp')
   console.log(`${pagePass ? 'GREEN' : 'FAIL '} a page with lineClamp beside an Open Graph image route is still scanned and rejected`)
   ok &&= pagePass
+  const { path, text } = ALLOWED_CLIPPING
+  const found = (rel, lines) => clippingProblems(rel, lines).map((problem) => problem.rule).join()
+  const real = readFileSync(join(ROOT, path), 'utf8').split(/\r?\n/)
+  const exceptions = [
+    ['the one line the owner allowed stands once in its file and passes there', real.filter((line) => line.trim() === text).length === 1 && found(path, real) === ''],
+    ['the same line in another file is rejected', found('src/modules/chats/components/Other.tsx', [text]) === 'truncate'],
+    ['that line with another change is rejected', found(path, [text.replace('size="sm"', 'size="xs"')]) === 'truncate'],
+    ['a second truncate in that file is rejected', found(path, [text, '<Text truncate>Name</Text>']) === 'truncate'],
+    ['a lineClamp in that file is rejected', found(path, [text, '<Text lineClamp={1}>Name</Text>']) === 'line-clamp'],
+    ['a second copy of that line is rejected', found(path, [text, text]) === 'truncate,truncate'],
+    ['the line added again to a file that already holds it is rejected', clippingProblems(path, [text], [text, text]).length === 1],
+  ]
+  for (const [name, pass] of exceptions) {
+    console.log(`${pass ? 'GREEN' : 'FAIL '} ${name}`)
+    ok &&= pass
+  }
   const registry = readRegistry()
   const missing = kickoffProblems('tasks/Sprints/Sprint_90_kickoff_prompt_Task_920.md', '# task', registry)
   const missingPass = missing.some((p) => p.rule === 'missing-record')

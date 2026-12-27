@@ -49,14 +49,25 @@ export function r2ThumbUrl(fullUrl: unknown): string | null {
 export function isTrustedImageUrl(raw: unknown, cloudName: string | undefined = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME): boolean {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 2048) return false
   if (parseR2ListingPhotoUrl(raw)) return true
-  return isBrandImageUrl(raw, cloudName)
+  return isCloudImageUrl(raw, cloudName)
 }
 
+/** the folder of the media host that holds the brand's own files; the application stores photos under `<owner id>/listings/` only, so nothing a user sends lands here */
+const BRAND_FOLDER = `https://${MEDIA_HOST}/general-media/`
+/** the path inside the folder, as written: names of letters, digits, `.`, `_` and `-` that start with a letter or a digit, joined by one `/` (no dot segment, query, fragment or percent sign) */
+const BRAND_PATH = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/
+
 /**
- * An image of the account's own Cloudinary (Task 989: the logo and the favicon every visitor's browser loads): https on `res.cloudinary.com`, no credentials or
- * port, inside the project's cloud. A listing photo on the media host is refused: that host holds the photos of the users, not the brand.
+ * An image of the brand (Task 989: the logo and the favicon every visitor's browser loads): one of the account's own Cloudinary, or (owner, 2026-12-23) a file of the brand folder on
+ * the media host. Every other address of that host is refused: it holds the photos of the users, not the brand.
  */
 export function isBrandImageUrl(raw: unknown, cloudName: string | undefined = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME): boolean {
+  if (typeof raw === 'string' && raw.length <= 2048 && raw.startsWith(BRAND_FOLDER)) return BRAND_PATH.test(raw.slice(BRAND_FOLDER.length))
+  return isCloudImageUrl(raw, cloudName)
+}
+
+/** an image of the account's own Cloudinary: https on `res.cloudinary.com`, no credentials or port, inside the project's cloud */
+export function isCloudImageUrl(raw: unknown, cloudName: string | undefined = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME): boolean {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 2048) return false
   let url: URL
   try {

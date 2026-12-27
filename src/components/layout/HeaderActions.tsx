@@ -10,16 +10,21 @@ export interface HeaderActionsProps {
   isAuthenticated: boolean
   favoritesHref: string
   onOpenAuth: (view: 'login' | 'register') => void
+  /** ChatHeaderButton (Task 1235) — container-owned (own hook), passed as a slot; never hook-called here. It stands first, before the bell. */
+  chatSlot?: ReactNode
   /** NotificationBell — container-owned (own hooks + dynamic ssr:false), passed as a slot; never hook-called here. */
   notificationSlot?: ReactNode
 }
 
-export function HeaderActions({ isAuthenticated, favoritesHref, onOpenAuth, notificationSlot }: HeaderActionsProps) {
+export function HeaderActions({ isAuthenticated, favoritesHref, onOpenAuth, chatSlot, notificationSlot }: HeaderActionsProps) {
   const t = useTranslations('nav')
   const theme = useMantineTheme()
 
   return (
     <>
+      {/* Chats — authenticated only (the container passes undefined for guests); first of the icon cluster (Task 1235). */}
+      {chatSlot}
+
       {/* Notifications — authenticated only (container passes undefined for guests); rendered
           BEFORE Favorites so the two sit adjacent to each other and to the hamburger that follows
           in HeaderView's rightCluster (owner mobile top-bar contract, Task 787: "notifications +

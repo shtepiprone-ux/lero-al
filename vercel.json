@@ -29,6 +29,10 @@
     {
       "path": "/api/cron/inquiries-retention",
       "schedule": "45 4 * * *"
+    },
+    {
+      "path": "/api/cron/chats-retention",
+      "schedule": "15 5 * * *"
     }
   ],
   "git": {

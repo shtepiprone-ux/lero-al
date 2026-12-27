@@ -156,12 +156,16 @@ export function createUploadQueue({ listingId, onChange, deps = {} }: { listingI
     }
   }
 
-  /** one PUT, retried twice when there was no answer or R2 failed (5xx); any other answer ends it */
+  /**
+   * one PUT, retried twice when there was no answer or R2 failed (5xx); any other answer ends it. An address stores one file once (`If-None-Match: *`, signed; Task 1245): 412 to a retry means
+   * that the PUT before it was stored and only its answer was lost, because the key is new and only this browser has its address
+   */
   async function putWithRetries(address: string, blob: Blob, type: string, onProgress: (loaded: number) => void): Promise<number> {
     let status = 0
     for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
       if (attempt > 0) await delay(RETRY_DELAYS_MS[attempt - 1])
-      status = await putImpl(address, blob, { 'Content-Type': type, 'Cache-Control': CACHE_CONTROL }, onProgress)
+      status = await putImpl(address, blob, { 'Content-Type': type, 'Cache-Control': CACHE_CONTROL, 'If-None-Match': '*' }, onProgress)
+      if (attempt > 0 && status === 412) return 200
       if (status >= 200 && status < 300) return status
       if (status !== 0 && status < 500) return status
     }

@@ -112,6 +112,16 @@ function composeTimeParts(hours: number, minutes: number, locale: string): strin
 }
 
 /**
+ * The clock time of a moment in the runtime's own time zone, written as the locale writes a clock (`DATE_FORMAT`). Call it in the browser: a server's zone is not the reader's.
+ * Returns '—' on invalid input.
+ */
+export function formatClockTime(dateStr: string, locale: string): string {
+  const d = new Date(dateStr)
+  if (isNaN(d.getTime())) return '—'
+  return composeTimeParts(d.getHours(), d.getMinutes(), locale)
+}
+
+/**
  * Formats an ISO date string as a locale-aware absolute calendar date (numeric, locale order —
  * e.g. `en`: MM/DD/YYYY, `sq`/`uk`: DD.MM.YYYY, `it`: DD/MM/YYYY — see `DATE_FORMAT`).
  * Uses the runtime's local system timezone (unchanged prior behavior — no timezone pin here;

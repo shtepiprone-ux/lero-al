@@ -41,7 +41,7 @@ export default async function NotificationsPage({ params, searchParams }: Props)
   const frame = (content: ReactNode) => <Box className="container-wide" py="xl">{heading}{content}</Box>
 
   if (!viewer.ok) {
-    return frame(<NotificationsPageView failed notifications={[]} total={0} page={1} perPage={PER_PAGE} idGiven={false} selected={null} />)
+    return frame(<NotificationsPageView failed notifications={[]} total={0} page={1} perPage={PER_PAGE} idGiven={false} selected={null} now={new Date().toISOString()} />)
   }
 
   // A `?page=` whose first row index is not a safe integer is not a page number (Task 993 Revision 1 F5): it would build an unusable range.
@@ -64,6 +64,8 @@ export default async function NotificationsPage({ params, searchParams }: Props)
       ? supabase.from('notifications').select(COLUMNS).eq('id', id).maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ])
+  // One time for the server's markup and the browser (Task 1237 R1-4). Read after the rows, so a row stored while they were read is not later than it.
+  const now = new Date().toISOString()
 
   // PostgREST answers 416 `PGRST103` for a range past the last row (a stale or edited link): not a failure. Back to the first page, keeping a valid `id`; on the first page
   // the same address would loop, so there it is a failed read like any other.
@@ -72,7 +74,7 @@ export default async function NotificationsPage({ params, searchParams }: Props)
   }
   if (list.error) {
     console.error('[notifications] page read failed', list.error)
-    return frame(<NotificationsPageView failed notifications={[]} total={0} page={page} perPage={PER_PAGE} idGiven={idGiven} selected={null} />)
+    return frame(<NotificationsPageView failed notifications={[]} total={0} page={page} perPage={PER_PAGE} idGiven={idGiven} selected={null} now={now} />)
   }
   if (row.error) console.error('[notifications] page row read failed', row.error)
 
@@ -92,6 +94,7 @@ export default async function NotificationsPage({ params, searchParams }: Props)
       idGiven={idGiven}
       selected={selected}
       selectedLinkGone={selectedLinkGone}
+      now={now}
     />,
   )
 }

@@ -34,8 +34,8 @@ const LISTING_ID = '11111111-1111-4111-8111-111111111111'
 const MESSAGE = 'Hello, I am interested in this flat. May we arrange a visit this week?'
 
 function openDialog() {
-  renderApp(<ListingInquiryDialog listingId={LISTING_ID} listingTitle="Flat" trigger={<button type="button">{l.send_message}</button>} />)
-  fireEvent.click(screen.getByRole('button', { name: l.send_message }))
+  renderApp(<ListingInquiryDialog listingId={LISTING_ID} listingTitle="Flat" trigger={<button type="button">{l.send_email_message}</button>} />)
+  fireEvent.click(screen.getByRole('button', { name: l.send_email_message }))
 }
 const dialog = () => screen.queryByRole('dialog')
 const field = (label: string) => within(screen.getByRole('dialog')).getByLabelText(label) as HTMLInputElement

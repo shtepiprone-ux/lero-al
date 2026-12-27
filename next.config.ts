@@ -13,7 +13,8 @@ const nextConfig = {
   // Task 1204: a received PDF is rebuilt in a Node Worker (src/modules/contacts/lib/pdfDisarm.worker.mjs) that Node loads as it is, so its library is never bundled.
   // The second package registers Sentry's module hooks by its own path. `withSentryConfig` keeps it out of the bundle, but only a Vercel build uses that; bundled in `next dev` and a local build,
   // it looked under `C:\ROOT` and Sentry recorded no spans of the server's libraries (next docs, serverExternalPackages: "use native Node.js `require`").
-  serverExternalPackages: ['@cantoo/pdf-lib', '@sentry/server-runtime-injection'],
+  // Task 1245: the preview of a PDF is drawn in its own Worker (src/modules/chats/lib/pdfPreview.worker.mjs), so its library is loaded by Node there as well.
+  serverExternalPackages: ['@cantoo/pdf-lib', '@hyzyla/pdfium', '@sentry/server-runtime-injection'],
   // Task 1204: that Worker is started by path, so no import brings it or its library into the function. Next adds only the files these globs match, never what they
   // import: the list holds the Worker's two files and the packages it loads (pdfDecodeBudget.security.test.ts runs the Worker from a copy of these files alone).
   outputFileTracingIncludes: {
@@ -23,6 +24,18 @@ const nextConfig = {
       './node_modules/@cantoo/pdf-lib/package.json',
       './node_modules/@cantoo/pdf-lib/es/**/*',
       './node_modules/{culori,fflate,html-entities,node-html-better-parser,tslib}/**/*',
+    ],
+    // Task 1245: a file of a chat passes the same rebuild of a PDF (the files above), and a rebuilt PDF gets its preview from a second Worker
+    '/api/chats/*/files': [
+      './src/modules/contacts/lib/pdfDisarm.worker.mjs',
+      './src/modules/contacts/lib/pdfDecodeBudget.mjs',
+      './node_modules/@cantoo/pdf-lib/package.json',
+      './node_modules/@cantoo/pdf-lib/es/**/*',
+      './node_modules/{culori,fflate,html-entities,node-html-better-parser,tslib}/**/*',
+      './src/modules/chats/lib/pdfPreview.worker.mjs',
+      './node_modules/@hyzyla/pdfium/package.json',
+      './node_modules/@hyzyla/pdfium/dist/index.esm.js',
+      './vendor/pdfium-8230/{pdfium.js,pdfium.wasm}',
     ],
   },
   // No images config needed — AppImage delivers via direct Cloudinary URLs (no next/image proxy).

@@ -26,7 +26,7 @@ import { getListingAccessState } from '@/modules/listings/lib/listingAccessState
 import { isListingIndexable } from '@/modules/listings/lib/indexing'
 import { localeAlternates } from '@/lib/seo/alternates'
 import { isTrustedImageUrl } from '@/lib/uploads/imageUrl'
-import { OG_LOCALE, siteOgImage } from './siteMetadata'
+import { OG_LOCALE, siteOgImageTag } from './siteMetadata'
 
 // Task 1201: the body of the listing page, shared by two route files: `(site)/listings/[slug]/page.tsx` (every request, `guest` false: the code of `main`) and
 // `guest/listings/[slug]/page.tsx` (the page a guest gets from the ISR cache, `guest` true; as `homeContent.tsx` is shared by the two homes). With `guest` the page reads nothing of the
@@ -146,9 +146,9 @@ export async function listingMetadata(slug: string, locale: string, guest: boole
   const coverImage = images.find(img => img.is_cover) ?? images.sort((a, b) => a.order - b.order)[0]
   const rawImageUrl = coverImage?.url ?? ''
   // Task 1224: a listing with a trusted photo points at the card the server draws from it (`og.jpg/route.tsx`, 1200×630); any other listing shows the site's image (a saved
-  // `og_image` that is an absolute `https:` address, else `og-default.png`), whose size is not known
+  // `og_image` that is an absolute `https:` address, else `og-default.png`), with its size, type and alt text where its size is known (Task 1233, `siteOgImageTag`; `ogImage` below)
   const hasCard = isTrustedImageUrl(rawImageUrl)
-  const ogImageUrl = hasCard ? `${siteUrl}/${locale}/listings/${encodeURIComponent(slug)}/og.jpg` : siteOgImage(fallbackOgImage, siteUrl)
+  const cardUrl = `${siteUrl}/${locale}/listings/${encodeURIComponent(slug)}/og.jpg`
 
   const canonicalUrl = `${siteUrl}/${locale}/listings/${slug}`
   const ogLocale = OG_LOCALE[locale] ?? 'sq_AL'
@@ -168,6 +168,16 @@ export async function listingMetadata(slug: string, locale: string, guest: boole
     price: priceStr || 'none',
   }
 
+  const ogAlt = safeText(data.title, 100)
+  const ogImage = hasCard
+    ? {
+      url: cardUrl,
+      width: 1200, // design-tokens-allow: width: 1200 — Next.js OG image metadata, the pixel size of the image asset, not a style value
+      height: 630, // design-tokens-allow: height: 630 — Next.js OG image metadata, the pixel size of the image asset, not a style value
+      alt: ogAlt,
+    }
+    : siteOgImageTag(fallbackOgImage, siteUrl, ogAlt)
+
   return {
     title: `${tSeo('listing_title', seoValues)} | ${siteName}`,
     description: tSeo('listing_description', seoValues),
@@ -179,22 +189,13 @@ export async function listingMetadata(slug: string, locale: string, guest: boole
       url: canonicalUrl,
       siteName,
       locale: ogLocale,
-      images: [
-        {
-          url: ogImageUrl,
-          ...(hasCard ? {
-            width: 1200, // design-tokens-allow: width: 1200 — Next.js OG image metadata, the pixel size of the image asset, not a style value
-            height: 630, // design-tokens-allow: height: 630 — Next.js OG image metadata, the pixel size of the image asset, not a style value
-          } : {}),
-          alt: safeText(data.title, 100),
-        },
-      ],
+      images: [ogImage],
     },
     twitter: {
       card: 'summary_large_image' as const,
       title: data.title,
       description,
-      images: [ogImageUrl],
+      images: [ogImage.url],
     },
   }
 }

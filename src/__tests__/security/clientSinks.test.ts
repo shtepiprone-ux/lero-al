@@ -99,7 +99,6 @@ describe('raw HTML and code evaluation', () => {
   /** each use of dangerouslySetInnerHTML, with why it is safe */
   const RAW_HTML_ALLOWED: Record<string, string> = {
     'src/modules/cms/components/CmsPageView.tsx': 'the body passes through sanitizeCmsHtml (allow-listed tags and attributes) before it is output',
-    'src/modules/listings/components/SimilarListings.tsx': 'a speculation-rules script whose JSON is made by JSON.stringify from internal listing URLs (no user markup)',
   }
 
   it('dangerouslySetInnerHTML appears only in the allowlisted files', () => {

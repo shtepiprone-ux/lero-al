@@ -2,8 +2,9 @@
 
 import Link from 'next/link'
 import { useTranslations } from 'next-intl'
-import { Avatar, Button, Divider, Group, Stack, Text, useMantineTheme } from '@mantine/core'
+import { Avatar, Box, Button, Divider, Group, Stack, Text, useMantineTheme } from '@mantine/core'
 import { LogOut } from 'lucide-react'
+import { LocaleSwitcher } from '@/components/shared/LocaleSwitcher'
 import { MantineDrawer } from '@/design-system/mantine/patterns'
 
 type MobileAuthView = 'login' | 'register' | 'register-agent'
@@ -19,9 +20,11 @@ export interface MobileNavDrawerProps {
   onNavigate: (path: string) => void
   onOpenAuth: (view: MobileAuthView) => void
   onLogout: () => void
+  /** Task 1235 (O1235-1): below `xs2` (480px) the bar has no language switcher; the drawer holds it. Optional, like `role`: a caller that omits it shows no switcher. The single production caller, `HeaderView.tsx`, passes it. */
+  onSwitchLocale?: (newLocale: string) => void
 }
 
-export function MobileNavDrawer({ opened, onClose, user, locale, onNavigate, onOpenAuth, onLogout }: MobileNavDrawerProps) {
+export function MobileNavDrawer({ opened, onClose, user, locale, onNavigate, onOpenAuth, onLogout, onSwitchLocale }: MobileNavDrawerProps) {
   const t = useTranslations('nav')
   const theme = useMantineTheme()
 
@@ -38,6 +41,11 @@ export function MobileNavDrawer({ opened, onClose, user, locale, onNavigate, onO
   function logout() {
     onLogout()
     onClose()
+  }
+
+  function switchLocale(newLocale: string) {
+    onClose()
+    onSwitchLocale?.(newLocale)
   }
 
   return (
@@ -112,6 +120,13 @@ export function MobileNavDrawer({ opened, onClose, user, locale, onNavigate, onO
             </>
           )}
         </Stack>
+
+        {/* Task 1235 (O1235-1): the language, only below `xs2` (480px); from there the bar holds it. */}
+        {onSwitchLocale && (
+          <Box hiddenFrom="xs2">
+            <LocaleSwitcher onSwitch={switchLocale} showLabel fullWidth />
+          </Box>
+        )}
 
         {!user && (
           // Divider first, then a nested gap="xs"(8px, matching gap-2) group of buttons —

@@ -58,3 +58,62 @@ describe('handle_new_user', () => {
     expect(row.data?.avatar_url, 'no metadata avatar: nothing stored').toBeNull()
   })
 })
+
+// Task 994 AC4: the trigger gives an agent sign-up `role = agent` (a constant, never the metadata's own value) and keeps the sign-up city only when it names a region, city or village.
+// Needs `supabase/migrations/20261219151139_task994.sql` applied by the owner: before it, an agent sign-up holds `role = user` and the city is never stored.
+/** the role, the type and the city the profile row holds after the sign-up trigger ran, for a sign-up that sent `metadata` (and no role option: the trigger decides the role) */
+async function rowAfterSignUp(tag: string, metadata: Record<string, unknown>): Promise<{ role: string; user_type: string; location_id: number | null }> {
+  const person = await run.makeUser(tag, { metadata })
+  const row = await run.admin.from('users').select('role, user_type, location_id').eq('id', person.id).single()
+  expect(row.error, `${tag}: the profile row exists (the sign-up was not refused)`).toBeNull()
+  return row.data as { role: string; user_type: string; location_id: number | null }
+}
+
+describe('handle_new_user (Task 994)', () => {
+  it('[SEC-994-SIGNUP-AGENT-ALLOW] an agent sign-up gets role agent and its city; a sign-up with no type gets a plain user', async () => {
+    const city = await run.admin.from('locations').select('id').in('type', ['city', 'village', 'region']).limit(1).single()
+    expect(city.error, 'a city of the list exists').toBeNull()
+    const agent = await rowAfterSignUp('signup-agent', { user_type: 'agent', location_id: String(city.data!.id) })
+    expect(agent, 'an agent sign-up').toEqual({ role: 'agent', user_type: 'agent', location_id: city.data!.id })
+    const plain = await rowAfterSignUp('signup-plain', {})
+    expect(plain, 'a sign-up with no type').toEqual({ role: 'user', user_type: 'private', location_id: null })
+  })
+
+  it('[SEC-994-SIGNUP-ROLE-DENY] no metadata key makes an administrator, a moderator or a developer', async () => {
+    const tries: [string, Record<string, unknown>][] = [
+      ['role admin', { role: 'admin' }],
+      ['role moderator', { role: 'moderator', user_type: 'agent' }],
+      ['user_type admin', { user_type: 'admin' }],
+      ['user_type moderator', { user_type: 'moderator' }],
+      ['user_type developer', { user_type: 'developer' }],
+      ['an array', { user_type: ['agent'], role: ['admin'] }],
+    ]
+    for (const [index, [label, metadata]] of tries.entries()) {
+      const row = await rowAfterSignUp(`signup-role-deny-${index}`, metadata)
+      expect(['user', 'agent'], `${label}: the role is one of the two constants`).toContain(row.role)
+      expect(row.role === 'agent', `${label}: an agent only when the metadata says exactly user_type agent`).toBe(metadata.user_type === 'agent')
+      expect(row.user_type, `${label}: the type is private or agent, never another value`).toMatch(/^(private|agent)$/)
+    }
+  })
+
+  it('[SEC-994-SIGNUP-CITY-DENY] a city that is not a number, or names no region, city or village, is not stored, and the profile is still created', async () => {
+    const bad: [string, unknown][] = [
+      ['text', 'tirana'],
+      ['a negative number', '-1'],
+      ['a number with a decimal point', '1.5'],
+      ['ten digits', '1234567890'],
+      ['an id no row has', '999999999'],
+      ['a SQL fragment', "1' or '1'='1"],
+    ]
+    for (const [index, [label, location]] of bad.entries()) {
+      const row = await rowAfterSignUp(`signup-city-deny-${index}`, { user_type: 'agent', location_id: location })
+      expect(row.location_id, `${label}: no city is stored`).toBeNull()
+      expect(row.role, `${label}: the sign-up still succeeds as an agent`).toBe('agent')
+    }
+    const country = await run.admin.from('locations').select('id').not('type', 'in', '("region","city","village")').limit(1).maybeSingle()
+    if (country.data) {
+      const row = await rowAfterSignUp('signup-city-deny-other-type', { user_type: 'agent', location_id: String(country.data.id) })
+      expect(row.location_id, 'a row that is not a region, city or village: no city is stored').toBeNull()
+    }
+  })
+})

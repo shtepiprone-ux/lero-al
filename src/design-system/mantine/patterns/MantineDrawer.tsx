@@ -1,8 +1,10 @@
 'use client'
 
-import { createContext, useContext } from 'react'
+import { createContext, useCallback, useContext, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { Drawer, Stack, Box } from '@mantine/core'
+import { Affix, Drawer, Stack, Box, getSize, useMantineTheme } from '@mantine/core'
+import { useIsomorphicEffect, useMediaQuery, useWindowEvent } from '@mantine/hooks'
+import { belowMobileGateQuery } from '../belowMobileGate'
 import { useResponsiveDropdown, ResponsiveBottomSheet, SheetContent } from './responsiveBottomSheet'
 
 /**
@@ -32,6 +34,17 @@ export interface MantineDrawerProps {
   side?: 'left' | 'right'
   /** Desktop drawer width (Mantine size token); default 'md'. Ignored <640. */
   size?: string
+  /**
+   * Default `true`. `false` (Task 1236 R1-5): from 640px a panel at the side that leaves the page usable, with no overlay, no scroll lock, no focus trap, no close on a
+   * click outside and no `aria-modal`. `title` is then a plain header above the body, never a heading.
+   */
+  modal?: boolean
+  /** Task 1236 R1-5: below 640px the whole screen instead of the bottom sheet; `title` is a plain header above the body, never a heading. */
+  mobileFullScreen?: boolean
+  /** The dialog's accessible name in the two forms above. */
+  label?: string
+  /** In the two forms above: what the panel shows. When it changes and the control that had the focus went with it, the panel takes the focus. */
+  contentKey?: string
 }
 
 /**
@@ -141,8 +154,134 @@ function DrawerBodyLayout({
  * SSR/hydration: isMobile=false on first render (Mantine v8 getInitialValueInEffect
  * =true). The overlay is controlled and closed by the caller on first paint, so no
  * flash occurs. Same documented caveat as MantineModal/MantinePopover/etc.
+ *
+ * With `modal={false}` or `mobileFullScreen` (Task 1236 R1-5) the width is read before
+ * the first paint instead (`PanelDrawer`), so such a drawer is client only: its caller
+ * loads it with `ssr: false`.
  */
-export function MantineDrawer({
+export function MantineDrawer(props: MantineDrawerProps) {
+  if (props.modal === false || props.mobileFullScreen) return <PanelDrawer {...props} />
+  return <OverlayDrawer {...props} />
+}
+
+/**
+ * The panel takes the focus when it stands on the page, and the element that had it takes it back when the panel closes or goes, a panel mounted open included (Mantine's
+ * `useFocusReturn` records only a change). The opener is read where the focus is taken, so it is read before the panel has it, with a portal or without one.
+ */
+function usePanelFocus(active: boolean) {
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
+  const takeFocus = useCallback((node: HTMLDivElement | null) => {
+    panelRef.current = node
+    if (!node || node.contains(document.activeElement)) return
+    const focused = document.activeElement
+    if (!openerRef.current && focused instanceof HTMLElement && focused !== document.body) openerRef.current = focused
+    node.focus({ preventScroll: true })
+  }, [])
+  useIsomorphicEffect(() => {
+    if (!active) return
+    return () => {
+      const opener = openerRef.current
+      openerRef.current = null
+      if (opener?.isConnected) opener.focus({ preventScroll: true })
+    }
+  }, [active])
+  return { panelRef, takeFocus }
+}
+
+/**
+ * The two forms of Task 1236 R1-5. Escape works the same in both, from one window listener: Mantine's `closeOnEscape` listens on the window in every open dialog, so a sheet
+ * or a menu above the panel would close both. The panel stays when the key was pressed in another dialog or a menu, in a field that keeps the key, or while an input method composes.
+ */
+function PanelDrawer({ opened, onClose, title, children, footer, side = 'right', size = 'md', modal = true, mobileFullScreen = false, label, contentKey }: MantineDrawerProps) {
+  const theme = useMantineTheme()
+  // read before the first paint: the first form is the right one, so a phone never mounts the side panel first
+  const isMobile = useMediaQuery(belowMobileGateQuery(theme), undefined, { getInitialValueInEffect: false }) ?? false
+  const fullScreen = isMobile && mobileFullScreen
+  const nonModal = !isMobile && !modal
+  const active = opened && (fullScreen || nonModal)
+  const { panelRef, takeFocus } = usePanelFocus(active)
+  // a removed control leaves the focus on the body (WAI-ARIA APG, keyboard interface); a focus the person has put elsewhere stays there
+  useIsomorphicEffect(() => {
+    if (active && document.activeElement === document.body) panelRef.current?.focus({ preventScroll: true })
+  }, [contentKey])
+  useWindowEvent(
+    'keydown',
+    (event) => {
+      if (!active || event.key !== 'Escape' || event.isComposing) return
+      const target = event.target instanceof Element ? event.target : null
+      if (target?.getAttribute('data-mantine-stop-propagation') === 'true') return
+      const layer = target?.closest('[role="dialog"], [role="menu"]')
+      if (layer && layer !== panelRef.current) return
+      onClose()
+    },
+    { capture: true },
+  )
+  if (!fullScreen && !nonModal) return <OverlayDrawer opened={opened} onClose={onClose} title={title} footer={footer} side={side} size={size}>{children}</OverlayDrawer>
+
+  // one column: the header and the footer keep their height, the body between them scrolls and gives its whole height to what it holds
+  const body = (
+    <>
+      {title && (
+        <Box px="md" py="xs" style={{ flexShrink: 0, borderBottom: '1px solid var(--mantine-color-gray-3)' }}>
+          {title}
+        </Box>
+      )}
+      <Box data-testid="mantine-drawer-scroll-content" px="md" style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', display: 'flex', flexDirection: 'column' }}>
+        {children}
+      </Box>
+      {footer && (
+        <Box data-testid="mantine-drawer-footer" p="md" style={{ flexShrink: 0, borderTop: '1px solid var(--mantine-color-gray-3)' }}>
+          {footer}
+        </Box>
+      )}
+    </>
+  )
+
+  if (fullScreen) {
+    return (
+      <MantineDrawerPresentationContext.Provider value="sheet">
+        <Drawer.Root
+          opened={opened}
+          onClose={onClose}
+          position={side}
+          size="100%"
+          closeOnEscape={false}
+          styles={{ content: { ...drawerFlexColumnStyles.content, height: '100dvh', maxHeight: '100dvh' } }}
+        >
+          <Drawer.Content ref={takeFocus} aria-label={label}>
+            {body}
+          </Drawer.Content>
+        </Drawer.Root>
+      </MantineDrawerPresentationContext.Provider>
+    )
+  }
+
+  if (!opened) return null
+  return (
+    <MantineDrawerPresentationContext.Provider value="side">
+      {/* the width is the Drawer's own size scale: its root class holds those variables and nothing else */}
+      <Affix
+        ref={takeFocus}
+        role="dialog"
+        aria-label={label}
+        tabIndex={-1}
+        className={Drawer.classes.root}
+        position={side === 'left' ? { top: 0, left: 0, bottom: 0 } : { top: 0, right: 0, bottom: 0 }}
+        w={getSize(size, 'drawer-size')}
+        maw="100%"
+        bg="var(--mantine-color-body)"
+        display="flex"
+        style={{ flexDirection: 'column', boxShadow: 'var(--mantine-shadow-xl)' }}
+      >
+        {body}
+      </Affix>
+    </MantineDrawerPresentationContext.Provider>
+  )
+}
+
+/** the drawer as every consumer without `modal={false}` or `mobileFullScreen` gets it: a side drawer from 640px, the bottom sheet below */
+function OverlayDrawer({
   opened,
   onClose,
   title,

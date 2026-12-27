@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
 import { useState } from 'react'
-import { Stack, Text, Button, Flex } from '@mantine/core'
+import { Stack, Text, Button, Flex, Group, CloseButton, Title, useMantineTheme } from '@mantine/core'
 import { storyT } from '../../_storyI18n'
 // Direct file import (not the `patterns` barrel) — check:story-coverage resolves import specifiers
 // to concrete file paths (Task 820 — same rationale as `Patterns/Mantine/FilterSection`'s header comment).
@@ -115,6 +115,35 @@ function DrawerLongSection({ locale }: { locale: string }) {
   )
 }
 
+// Task 1236 — the non-modal panel, full screen on a phone. Closed at rest, the trigger opens it: from 640px a panel at the right with no overlay, the page stays usable; below 640px the whole
+// screen. The header is the caller's own, there is no built-in close button.
+function DrawerPanelSection({ locale }: { locale: string }) {
+  const [opened, setOpened] = useState(false)
+  const theme = useMantineTheme()
+  const t = (key: string) => storyT(locale, `storybook.mantine.${key}`)
+
+  return (
+    <Stack>
+      <Button variant="default" onClick={() => setOpened(true)}>{t('drawer_trigger_open')}</Button>
+      <MantineDrawer
+        opened={opened}
+        onClose={() => setOpened(false)}
+        modal={false}
+        mobileFullScreen
+        label={t('drawer_title')}
+        title={
+          <Group justify="space-between" wrap="nowrap">
+            <Title order={6}>{t('drawer_title')}</Title>
+            <CloseButton aria-label={storyT(locale, 'common.close')} onClick={() => setOpened(false)} miw={theme.other.touchTarget} mih={theme.other.touchTarget} />
+          </Group>
+        }
+      >
+        <Text>{t('drawer_body')}</Text>
+      </MantineDrawer>
+    </Stack>
+  )
+}
+
 export const Default: Story = {
   render: (_args, context) => {
     const locale = (context?.globals?.locale as string) ?? 'en'
@@ -129,4 +158,12 @@ export const Default: Story = {
       </MantineStoryShell>
     )
   },
+}
+
+export const NonModalPanel: Story = {
+  render: (_args, context) => (
+    <MantineStoryShell>
+      <DrawerPanelSection locale={(context?.globals?.locale as string) ?? 'en'} />
+    </MantineStoryShell>
+  ),
 }

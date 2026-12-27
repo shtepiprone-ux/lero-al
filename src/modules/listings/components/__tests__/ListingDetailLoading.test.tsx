@@ -104,7 +104,7 @@ function renderContactPattern() {
         agent={{ name: 'a' }}
         price={{ price: 'p' }}
         labels={{
-          verified: 'v', call: 'c', whatsapp: 'w', inquiry: 'i', report: 'r', loginCta: 'l',
+          verified: 'v', call: 'c', whatsapp: 'w', chat: 'i', report: 'r', loginCta: 'l',
           guestTitle: 'g', guestDesc: 'g', deletedTitle: 'd', deletedDesc: 'd', unavailableDesc: 'u', closedLabel: 'c',
         }}
       />,

@@ -9,14 +9,16 @@ import { FooterView } from './FooterView'
  * renders the presentational `FooterView` (Mantine primitives). Data logic lives here; all
  * markup lives in `FooterView`.
  *
- * Task 989 (O989-1): the admin "Footer" page is the one source. The brand is the brand title of the page's language (the site name when it is empty); the text,
+ * Task 989 (O989-1): the admin "Footer" page is the one source. The brand is not its field: see the last paragraph; the text,
  * the phone, the two e-mails and each social link are shown when filled and switched on. A failed read of the contacts drops them, never the footer.
  *
  * Task 1200 Revision 3 (R3-1, Review 2 F5): `strict` is for the footer of the cached guest page (`src/app/[locale]/guest/layout.tsx`). It reads the site name, the footer
  * content and the footer settings with no catch, so a failed read throws and ISR keeps the last good page, not a footer of defaults shown to every guest for five minutes.
  * Without `strict` the component is the one of `main`.
+ *
+ * Owner, 2026-12-23: one logo setting for the whole site. `logoUrl` is the logo the layout read and checked for the header; without it the site name of the same settings.
  */
-export async function Footer({ strict = false }: { strict?: boolean } = {}) {
+export async function Footer({ strict = false, logoUrl }: { strict?: boolean; logoUrl?: string | null } = {}) {
   const locale = await getLocale()
   const [t, siteName, footerData, shared] = strict
     ? await Promise.all([
@@ -34,10 +36,9 @@ export async function Footer({ strict = false }: { strict?: boolean } = {}) {
     ])
 
   const year = new Date().getFullYear()
-  const brandName = footerData?.brand_title?.trim() || siteName
-  const [brand, tld] = brandName.includes('.')
-    ? [brandName.split('.')[0], '.' + brandName.split('.').slice(1).join('.')]
-    : [brandName, '']
+  const [brand, tld] = siteName.includes('.')
+    ? [siteName.split('.')[0], '.' + siteName.split('.').slice(1).join('.')]
+    : [siteName, '']
 
   // Per-field fallback: DB value if non-empty, else i18n / hardcoded
   const tagline     = isSwitchOn(shared.footer_show_text) ? (footerData?.tagline || t('tagline')) : ''
@@ -80,6 +81,8 @@ export async function Footer({ strict = false }: { strict?: boolean } = {}) {
     <FooterView
       brand={brand}
       tld={tld}
+      logoUrl={logoUrl}
+      siteName={siteName}
       tagline={tagline}
       navTitle={navTitle}
       infoTitle={infoTitle}

@@ -384,6 +384,21 @@ describe('getAdminDashboardData', () => {
     expect(errorSpy).toHaveBeenCalledWith('[AdminDashboard] adm11 failed', expect.anything())
   })
 
+  it('[1238-SYNTH-COUNTS] active synthetic listings are left out of the hidden and the raw active counts too, so ADM-11 stays consistent', async () => {
+    // four unexpired synthetic listings (no public count sees them) and one with no expiry, added to every count that does not exclude their slug
+    const excluded = (c: Call) => has(c, 'not', 'slug', 'like', 'zz\\_synth\\_%')
+    state.respond = (c) => {
+      const answer = defaultRespond(c)
+      if (c.table !== 'listings' || !isCount(c) || !has(c, 'eq', 'status', 'active') || excluded(c) || hasOp(c, 'lt')) return answer
+      const hidden = hasOp(c, 'is') || hasOp(c, 'or')
+      return { count: (answer.count as number) + (hidden ? 1 : 5) }
+    }
+    const d = await getAdminDashboardData()
+
+    expect(d.adm11.ok).toBe(true)
+    expect(d.adm09).toEqual({ ok: true, data: { total: W.hiddenTotal, expired: W.hiddenExpired, noExpiry: W.hiddenNoExpiry } })
+  })
+
   // (f) ───────────────────────────────────────────────────────────────────────────────────────
   it('(f) ADM-08/09/11 counts go through the canonical visibility helpers', async () => {
     await getAdminDashboardData()

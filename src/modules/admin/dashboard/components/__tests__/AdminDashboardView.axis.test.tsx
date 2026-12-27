@@ -11,6 +11,7 @@ import { MantineProvider } from '@mantine/core'
 import { theme } from '@/design-system/mantine/theme'
 import messages from '../../../../../../messages/en.json'
 import { formatDateRange } from '@/lib/formatters'
+import { blockFail } from '@/lib/dashboard/blockResult'
 import { stubMatchMedia, type ApexProps } from '@/design-system/mantine/patterns/__tests__/chartTestKit'
 import { DASHBOARD_PERIOD_NOW } from '@/stories/fixtures/dashboardPeriod.fixture'
 import { adminDashboardAllOk, adminTrendsAllOk, adminCitiesAllOk } from '@/stories/fixtures/adminDashboard.fixtures'
@@ -40,12 +41,12 @@ beforeEach(() => { charts.length = 0 })
 const trends = adminTrendsAllOk(30)
 const activity = activitySeriesCurrentAllOk(30)
 
-function renderView(series: typeof activity = activity) {
+function renderView(series: typeof activity = activity, data = adminDashboardAllOk('en')) {
   render(
     <NextIntlClientProvider locale="en" messages={messages as never} timeZone="Europe/Tirane">
       <MantineProvider theme={theme} env="test">
         <AdminDashboardView
-          data={adminDashboardAllOk('en')}
+          data={data}
           activity={series}
           freshness={freshnessFresh()}
           trends={trends}
@@ -92,6 +93,19 @@ describe('AdminDashboardView — two activity metrics (Task 1256)', () => {
     expect(zero.length).toBeGreaterThan(0)
     renderView({ ok: true, data: zero as never })
     expect(screen.getByText(messages.admin.dashboard.activity_empty)).toBeInTheDocument()
+  })
+})
+
+describe('AdminDashboardView — failed work lists (Task 1256 Revision 2)', () => {
+  it('each of the four failed work-list cards takes its row height and centres its error in it', () => {
+    const failed = blockFail('query_failed')
+    renderView(activity, { ...adminDashboardAllOk('en'), adm01: failed, adm02: failed, adm06: failed, locationRequests: failed })
+    const d = messages.admin.dashboard
+    for (const title of [d.adm01_card_title, d.adm02_list_title, d.adm06_list_title, d.location_requests_title]) {
+      const card = screen.getByRole('heading', { name: title }).closest<HTMLElement>('.mantine-Card-root')!
+      expect(card.style.height, title).toBe('100%')
+      expect(card.querySelector<HTMLElement>('.mantine-Alert-root')!.parentElement!.style.flex, title).toBe('1 0 auto')
+    }
   })
 })
 

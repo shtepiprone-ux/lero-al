@@ -134,3 +134,21 @@ describe('MantineDashboardStatCard — the text beside a chart (Task 1256 Revisi
     expect(block.style.minWidth).toBe('')
   })
 })
+
+describe('MantineDashboardStatCard — the error in a stretched card (Task 1256 Revision 2)', () => {
+  it('the body grows into the card and the message stands in the middle of what is left, at its own width', () => {
+    render(withProvider(<MantineDashboardStatCard icon={<span>icon</span>} label="On moderation" value="12" state="error" errorMessage="Couldn't load this metric" retryLabel="Retry" />))
+    const wrapper = screen.getByRole('alert').parentElement!
+    expect(wrapper.style.flex).toBe('1 0 auto')
+    expect(wrapper.style.getPropertyValue('--stack-justify')).toBe('center')
+    expect(wrapper.style.getPropertyValue('--stack-align')).toBe('flex-start')
+    expect(wrapper.parentElement!.style.flex).toBe('1 0 auto')
+  })
+
+  it('the body of a ready card carries no flex', () => {
+    render(withProvider(<MantineDashboardStatCard icon={<span>icon</span>} label="On moderation" value="12" state="ready" />))
+    const body = screen.getByText('On moderation').parentElement!.parentElement!
+    expect(body).toHaveClass('mantine-Stack-root')
+    expect(body.style.flex).toBe('')
+  })
+})

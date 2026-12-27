@@ -28,8 +28,8 @@ export interface MantineDashboardCardProps {
    * height instead of its own content height — `Card` gets `h="100%"` and its body `Stack` gets
    * `flex={1}` (`Card`'s own default CSS is already `display:flex; flex-direction:column`, so the
    * Stack genuinely grows to fill the remaining space). Two cards of different content length in
-   * the same grid row then end at the same bottom edge. Defaults to `false`, byte-identical output
-   * — every existing consumer (853) is unaffected. */
+   * the same grid row then end at the same bottom edge. Defaults to `false`: without it the card
+   * looks as before; the `error` message stands in a wrapper of its own in both cases. */
   fill?: boolean
   children?: ReactNode
 }

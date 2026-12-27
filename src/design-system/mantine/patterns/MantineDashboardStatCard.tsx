@@ -150,26 +150,29 @@ export function MantineDashboardStatCard({
     // Revision 1, F3 (GR-0 COMPOSE): icon+label stay outside (kept, per §16.2), the rest composes
     // the canonical `MantineEmptyLoadingErrorState` error state instead of a component-local
     // clone of `Text`+`Button`. No `href` here, so Retry can never be nested in a link.
+    // Task 1256 Revision 2: a grid row may stretch this card, so the message stands in the middle of the height left under the label.
     return (
       <Card withBorder p={{ base: 'lg', md: 'xl' }} mih={theme.other.boxSize.dashboardStatCardMinHeight}>
-        <Stack gap="sm" align="flex-start" justify="space-between" mih={theme.other.boxSize.dashboardStatCardMinHeight}>
+        <Stack gap="sm" align="flex-start" justify="space-between" mih={theme.other.boxSize.dashboardStatCardMinHeight} flex="1 0 auto">
           <Group gap="sm">
             {iconBadge}
             <Text size="sm" c="gray.5">
               {label}
             </Text>
           </Group>
-          <MantineEmptyLoadingErrorState
-            state="error"
-            description={errorMessage}
-            action={
-              retryLabel ? (
-                <Button variant="default" onClick={onRetry}>
-                  {retryLabel}
-                </Button>
-              ) : undefined
-            }
-          />
+          <Stack justify="center" align="flex-start" flex="1 0 auto">
+            <MantineEmptyLoadingErrorState
+              state="error"
+              description={errorMessage}
+              action={
+                retryLabel ? (
+                  <Button variant="default" onClick={onRetry}>
+                    {retryLabel}
+                  </Button>
+                ) : undefined
+              }
+            />
+          </Stack>
         </Stack>
       </Card>
     )

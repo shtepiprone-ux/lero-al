@@ -537,6 +537,7 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
           errorMessage={t('error_generic')}
           retryLabel={tCommon('retry')}
           onRetry={onRetry}
+          fill
         >
           <MantineDashboardWorkList
             rows={adm01Rows}
@@ -554,6 +555,7 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
           errorMessage={t('error_generic')}
           retryLabel={tCommon('retry')}
           onRetry={onRetry}
+          fill
         >
           <MantineDashboardWorkList
             rows={adm02Rows}
@@ -571,6 +573,7 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
           errorMessage={t('error_generic')}
           retryLabel={tCommon('retry')}
           onRetry={onRetry}
+          fill
         >
           <MantineDashboardWorkList
             rows={adm06Rows}
@@ -589,6 +592,7 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
             errorMessage={t('error_generic')}
             retryLabel={tCommon('retry')}
             onRetry={onRetry}
+            fill
           >
             <MantineDashboardWorkList
               rows={locationRows}

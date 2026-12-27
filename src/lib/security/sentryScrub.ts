@@ -51,8 +51,11 @@ export const SENTRY_DATA_COLLECTION = {
   graphQL: { document: false, variables: false },
 }
 
-/** the share of requests whose spans are recorded, in a production build and otherwise (Task 1238, O1238-4) */
-export const SENTRY_TRACES_SAMPLE_RATE = process.env.NODE_ENV === 'production' ? 0.1 : 1
+/**
+ * the share of requests whose spans are recorded, in a production build and otherwise (Task 1238, O1238-4). A build made with `NEXT_PUBLIC_SENTRY_TRACE_ALL=1` records them all: only CI
+ * makes one, for the check that looks for secrets in every span (`scripts/check-browser-secrets.mjs`, Revision 5). The value is fixed at build time; no request changes it.
+ */
+export const SENTRY_TRACES_SAMPLE_RATE = process.env.NODE_ENV === 'production' && process.env.NEXT_PUBLIC_SENTRY_TRACE_ALL !== '1' ? 0.1 : 1
 
 type SentryIntegration = Extract<NonNullable<NonNullable<Parameters<typeof init>[0]>['integrations']>, unknown[]>[number]
 

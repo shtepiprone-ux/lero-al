@@ -74,6 +74,26 @@ afterAll(async () => {
   vi.unstubAllEnvs()
 })
 
+// Revision 5: CI's browser-secrets check looks for a planted page in the spans, so the one build it judges records every request; the site keeps one in ten
+describe('the share of requests a production build records', () => {
+  afterEach(() => { vi.stubEnv('NEXT_PUBLIC_SENTRY_TRACE_ALL', undefined) })
+
+  it.each<[string | undefined, number]>([
+    ['1', 1],
+    [undefined, 0.1],
+    ['', 0.1],
+    ['0', 0.1],
+    ['true', 0.1],
+    ['1.0', 0.1],
+  ])('[SEC-1238-TRACE-RATE] NEXT_PUBLIC_SENTRY_TRACE_ALL=%j gives the rate %d', async (value, rate) => {
+    vi.stubEnv('NEXT_PUBLIC_SENTRY_TRACE_ALL', value)
+    vi.resetModules()
+    const { SENTRY_SERVER_TRACING, SENTRY_TRACES_SAMPLE_RATE } = await import('@/lib/security/sentryScrub')
+    expect(process.env.NODE_ENV).toBe('production')
+    expect([SENTRY_TRACES_SAMPLE_RATE, SENTRY_SERVER_TRACING.tracesSampleRate, SENTRY_SERVER_TRACING.tracesSampler()]).toEqual([rate, rate, rate])
+  })
+})
+
 describe.each([
   ['sentry.server.config', () => import('../../../sentry.server.config')],
   ['sentry.edge.config', () => import('../../../sentry.edge.config')],

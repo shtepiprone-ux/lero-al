@@ -972,6 +972,8 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SECURITY_CI_SUPABASE_SERVICE_ROLE_KEY }}
           # Task 1129: this build only (never a deployed one) reports its client Sentry to the job's loopback receiver
           NEXT_PUBLIC_SENTRY_DSN: http://synthetic@127.0.0.1:8969/1
+          # Task 1238 Revision 5: this build only records every request, so the browser-secrets check sees every span (the site: one in ten)
+          NEXT_PUBLIC_SENTRY_TRACE_ALL: '1'
         run: npm run build
       - run: npm run check:css-vars
       # Task 1129: records every Sentry envelope of the client and the server on loopback, for the browser-secrets check

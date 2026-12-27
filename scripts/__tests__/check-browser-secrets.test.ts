@@ -329,6 +329,14 @@ describe('[SEC-1129-CI] ci.yml wiring of the click-shield job', () => {
     for (const { where, env } of others) expect(env.NEXT_PUBLIC_SENTRY_DSN, where).toBeUndefined()
   })
 
+  // Task 1238 Revision 5: a production build records one request in ten, and the check opens its planted page once; only the build it judges records every request
+  it('[SEC-1238-TRACE-CI] sets NEXT_PUBLIC_SENTRY_TRACE_ALL to 1 on the build step of click-shield, and nowhere else in the workflow', () => {
+    const build = indexOf((step) => step.run === 'npm run build')
+    expect(steps[build]?.env?.NEXT_PUBLIC_SENTRY_TRACE_ALL).toBe('1')
+    const text = readFileSync(path.join(REPO, '.github/workflows/ci.yml'), 'utf8')
+    expect(text.match(/^\s*NEXT_PUBLIC_SENTRY_TRACE_ALL:/gm)).toHaveLength(1)
+  })
+
   it('sets SENTRY_SPOTLIGHT on the server start of click-shield only, to the receiver', () => {
     const start = indexOf((step) => step.name === 'Start the production server')
     expect(start).toBeGreaterThan(-1)

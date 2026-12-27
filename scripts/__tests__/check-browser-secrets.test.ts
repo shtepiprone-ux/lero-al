@@ -334,7 +334,7 @@ describe('[SEC-1129-CI] ci.yml wiring of the click-shield job', () => {
     const build = indexOf((step) => step.run === 'npm run build')
     expect(steps[build]?.env?.NEXT_PUBLIC_SENTRY_TRACE_ALL).toBe('1')
     const text = readFileSync(path.join(REPO, '.github/workflows/ci.yml'), 'utf8')
-    expect(text.match(/^\s*NEXT_PUBLIC_SENTRY_TRACE_ALL:/gm)).toHaveLength(1)
+    expect(text.match(/NEXT_PUBLIC_SENTRY_TRACE_ALL/g)).toHaveLength(1)
   })
 
   it('sets SENTRY_SPOTLIGHT on the server start of click-shield only, to the receiver', () => {

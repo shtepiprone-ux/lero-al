@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "e26f3cfd2131f36621a594f626fcba6ab6babfe3",
- "fetchedOn": "2026-12-26T12:37:25.853Z",
+ "commit": "05bcb397a84bc97238ed43cd5b99969f09721fb8",
+ "fetchedOn": "2026-12-27T06:49:38.570Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -22,7 +22,7 @@
    "name": "AI_Agent_Security",
    "file": "AI_Agent_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html",
-   "sha": "97cbabacd54af73dc65f72d9d80fcbd95322862f",
+   "sha": "3351ec26115de8709ce66b27172d366de400d092",
    "title": "AI Agent Security Cheat Sheet"
   },
   {
@@ -92,7 +92,7 @@
    "name": "Authorization_Regression_Testing",
    "file": "Authorization_Regression_Testing_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Regression_Testing_Cheat_Sheet.html",
-   "sha": "37e053e945902c12e332f01fb331aa61d270d224",
+   "sha": "a0a970c681d21370f1316020b7c5344d02b2a16e",
    "title": "Authorization Regression Testing Cheat Sheet"
   },
   {
@@ -162,7 +162,7 @@
    "name": "Clickjacking_Defense",
    "file": "Clickjacking_Defense_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html",
-   "sha": "2ac84df24b19a5b59ad3e0d8bc30399215eebd11",
+   "sha": "5dc9004804adc850f74e9a8cb455caca945c0039",
    "title": "Clickjacking Defense Cheat Sheet"
   },
   {
@@ -379,7 +379,7 @@
    "name": "HTTP_Strict_Transport_Security",
    "file": "HTTP_Strict_Transport_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Strict_Transport_Security_Cheat_Sheet.html",
-   "sha": "f22077f1db989525372a5938f2294fc8c762febd",
+   "sha": "218795d64c227206fcbee07a5b26596355bea53c",
    "title": "HTTP Strict Transport Security Cheat Sheet"
   },
   {
@@ -505,7 +505,7 @@
    "name": "Logging_Vocabulary",
    "file": "Logging_Vocabulary_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Vocabulary_Cheat_Sheet.html",
-   "sha": "7c94ab4af4f99a09dfa9e6d5dfc242832239633e",
+   "sha": "1d7885fe9ae6b8ebb306c7da576f29e33b468e64",
    "title": "Application Logging Vocabulary Cheat Sheet"
   },
   {
@@ -533,7 +533,7 @@
    "name": "Microservices_based_Security_Arch_Doc",
    "file": "Microservices_based_Security_Arch_Doc_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Microservices_based_Security_Arch_Doc_Cheat_Sheet.html",
-   "sha": "b56853beac1dfc80884f10ea2079dc7f50e7614e",
+   "sha": "b54a019bc0a2f788a332e07fe2ff23a8daae107b",
    "title": "Microservices based Security Arch Doc Cheat Sheet"
   },
   {
@@ -589,7 +589,7 @@
    "name": "Nodejs_Security",
    "file": "Nodejs_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html",
-   "sha": "da994e60116d7a923fa65d3761f0d52de07d4182",
+   "sha": "9d20a2d2cc875c820b788f057d888489bcb0ffc6",
    "title": "NodeJS Security Cheat Sheet"
   },
   {
@@ -708,7 +708,7 @@
    "name": "REST_Security",
    "file": "REST_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html",
-   "sha": "d33166b43e9c1a814303a0a6a7470d2ca6c74bc5",
+   "sha": "af1102e01b5f55b5cad019962bfe496460779b1f",
    "title": "REST Security Cheat Sheet"
   },
   {
@@ -897,7 +897,7 @@
    "name": "Transport_Layer_Security",
    "file": "Transport_Layer_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
-   "sha": "9b0dbc21aee824e436431411ba94f53e61091bc9",
+   "sha": "59d3f5cc9d309d01896761d5e39836b76aecb0ce",
    "title": "Transport Layer Security Cheat Sheet"
   },
   {
@@ -911,7 +911,7 @@
    "name": "User_Privacy_Protection",
    "file": "User_Privacy_Protection_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/User_Privacy_Protection_Cheat_Sheet.html",
-   "sha": "7ae7885ff65372bcbe4efca8930abb8e5946af8d",
+   "sha": "8556dc9824f9c0ffa2d06c415d3181c3a8b40002",
    "title": "User Privacy Protection Cheat Sheet"
   },
   {

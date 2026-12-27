@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "05bcb397a84bc97238ed43cd5b99969f09721fb8",
- "fetchedOn": "2026-12-27T06:49:38.570Z",
+ "commit": "63bf7898cb76772a3ea491ee2841d9c12ce38c76",
+ "fetchedOn": "2026-12-27T08:47:17.053Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -806,7 +806,7 @@
    "name": "Serverless_FaaS_Security",
    "file": "Serverless_FaaS_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Serverless_FaaS_Security_Cheat_Sheet.html",
-   "sha": "8e99af63f95b72de648c1e6f425d05e87826b22d",
+   "sha": "396152aa94d0505ccd418de69dc6b09d7f7d3b43",
    "title": "Serverless / FaaS Security Cheat Sheet"
   },
   {

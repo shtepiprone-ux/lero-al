@@ -1,9 +1,8 @@
 /**
- * Task 1236: the contact card of a listing shows `[Chat][envelope]` in one row. `Chat` asks `openChat` for the viewer's chat of this listing and opens the chat
- * panel on it, on the listing page (R-AC1); the envelope opens the e-mail dialog. The real `ListingContact`, `MantineListingContactPattern`,
- * `ListingInquiryDialog` and `ChatDrawer` render; the action (`openChat`), the panel's read and live signal, the router, the toast sink, the sign-in sheet, the
- * contact gateway, the e-mail action and the human check are doubles. The invariant: the panel opens only on the chat id the server answered, one press makes
- * one request, a viewer without a message control makes none, and nothing of a chat is read before the panel opens.
+ * Task 1236, Task 1256: the contact card of a listing shows `Chat` as one full-width button. `Chat` asks `openChat` for the viewer's chat of this listing and opens the
+ * chat panel on it, on the listing page (R-AC1). The real `ListingContact`, `MantineListingContactPattern` and `ChatDrawer` render; the action (`openChat`), the panel's
+ * read and live signal, the router, the toast sink, the sign-in sheet, the contact gateway and the human check are doubles. The invariant: the panel opens only on the
+ * chat id the server answered, one press makes one request, a viewer without a Chat button makes none, and nothing of a chat is read before the panel opens.
  */
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -29,7 +28,6 @@ vi.mock('@/modules/chats/lib/sendChatFile', () => ({ sendChatFile: vi.fn() }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }))
 const gateway = vi.hoisted(() => ({ revealListingContact: vi.fn() }))
 vi.mock('@/modules/listings/actions/contactGateway', () => gateway)
-vi.mock('@/modules/listings/actions/submitListingInquiry', () => ({ submitListingInquiry: vi.fn() }))
 const widget = vi.hoisted(() => ({ getToken: vi.fn(), reset: vi.fn() }))
 vi.mock('@/components/auth/CaptchaWidget', async () => {
   const react = await import('react')
@@ -69,7 +67,6 @@ function renderCard(props: Partial<ComponentProps<typeof ListingContact>> = {}) 
       price={125000}
       currency="EUR"
       listingStatus="active"
-      inquiryListingId={LISTING_ID}
       contactListingId={LISTING_ID}
       viewerId={VIEWER}
       {...props}
@@ -78,7 +75,7 @@ function renderCard(props: Partial<ComponentProps<typeof ListingContact>> = {}) 
 }
 
 const chatButton = () => screen.getByRole('button', { name: l.chat_button })
-const emailButton = () => screen.getByRole('button', { name: l.send_email_message })
+const card = () => screen.getByTestId('listing-contact-card')
 /** a browser drops the focus of a button that becomes disabled; jsdom keeps it (and ignores `blur()` on a disabled button), so another element takes the focus and leaves the page */
 const dropFocus = () => {
   const passing = document.createElement('button')
@@ -130,7 +127,7 @@ describe('ListingContact.chat', () => {
   })
 
   it('the new texts are the owner\'s', () => {
-    expect([l.chat_button, l.send_email_message]).toEqual(['Chat', 'Send an e-mail message'])
+    expect(l.chat_button).toBe('Chat')
     expect([l.chat_open_rate_limited, l.chat_open_unavailable, l.chat_open_failed]).toEqual([
       'You have opened many chats in a short time. Try again in an hour.',
       'A chat cannot be opened for this listing. Refresh the page.',
@@ -138,27 +135,16 @@ describe('ListingContact.chat', () => {
     ])
   })
 
-  it('a signed-in visitor of an active listing sees one row: Chat, then the envelope; the wide button is gone', () => {
+  it('[SEC-1256-CHAT-ALLOW] a signed-in visitor of an active listing sees one full-width Chat button and no e-mail control', () => {
     renderCard()
     const chat = chatButton()
-    const email = emailButton()
     expect(chat).toHaveAttribute('data-testid', 'open-chat')
-    expect(chat.parentElement).toBe(email.parentElement)
-    expect(chat.compareDocumentPosition(email) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(chat).toHaveAttribute('data-block', 'true')
+    expect(chat).toBeEnabled()
     expect(chat.querySelector('.lucide-message-circle')).not.toBeNull()
-    expect(email.querySelector('.lucide-mail')).not.toBeNull()
-    expect(screen.queryByRole('button', { name: 'Send message' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Send an e-mail message' })).toBeNull()
+    expect(document.querySelector('.lucide-mail')).toBeNull()
     expect(chats.openChat).not.toHaveBeenCalled()
-  })
-
-  it('the envelope keeps data-track and opens the e-mail dialog through its cloned click handler', async () => {
-    renderCard()
-    expect(emailButton()).toHaveAttribute('data-track', 'contact_owner')
-    expect(screen.queryByRole('dialog')).toBeNull()
-    fireEvent.click(emailButton())
-    expect(await screen.findByRole('dialog', { name: l.inquiry_dialog_title })).toBeInTheDocument()
-    expect(chats.openChat).not.toHaveBeenCalled()
-    expect(router.push).not.toHaveBeenCalled()
   })
 
   it('[SEC-1236-OPEN-ALLOW] [R-AC1] one press calls openChat once with this listing\'s id only and opens the panel on the chat, with no navigation', async () => {
@@ -213,7 +199,7 @@ describe('ListingContact.chat', () => {
     }
     renderApp(
       <Session>
-        <ListingContact owner={OWNER} listingTitle="Flat in Tirana" price={125000} currency="EUR" listingStatus="active" inquiryListingId={LISTING_ID} contactListingId={LISTING_ID} viewerId={VIEWER} />
+        <ListingContact owner={OWNER} listingTitle="Flat in Tirana" price={125000} currency="EUR" listingStatus="active" contactListingId={LISTING_ID} viewerId={VIEWER} />
       </Session>,
     )
     chats.openChat.mockResolvedValue({ chatId: CHAT_ID })
@@ -223,14 +209,6 @@ describe('ListingContact.chat', () => {
     fireEvent.click(screen.getByRole('button', { name: 'the session changes' }))
     await waitFor(() => expect(panel()).toBeNull())
     expect(screen.queryByText(`the chat ${CHAT_ID}`)).toBeNull()
-  })
-
-  it('on a phone the envelope opens the e-mail dialog and no sheet of its own', async () => {
-    setViewport(390)
-    renderCard()
-    fireEvent.click(emailButton())
-    expect(await screen.findByRole('dialog', { name: l.inquiry_dialog_title })).toBeInTheDocument()
-    expect(screen.getAllByRole('dialog')).toHaveLength(1)
   })
 
   it('[SEC-1236-OPEN-ALLOW] a press of Chat while Show number runs calls nothing', async () => {
@@ -337,16 +315,18 @@ describe('ListingContact.chat', () => {
     expect(chats.openChat).toHaveBeenCalledTimes(2)
   })
 
+  // the page passes `canOpenChat: false` to the listing's owner and, on a staff preview, to the staff member (`ListingDetailView`); each case first finds the card, so an empty render fails
   it.each([
     ['a guest', { isGuest: true, owner: { ...OWNER, id: '' } }],
-    ['the owner of the listing', { canSendInquiry: false }],
+    ['the owner of the listing', { canOpenChat: false }],
+    ['a staff preview', { canOpenChat: false, viewerId: LISTING_ID }],
     ['a deleted owner', { owner: { ...OWNER, deleted_at: '2026-01-01T00:00:00Z' } }],
     ['an unavailable owner', { owner: { ...OWNER, id: '' } }],
-  ])('[SEC-1236-ROW-DENY] %s gets no message row', (_who, props) => {
+  ])('[SEC-1256-CHAT-DENY] %s gets no Chat button', (_who, props) => {
     renderCard(props)
+    expect(card()).toBeInTheDocument()
     expect(screen.queryByTestId('open-chat')).toBeNull()
-    expect(screen.queryByRole('button', { name: l.send_email_message })).toBeNull()
-    expect(document.querySelector('.lucide-mail')).toBeNull()
+    expect(screen.queryByRole('button', { name: l.chat_button })).toBeNull()
   })
 
   it.each([
@@ -354,13 +334,13 @@ describe('ListingContact.chat', () => {
     ['rented', 'action_disabled_rented'],
     ['archived', 'action_disabled_archived'],
     ['expired', 'action_disabled_expired'],
-  ] as const)('[SEC-1236-ROW-DENY] a %s listing shows both controls disabled with the reason; no press calls openChat', (status, reason) => {
+  ] as const)('[SEC-1256-CHAT-ALLOW] a %s listing shows Chat disabled with the reason; a press calls nothing', (status, reason) => {
     renderCard({ listingStatus: status })
-    for (const button of [chatButton(), emailButton()]) {
-      expect(button).toBeDisabled()
-      expect(button).toHaveAttribute('title', l[reason])
-      fireEvent.click(button)
-    }
+    const button = chatButton()
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('title', l[reason])
+    expect(button).toHaveAttribute('data-block', 'true')
+    fireEvent.click(button)
     expect(chats.openChat).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).toBeNull()
   })

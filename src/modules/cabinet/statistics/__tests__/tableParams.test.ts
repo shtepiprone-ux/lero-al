@@ -9,7 +9,7 @@
  * (`created_desc`) fires instead.
  */
 import { describe, it, expect } from 'vitest'
-import { parseAgt10Table, serializeAgt10Table, resolveSortToken, sortTokenOf, DEFAULT_AGT10_SORT_TOKEN } from '../tableParams'
+import { parseAgt10Table, serializeAgt10Table, resolveSortToken, sortTokenOf, AGT10_SORT_TOKENS, DEFAULT_AGT10_SORT_TOKEN } from '../tableParams'
 
 describe('resolveSortToken — Object.hasOwn guard against inherited Object.prototype members', () => {
   it('"constructor" falls back to the default (created_at/desc), never an inherited function', () => {
@@ -23,6 +23,12 @@ describe('resolveSortToken — Object.hasOwn guard against inherited Object.prot
   it('"toString" and "hasOwnProperty" also fall back to the default', () => {
     expect(resolveSortToken('toString')).toEqual({ sort: 'created_at', direction: 'desc' })
     expect(resolveSortToken('hasOwnProperty')).toEqual({ sort: 'created_at', direction: 'desc' })
+  })
+
+  it('[AC5] the removed form-inquiries sorts are not offered, and an old address with one gets the default order', () => {
+    expect(Object.keys(AGT10_SORT_TOKENS).filter((token) => token.startsWith('inquiries'))).toEqual([])
+    for (const token of ['inquiries_desc', 'inquiries_asc']) expect(resolveSortToken(token), token).toEqual({ sort: 'created_at', direction: 'desc' })
+    expect(parseAgt10Table(new URLSearchParams('sort=inquiries_desc'))).toMatchObject({ sort: 'created_at', direction: 'desc' })
   })
 
   it('undefined falls back to the default', () => {

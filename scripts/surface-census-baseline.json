@@ -700,9 +700,6 @@
     "src/modules/listings/components/FeaturedListingsView.tsx :: src/components/shared/ViewAllLink.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
-    "src/modules/listings/components/ListingContact.tsx :: src/modules/listings/components/ListingInquiryDialog.tsx :: tier1-unenrolled-or-unstoried": {
-      "reasonCode": "tier1-unenrolled-or-unstoried"
-    },
     "src/modules/listings/components/ListingDetailView.tsx :: src/components/shared/MapWrapper.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },

@@ -13,12 +13,10 @@ import { toast } from '@/lib/toast'
 import { isListingClosed, isListingArchived } from '@/modules/listings/domain'
 import { SaveToCollectionButton } from '@/modules/listings/components/SaveToCollectionButton'
 import { ListingReportDialog } from '@/modules/listings/components/ListingReportDialog'
-import { ListingInquiryDialog } from '@/modules/listings/components/ListingInquiryDialog'
 import { openAuthSheet } from '@/lib/auth/authSheet'
 import { useAuth } from '@/modules/auth/context/AuthContext'
 import {
   MantineListingContactPattern,
-  ListingContactEmailTrigger,
   type MantineListingContactAgent,
   type MantineListingContactLabels,
   type MantineListingContactState,
@@ -59,15 +57,10 @@ interface ListingContactProps {
   listingId?: string
   /** True when the viewer is authenticated and is NOT the listing owner. */
   canReport?: boolean
-  /** Real listing ID — always available (unlike `listingId`, which is gated to authenticated viewers). Used for the inquiry dialog. */
-  inquiryListingId: string
-  /** Real listing ID for phone/WhatsApp contact actions. Always listing.id — never gated by preview or auth state. */
+  /** Real listing ID for the contact actions: Call, WhatsApp and Chat. Always listing.id — unlike `listingId`, never gated by preview or auth state. */
   contactListingId: string
-  /** False only when the viewer is signed in AND is the listing owner (self-inquiry guard). */
-  canSendInquiry?: boolean
-  /** Prefill values for signed-in viewers. */
-  inquirerName?: string
-  inquirerEmail?: string
+  /** False when the viewer is signed in AND is the listing owner, or looks at a staff preview: they get no Chat button. */
+  canOpenChat?: boolean
   /** The signed-in person, for their chat panel (Task 1236 R1-7); none for a guest. */
   viewerId?: string | null
 }
@@ -80,7 +73,7 @@ interface ListingContactProps {
  * (rendered directly by `ListingDetailView.tsx`, a Server Component — see `ListingShareButton.tsx`
  * for why share needed its own `'use client'` split, kickoff §3.1/§3.4).
  */
-export function ListingContact({ owner, isGuest = false, listingTitle, price, currency, priceOld, originalPrice, originalPriceLabel, listingStatus, listingId, canReport = false, inquiryListingId, contactListingId, canSendInquiry = true, inquirerName, inquirerEmail, viewerId }: ListingContactProps) {
+export function ListingContact({ owner, isGuest = false, listingTitle, price, currency, priceOld, originalPrice, originalPriceLabel, listingStatus, listingId, canReport = false, contactListingId, canOpenChat = true, viewerId }: ListingContactProps) {
   const t = useTranslations('listing')
   const locale = useLocale()
   // the chat the panel shows; a new object for each press, so a press shows this listing's chat again (R1-7)
@@ -100,7 +93,7 @@ export function ListingContact({ owner, isGuest = false, listingTitle, price, cu
   const ownerDeleted = !!(owner.deleted_at)
   // owner.id is empty string in the fallback object — means no owner data was returned from DB.
   // For guests this is due to RLS, not because the owner deleted their account. A guest is not served the contact card (Call, WhatsApp,
-  // Send message): only the sign-in call to action (owner decision D9, Task 923).
+  // Chat): only the sign-in call to action (owner decision D9, Task 923).
   const showGuestCTA = isGuest && !owner.id && !ownerDeleted
   // Authenticated viewer but owner row was genuinely null (e.g. orphaned listing).
   const ownerDataUnavailable = !isGuest && !owner.id && !ownerDeleted
@@ -112,14 +105,14 @@ export function ListingContact({ owner, isGuest = false, listingTitle, price, cu
   const listingExpired = listingStatus === 'expired'
   // R11 (owner instruction, 2026-09-06), extended by F2 (owner instruction, 2026-09-06): archived,
   // expired AND closed (sold/rented) listings all keep the card visible with Call/WhatsApp/
-  // Send-message disabled. F2 superseded the original kickoff's §3.5b split, under which
+  // Chat disabled. F2 superseded the original kickoff's §3.5b split, under which
   // sold/rented kept Call/WhatsApp active — the owner reported those buttons still active on a
   // sold listing and ruled the lockout must cover CLOSED too. Favorite (badges row) already
   // covered all four (`ListingDetailView.tsx`'s `favoriteDisabled`); share stays enabled in all
   // four (unaffected by this predicate — it isn't gated by it).
   const contactLifecycleDisabled = listingArchived || listingExpired || listingClosed
   // Single label source (F2 — merges the former `closedLabel`/`contactDisabledLabel` pair) for
-  // both the pattern's `closedListing` headline and the disabled Call/WhatsApp/Chat/e-mail title.
+  // both the pattern's `closedListing` headline and the disabled Call/WhatsApp/Chat title.
   const contactDisabledLabel = listingArchived
     ? t('action_disabled_archived')
     : listingExpired
@@ -128,10 +121,9 @@ export function ListingContact({ owner, isGuest = false, listingTitle, price, cu
         ? t(`action_disabled_${listingStatus}` as 'action_disabled_sold' | 'action_disabled_rented')
         : undefined
   const initials = owner.name?.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) ?? '?'
-  // Trigger hidden for owner-deleted, owner-profile-unavailable (genuinely orphaned listing,
-  // not the guest-RLS case), closed/archived/expired listings (all folded into
-  // `contactLifecycleDisabled` since F2), and self-inquiry.
-  const showInquiryTrigger = !ownerDeleted && !ownerDataUnavailable && !contactLifecycleDisabled && canSendInquiry
+  // Chat is offered to no one for a deleted owner or an unavailable owner profile (a genuinely orphaned listing, not the guest-RLS case), nor to the owner of the listing
+  // and a staff preview (`canOpenChat`). On a closed, archived or expired listing the button stands disabled with the reason instead (F2).
+  const mayOpenChat = !ownerDeleted && !ownerDataUnavailable && !contactLifecycleDisabled && canOpenChat
 
   /**
    * The human check, then the contact gateway (Task 923 R113 (d)): one fresh token per press, and the widget is reset after every answer because a Turnstile token is
@@ -191,14 +183,14 @@ export function ListingContact({ owner, isGuest = false, listingTitle, price, cu
     const pressed = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setContactLoading('chat')
     try {
-      const result = await openChat({ listingId: inquiryListingId })
+      const result = await openChat({ listingId: contactListingId })
       if (!('error' in result)) {
         // the panel gives the focus back to what had it when it opened: the pressed button, enabled and focused again before it
         flushSync(() => setContactLoading(null))
         if (document.activeElement === document.body) pressed?.focus()
         setChatRequest('chatId' in result ? { chatId: result.chatId } : {
           draft: {
-            listingId: inquiryListingId,
+            listingId: contactListingId,
             ...result.listing,
             partnerName: owner.name,
             partnerCompany: owner.company_name ?? null,
@@ -271,7 +263,7 @@ export function ListingContact({ owner, isGuest = false, listingTitle, price, cu
         ? 'guestCta'
         // F2 — sold/rented now render the pattern's `closedListing` headline (the reason,
         // e.g. "This listing has been sold") in addition to, not instead of, the disabled
-        // Call/WhatsApp/Chat/e-mail controls `contactDisabled` drives (composed, not swapped —
+        // Call/WhatsApp/Chat controls `contactDisabled` drives (composed, not swapped —
         // the pattern renders both for `normal` and `closedListing` states).
         : listingClosed
           ? 'closedListing'
@@ -306,18 +298,6 @@ export function ListingContact({ owner, isGuest = false, listingTitle, price, cu
     closedLabel: contactDisabledLabel ?? '',
   }
 
-  const inquiryNode = contactLifecycleDisabled ? (
-    <ListingContactEmailTrigger label={t('send_email_message')} disabled aria-disabled="true" title={contactDisabledLabel} />
-  ) : showInquiryTrigger ? (
-    <ListingInquiryDialog
-      listingId={inquiryListingId}
-      listingTitle={listingTitle}
-      defaultName={inquirerName}
-      defaultEmail={inquirerEmail}
-      trigger={<ListingContactEmailTrigger label={t('send_email_message')} data-track="contact_owner" />}
-    />
-  ) : undefined
-
   return (
     <>
       <MantineListingContactPattern
@@ -342,7 +322,7 @@ export function ListingContact({ owner, isGuest = false, listingTitle, price, cu
         humanCheck={<CaptchaWidget ref={humanCheckRef} appearance="interaction-only" action={CONTACT_ACTIONS.reveal} prefetch />}
         contactDisabled={contactLifecycleDisabled}
         contactDisabledLabel={contactDisabledLabel}
-        inquiryTrigger={inquiryNode}
+        showChat={contactLifecycleDisabled || mayOpenChat}
         saveTrigger={listingId ? <SaveToCollectionButton listingId={listingId} /> : undefined}
         reportTrigger={canReport && listingId ? <ListingReportDialog listingId={listingId} /> : undefined}
       />

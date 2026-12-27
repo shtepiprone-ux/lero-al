@@ -40,13 +40,13 @@ beforeEach(() => { charts.length = 0 })
 const trends = adminTrendsAllOk(30)
 const activity = activitySeriesCurrentAllOk(30)
 
-function renderView() {
+function renderView(series: typeof activity = activity) {
   render(
     <NextIntlClientProvider locale="en" messages={messages as never} timeZone="Europe/Tirane">
       <MantineProvider theme={theme} env="test">
         <AdminDashboardView
           data={adminDashboardAllOk('en')}
-          activity={activity}
+          activity={series}
           freshness={freshnessFresh()}
           trends={trends}
           cities={adminCitiesAllOk()}
@@ -67,6 +67,24 @@ function dailyAxes() {
     return cats.length >= 7 && cats.every((v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v)))
   })
 }
+
+describe('AdminDashboardView — two activity metrics (Task 1256)', () => {
+  it('[AC5] the platform activity chart and its totals have two series: recorded views and WhatsApp clicks', () => {
+    renderView()
+    const names = charts.map((c) => (c.series as { name?: string }[]).map((s) => s.name))
+    expect(names).toContainEqual(['Recorded views', 'WhatsApp clicks'])
+    expect(screen.getAllByText('Recorded views').length).toBeGreaterThanOrEqual(1)
+    expect(names.flat()).not.toContain('Form inquiries')
+    expect(document.body.innerHTML).not.toMatch(/form inquir/i)
+  })
+
+  it('[AC5] "no activity" needs views and WhatsApp clicks both zero', () => {
+    const zero = activity.ok ? activity.data.map((p) => ({ date: p.date, recordedViews: 0, whatsappClicks: 0 })) : []
+    expect(zero.length).toBeGreaterThan(0)
+    renderView({ ok: true, data: zero as never })
+    expect(screen.getByText(messages.admin.dashboard.activity_empty)).toBeInTheDocument()
+  })
+})
 
 describe('AdminDashboardView — time axes', () => {
   it('has the two 30-day charts (platform activity and new listings / new users)', () => {

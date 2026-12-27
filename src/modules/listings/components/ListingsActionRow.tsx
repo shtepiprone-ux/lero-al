@@ -13,7 +13,7 @@ export interface ListingsActionRowProps {
   onFiltersOpen: () => void
   activeFiltersCount: number
   /** Real `SaveSearchButton` (app) / demo trigger (story) — positioned node, hook-free split
-   *  (matches the `MantineListingContactPattern`/`favorite`/`inquiryTrigger` precedent). */
+   *  (matches the `MantineListingContactPattern`/`favorite`/`saveTrigger` precedent). */
   saveSearchSlot: ReactNode
 }
 

@@ -1,10 +1,10 @@
 // @vitest-environment node
 /**
- * Task 923 R110–R112 (R86): a listing owner's phone or WhatsApp number, and a message to the owner, reach a visitor only through the server, after a session that Supabase
- * Auth verified and after a human check that Cloudflare verified for THIS action and THIS site. The REAL `revealListingContact`, `submitListingInquiry`, `requireViewer`,
+ * Task 923 R110–R112 (R86): a listing owner's phone or WhatsApp number reaches a visitor only through the server, after a session that Supabase
+ * Auth verified and after a human check that Cloudflare verified for THIS action and THIS site. The REAL `revealListingContact`, `requireViewer`,
  * `contactHumanCheck`, `verifyTurnstile` and `trackListingContactEvent` run. The doubles are the I/O only: the session source (`getUser`), the database client (it records
- * which client is used, every read, every contact-function call and every write), Cloudflare's siteverify (`fetch`), the request headers, the e-mail provider and the
- * notification service. Each denial is proven by the returned answer AND by the absence of the contact function call, of every write, e-mail and notification.
+ * which client is used, every read, every contact-function call and every write), Cloudflare's siteverify (`fetch`), the request headers and the
+ * notification service. Each denial is proven by the returned answer AND by the absence of the contact function call, of every write and notification.
  * The real-Auth/database/Cloudflare controls are src/tests/integration/contactGateway.integration.test.ts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -31,12 +31,10 @@ const state = vi.hoisted(() => ({
   rpcResult: { data: null, error: null } as { data: unknown; error: { code?: string; message: string } | null },
   rpcThrows: false,
   events: [] as Row[],
-  inquiries: [] as Row[],
+  otherWrites: [] as Row[],
   // the reveal record (R125): the stored rows, the rows as the gateway sent them, every operation on it, and the fault to answer
   reveals: { rows: [] as Row[], inserts: [] as Row[], ops: [] as string[], fault: null as null | { on: 'rows' | 'count' | 'insert' | 'delete' | 'verified'; nth: number; as: 'error' | 'null' | 'throw' | 'missing' }, seen: { rows: 0, count: 0, delete: 0 }, verified: false },
   requestHeaders: { 'x-forwarded-for': '203.0.113.9, 10.0.0.1' } as Record<string, string>,
-  userLookups: [] as string[],
-  emails: [] as Row[],
   notifications: [] as Row[],
   fetches: [] as Array<{ url: string; body: URLSearchParams }>,
   siteverify: (() => ({})) as () => unknown,
@@ -132,7 +130,6 @@ vi.mock('@/lib/supabase/admin', () => ({
       if (state.rpcThrows) throw new Error('database down')
       return state.rpcResult
     },
-    auth: { admin: { getUserById: async (id: string) => { state.userLookups.push(id); return { data: { user: { email: `${id}@example.com` } }, error: null } } } },
     from: (table: string) => {
       if (table === 'listing_contact_reveals') return revealQuery()
       state.reads.push(table)
@@ -141,7 +138,7 @@ vi.mock('@/lib/supabase/admin', () => ({
       let columns = ''
       for (const m of ['eq', 'is', 'in', 'gte', 'limit']) chain[m] = (column: string, value: unknown) => { filters[column] = value; return chain }
       chain.select = (selected?: string) => { columns = selected ?? ''; return chain }
-      chain.insert = async (row: Row) => { (table === 'listing_contact_events' ? state.events : state.inquiries).push(row); return { error: null } }
+      chain.insert = async (row: Row) => { (table === 'listing_contact_events' ? state.events : state.otherWrites).push(row); return { error: null } }
       chain.maybeSingle = async () => {
         // the viewer's verified flag (R126 (c)): its own read, answered with that column only
         if (table === 'users' && columns === 'is_verified') return verifiedRead()
@@ -149,28 +146,25 @@ vi.mock('@/lib/supabase/admin', () => ({
         if (table === 'listings') return { data: { id: LISTING, user_id: OWNER, title: 'A flat in Tirana', status: 'active', slug: 'a-flat' }, error: null }
         throw new Error(`unexpected maybeSingle on ${table}`)
       }
-      chain.then = (resolve: (value: unknown) => unknown) => resolve(table === 'listing_inquiries' ? { count: 0, data: null, error: null } : { data: [], error: null })
+      chain.then = (resolve: (value: unknown) => unknown) => resolve({ data: [], error: null })
       return chain
     },
   }),
 }))
 vi.mock('next/headers', () => ({ headers: async () => new Headers(state.requestHeaders) }))
-vi.mock('@/modules/notifications/lib/emails/listingInquiry', () => ({ sendListingInquiryNotification: async (mail: Row) => { state.emails.push(mail); return { ok: true } } }))
 vi.mock('@/modules/notifications/lib/createNotification', () => ({ createNotification: async (note: Row) => { state.notifications.push(note) } }))
 
 import { revealListingContact } from '../contactGateway'
-import { submitListingInquiry } from '../submitListingInquiry'
 
 const ACTIVE = { status: 'active', suspended_until: null, deleted_at: null, role: 'user' }
 const input = (over: Record<string, unknown> = {}) => ({ listingId: LISTING, channel: 'call' as 'call' | 'whatsapp', captchaToken: 'tok-valid', locale: 'sq', ...over })
-const inquiry = (over: Record<string, unknown> = {}) => ({ listingId: LISTING, name: 'Ana Hoxha', email: 'ana@example.com', message: 'Hello, is the flat still available for a viewing?', captchaToken: 'tok-valid', ...over })
 /** Cloudflare's answer for a human who solved the widget of `action` on this site */
 const verified = (action: string, over: Record<string, unknown> = {}) => ({ success: true, action, hostname: SITE_HOST, ...over })
 const signedIn = (id = VIEWER, profile: Row = ACTIVE) => { state.session = { id }; state.profiles[id] = { ...profile } }
 /** what only a verified, permitted reveal may ever cause */
-const effects = () => ({ rpc: state.rpc, events: state.events, inquiries: state.inquiries, emails: state.emails, notifications: state.notifications, revealOps: state.reveals.ops })
+const effects = () => ({ rpc: state.rpc, events: state.events, otherWrites: state.otherWrites, notifications: state.notifications, revealOps: state.reveals.ops })
 /** `revealOps` is every read or write of a reveal row or of the verified flag: a refusal before the number lookup causes none */
-const noEffects = { rpc: [], events: [], inquiries: [], emails: [], notifications: [], revealOps: [] }
+const noEffects = { rpc: [], events: [], otherWrites: [], notifications: [], revealOps: [] }
 const ENV = { ...process.env }
 
 beforeEach(() => {
@@ -178,7 +172,7 @@ beforeEach(() => {
   state.profiles = { [OWNER]: { ...ACTIVE } }; state.profileError = false
   state.reads = []; state.sessionClientCalls = 0
   state.rpc = []; state.rpcResult = { data: [{ phone: PHONE, whatsapp: WHATSAPP }], error: null }; state.rpcThrows = false
-  state.events = []; state.inquiries = []; state.userLookups = []; state.emails = []; state.notifications = []
+  state.events = []; state.otherWrites = []; state.notifications = []
   state.reveals = { rows: [], inserts: [], ops: [], fault: null, seen: { rows: 0, count: 0, delete: 0 }, verified: false }
   state.requestHeaders = { 'x-forwarded-for': '203.0.113.9, 10.0.0.1' }
   state.fetches = []; state.siteverify = () => verified('contact_reveal')
@@ -194,7 +188,7 @@ beforeEach(() => {
 afterEach(() => { process.env = { ...ENV }; vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks() })
 
 describe('contactGateway', () => {
-  it('[SEC-X-SRV-CONTACT-BOT-DENY] no contact without a verified human check', async () => {
+  it('[SEC-X-SRV-CONTACT-BOT-DENY] [SEC-1256-REVEAL-DENY] no contact without a verified human check for the reveal action', async () => {
     signedIn()
     const refused: Array<[string, Row, () => unknown]> = [
       ['no token', { captchaToken: undefined }, () => verified('contact_reveal')],
@@ -202,7 +196,7 @@ describe('contactGateway', () => {
       ['a token longer than Cloudflare issues', { captchaToken: 'x'.repeat(2049) }, () => verified('contact_reveal')],
       ['a token Cloudflare refuses', {}, () => ({ success: false, 'error-codes': ['invalid-input-response'] })],
       ['a replayed token', {}, () => ({ success: false, 'error-codes': ['timeout-or-duplicate'] })],
-      ['a token solved for the message path', {}, () => verified('contact_inquiry')],
+      ['a token solved for another action', {}, () => verified('another_action')],
       ['a token solved for another site', {}, () => verified('contact_reveal', { hostname: 'elsewhere.example' })],
       ['a token with no action', {}, () => verified('contact_reveal', { action: undefined })],
     ]
@@ -225,7 +219,7 @@ describe('contactGateway', () => {
     expect(state.sessionClientCalls, 'the session client was never used').toBe(0)
   })
 
-  it('[SEC-X-SRV-CONTACT-BOT-ALLOW] a verified reveal returns the number once', async () => {
+  it('[SEC-X-SRV-CONTACT-BOT-ALLOW] [SEC-1256-REVEAL-ALLOW] a verified reveal returns the number once', async () => {
     signedIn()
     state.siteverify = () => verified('contact_reveal')
 
@@ -288,31 +282,7 @@ describe('contactGateway', () => {
     expect(state.events).toEqual([])
   })
 
-  it('[SEC-X-SRV-INQUIRY-BOT-DENY] no inquiry without a verified human check', async () => {
-    signedIn()
-    const refused: Array<[string, Row, () => unknown]> = [
-      ['no token', { captchaToken: undefined }, () => verified('contact_inquiry')],
-      ['a token Cloudflare refuses', {}, () => ({ success: false, 'error-codes': ['invalid-input-response'] })],
-      ['a token solved for the reveal path', {}, () => verified('contact_reveal')],
-    ]
-    for (const [label, patch, answer] of refused) {
-      state.reads = []; state.userLookups = []
-      state.siteverify = answer
-      expect(await submitListingInquiry(inquiry(patch) as never), label).toEqual({ error: 'bot_check_failed' })
-      expect(effects(), `${label}: no inquiry row, no e-mail, no notification`).toEqual(noEffects)
-      // refused right after the session check: neither the sender, the listing nor the owner was read
-      expect(state.reads, label).toEqual(['users'])
-      expect(state.userLookups, label).toEqual([])
-    }
-    // the positive control: a token solved for the message path sends exactly one inquiry
-    state.siteverify = () => verified('contact_inquiry')
-    expect(await submitListingInquiry(inquiry() as never)).toEqual({})
-    expect(state.inquiries).toHaveLength(1)
-    expect(state.emails).toHaveLength(1)
-    expect(state.notifications).toHaveLength(1)
-  })
-
-  it('[SEC-X-SRV-CONTACT-SESSION-DENY] only a verified caller, by its own id', async () => {
+  it('[SEC-X-SRV-CONTACT-SESSION-DENY] [SEC-1256-REVEAL-DENY] only a verified caller, by its own id', async () => {
     state.siteverify = () => verified('contact_reveal')
     const callers: Array<[string, () => void]> = [
       ['a guest', () => { state.session = null }],

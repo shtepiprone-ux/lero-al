@@ -1,10 +1,9 @@
 'use client'
 
-import type { ComponentPropsWithRef, MouseEvent, ReactNode } from 'react'
-import { Avatar, Text, Group, Stack, Paper, Divider, Button, SimpleGrid, ThemeIcon, Loader, ActionIcon, useMantineTheme } from '@mantine/core'
-import { Phone, MessageCircle, Mail, CheckCircle, UserX, LogIn } from 'lucide-react'
+import type { MouseEvent, ReactNode } from 'react'
+import { Avatar, Text, Group, Stack, Paper, Divider, Button, SimpleGrid, ThemeIcon, Loader, useMantineTheme } from '@mantine/core'
+import { Phone, MessageCircle, CheckCircle, UserX, LogIn } from 'lucide-react'
 import { MantineListingPrice } from './MantineListingPrice'
-import { MantineTooltip } from './MantineTooltip'
 
 export interface MantineListingContactAgent {
   name: string
@@ -81,11 +80,11 @@ export interface MantineListingContactPatternProps {
   contactDisabled?: boolean
   /** Shown as each disabled Call/WhatsApp/Chat button's `title` when `contactDisabled` is true. */
   contactDisabledLabel?: string
-  /** The e-mail control: `ListingContactEmailTrigger`, inside the inquiry dialog (app) or alone (story) — positioned node. It stands at the right of the Chat
-   * button, and the row (both controls) is rendered only when it is given, in the `normal` and `closedListing` states. */
-  inquiryTrigger?: ReactNode
-  /** Task 793 E-A — `SaveToCollectionButton` (app) / demo trigger (story), same positioned-node
-   * idiom as `inquiryTrigger`. Rendered whenever supplied, independent of `state` — pre-migration
+  /** Task 1256 — the Chat button, full width, is rendered when true, in the `normal` and `closedListing` states. The caller decides who may see it: it grants
+   * nothing, `openChat` checks the session and the listing on the server. */
+  showChat?: boolean
+  /** Task 793 E-A — `SaveToCollectionButton` (app) / demo trigger (story), a positioned node like
+   * `reportTrigger`. Rendered whenever supplied, independent of `state` — pre-migration
    * `ListingContact.tsx` showed this control regardless of the card's owner-account state, gated
    * only on the listing having an id. */
   saveTrigger?: ReactNode
@@ -97,7 +96,7 @@ export interface MantineListingContactPatternProps {
 
 /**
  * Canonical listing-detail contact-card pattern (Task 616 D2) — ALL Mantine, its own story.
- * Content mirrors `ListingContact.tsx`'s desktop sticky sidebar; `inquiryTrigger`/`reportTrigger`
+ * Content mirrors `ListingContact.tsx`'s desktop sticky sidebar; `saveTrigger`/`reportTrigger`
  * are passed as positioned nodes (Task 605 hook-free split) so this pattern never imports the
  * real stateful dialogs/actions. Task 886 R19: the Call/WhatsApp row is a container-keyed `SimpleGrid` (two-up only when the card
  * itself is wide enough), so long uk/it labels never wrap inside a narrow card. Sticky positioning preserved.
@@ -127,7 +126,7 @@ export function MantineListingContactPattern({
   contactDisabled = false,
   contactDisabledLabel,
   humanCheck,
-  inquiryTrigger,
+  showChat = false,
   saveTrigger,
   reportTrigger,
 }: MantineListingContactPatternProps) {
@@ -277,26 +276,22 @@ export function MantineListingContactPattern({
         {/* Task 923 R113 — the human check, right after the grid it belongs to: the card's `md` rhythm is the gap around it. */}
         {state === 'normal' && (hasPhone || hasWhatsapp) && humanCheck}
 
-        {/* Task 1236 (owner decisions O1234-7 to O1234-9) — the message row: Chat fills it, the e-mail control (`inquiryTrigger`, an opaque consumer-supplied
-            node, hook-free split, Task 605) stands at its right. F2 — also renders for `closedListing`, same composition rule as the row above. */}
-        {(state === 'normal' || state === 'closedListing') && inquiryTrigger && (
-          <Group gap="xs" wrap="nowrap">
-            <Button
-              data-testid="open-chat"
-              color={contactDisabled ? 'gray' : 'chat'}
-              variant={contactDisabled ? 'light' : 'filled'}
-              flex={1}
-              miw={0}
-              onClick={onChat}
-              disabled={loading === 'chat' || contactDisabled}
-              title={contactDisabled ? contactDisabledLabel : undefined}
-              aria-disabled={contactDisabled || undefined}
-              leftSection={loading === 'chat' ? <Loader size={theme.other.iconSize.standard} color="currentColor" /> : <MessageCircle size={theme.other.iconSize.standard} />}
-            >
-              {labels.chat}
-            </Button>
-            {inquiryTrigger}
-          </Group>
+        {/* Task 1236, Task 1256 — the Chat button, full width like the buttons above it. F2 — also renders for `closedListing`, same composition rule as
+            the row above. */}
+        {(state === 'normal' || state === 'closedListing') && showChat && (
+          <Button
+            data-testid="open-chat"
+            color={contactDisabled ? 'gray' : 'chat'}
+            variant={contactDisabled ? 'light' : 'filled'}
+            fullWidth
+            onClick={onChat}
+            disabled={loading === 'chat' || contactDisabled}
+            title={contactDisabled ? contactDisabledLabel : undefined}
+            aria-disabled={contactDisabled || undefined}
+            leftSection={loading === 'chat' ? <Loader size={theme.other.iconSize.standard} color="currentColor" /> : <MessageCircle size={theme.other.iconSize.standard} />}
+          >
+            {labels.chat}
+          </Button>
         )}
 
         {/* Task 793 E-A — SaveToCollection, rendered whenever supplied, independent of `state`
@@ -314,43 +309,6 @@ export function MantineListingContactPattern({
         )}
       </Stack>
     </Paper>
-  )
-}
-
-export type ListingContactEmailTriggerProps = Omit<ComponentPropsWithRef<'button'>, 'color' | 'children' | 'aria-label'> & {
-  /** The accessible name and the tooltip text, already translated. */
-  label: string
-}
-
-/**
- * Task 1236 — the e-mail control of the contact card's message row: a square envelope button of the touch-target size with its name in a tooltip on hover and keyboard
- * focus, never on touch, so one tap opens one dialog. `onClick`, `data-*` and `ref` go to the button, because the inquiry dialog clones this element with its own
- * click handler. When `disabled` it has no tooltip and carries the reason as `title`.
- */
-export function ListingContactEmailTrigger({ label, disabled, title, ...others }: ListingContactEmailTriggerProps) {
-  const theme = useMantineTheme()
-  const button = (
-    <ActionIcon
-      type="button"
-      {...others}
-      size={theme.other.touchTarget}
-      variant={disabled ? 'light' : 'default'}
-      color={disabled ? 'gray' : undefined}
-      // U4 — the theme's neutral `default` look (gray-2 border, gray-7 content) is set for `Button` only; inside `Paper` a stock `ActionIcon` border is gray-1.
-      bd={disabled ? undefined : `${theme.other.borderWidth.hairline} solid gray.2`}
-      c={disabled ? undefined : 'gray.7'}
-      disabled={disabled}
-      title={disabled ? title : undefined}
-      aria-label={label}
-    >
-      <Mail size={theme.other.iconSize.standard} />
-    </ActionIcon>
-  )
-  if (disabled) return button
-  return (
-    <MantineTooltip label={label} control>
-      {button}
-    </MantineTooltip>
   )
 }
 

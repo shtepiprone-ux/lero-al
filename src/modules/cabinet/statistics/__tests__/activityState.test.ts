@@ -8,7 +8,7 @@ const OK_STALE: BlockResult<ActivityFreshness> = { ok: true, data: { lastSuccess
 const FAILED_FRESH: BlockResult<ActivityFreshness> = { ok: false, error: 'query_failed' }
 
 function point(over: Partial<ActivityPoint> = {}): ActivityPoint {
-  return { date: '2026-09-17', recordedViews: 0, whatsappClicks: 0, listingInquirySubmissions: 0, ...over }
+  return { date: '2026-09-17', recordedViews: 0, whatsappClicks: 0, ...over }
 }
 
 const ALL_ZERO: BlockResult<ActivityPoint[]> = { ok: true, data: [point(), point(), point()] }
@@ -54,6 +54,14 @@ describe('activityStates', () => {
       cardState: 'ready',
       chartState: 'empty',
     })
+  })
+
+  it('[AC5] "no activity" needs views and WhatsApp clicks both zero: either one alone is activity', () => {
+    for (const over of [{ recordedViews: 1 }, { whatsappClicks: 1 }]) {
+      const series: BlockResult<ActivityPoint[]> = { ok: true, data: [point(), point(over)] }
+      expect(activityStates(OK_FRESH, series, series).chartState, JSON.stringify(over)).toBe('ready')
+    }
+    expect(activityStates(OK_FRESH, ALL_ZERO, ALL_ZERO).chartState).toBe('empty')
   })
 
   it('everything ready and non-zero is ready/ready/ready', () => {

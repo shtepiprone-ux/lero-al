@@ -1,7 +1,7 @@
 /**
  * Task 923 R113 (d), R86: the contact card reveals a number only through the server gateway after a human check. The real `ListingContact` and the real
- * `MantineListingContactPattern` render; the human check (`CaptchaWidget`: `getToken`, `reset`), the gateway (`revealListingContact`), the toast sink and the
- * message dialog (not under test) are doubles. The invariant: no number, no `tel:` link, no WhatsApp window and no browser call to the contact-event writer unless the
+ * `MantineListingContactPattern` render; the human check (`CaptchaWidget`: `getToken`, `reset`), the gateway (`revealListingContact`) and the toast sink
+ * are doubles. The invariant: no number, no `tel:` link, no WhatsApp window and no browser call to the contact-event writer unless the
  * gateway answered a number for a token the widget gave, and the widget is reset after every answer (a Turnstile token is single-use).
  * Task 923 R119 (owner D75, D78): the answer of Show number is a `tel:` link on the card's first button (the container clicks no anchor), and an answer of WhatsApp
  * opens a window only while the click's activation lasts, otherwise the card shows the WhatsApp link and its note; `navigator.userActivation` is set per case.
@@ -29,8 +29,6 @@ vi.mock('@/components/auth/CaptchaWidget', async () => {
   Double.displayName = 'CaptchaWidget'
   return { CaptchaWidget: Double }
 })
-// the message dialog is not under test here: its trigger is all the card needs
-vi.mock('@/modules/listings/components/ListingInquiryDialog', () => ({ ListingInquiryDialog: ({ trigger }: { trigger: React.ReactNode }) => <>{trigger}</> }))
 
 import { ListingContact } from '../ListingContact'
 
@@ -48,7 +46,6 @@ function renderCard() {
       price={125000}
       currency="EUR"
       listingStatus="active"
-      inquiryListingId={LISTING_ID}
       contactListingId={LISTING_ID}
     />,
   )

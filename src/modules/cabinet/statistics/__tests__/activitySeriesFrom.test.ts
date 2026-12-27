@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest'
 import { activitySeriesFrom, CANONICAL_BY_LISTING, SORTED_BY_LISTING } from '@/stories/fixtures/agentStatistics.fixtures'
 import type { ActivityByListingRow } from '@/modules/analytics/activity/types'
 
-function totalOf(byListing: ActivityByListingRow[], key: keyof Pick<ActivityByListingRow, 'recordedViews' | 'whatsappClicks' | 'listingInquirySubmissions'>): number {
+function totalOf(byListing: ActivityByListingRow[], key: keyof Pick<ActivityByListingRow, 'recordedViews' | 'whatsappClicks'>): number {
   return byListing.reduce((sum, row) => sum + row[key], 0)
 }
 
@@ -22,7 +22,6 @@ describe('activitySeriesFrom', () => {
     expect(result.data).toHaveLength(30)
     expect(result.data.reduce((sum, p) => sum + p.recordedViews, 0)).toBe(totalOf(byListing, 'recordedViews'))
     expect(result.data.reduce((sum, p) => sum + p.whatsappClicks, 0)).toBe(totalOf(byListing, 'whatsappClicks'))
-    expect(result.data.reduce((sum, p) => sum + p.listingInquirySubmissions, 0)).toBe(totalOf(byListing, 'listingInquirySubmissions'))
   })
 
   // Review 3, R22 — the owner's "reads as broken" complaint: the old even/floor spread produced

@@ -35,8 +35,8 @@ it('[SEC-S01-INT-DENY] createNotification is not reachable as a public Server Ac
 it('[SEC-S01-INT-ALLOW] createNotification is not reachable as a public Server Action', () => {
   const actions = publicActions()
   expect(actions.length, 'the manifest is not empty').toBeGreaterThan(0)
-  const inquiry = actions.filter((action) => action.exportedName === 'submitListingInquiry' && action.file.endsWith('/listings/actions/submitListingInquiry.ts'))
-  expect(inquiry.length, 'the public submitListingInquiry action is in the manifest, so the check reads a real manifest').toBeGreaterThanOrEqual(1)
+  const chat = actions.filter((action) => action.exportedName === 'openChat' && action.file.endsWith('/chats/actions/openChat.ts'))
+  expect(chat.length, 'the public openChat action is in the manifest, so the check reads a real manifest').toBeGreaterThanOrEqual(1)
 })
 
 it('[SEC-S28-INT-DENY] applyListingTransitionByStatus is not reachable as a public Server Action and no public action accepts an actor', () => {

@@ -53,8 +53,6 @@ function resolveTitleParams(templateId: string, params: Record<string, unknown>)
     case 'company_added_pending':
       return { companyName: typeof params.companyName === 'string' ? params.companyName : '' }
     case 'price_change':
-    case 'listing_inquiry':
-    case 'listing_inquiry_email_failed':
     case 'listing_report_filed':
     case 'listing_report_resolved_owner':
     case 'listing_report_dismissed_owner':
@@ -95,22 +93,6 @@ function resolvePriceChangeBody(
     oldPrice: `${formatCount(oldPrice, locale)} ${currency}`,
     newPrice: `${formatCount(newPrice, locale)} ${currency}`,
   })
-}
-
-/**
- * Resolve the `listing_inquiry_email_failed` body: interpolates the sender's name/email so
- * the owner can reply directly (D82-5). Returns `null` (→ sq-fallback body) when either
- * sender param is not a non-empty string — the same guard shape as `resolvePriceChangeBody`.
- */
-function resolveInquiryEmailFailedBody(
-  t: NotificationsT,
-  params: Record<string, unknown>,
-): string | null {
-  const { senderName, senderEmail } = params
-  if (typeof senderName !== 'string' || !senderName || typeof senderEmail !== 'string' || !senderEmail) {
-    return null
-  }
-  return safeT(t, 'listing_inquiry_email_failed_body', { senderName, senderEmail })
 }
 
 /**
@@ -170,8 +152,6 @@ export function resolveNotificationText(
       displayBody = t('saved_search_match_body', { count })
     } else if (templateId === 'price_change') {
       displayBody = resolvePriceChangeBody(t, templateParams, locale) ?? notification.body
-    } else if (templateId === 'listing_inquiry_email_failed') {
-      displayBody = resolveInquiryEmailFailedBody(t, templateParams) ?? notification.body
     } else {
       displayBody = safeT(t, `${templateId}_body`) ?? notification.body
     }

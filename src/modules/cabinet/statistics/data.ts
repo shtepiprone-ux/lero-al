@@ -147,8 +147,7 @@ function coverUrlOf(images: RawCoverRow['images']): string | null {
 /** The activity metric a non-date sort reads, `0` when the listing has no activity row. */
 function activityMetricOf(sort: Agt10Table['sort'], activity: ActivityByListingRow | undefined): number {
   if (sort === 'recorded_views') return activity?.recordedViews ?? 0
-  if (sort === 'whatsapp_clicks') return activity?.whatsappClicks ?? 0
-  return activity?.listingInquirySubmissions ?? 0 // 'form_inquiries'
+  return activity?.whatsappClicks ?? 0 // 'whatsapp_clicks'
 }
 
 function compareRows(table: Agt10Table, activityById: Map<string, ActivityByListingRow>) {
@@ -240,7 +239,6 @@ async function readAgt10(db: Db, input: AgentStatisticsInput): Promise<BlockResu
         listingType: r.listing_type,
         createdAt: r.created_at,
         coverUrl: coverById.get(r.id) ?? null,
-        formInquiries: rowActivity?.listingInquirySubmissions ?? 0,
         recordedViews: rowActivity?.recordedViews ?? 0,
         whatsappClicks: rowActivity?.whatsappClicks ?? 0,
         lastActivityDate: rowActivity?.lastActivityDate ?? null,

@@ -3,7 +3,7 @@
  *
  * The real `ListingDetailViewBody` renders the real `ListingContact` (through the same stand-in of `next/dynamic` as `ListingDetailView.favorite.test.tsx`) and is re-rendered IN PLACE, as a
  * `router.refresh()` after a sign-out or a sign-in re-renders the page. The doubles are the I/O and the heavy children only: the contact gateway (`revealListingContact`), the human check
- * (`CaptchaWidget`), the toast sink and the message dialog. The invariant: a number revealed by one session is never shown to the next session without a gateway call, and no digit of it is in the
+ * (`CaptchaWidget`) and the toast sink. The invariant: a number revealed by one session is never shown to the next session without a gateway call, and no digit of it is in the
  * DOM of a guest. The control: a re-render for the SAME viewer with only another prop changed keeps the card as it was.
  */
 
@@ -43,8 +43,6 @@ vi.mock('@/components/auth/CaptchaWidget', async () => {
   Double.displayName = 'CaptchaWidget'
   return { CaptchaWidget: Double }
 })
-// the message dialog is not under test here: its trigger is all the card needs
-vi.mock('@/modules/listings/components/ListingInquiryDialog', () => ({ ListingInquiryDialog: ({ trigger }: { trigger: React.ReactNode }) => <>{trigger}</> }))
 
 // `next/dynamic` -> a lazy, Suspense-wrapped component so the REAL `ListingContact` renders.
 vi.mock('next/dynamic', () => ({

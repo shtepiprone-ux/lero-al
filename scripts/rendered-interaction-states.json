@@ -7484,39 +7484,6 @@
       ]
     },
     {
-      "id": "patterns-mantine-listinginquirydialogview--empty",
-      "story": "patterns-mantine-listinginquirydialogview--empty",
-      "open": {
-        "kind": "mount"
-      },
-      "portals": 1,
-      "focus": "trap",
-      "dismiss": [],
-      "reason": "the Story harness leaves onClose a no-op: Escape closes nothing in the built Storybook, so no dismissal gesture can be exercised"
-    },
-    {
-      "id": "patterns-mantine-listinginquirydialogview--filled",
-      "story": "patterns-mantine-listinginquirydialogview--filled",
-      "open": {
-        "kind": "mount"
-      },
-      "portals": 1,
-      "focus": "trap",
-      "dismiss": [],
-      "reason": "the Story harness leaves onClose a no-op: Escape closes nothing in the built Storybook, so no dismissal gesture can be exercised"
-    },
-    {
-      "id": "patterns-mantine-listinginquirydialogview--pending",
-      "story": "patterns-mantine-listinginquirydialogview--pending",
-      "open": {
-        "kind": "mount"
-      },
-      "portals": 1,
-      "focus": "trap",
-      "dismiss": [],
-      "reason": "the Story harness leaves onClose a no-op: Escape closes nothing in the built Storybook, so no dismissal gesture can be exercised"
-    },
-    {
       "id": "patterns-mantine-listingpreviewdialogview--active",
       "story": "patterns-mantine-listingpreviewdialogview--active",
       "open": {

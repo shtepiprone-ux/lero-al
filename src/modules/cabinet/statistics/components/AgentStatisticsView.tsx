@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { ActionIcon, Box, Button, Center, Flex, Group, Stack, Text, useMantineTheme } from '@mantine/core'
-import { Activity, CalendarClock, Check, Eye, Info, Mail, MessageCircle, MessageSquare } from 'lucide-react'
+import { Activity, CalendarClock, Check, Eye, Info, MessageCircle } from 'lucide-react'
 import { MantineDashboardHeader } from '@/design-system/mantine/patterns/MantineDashboardHeader'
 import { MantineDashboardPeriodControl, type DashboardPeriodControlLabels } from '@/design-system/mantine/patterns/MantineDashboardPeriodControl'
 import {
@@ -69,7 +69,7 @@ export interface AgentStatisticsViewProps {
   table: Agt10Table
 }
 
-type ActivityMetric = keyof Pick<ActivityByListingRow, 'recordedViews' | 'whatsappClicks' | 'listingInquirySubmissions'>
+type ActivityMetric = keyof Pick<ActivityByListingRow, 'recordedViews' | 'whatsappClicks'>
 
 function sumMetric(points: ActivityPoint[], metric: ActivityMetric): number {
   return points.reduce((sum, p) => sum + p[metric], 0)
@@ -148,7 +148,7 @@ export function AgentStatisticsView({
   const headerStale = isStale ? { label: t('freshness_stale_badge', { time: staleTimeLabel }) } : undefined
 
   // `activityStates` (review 1, F3): a failed freshness, current- OR previous-period read all put
-  // the three KPI cards into `error` (R2 — every series R1 fetches, never a false "no base"); the
+  // the KPI cards into `error` (R2 — every series R1 fetches, never a false "no base"); the
   // chart depends on freshness/current only and additionally distinguishes a genuine all-zero
   // period (F2) from a stale one.
   const { kpiState, cardState, chartState } = activityStates(freshness, activitySeriesCurrent, activitySeriesPrevious)
@@ -172,18 +172,6 @@ export function AgentStatisticsView({
     )
   }
 
-  // Review 5 (F11): the info icon moves out of `secondaryLine` — that slot renders inside the
-  // value/label text stack, so its extra line lifted this card's value/sparkline above the other
-  // two (`rev3/measure.out.json` → `ac23`: `valueBottom` 288/288/259). `comparison` renders in the
-  // card's own top-right `Group`, alongside the icon+label row, so it never touches value height.
-  const agt05InfoIcon = (
-    <MantineTooltip label={t('agt05_tooltip')}>
-      <ActionIcon variant="subtle" size="sm" aria-label={t('agt05_tooltip_aria')}>
-        <Info size={theme.other.iconSize.compact} aria-hidden="true" />
-      </ActionIcon>
-    </MantineTooltip>
-  )
-
   const periodLabel =
     period.kind === 'custom'
       ? t('agt05_period_range', { from: formatDateOnly(period.from, locale), to: formatDateOnly(period.to, locale) })
@@ -191,10 +179,8 @@ export function AgentStatisticsView({
 
   const viewsSum = sumMetric(seriesCurrent, 'recordedViews')
   const whatsappSum = sumMetric(seriesCurrent, 'whatsappClicks')
-  const formsSum = sumMetric(seriesCurrent, 'listingInquirySubmissions')
   const viewsPrevSum = sumMetric(seriesPrevious, 'recordedViews')
   const whatsappPrevSum = sumMetric(seriesPrevious, 'whatsappClicks')
-  const formsPrevSum = sumMetric(seriesPrevious, 'listingInquirySubmissions')
 
   // ── AGT-01 (needs my action) ─────────────────────────────────────────────────────────────────
   const agt01Rows: DashboardStatRow[] = data.agt01.ok
@@ -239,7 +225,6 @@ export function AgentStatisticsView({
     date: p.date,
     recordedViews: p.recordedViews,
     whatsappClicks: p.whatsappClicks,
-    formInquiries: p.listingInquirySubmissions,
   }))
 
   // ── AGT-10 filters/sort data ─────────────────────────────────────────────────────────────────
@@ -315,10 +300,6 @@ export function AgentStatisticsView({
     return <Text size="sm" c="gray.7">{fc(row.whatsappClicks)}</Text>
   }
 
-  function formInquiriesCell(row: Agt10Row): ReactNode {
-    return <Text size="sm" c="gray.7">{fc(row.formInquiries)}</Text>
-  }
-
   function lastActivityCell(row: Agt10Row): ReactNode {
     if (!row.lastActivityDate) return <Text size="sm" c="gray.7">—</Text>
     const label = formatDateOnly(row.lastActivityDate, locale)
@@ -341,7 +322,7 @@ export function AgentStatisticsView({
   }
 
   // §7.3 (a)/(b), Task 857 R31/R33 + the §19.1 owner decision (cards below 1024): the title wraps at the table-title
-  // token width (thumbnail + two-line link); status + visibility, expiry + last activity, and the three counts each
+  // token width (thumbnail + two-line link); status + visibility, expiry + last activity, and the two counts each
   // stack in one cell; every other column stays `nowrap`. The card keeps every value separately labelled.
   const columns: TableColumn<Agt10Row>[] = [
     { key: 'title', label: t('agt10_col_title'), width: theme.other.layout.tableTitleColumnWidth, wrap: true, render: (row) => <Group gap="sm" wrap="nowrap">{thumbnail(row)}{titleLink(row)}</Group> },
@@ -385,10 +366,6 @@ export function AgentStatisticsView({
             <MessageCircle size={theme.other.iconSize.badge} aria-hidden="true" />
             {whatsappCell(row)}
           </Group>
-          <Group gap="tight" wrap="nowrap" role="group" aria-label={t('agt10_col_inquiries')}>
-            <Mail size={theme.other.iconSize.badge} aria-hidden="true" />
-            {formInquiriesCell(row)}
-          </Group>
         </Stack>
       ),
     },
@@ -405,7 +382,6 @@ export function AgentStatisticsView({
       { label: t('agt10_col_expires'), value: expiresCell },
       { label: t('agt10_col_views'), value: viewsCell },
       { label: t('agt10_col_whatsapp'), value: whatsappCell },
-      { label: t('agt10_col_inquiries'), value: formInquiriesCell },
       { label: t('agt10_col_activity'), value: lastActivityCell },
     ],
   }
@@ -428,9 +404,9 @@ export function AgentStatisticsView({
         periodControl={<MantineDashboardPeriodControl value={period} onChange={onPeriodChange} now={now} labels={periodLabels} />}
       />
 
-      {/* Row 1 — three activity-aggregate KPI mini-charts (Lahomes KPI row / Task 889). The AGT-02
+      {/* Row 1 — two activity-aggregate KPI mini-charts (Lahomes KPI row / Task 889). The AGT-02
           hero moves to row 2's side column with the inventory sub-stats (review 4, R18) — the `lg`
-          3-column track gives each remaining card room for its chart beside the text. */}
+          track has one column per card, so each card has room for its chart beside the text. */}
       <MantineDashboardGridTopRow>
         <MantineDashboardStatCard
           icon={<Eye size={theme.other.iconSize.decorative} aria-hidden="true" />}
@@ -473,40 +449,10 @@ export function AgentStatisticsView({
           onRetry={onRetry}
           loadingAriaLabel={tCommon('loading_label')}
         />
-
-        <MantineDashboardStatCard
-          icon={<MessageSquare size={theme.other.iconSize.decorative} aria-hidden="true" />}
-          label={t('agt05_card_title', { period: periodLabel })}
-          value={kpiState === 'ready' ? fc(formsSum) : ''}
-          comparison={
-            kpiState === 'ready' ? (
-              <Group gap="xs" wrap="nowrap">
-                {comparisonNode(formsSum, formsPrevSum)}
-                {agt05InfoIcon}
-              </Group>
-            ) : (
-              agt05InfoIcon
-            )
-          }
-          chart={
-            <MantineDashboardSparkline
-              data={sparklineOf(seriesCurrent, 'listingInquirySubmissions')}
-              color={theme.other.chartSeries.formInquiries}
-              valueLabel={fc}
-              dateLabel={(d) => formatShortDate(d, locale)}
-              ariaLabel={t('agt05_sparkline_aria')}
-            />
-          }
-          state={kpiState}
-          errorMessage={t('error_generic')}
-          retryLabel={tCommon('retry')}
-          onRetry={onRetry}
-          loadingAriaLabel={tCommon('loading_label')}
-        />
       </MantineDashboardGridTopRow>
 
       {/* Row 2 — the activity area chart (Kamr "Guest Activity") + the hero/AGT-01 side column
-          (review 4, R18-R20). The three series descriptions move into the header info tooltip
+          (review 4, R18-R20). The two series descriptions move into the header info tooltip
           (R19) so the card is compact; the hero keeps its own content height while AGT-01 fills
           the rest of the `h="100%"` side column, so this row and row 3 end level with row 3. */}
       <MantineDashboardGridSplit
@@ -533,9 +479,6 @@ export function AgentStatisticsView({
                     <Text size="xs" c="white">
                       {t('activity_desc_whatsapp')}
                     </Text>
-                    <Text size="xs" c="white">
-                      {t('activity_desc_form')}
-                    </Text>
                   </Stack>
                 }
               >
@@ -550,7 +493,6 @@ export function AgentStatisticsView({
               series={[
                 { key: 'recordedViews', label: t('activity_series_views'), color: theme.other.chartSeries.recordedViews },
                 { key: 'whatsappClicks', label: t('activity_series_whatsapp'), color: theme.other.chartSeries.whatsappClicks },
-                { key: 'formInquiries', label: t('activity_series_form'), color: theme.other.chartSeries.formInquiries },
               ]}
               mode="multi"
               dateLabel={formatDayNumber}

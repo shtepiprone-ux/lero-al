@@ -162,7 +162,7 @@ describe('with an expected action (R110 (a))', () => {
     vi.unstubAllEnvs()
   })
 
-  it.each([['another action', { action: 'contact_inquiry' }], ['no action', { action: undefined }], ['an empty action', { action: '' }]])('refuses %s with action-mismatch', async (_label, patch) => {
+  it.each([['another action', { action: 'another_action' }], ['no action', { action: undefined }], ['an empty action', { action: '' }]])('refuses %s with action-mismatch', async (_label, patch) => {
     answer(passing(patch))
     expect(await verifyTurnstile('t', undefined, EXPECT)).toEqual({ success: false, errorCodes: ['action-mismatch'] })
   })
@@ -182,7 +182,7 @@ describe('with an expected action (R110 (a))', () => {
   })
 
   it('compares the action before the hostname', async () => {
-    answer(passing({ action: 'contact_inquiry', hostname: 'elsewhere.example' }))
+    answer(passing({ action: 'another_action', hostname: 'elsewhere.example' }))
     expect((await verifyTurnstile('t', undefined, EXPECT)).errorCodes).toEqual(['action-mismatch'])
   })
 

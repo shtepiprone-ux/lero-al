@@ -272,28 +272,25 @@ export async function listingPage(slug: string, locale: string, guest: boolean) 
   let preferredCurrency: PreferredCurrency = 'ALL'
   let hasValidProfile = false
   let ownerRaw: PublicUserProfile | null = null
-  let inquirerName: string | undefined
   if (authUser) {
     const [favResult, profileResult, ownerResult] = await Promise.all([
       supabase.from('favorites').select('id').eq('user_id', authUser.id).eq('listing_id', listing.id).maybeSingle(),
-      supabase.from('users').select('preferred_currency, name').eq('id', authUser.id).single(),
+      supabase.from('users').select('preferred_currency').eq('id', authUser.id).single(),
       supabase.rpc('listing_owner_profile', { p_listing_id: listing.id }).maybeSingle(),
     ])
     isInitiallyFavorited = !!favResult.data
     preferredCurrency = (profileResult.data?.preferred_currency as PreferredCurrency) ?? 'ALL'
     hasValidProfile = !!profileResult.data
     ownerRaw = ownerResult.data as PublicUserProfile | null
-    inquirerName = profileResult.data?.name ?? undefined
   }
   // A zombie session has a valid JWT (authUser truthy) but no profile row (deleted/orphaned account).
   // Treat zombie sessions as guests so the contact card shows "Sign in" instead of "Account deleted".
   const isGuest = !authUser || !hasValidProfile
   const canReport = !isGuest && !!authUser && authUser.id !== listing.user_id
   // A guest (signed out, or a zombie session) is not served the owner's contact card at all (owner decision D9, Task 923): the card shows
-  // only the sign-in call to action, and `submitListingInquiry` refuses a request without a session. Of the signed-in viewers the
-  // inquiry trigger is hidden only for the listing's own owner.
-  const canSendInquiry = !authUser || isGuest || authUser.id !== listing.user_id
-  const inquirerEmail = !isGuest ? (authUser?.email ?? undefined) : undefined
+  // only the sign-in call to action, and `openChat` refuses a request without a session. Of the signed-in viewers the Chat button
+  // is hidden only for the listing's own owner.
+  const canOpenChat = !authUser || isGuest || authUser.id !== listing.user_id
 
   // Viewer auth state (isGuest) and owner account status (deleted_at) are independent concerns.
   // ownerRaw is null for guests (RLS blocks the embed join) or when the owner row is genuinely gone.
@@ -374,9 +371,7 @@ export async function listingPage(slug: string, locale: string, guest: boolean) 
       canReport={canReport}
       isInitiallyFavorited={isInitiallyFavorited}
       listingId={authUser ? listing.id : undefined}
-      canSendInquiry={canSendInquiry}
-      inquirerName={inquirerName}
-      inquirerEmail={inquirerEmail}
+      canOpenChat={canOpenChat}
       isStaffPreview={false}
       previewBanner={null}
       guest={guest}

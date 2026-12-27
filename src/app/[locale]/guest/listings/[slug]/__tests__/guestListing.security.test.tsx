@@ -348,7 +348,7 @@ describe('AC4: the guest page equals the page of a request with no session on ma
     expect(signedOut.props.guest).toBe(false)
     expect(guest.props).toEqual({ ...signedOut.props, guest: true })
     // the props of a guest: no viewer, no favourite, no owner profile, the sign-in call to action
-    expect(guest.props).toMatchObject({ isGuest: true, viewerId: null, canReport: false, isInitiallyFavorited: false, listingId: undefined, canSendInquiry: true, isStaffPreview: false })
+    expect(guest.props).toMatchObject({ isGuest: true, viewerId: null, canReport: false, isInitiallyFavorited: false, listingId: undefined, canOpenChat: true, isStaffPreview: false })
   })
 
   it('the same for a sold listing and in each language', async () => {

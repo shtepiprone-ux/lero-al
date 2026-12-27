@@ -22,8 +22,6 @@ export const AGT10_SORT_TOKENS: Record<string, { sort: Agt10Sort; direction: Agt
   created_asc: { sort: 'created_at', direction: 'asc' },
   expires_asc: { sort: 'expires_at', direction: 'asc' },
   expires_desc: { sort: 'expires_at', direction: 'desc' },
-  inquiries_desc: { sort: 'form_inquiries', direction: 'desc' },
-  inquiries_asc: { sort: 'form_inquiries', direction: 'asc' },
   // Task 891 (R7) — the activity aggregate's per-listing columns.
   views_desc: { sort: 'recorded_views', direction: 'desc' },
   views_asc: { sort: 'recorded_views', direction: 'asc' },

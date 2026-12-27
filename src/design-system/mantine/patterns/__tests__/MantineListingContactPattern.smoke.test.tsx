@@ -11,12 +11,10 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
 import { theme } from '@/design-system/mantine/theme'
 import {
-  ListingContactEmailTrigger,
   MantineListingContactPattern,
   type MantineListingContactPriceInfo,
   type MantineListingContactLabels,
 } from '../MantineListingContactPattern'
-import { ListingContactEmailTrigger as barrelTrigger } from '..'
 
 beforeAll(() => {
   vi.stubGlobal(
@@ -73,7 +71,7 @@ function renderWithSlot(props: Partial<ComponentProps<typeof MantineListingConta
         price={{ price: '80,000 EUR' }}
         labels={LABELS}
         humanCheck={<div data-testid="human-check">check</div>}
-        inquiryTrigger={<button type="button">Send message</button>}
+        showChat
         {...props}
       />
     </MantineProvider>,
@@ -81,11 +79,11 @@ function renderWithSlot(props: Partial<ComponentProps<typeof MantineListingConta
 }
 
 describe('MantineListingContactPattern — humanCheck slot (Task 923 R113 (b))', () => {
-  it('renders right after the Call and WhatsApp grid and before the message trigger, in the normal state', () => {
+  it('renders right after the Call and WhatsApp grid and before the Chat button, in the normal state', () => {
     renderWithSlot({})
     const slot = screen.getByTestId('human-check')
     const whatsapp = screen.getByRole('button', { name: 'WhatsApp' })
-    const message = screen.getByRole('button', { name: 'Send message' })
+    const message = screen.getByRole('button', { name: 'Chat' })
     const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING
     expect(whatsapp.compareDocumentPosition(slot) & FOLLOWING).toBeTruthy()
     expect(slot.compareDocumentPosition(message) & FOLLOWING).toBeTruthy()
@@ -207,25 +205,26 @@ describe('MantineListingContactPattern — the revealed number and the WhatsApp 
   })
 })
 
-describe('MantineListingContactPattern — the message row (Task 1236)', () => {
+describe('MantineListingContactPattern — the Chat button (Task 1236, Task 1256)', () => {
   const chat = () => screen.getByRole('button', { name: 'Chat' })
-  const email = () => screen.getByRole('button', { name: 'Send message' })
 
-  it.each(['normal', 'closedListing'] as const)('in the %s state Chat stands before the trigger in one row', (state) => {
+  it.each(['normal', 'closedListing'] as const)('in the %s state Chat is one full-width button', (state) => {
     renderWithSlot({ state })
     expect(chat()).toHaveAttribute('data-testid', 'open-chat')
-    expect(chat().parentElement).toBe(email().parentElement)
-    expect(chat().compareDocumentPosition(email()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(chat()).toHaveAttribute('data-block', 'true')
     expect(chat().querySelector('.lucide-message-circle')).not.toBeNull()
+    expect(document.querySelector('.lucide-mail')).toBeNull()
   })
 
-  it.each(['guestCta', 'ownerDeleted', 'ownerUnavailable'] as const)('there is no row in the %s state', (state) => {
+  it.each(['guestCta', 'ownerDeleted', 'ownerUnavailable'] as const)('there is no Chat button in the %s state', (state) => {
     renderWithSlot({ state })
+    expect(screen.getByTestId('listing-contact-card')).toBeInTheDocument()
     expect(screen.queryByTestId('open-chat')).toBeNull()
   })
 
-  it('there is no row without the e-mail trigger', () => {
-    renderWithSlot({ inquiryTrigger: undefined })
+  it.each([undefined, false])('there is no Chat button when showChat is %s', (showChat) => {
+    renderWithSlot({ showChat })
+    expect(screen.getByTestId('listing-contact-card')).toBeInTheDocument()
     expect(screen.queryByTestId('open-chat')).toBeNull()
   })
 
@@ -253,43 +252,6 @@ describe('MantineListingContactPattern — the message row (Task 1236)', () => {
     expect(chat()).toHaveAttribute('title', 'Sold')
     fireEvent.click(chat())
     expect(onChat).not.toHaveBeenCalled()
-  })
-})
-
-describe('ListingContactEmailTrigger (Task 1236)', () => {
-  const renderTrigger = (props: Partial<ComponentProps<typeof ListingContactEmailTrigger>>) => render(
-    <MantineProvider theme={theme} env="test">
-      <ListingContactEmailTrigger label="Send an e-mail message" {...props} />
-    </MantineProvider>,
-  )
-  const button = () => screen.getByRole('button', { name: 'Send an e-mail message' })
-
-  it('is exported by the patterns index', () => {
-    expect(barrelTrigger).toBe(ListingContactEmailTrigger)
-  })
-
-  it('passes onClick and data-track to the icon button, and shows its name in a tooltip on keyboard focus', async () => {
-    const onClick = vi.fn()
-    renderTrigger({ onClick, 'data-track': 'contact_owner' } as never)
-    expect(button()).toHaveAttribute('data-track', 'contact_owner')
-    expect(button().querySelector('.lucide-mail')).not.toBeNull()
-    fireEvent.click(button())
-    expect(onClick).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('tooltip')).toBeNull()
-    fireEvent.focus(button())
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Send an e-mail message')
-  })
-
-  it('disabled: the reason is its title, a press calls nothing and no tooltip opens', () => {
-    const onClick = vi.fn()
-    renderTrigger({ disabled: true, title: 'Sold', onClick })
-    expect(button()).toBeDisabled()
-    expect(button()).toHaveAttribute('title', 'Sold')
-    fireEvent.click(button())
-    fireEvent.focus(button())
-    fireEvent.mouseEnter(button())
-    expect(onClick).not.toHaveBeenCalled()
-    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 })
 

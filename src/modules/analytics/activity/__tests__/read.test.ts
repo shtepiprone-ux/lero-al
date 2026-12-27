@@ -62,8 +62,8 @@ const {
 const PERIOD: Period = { from: '2026-09-16', to: '2026-09-18', days: 3 }
 const OWNER = 'owner-uuid' as AgentOwnerId
 
-function dbRow(date: string, v: number, w: number, i: number) {
-  return { metric_date: date, recorded_views: v, whatsapp_clicks: w, listing_inquiry_submissions: i }
+function dbRow(date: string, v: number, w: number) {
+  return { metric_date: date, recorded_views: v, whatsapp_clicks: w }
 }
 
 beforeEach(() => {
@@ -77,7 +77,7 @@ beforeEach(() => {
 describe('getPlatformActivitySeries', () => {
   it('passes the period to the RPC and maps every day, zero days included', async () => {
     state.rpcAnswer = {
-      data: [dbRow('2026-09-16', 10, 2, 1), dbRow('2026-09-17', 0, 0, 0), dbRow('2026-09-18', 7, 1, 0)],
+      data: [dbRow('2026-09-16', 10, 2), dbRow('2026-09-17', 0, 0), dbRow('2026-09-18', 7, 1)],
       error: null,
     }
 
@@ -89,9 +89,9 @@ describe('getPlatformActivitySeries', () => {
     expect(result).toEqual({
       ok: true,
       data: [
-        { date: '2026-09-16', recordedViews: 10, whatsappClicks: 2, listingInquirySubmissions: 1 },
-        { date: '2026-09-17', recordedViews: 0, whatsappClicks: 0, listingInquirySubmissions: 0 },
-        { date: '2026-09-18', recordedViews: 7, whatsappClicks: 1, listingInquirySubmissions: 0 },
+        { date: '2026-09-16', recordedViews: 10, whatsappClicks: 2 },
+        { date: '2026-09-17', recordedViews: 0, whatsappClicks: 0 },
+        { date: '2026-09-18', recordedViews: 7, whatsappClicks: 1 },
       ],
     })
   })
@@ -107,7 +107,7 @@ describe('getPlatformActivitySeries', () => {
   })
 
   it('a series that does not cover the period is data_inconsistent, not padded with zeros', async () => {
-    state.rpcAnswer = { data: [dbRow('2026-09-16', 1, 1, 1)], error: null }
+    state.rpcAnswer = { data: [dbRow('2026-09-16', 1, 1)], error: null }
     expect(await getPlatformActivitySeries(PERIOD)).toEqual({ ok: false, error: 'data_inconsistent' })
   })
 
@@ -120,7 +120,7 @@ describe('getPlatformActivitySeries', () => {
 describe('getOwnerActivitySeries', () => {
   it('scopes the RPC to the owner id it was given and maps the rows', async () => {
     state.rpcAnswer = {
-      data: [dbRow('2026-09-16', 1, 0, 0), dbRow('2026-09-17', 2, 0, 0), dbRow('2026-09-18', 3, 0, 1)],
+      data: [dbRow('2026-09-16', 1, 0), dbRow('2026-09-17', 2, 0), dbRow('2026-09-18', 3, 0)],
       error: null,
     }
 
@@ -149,7 +149,6 @@ describe('getOwnerActivityByListing', () => {
           listing_id: 'l1',
           recorded_views: 12,
           whatsapp_clicks: 3,
-          listing_inquiry_submissions: 2,
           last_activity_date: '2026-09-18',
         },
       ],
@@ -162,7 +161,6 @@ describe('getOwnerActivityByListing', () => {
           listingId: 'l1',
           recordedViews: 12,
           whatsappClicks: 3,
-          listingInquirySubmissions: 2,
           lastActivityDate: '2026-09-18',
         },
       ],

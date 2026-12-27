@@ -37,8 +37,6 @@ export interface ActivityPoint {
   recordedViews: number
   /** WhatsApp contact events, owner clicks excluded. */
   whatsappClicks: number
-  /** Stored `listing_inquiries` rows; whether the notification email succeeded is irrelevant. */
-  listingInquirySubmissions: number
 }
 
 /** One listing's activity summed over a period. Only listings with activity appear. */
@@ -46,7 +44,6 @@ export interface ActivityByListingRow {
   listingId: string
   recordedViews: number
   whatsappClicks: number
-  listingInquirySubmissions: number
   /** The latest Tirane day in the period on which the listing had any recorded activity. */
   lastActivityDate: DateString
 }

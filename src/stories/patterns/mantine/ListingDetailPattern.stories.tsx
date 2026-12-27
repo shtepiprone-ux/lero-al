@@ -14,7 +14,6 @@ import {
   type ListingAmenity,
 } from '@/design-system/mantine/patterns/MantineListingDetailPattern';
 import type { MantineListingContactPatternProps } from '@/design-system/mantine/patterns';
-import { ListingContactEmailTrigger } from '@/design-system/mantine/patterns/MantineListingContactPattern';
 // Task 837 R1/R3 — the favorite slot, the share slot and the contact card's saveTrigger now render
 // the REAL production components (clause 16c), not demo stand-ins. `FavoriteButton` and
 // `SaveToCollectionButton` call `useAuth()` unconditionally — same technique as
@@ -91,9 +90,8 @@ const MOCK_SIGNED_IN_AUTH = {
   refreshUser: () => {},
 };
 
-// Task 837 R3, Task 1236 — every positioned node of the card is a real production component: the e-mail trigger is `ListingContactEmailTrigger`
-// (without its dialog), the report trigger is `ListingReportDialog` (Task 795), the save trigger is `SaveToCollectionButton`. The Chat button is the
-// pattern's own; `demoPress` stands for the container's `openChat` call.
+// Task 837 R3, Task 1236 — every positioned node of the card is a real production component: the report trigger is `ListingReportDialog` (Task 795),
+// the save trigger is `SaveToCollectionButton`. The Chat button is the pattern's own; `demoPress` stands for the container's `openChat` call.
 const demoPress = () => {};
 
 // Key features — mirrors getDetailFeatures() (presentationEngine.ts:138) order + icons, cited
@@ -172,7 +170,7 @@ function demoContact(l: string): MantineListingContactPatternProps {
     hasPhone: true,
     hasWhatsapp: true,
     onChat: demoPress,
-    inquiryTrigger: <ListingContactEmailTrigger label={storyT(l, 'listing.send_email_message')} onClick={demoPress} />,
+    showChat: true,
     // Task 837 R3 — real production component (`ListingContact.tsx:228`'s exact call shape:
     // `variant="default"`, `size="lg"`, no className/overlay override).
     saveTrigger: <SaveToCollectionButton listingId="story-detail-1" />,

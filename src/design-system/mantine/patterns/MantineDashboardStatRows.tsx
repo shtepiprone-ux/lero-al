@@ -131,8 +131,9 @@ export function MantineDashboardStatRows({
             </Group>
           </Group>
         )
+        // Keyed by the label: two rows may drill down to one `href` (AGT-01's hidden and expiring), a label names one row.
         return row.href ? (
-          <UnstyledButton key={row.href} component={Link} href={row.href} mih={theme.other.touchTarget} display="block">
+          <UnstyledButton key={row.label} component={Link} href={row.href} mih={theme.other.touchTarget} display="block">
             {content}
           </UnstyledButton>
         ) : (

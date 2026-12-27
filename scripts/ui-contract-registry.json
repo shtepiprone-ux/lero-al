@@ -142,27 +142,6 @@
       ]
     },
     {
-      "id": "listing-inquiry-dialog-view",
-      "component": "src/modules/listings/components/ListingInquiryDialogView.tsx",
-      "stories": [
-        "src/stories/patterns/mantine/ListingInquiryDialogView.stories.tsx"
-      ],
-      "tokenOwners": [
-        "src/design-system/mantine/theme.ts",
-        "src/design-system/mantine/patterns/MantineModal.tsx"
-      ],
-      "parity": [
-        {
-          "element": "structured form dialog (width, radius, close control, field label, footer pair)",
-          "storyExports": [
-            "Empty",
-            "Filled",
-            "Pending"
-          ]
-        }
-      ]
-    },
-    {
       "id": "google-sign-in-slot",
       "component": "src/components/auth/GoogleSignInSlot.tsx",
       "stories": [

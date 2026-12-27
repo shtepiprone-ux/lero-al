@@ -35,8 +35,8 @@ beforeEach(() => {
 
 describe('getOwnerActivityByListing', () => {
   it('asks for exactly this owner and period, and turns the database\'s text numbers into numbers', async () => {
-    rpcAnswer = { data: [{ listing_id: 'l1', recorded_views: '12', whatsapp_clicks: '3', listing_inquiry_submissions: '1', last_activity_date: '2026-10-16' }], error: null }
-    expect(await getOwnerActivityByListing(owner, period)).toEqual({ ok: true, data: [{ listingId: 'l1', recordedViews: 12, whatsappClicks: 3, listingInquirySubmissions: 1, lastActivityDate: '2026-10-16' }] })
+    rpcAnswer = { data: [{ listing_id: 'l1', recorded_views: '12', whatsapp_clicks: '3', last_activity_date: '2026-10-16' }], error: null }
+    expect(await getOwnerActivityByListing(owner, period)).toEqual({ ok: true, data: [{ listingId: 'l1', recordedViews: 12, whatsappClicks: 3, lastActivityDate: '2026-10-16' }] })
     expect(rpcCalls).toEqual([{ fn: 'listing_activity_owner_by_listing', args: { p_owner: 'owner-1', p_from: '2026-10-01', p_to: '2026-10-17' } }])
   })
 

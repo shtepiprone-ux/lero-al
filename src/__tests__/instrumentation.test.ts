@@ -218,6 +218,21 @@ describe.each([
   })
 })
 
+// 2026-12-27: the client key 7fcf7dd0… was removed in Sentry on 2026-04-21, and Sentry answered every report of the server with 403 ("event submission rejected with_reason: ProjectId")
+describe.each([
+  ['sentry.server.config', () => import('../../sentry.server.config')],
+  ['sentry.edge.config', () => import('../../sentry.edge.config')],
+])('%s outside GitHub Actions', (_name, load) => {
+  it('sends to the project with a client key that is not the removed one', async () => {
+    delete process.env.GITHUB_ACTIONS
+    await load()
+    const dsn = new URL(String(inits[0].dsn))
+    expect(dsn.pathname).toBe('/4511243349131344')
+    expect(dsn.username).toMatch(/^[0-9a-f]{32}$/)
+    expect(dsn.username.startsWith('7fcf7dd0')).toBe(false)
+  })
+})
+
 describe('instrumentation-client', () => {
   // Task 1213 (AC5): the hook still reports to Sentry with the same two arguments, and now also tells the page, by one event on `window` that carries no address
   it('hands router transitions to Sentry and tells the page', async () => {
@@ -297,6 +312,51 @@ describe('instrumentation-client: an error thrown inside Google\'s One Tap scrip
     const sent = await capture(stackOf('thrown in ours', OURS, GOOGLE))
     expect(sent).toHaveLength(1)
     expect(sent[0][0]).toBe('thrown in ours')
+  })
+
+  // 2026-12-27 (Sentry issue LERO-AL-2T): the script's own XHR handler threw, and Sentry's two wrappers of that handler were the outer frames of the stack, in our bundle.
+  // Sentry's `wrap` sets the mechanism through an event processor of the scope (`@sentry/browser` helpers.js); the cases do the same. Innermost frame first, as a browser writes it.
+  describe('called back through the XHR wrappers of Sentry', () => {
+    const SDK = 'https://lero.al/_next/static/immutable/chunks/sdk.js'
+    const WRAP: [string, string] = ['XMLHttpRequest.n', SDK]
+    const TRAP: [string, string] = ['Object.apply', SDK]
+    const SCRIPT: [string, string] = ['XMLHttpRequest.<anonymous>', GOOGLE]
+    const XHR = 'auto.browser.browserapierrors.xhr.onreadystatechange'
+    const captureWrapped = async (type: string, ...frames: [string, string][]) => {
+      await capture()
+      const real = bridge.real as unknown as {
+        withScope: (run: (scope: { addEventProcessor: (process: (event: { exception: { values: { mechanism?: unknown }[] } }) => unknown) => void }) => void) => void
+        captureException: (error: unknown) => unknown
+      }
+      const error = new Error('pa')
+      error.stack = `Error: pa\n${frames.map(([name, address], i) => `    at ${name} (${address}:${10 + i}:20)`).join('\n')}`
+      real.withScope((scope) => {
+        scope.addEventProcessor((event) => { event.exception.values[0].mechanism = { type, handled: false }; return event })
+        real.captureException(error)
+      })
+      await vi.advanceTimersByTimeAsync(100)
+      return sentEvents()
+    }
+
+    it('is not sent when every other frame lies in the script', async () => {
+      expect(await captureWrapped(XHR, ['_.gl', GOOGLE], SCRIPT, TRAP, WRAP)).toEqual([])
+    })
+
+    it('is not sent when the SDK has already removed its outer wrapper (a build with full function names)', async () => {
+      expect(await captureWrapped(XHR, SCRIPT, TRAP)).toEqual([])
+    })
+
+    it.each<[string, string, [string, string][]]>([
+      ['an XHR handler of ours calls into the script', XHR, [SCRIPT, ['ourHandler', OURS], TRAP, WRAP]],
+      ['the script calls back into our code', XHR, [['ours', OURS], SCRIPT, TRAP, WRAP]],
+      ['no `apply` frame shows the wrappers', XHR, [SCRIPT, ['ourHandler', OURS], WRAP]],
+      ['the wrappers hold no frame of the script', XHR, [TRAP, WRAP]],
+      ['the error did not come through the XHR wrapper', 'auto.browser.global_handlers.onerror', [SCRIPT, TRAP, WRAP]],
+    ])('is sent when %s', async (_case, type, frames) => {
+      const sent = await captureWrapped(type, ...frames)
+      expect(sent).toHaveLength(1)
+      expect(sent[0][1]).toHaveLength(frames.length)
+    })
   })
 
   it('an error of our code alone is sent and still scrubbed', async () => {

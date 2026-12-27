@@ -24,7 +24,7 @@ import {
 
 const charts: ApexProps[] = []
 vi.mock('next/dynamic', () => ({
-  default: () => function ApexStub(props: ApexProps) { charts.push(props); return <div data-testid="apex" /> },
+  default: () => function ApexStub(props: ApexProps) { charts.push(props); return <div data-testid="apex" data-sparkline={String(Boolean(props.options.chart?.sparkline?.enabled))} /> },
 }))
 vi.mock('@/design-system/mantine/patterns/useApexFluidBox', () => ({
   useApexFluidBox: () => ({ ref: () => {}, boxWidth: 4000, chartWidth: 4000 }),
@@ -70,6 +70,26 @@ function renderView() {
 const dailyAxes = () => charts.filter((c) => {
   const cats = (c.options.xaxis?.categories ?? []) as unknown[]
   return cats.length >= 7 && cats.every((v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v)))
+})
+
+// the portfolio donut's series are bare numbers, so a chart with named series is what counts
+const multiSeriesNames = () => charts.map((c) => (c.series as { name?: string }[]).map((s) => s.name)).filter((names) => names.length > 1 && names.every(Boolean))
+
+describe('AgentStatisticsView — two activity metrics (Task 1256)', () => {
+  it('[AC5] the activity chart has two series: recorded views and WhatsApp clicks', () => {
+    renderView()
+    const names = multiSeriesNames()
+    expect(names.length).toBeGreaterThanOrEqual(1)
+    for (const chart of names) expect(chart).toEqual(['Recorded views', 'WhatsApp clicks'])
+  })
+
+  it('[AC5] two KPI mini-charts, and no form-inquiries card, column or row', () => {
+    renderView()
+    expect(screen.getByText(/^Recorded views · /)).toBeInTheDocument()
+    expect(screen.getByText(/^WhatsApp clicks · /)).toBeInTheDocument()
+    expect(document.querySelectorAll('[data-sparkline="true"]')).toHaveLength(2)
+    expect(document.body.innerHTML).not.toMatch(/form inquir/i)
+  })
 })
 
 describe('AgentStatisticsView — time axis', () => {

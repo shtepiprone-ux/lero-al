@@ -1,8 +1,8 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useCallback, useSyncExternalStore, type ReactNode } from 'react'
 import { Drawer, Box, Text, useMantineTheme } from '@mantine/core'
-import { useDisclosure, useMediaQuery } from '@mantine/hooks'
+import { useDisclosure } from '@mantine/hooks'
 import { belowMobileGateQuery } from '../belowMobileGate'
 
 // ── Shared bottom-sheet Drawer styles ────────────────────────────────────────
@@ -38,6 +38,34 @@ export const bottomSheetDrawerStyles = {
   inner: { padding: 0 },
 }
 
+// ── Shared gate subscription ──────────────────────────────────────────────────
+// One `change` listener per query for every instance, so crossing the gate is one React update. A listener per instance is one update each, and React
+// stops the chain with "Maximum update depth exceeded" on a page with about thirty overlays (Task 1256, the owner's "fix now", 2026-12-27).
+const gateStores = new Map<string, { list: MediaQueryList; subscribers: Set<() => void>; notify: () => void }>()
+
+function subscribeToGate(query: string, onChange: () => void): () => void {
+  let store = gateStores.get(query)
+  if (!store) {
+    const subscribers = new Set<() => void>()
+    const notify = () => subscribers.forEach((subscriber) => subscriber())
+    const list = window.matchMedia(query)
+    list.addEventListener('change', notify)
+    store = { list, subscribers, notify }
+    gateStores.set(query, store)
+  }
+  const { list, subscribers, notify } = store
+  subscribers.add(onChange)
+  return () => {
+    subscribers.delete(onChange)
+    if (subscribers.size > 0) return
+    list.removeEventListener('change', notify)
+    gateStores.delete(query)
+  }
+}
+
+// The server and the hydrating client render the desktop form; the browser's own answer follows.
+const gateServerSnapshot = (): boolean => false
+
 // ── Foundation hook ───────────────────────────────────────────────────────────
 /**
  * useResponsiveDropdown — shared foundation hook for dropdown → bottom-sheet at <640px.
@@ -46,16 +74,17 @@ export const bottomSheetDrawerStyles = {
  * Menu, Combobox, NavigationMenu) consume this hook alongside ResponsiveBottomSheet
  * to build the P0 bottom-sheet pattern without copy-pasting.
  *
- * SSR/hydration caveat: isMobile returns false on first render (getInitialValueInEffect=true
- * in Mantine v8 — query evaluated in useEffect after hydration). Drawer is always closed on
- * SSR; no visible flash. Same documented trade-off as MantineDialogDrawerPattern.
+ * SSR/hydration caveat: isMobile is false on the server and while hydrating, then follows the query. A component
+ * that mounts in the browser reads the query on its first render. Drawer is always closed on SSR; no visible flash.
  */
 export function useResponsiveDropdown() {
   const theme = useMantineTheme()
-  const isMobile = useMediaQuery(belowMobileGateQuery(theme))
+  const query = belowMobileGateQuery(theme)
+  const subscribe = useCallback((onChange: () => void) => subscribeToGate(query, onChange), [query])
+  const isMobile = useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, gateServerSnapshot)
   const [drawerOpened, { open: openDrawer, close: closeDrawer }] = useDisclosure(false)
   return {
-    isMobile: isMobile ?? false,
+    isMobile,
     drawerOpened,
     openDrawer,
     closeDrawer,

@@ -183,7 +183,7 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
   // ── Row 2 — platform activity (R5, R8) + ADM-11 donut + ADM-09 ──────────────────────────────
   const activityPoints = activity.ok ? activity.data : []
   const activityAllZero = activityPoints.every(
-    (p) => p.recordedViews === 0 && p.whatsappClicks === 0 && p.listingInquirySubmissions === 0,
+    (p) => p.recordedViews === 0 && p.whatsappClicks === 0,
   )
   // A failed freshness or series read is an error, never a chart of zeros; a stale aggregate still
   // shows its data together with the stale caption (the card's own `stale` state).
@@ -195,13 +195,11 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
     date: p.date,
     recordedViews: p.recordedViews,
     whatsappClicks: p.whatsappClicks,
-    formInquiries: p.listingInquirySubmissions,
   }))
-  // Three different events, three totals — never summed into one number (spec §3.1).
+  // Two different events, two totals — never summed into one number (spec §3.1).
   const activityTotals: DashboardStatRow[] = [
     { label: t('activity_series_views'), count: activityPoints.reduce((sum, p) => sum + p.recordedViews, 0) },
     { label: t('activity_series_whatsapp'), count: activityPoints.reduce((sum, p) => sum + p.whatsappClicks, 0) },
-    { label: t('activity_series_form'), count: activityPoints.reduce((sum, p) => sum + p.listingInquirySubmissions, 0) },
   ].map((row) => ({ ...row, displayCount: fc(row.count) }))
 
   const donutSegments: DashboardDonutSegment[] = data.adm11.ok
@@ -403,9 +401,6 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
                     <Text size="xs" c="white">
                       {t('activity_desc_whatsapp')}
                     </Text>
-                    <Text size="xs" c="white">
-                      {t('activity_desc_form')}
-                    </Text>
                   </Stack>
                 }
               >
@@ -421,7 +416,6 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
                 series={[
                   { key: 'recordedViews', label: t('activity_series_views'), color: theme.other.chartSeries.recordedViews },
                   { key: 'whatsappClicks', label: t('activity_series_whatsapp'), color: theme.other.chartSeries.whatsappClicks },
-                  { key: 'formInquiries', label: t('activity_series_form'), color: theme.other.chartSeries.formInquiries },
                 ]}
                 mode="multi"
                 dateLabel={formatDayNumber}

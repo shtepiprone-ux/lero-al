@@ -16,9 +16,21 @@ function isGoogleScriptFrame(filename: unknown): boolean {
   return typeof filename === "string" && GOOGLE_SCRIPT_ADDRESSES.some((address) => filename === address || filename.startsWith(`${address}?`) || filename.startsWith(`${address}#`));
 }
 
-/** `true` when the event is an error with at least one stack frame and every frame of it, in every exception value, lies in Google's script */
-function isGoogleIdentityScriptError(event: { exception?: { values?: { stacktrace?: { frames?: { filename?: string }[] } }[] } }): boolean {
-  const frames = (event.exception?.values ?? []).flatMap((value) => value.stacktrace?.frames ?? []);
+type StackFrame = { filename?: string; function?: string };
+type ExceptionValue = { mechanism?: { type?: string }; stacktrace?: { frames?: StackFrame[] } };
+
+// Sentry issue LERO-AL-2T: when the script's own XHR handler throws, the outermost frames (the first of the list) are Sentry's wrappers of that handler: `wrap` (`@sentry/browser` helpers.js),
+// whose name a build shortens, then the `apply` trap of its Proxy (`@sentry/browser-utils` xhr.js), whose name it keeps. They are left out up to that trap; a frame of ours comes after it and stays.
+function framesInsideSentryWrappers({ mechanism, stacktrace }: ExceptionValue): StackFrame[] {
+  const frames = stacktrace?.frames ?? [];
+  if (mechanism?.type !== "auto.browser.browserapierrors.xhr.onreadystatechange") return frames;
+  const trap = frames.slice(0, 2).findIndex(({ function: name }) => name === "apply" || name?.endsWith(".apply"));
+  return frames.slice(trap + 1);
+}
+
+/** `true` when the event is an error with at least one stack frame and every frame of it, in every exception value, lies in Google's script (Sentry's own XHR wrappers aside) */
+function isGoogleIdentityScriptError(event: { exception?: { values?: ExceptionValue[] } }): boolean {
+  const frames = (event.exception?.values ?? []).flatMap(framesInsideSentryWrappers);
   return frames.length > 0 && frames.every((frame) => isGoogleScriptFrame(frame.filename));
 }
 

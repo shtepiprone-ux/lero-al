@@ -6,7 +6,7 @@ import React from 'react'
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
 import { formatDayNumber } from '@/lib/formatters'
 import { fireEvent, screen } from '@testing-library/react'
-import { chartState, renderChart, stubMatchMedia, type ApexProps } from './chartTestKit'
+import { chartState, renderChart, stubMatchMedia, tokens, type ApexProps } from './chartTestKit'
 import { renderApp } from './viewportKit'
 
 vi.mock('next/dynamic', () => ({
@@ -103,6 +103,14 @@ describe('MantineDashboardLineChart — series, legend, tooltip and states', () 
     expect((o.tooltip?.y as { formatter: (v: number) => string }).formatter(7)).toBe('7 views')
     expect((o.tooltip?.x?.formatter as (v: number, opts?: { dataPointIndex: number }) => string)(0, { dataPointIndex: 3 })).toBe('22')
     expect((o.tooltip?.x?.formatter as (v: number, opts?: { dataPointIndex: number }) => string)(0)).toBe('19')
+  })
+
+  it('the plot box grows from the chart token and has no fixed height, inside a column that grows too (Task 1256 Revision 1)', () => {
+    line(450)
+    const box = screen.getByTestId('apex').parentElement!
+    expect(box.style.flex).toBe(`1 0 ${tokens.boxSize.dashboardChartMinHeight}`)
+    expect(box.style.height).toBe('')
+    expect(box.parentElement!.style.flex).toBe('1 1 auto')
   })
 
   it('a missing value counts as zero', () => {

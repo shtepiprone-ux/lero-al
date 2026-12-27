@@ -78,6 +78,15 @@ describe('AdminDashboardView — two activity metrics (Task 1256)', () => {
     expect(document.body.innerHTML).not.toMatch(/form inquir/i)
   })
 
+  it('the column of the activity card (chart and totals) grows to the height of its card (Task 1256 Revision 1)', () => {
+    renderView()
+    const card = screen.getByRole('heading', { name: /^Platform activity/ }).closest('.mantine-Card-root')!
+    // The card's body is its header and then the view's own column.
+    const column = card.firstElementChild!.lastElementChild as HTMLElement
+    expect(column.querySelector('[data-testid="apex"]')).not.toBeNull()
+    expect(column.style.flex).toBe('1 1 auto')
+  })
+
   it('[AC5] "no activity" needs views and WhatsApp clicks both zero', () => {
     const zero = activity.ok ? activity.data.map((p) => ({ date: p.date, recordedViews: 0, whatsappClicks: 0 })) : []
     expect(zero.length).toBeGreaterThan(0)

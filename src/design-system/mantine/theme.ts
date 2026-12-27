@@ -352,6 +352,7 @@ declare module '@mantine/core' {
       lineGradientStops: number[] // [0, 90, 100] — MantineDashboardLineChart area-fill `gradient.stops` (percent offsets), TailAdmin Line Chart 1
       sparklineMinWidth: number // Task 889 rev 4 (O889-1 row 1): minimum sparkline width (Lahomes KPI canvas, D78-9); the chart fills its container above it
       sparklineHeight: number // Task 889: Lahomes KPI sparkline canvas, measured live 2026-09-27 (owner reference, D78-9)
+      statTextMinWidth: number // 200px — Task 1256 Revision 1: the narrowest `MantineDashboardStatCard`'s text block counts beside a chart, so the card's width, not the label's length, decides where the chart stands
     }
     // Task 889 rev 3, D889-2: brand coral hero-card gradient, light top → dark bottom; the text stack sits in the lower half, on the dark end
     accentHeroGradient: MantineGradient
@@ -947,6 +948,7 @@ export const theme = createTheme({
       lineGradientStops: [0, 90, 100],
       sparklineMinWidth: 154, // Task 889 rev 4 (O889-1 row 1): minimum sparkline width (Lahomes KPI canvas, D78-9); the chart fills its container above it
       sparklineHeight: 95, // Task 889: Lahomes KPI sparkline canvas, measured live 2026-09-27 (owner reference, D78-9)
+      statTextMinWidth: 200, // Task 1256 Revision 1: minimum of the stat card's text block beside a chart
     },
     // Task 889 rev 3, D889-2: brand coral hero-card gradient, light top → dark bottom; the text stack sits in the lower half, on the dark end
     accentHeroGradient: { from: 'brand.7', to: 'brand.9', deg: 180 },

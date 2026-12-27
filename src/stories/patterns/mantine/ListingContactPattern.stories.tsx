@@ -6,7 +6,7 @@ import { formatPrice } from '@/lib/formatters';
 import { convertPrice, type ExchangeRates } from '@/lib/getExchangeRate';
 // Direct file import (not the `patterns` barrel) — check:story-coverage resolves import specifiers
 // to concrete file paths (Task 820 — same rationale as `Patterns/Mantine/FilterSection`'s header comment).
-import { MantineListingContactPattern,type MantineListingContactLabels } from '@/design-system/mantine/patterns/MantineListingContactPattern';
+import { MantineListingContactPattern, type MantineListingContactLabels } from '@/design-system/mantine/patterns/MantineListingContactPattern';
 import { ListingContact } from '@/modules/listings/components/ListingContact';
 import { ListingReportDialog } from '@/modules/listings/components/ListingReportDialog';
 import { StoryPageGutter } from '@/stories/_StoryPageGutter';

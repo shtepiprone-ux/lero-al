@@ -113,17 +113,20 @@ export function MantineDashboardCard({
           // Revision 1, F3 (GR-0 COMPOSE): title stays in `header` above (kept, per §16.2); the
           // body composes the canonical `MantineEmptyLoadingErrorState` error state instead of a
           // component-local clone of `Text`+`Button`. This pattern renders no link of its own.
-          <MantineEmptyLoadingErrorState
-            state="error"
-            description={errorMessage}
-            action={
-              retryLabel ? (
-                <Button variant="default" onClick={onRetry}>
-                  {retryLabel}
-                </Button>
-              ) : undefined
-            }
-          />
+          // Task 1256 Revision 1: a filled card is as tall as its grid row, so the error sits in the middle of the height left under the header.
+          <Stack justify="center" flex={fill ? '1 0 auto' : undefined}>
+            <MantineEmptyLoadingErrorState
+              state="error"
+              description={errorMessage}
+              action={
+                retryLabel ? (
+                  <Button variant="default" onClick={onRetry}>
+                    {retryLabel}
+                  </Button>
+                ) : undefined
+              }
+            />
+          </Stack>
         ) : (
           children
         )}

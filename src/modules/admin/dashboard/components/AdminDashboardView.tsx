@@ -410,7 +410,7 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
               </MantineTooltip>
             }
           >
-            <Stack gap="md">
+            <Stack gap="md" flex="1 1 auto">
               <MantineDashboardLineChart
                 data={activityChartData}
                 series={[

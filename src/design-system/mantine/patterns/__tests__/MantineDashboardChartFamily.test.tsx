@@ -153,6 +153,14 @@ describe('MantineDashboardChartStateFrame', () => {
     expect(screen.getByText('Nothing yet')).toBeInTheDocument()
     expect(screen.queryByText('the chart')).toBeNull()
   })
+
+  it('error and empty grow into the height a stretched card has, so the message sits in its middle (Task 1256 Revision 1)', () => {
+    for (const state of ['error', 'empty'] as const) {
+      const { unmount } = frame(state)
+      expect((document.querySelector('.mantine-Center-root') as HTMLElement).style.flex, state).toBe('1 0 auto')
+      unmount()
+    }
+  })
 })
 
 

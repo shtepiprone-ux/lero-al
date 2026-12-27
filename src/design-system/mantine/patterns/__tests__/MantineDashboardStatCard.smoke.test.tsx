@@ -20,7 +20,7 @@
 import React from 'react'
 import { describe, it, expect, vi, beforeAll } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import { MantineProvider } from '@mantine/core'
+import { MantineProvider, rem, type MantineTheme } from '@mantine/core'
 import { theme } from '@/design-system/mantine/theme'
 import { MantineDashboardStatCard } from '../MantineDashboardStatCard'
 
@@ -100,5 +100,37 @@ describe('MantineDashboardStatCard — single link target (Revision 1, F4)', () 
     )
     expect(screen.queryByText('12')).not.toBeInTheDocument()
     expect(screen.queryByText('0')).not.toBeInTheDocument()
+  })
+})
+
+/** The responsive style props of an element: Mantine writes them as a `<style data-mantine-styles="inline">` rule of the element's own `__m__-` class. */
+function responsiveCss(element: Element): string {
+  const own = [...element.classList].find((name) => name.startsWith('__m__-'))
+  if (!own) return ''
+  return [...document.querySelectorAll('style[data-mantine-styles="inline"]')].map((s) => s.textContent ?? '').filter((css) => css.includes(`.${own}{`)).join('')
+}
+
+describe('MantineDashboardStatCard — the text beside a chart (Task 1256 Revision 1)', () => {
+  const { dashboardChart } = (theme as unknown as MantineTheme).other
+
+  /** The label, value and caption block: the parent of the label. */
+  function textBlock(chart?: React.ReactNode): HTMLElement {
+    render(withProvider(<MantineDashboardStatCard icon={<span>icon</span>} label="On moderation" value="12" state="ready" chart={chart} />))
+    return screen.getByText('On moderation').parentElement!
+  }
+
+  it('beside a chart, from xs2 up, the block takes an equal share and never counts narrower than its token', () => {
+    const css = responsiveCss(textBlock(<div data-testid="chart" />))
+    expect(css).toContain('@media(min-width: 30em)')
+    expect(css).toContain('flex:1 1 0')
+    expect(css).toContain(`min-width:min(${rem(200)}, 100%)`)
+    expect(dashboardChart.statTextMinWidth).toBe(200)
+  })
+
+  it('without a chart the block carries neither value', () => {
+    const block = textBlock()
+    expect(responsiveCss(block)).toBe('')
+    expect(block.style.flex).toBe('')
+    expect(block.style.minWidth).toBe('')
   })
 })

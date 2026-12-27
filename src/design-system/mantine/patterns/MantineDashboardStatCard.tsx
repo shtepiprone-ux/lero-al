@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { Box, Card, Flex, Group, SimpleGrid, Stack, Text, ThemeIcon, Skeleton, Button, useMantineTheme, getGradient } from '@mantine/core'
+import { Box, Card, Flex, Group, SimpleGrid, Stack, Text, ThemeIcon, Skeleton, Button, useMantineTheme, getGradient, rem } from '@mantine/core'
 import { Check } from 'lucide-react'
 import { VARIANT_COLORS } from '@/design-system/mantine/notificationVariants'
 import { MantineEmptyLoadingErrorState } from './MantineEmptyLoadingErrorState'
@@ -77,12 +77,14 @@ export interface MantineDashboardStatCardProps {
  *
  * `chart` (Task 889, D78-9): when set, the ready/zero body places the existing label/value/caption
  * text stack beside it — `Flex direction={{ base: 'column', xs2: 'row' }} wrap="wrap"`, text first,
- * chart second — matching the Lahomes KPI row. `wrap="wrap"` (review 1, F1) drops the chart under the
- * text at any width too narrow for text + gap + the chart's own minimum width, instead of overflowing
- * the card. Rev 4 (O889-1 row 1): the chart's own slot is a `Box` with `flex: 1 1 0` on the row layout
- * (grows to fill the remaining width beside the text) and `w: 100%`/`flex: 0 0 auto` on the column
- * layout or once wrapped (fills the full content width). Omitted, the markup is byte-identical to
- * before Task 889.
+ * chart second — matching the Lahomes KPI row. From `xs2` up the text block and the chart's slot are
+ * both `flex: 1 1 0`, so they share the row in equal parts (Task 1256 Revision 1), and the text block
+ * counts with `min(theme.other.dashboardChart.statTextMinWidth, 100%)`, never with the length of its
+ * label: `wrap="wrap"` (review 1, F1) drops the chart under the text only where that minimum, the gap
+ * and the chart's own minimum do not fit, instead of overflowing the card, so cards of one width lay
+ * out alike. On the row layout the chart's slot grows beside the text, or across the card once wrapped;
+ * on the column layout below `xs2` it is `w: 100%`/`flex: 0 0 auto` (Rev 4, O889-1 row 1). Without a
+ * chart the markup is byte-identical to before Task 889.
  *
  * `variant="accent"` (Task 889, D78-9; rev 2, D889-2): one filled "hero" card (Omah "Total
  * Properties" / Lahomes "My Balance"), `ready`/`zero` only. The background is the brand coral
@@ -174,7 +176,11 @@ export function MantineDashboardStatCard({
   }
 
   const textStack = (
-    <Stack gap={theme.spacing.xs}>
+    <Stack
+      gap={theme.spacing.xs}
+      flex={chart ? { xs2: '1 1 0' } : undefined}
+      miw={chart ? { xs2: `min(${rem(theme.other.dashboardChart.statTextMinWidth)}, 100%)` } : undefined}
+    >
       <Text size="sm" c={isAccent ? 'white' : 'gray.5'}>
         {label}
       </Text>
@@ -246,8 +252,9 @@ export function MantineDashboardStatCard({
               *line-fitting* hypothetical size, so the row never wraps even when the chart's own
               154px floor cannot actually fit beside the text (still overflows at 1024). Pinning `miw`
               to the same `sparklineMinWidth` role the inner chart already floors at gives the wrap
-              decision the chart's true minimum, so it wraps under at 1024 (as it must — 154 + gap +
-              text exceeds that width's content box) and grows cleanly beside the text at 768/1440. */}
+              decision the chart's true minimum; the text block counts with `statTextMinWidth` (Task 1256
+              Revision 1), so the chart wraps under where those two minimums and the gap do not fit,
+              and stands beside the text, in an equal share, where they do. */}
           <Box
             w={{ base: '100%', xs2: 'auto' }}
             flex={{ base: '0 0 auto', xs2: '1 1 0' }}

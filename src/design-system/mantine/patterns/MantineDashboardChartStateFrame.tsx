@@ -30,6 +30,9 @@ export interface MantineDashboardChartStateFrameProps {
  *   - `empty`   → the canonical `MantineEmptyLoadingErrorState` empty state.
  *   - `ready`   → `children`.
  *
+ * `error` and `empty` also grow into the height a stretched card has (Task 1256 Revision 1), so the
+ * message sits in the middle of that height, not above a blank block.
+ *
  * Composes `MantineEmptyLoadingErrorState` (Patterns/Mantine/EmptyLoadingErrorState); it never
  * re-implements that pattern's own markup.
  */
@@ -55,7 +58,7 @@ export function MantineDashboardChartStateFrame({
 
   if (state === 'error') {
     return (
-      <Center mih={theme.other.boxSize.dashboardChartMinHeight}>
+      <Center mih={theme.other.boxSize.dashboardChartMinHeight} flex="1 0 auto">
         <MantineEmptyLoadingErrorState
           state="error"
           description={errorText}
@@ -73,7 +76,7 @@ export function MantineDashboardChartStateFrame({
 
   if (state === 'empty') {
     return (
-      <Center mih={theme.other.boxSize.dashboardChartMinHeight}>
+      <Center mih={theme.other.boxSize.dashboardChartMinHeight} flex="1 0 auto">
         <MantineEmptyLoadingErrorState state="empty" title={emptyTitle} description={emptyDescription} />
       </Center>
     )

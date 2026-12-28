@@ -159,8 +159,8 @@ describe('AC3 and AC5: the deprecated package is gone and the manifest is as the
   })
 
   it('react-email and @react-email/render are exact production dependencies', () => {
-    expect(manifest.dependencies['react-email']).toBe('6.1.5')
-    expect(manifest.dependencies['@react-email/render']).toBe('2.0.8')
+    expect(manifest.dependencies['react-email']).toBe('6.11.20')
+    expect(manifest.dependencies['@react-email/render']).toBe('2.3.2')
     expect(manifest.devDependencies['react-email']).toBeUndefined()
   })
 

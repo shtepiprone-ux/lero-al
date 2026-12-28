@@ -18,6 +18,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { monitorCronJob } from '@/lib/cron/monitorCronJob'
 import { verifyCronRequest } from '@/lib/cron/verifyCronRequest'
 import { tiraneDateOf, tiraneYesterday } from '@/lib/dashboard/period'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -31,6 +32,10 @@ export async function GET(request: NextRequest) {
   const auth = verifyCronRequest(request)
   if (!auth.ok) return auth.response
 
+  return monitorCronJob('listing-activity', () => run())
+}
+
+async function run() {
   const now = new Date()
   const from = tiraneYesterday(now)
   const to = tiraneDateOf(now)

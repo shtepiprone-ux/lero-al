@@ -58,10 +58,7 @@ export default usesSentryBuild(process.env)
       silent: !process.env.CI,
       widenClientFileUpload: true,
       // Next 16 builds with Turbopack (Task 952), so only Turbopack-capable Sentry options are set:
-      //  - `automaticVercelMonitors` (cron monitors for the five jobs of vercel.json) has its Turbopack form in `_experimental.vercelCronsMonitoring`;
+      //  - the jobs of vercel.json report to Sentry themselves (src/lib/cron/monitorCronJob.ts, Task 1259), so no automatic cron monitor is switched on;
       //  - `treeshake.removeDebugLogging` (`__SENTRY_DEBUG__ = false`) is dropped: it has no Turbopack form, and the `compiler.define` stand-in measured 152 bytes of 5.86 MB.
-      _experimental: {
-        vercelCronsMonitoring: true,
-      },
     })
   : baseConfig;

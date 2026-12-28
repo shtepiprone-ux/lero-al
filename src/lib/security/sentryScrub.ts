@@ -7,6 +7,10 @@
  * option, the `dataCollection` baseline `SENTRY_DATA_COLLECTION` below), and this module also walks the places where the
  * application itself puts data (`extra`, `contexts`, the exception values, the spans, the breadcrumbs, the tags and the log attributes) at any depth: a value under a key
  * that names a credential is replaced, and a text that holds a credential parameter is blanked, also when the text is percent-encoded.
+ *
+ * No id and no address of a person leaves either (Task 1259, O1259-3, O1259-4): a UUID and an e-mail address are replaced in every part of an event that carries the
+ * application's data, in a span's name and attributes and in a log. A console breadcrumb, which holds what the server or the page logged before the failure, keeps the call's
+ * first text and none of the values after it.
  */
 import type { init } from '@sentry/nextjs'
 
@@ -166,8 +170,51 @@ interface ReportLike {
     cookies?: unknown
     data?: unknown
   }
-  breadcrumbs?: { data?: Record<string, unknown>; message?: string }[]
+  breadcrumbs?: Breadcrumb[]
 }
+
+interface Breadcrumb {
+  category?: string
+  data?: Record<string, unknown>
+  message?: string
+}
+
+/** the ids of users and listings are UUIDs */
+const RECORD_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
+/**
+ * an e-mail address, also percent-encoded in an address of a page or a call. Its last label starts with a letter, so `name@1.2.3` is a package's version, not an address.
+ * A match starts only at the start of its run, so the time stays linear in the text
+ */
+const EMAIL_ADDRESS = /(?<![\w.+%-])[\w.+%-]+(?:@|%40)(?:[\w-]+\.)+[a-z][\w-]*/gi
+
+/** a console call's breadcrumb holds every value that was logged, in `data.arguments` and written into `message`: only the call's first argument stays, when it is a text */
+function lineWithoutValues(crumb: Breadcrumb): Breadcrumb {
+  const values = crumb.category === 'console' ? crumb.data?.arguments : undefined
+  if (!Array.isArray(values)) return crumb
+  const data = { ...crumb.data }
+  delete data.arguments
+  const line: Breadcrumb = { ...crumb, data }
+  if (typeof values[0] === 'string') line.message = values[0]
+  else delete line.message
+  return line
+}
+
+/** a copy with every id and e-mail address replaced, in keys and texts at any depth */
+function withoutPersonalValues(value: unknown, depth: number): unknown {
+  if (typeof value === 'string') return value.replace(RECORD_ID, '[id]').replace(EMAIL_ADDRESS, '[email]')
+  if (value === null || typeof value !== 'object') return value
+  if (depth > MAX_DEPTH) return REDACTED
+  if (Array.isArray(value)) return value.map((item) => withoutPersonalValues(item, depth + 1))
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [withoutPersonalValues(key, depth), withoutPersonalValues(item, depth + 1)]))
+}
+
+/** the same for the named parts of a record; an absent part is not added */
+function removePersonalValues(record: Record<string, unknown>, parts: readonly string[]): void {
+  for (const part of parts) if (record[part] !== undefined) record[part] = withoutPersonalValues(record[part], 0)
+}
+
+/** the parts of an event in which an id or an e-mail address can stand. The report's own ids are not among them, nor `debug_meta`: the id of a source map has the form of a UUID */
+const PERSONAL_PARTS = ['message', 'logentry', 'transaction', 'request', 'user', 'extra', 'contexts', 'exception', 'spans', 'tags', 'fingerprint', 'breadcrumbs'] as const
 
 /** the parts of an event that carry the application's own data; each one is walked at any depth */
 const DEEP_PARTS = ['extra', 'contexts', 'exception', 'spans', 'tags', 'breadcrumbs'] as const
@@ -192,6 +239,8 @@ export function scrubSentryEvent<T extends ReportLike>(event: T): T {
   const seen = new WeakSet<object>()
   for (const part of DEEP_PARTS) if (record[part] !== undefined) record[part] = scrubDeep(record[part], seen, 0)
   for (const textPart of ['message', 'transaction'] as const) if (typeof record[textPart] === 'string') record[textPart] = scrubText(record[textPart])
+  if (event.breadcrumbs) event.breadcrumbs = event.breadcrumbs.map(lineWithoutValues)
+  removePersonalValues(record, PERSONAL_PARTS)
   return event
 }
 
@@ -204,8 +253,10 @@ interface LogLike {
 export function scrubSentryLog<T extends LogLike>(log: T): T {
   const record = log as unknown as Record<string, unknown>
   const seen = new WeakSet<object>()
-  if (typeof record.message === 'string') record.message = scrubText(record.message)
+  // a message written with `logger.fmt` arrives as a `String` object, which is read as its text
+  if (typeof record.message === 'string' || record.message instanceof String) record.message = scrubText(String(record.message))
   if (record.attributes && typeof record.attributes === 'object') record.attributes = scrubDeep(record.attributes, seen, 0)
+  removePersonalValues(record, ['message', 'attributes'])
   return log
 }
 
@@ -226,8 +277,9 @@ export function scrubSentrySpan<T extends SpanLike>(span: T): T {
   if (record.attributes && typeof record.attributes === 'object') record.attributes = scrubDeep(record.attributes, seen, 0)
   if (Array.isArray(record.links)) {
     for (const link of record.links as Record<string, unknown>[]) {
-      if (link && typeof link === 'object' && link.attributes && typeof link.attributes === 'object') link.attributes = scrubDeep(link.attributes, seen, 0)
+      if (link && typeof link === 'object' && link.attributes && typeof link.attributes === 'object') link.attributes = withoutPersonalValues(scrubDeep(link.attributes, seen, 0), 0)
     }
   }
+  removePersonalValues(record, ['name', 'attributes'])
   return span
 }

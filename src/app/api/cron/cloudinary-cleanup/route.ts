@@ -14,6 +14,7 @@
  * Authentication: Vercel injects Authorization: Bearer ${CRON_SECRET}; an unset secret refuses every call (401).
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { monitorCronJob } from '@/lib/cron/monitorCronJob'
 import { verifyCronRequest } from '@/lib/cron/verifyCronRequest'
 import { BudgetExhausted, folderHasAssets, listChildFolders, listImageAssets, spendCall, type AdminBudget } from '@/lib/cloudinaryAdminRead'
 import { EMPTY_FOLDER_ALLOWED, UUID_PATTERN, deleteAsset, deleteEmptyFolder, purgeAccountFolder } from '@/lib/cloudinaryDelete'
@@ -43,6 +44,10 @@ export async function GET(request: NextRequest) {
   const auth = verifyCronRequest(request)
   if (!auth.ok) return auth.response
 
+  return monitorCronJob('cloudinary-cleanup', () => run())
+}
+
+async function run() {
   const budget: AdminBudget = { calls: MAX_CALLS, deletes: MAX_DELETES }
   const counts: Counts = {
     scanned: 0, deleted: 0, wouldDelete: 0, kept: 0, foldersRemoved: 0, wouldRemoveFolders: 0, accountFoldersPurged: 0, errors: 0,

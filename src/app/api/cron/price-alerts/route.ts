@@ -22,6 +22,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { monitorCronJob } from '@/lib/cron/monitorCronJob'
 import { verifyCronRequest } from '@/lib/cron/verifyCronRequest'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendTemplatedEmail } from '@/modules/notifications/lib/sendTemplatedEmail'
@@ -55,6 +56,10 @@ async function handle(request: NextRequest) {
   const auth = verifyCronRequest(request)
   if (!auth.ok) return auth.response
 
+  return monitorCronJob('price-alerts', () => run())
+}
+
+async function run() {
   const db = createAdminClient()
   const startedAt = Date.now()
   const now = new Date().toISOString()

@@ -13,6 +13,7 @@
  * Authentication: Vercel injects Authorization: Bearer ${CRON_SECRET}; an unset secret refuses every call (401).
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { monitorCronJob } from '@/lib/cron/monitorCronJob'
 import { verifyCronRequest } from '@/lib/cron/verifyCronRequest'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { deleteChatFolder, listChatFolders } from '@/lib/media/r2'
@@ -46,6 +47,10 @@ export async function GET(request: NextRequest) {
 
   if (!auth.ok) return auth.response
 
+  return monitorCronJob('chats-retention', () => run())
+}
+
+async function run() {
   let listing: Awaited<ReturnType<typeof listChatFolders>>
   try {
     listing = await listChatFolders()

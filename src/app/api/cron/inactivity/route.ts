@@ -21,6 +21,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import * as React from 'react'
+import { monitorCronJob } from '@/lib/cron/monitorCronJob'
 import { verifyCronRequest } from '@/lib/cron/verifyCronRequest'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendEmail } from '@/modules/notifications/lib/emails/send'
@@ -46,6 +47,10 @@ async function handle(request: NextRequest) {
   const auth = verifyCronRequest(request)
   if (!auth.ok) return auth.response
 
+  return monitorCronJob('inactivity', () => run(request))
+}
+
+async function run(request: NextRequest) {
   const dryRun = ['1', 'true'].includes(request.nextUrl.searchParams.get('dryRun') ?? '')
   const now = Date.now()
   const threeMonthsAgo  = new Date(now - THREE_MONTHS_MS).toISOString()

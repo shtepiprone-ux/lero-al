@@ -596,6 +596,49 @@ test('[AC3] --omit-dev asks no repository', () => withTree({}, async (root) => {
   assert.deepEqual(g.fetchCalls.map((c) => c.url), [KEV_URL]);
 }));
 
+// Revision 1 (Review 1 F1, F2): a run that read no repository cannot answer for an accepted advisory only its maintainer
+// has published, so it leaves the entry to the run that does; every other 404 still fails closed.
+const OWN_ENTRY = { ...PICO_EXCEPTION, advisory: OWN_ID, range: '<= 4.0.7', decision: 'O1119-9' };
+const OWN_FILE = { exceptions: [OWN_ENTRY] };
+const OMIT_DEV = ['--level', 'high', '--omit-dev'];
+const LEFT = `audit-gate: ${OWN_ID} is not in the global database and this run read no repository: its acceptance is left to the run that does`;
+const leftToTheOtherRun = async (g) => {
+  assert.equal(await g.run(), 0);
+  assert.deepEqual(g.err, []);
+  assert.deepEqual(g.out.filter((line) => line.includes(OWN_ID)), [LEFT]);
+  assert.deepEqual(g.fetchCalls.map((c) => c.url), [KEV_URL, `https://api.github.com/advisories/${OWN_ID}`], 'no repository is asked');
+};
+const refused = async (g) => {
+  assert.equal(await g.run(), 2);
+  assert.match(g.err.join('\n'), /GitHub answered 404 for https:\/\/api\.github\.com\/advisories\/GHSA-4f2j-f7g9-g3gf/);
+  assert.ok(!g.out.includes(LEFT));
+};
+
+test('[AC3] --omit-dev leaves an accepted advisory the global database does not hold to the run that reads the repositories', () => withTree(A_ONLY, (root) =>
+  leftToTheOtherRun(ownGate(root, own(), { options: { file: OWN_FILE, argv: OMIT_DEV } }))));
+
+test('[AC3] a full run without a token leaves it too', () => withTree(A_ONLY, (root) =>
+  leftToTheOtherRun(ownGate(root, own(), { options: { file: OWN_FILE, env: { PATH: '/bin' } } }))));
+
+test('[AC3] a run that read the repositories refuses an accepted id none of them published', () => withTree(A_ONLY, (root) =>
+  refused(ownGate(root, own(), { repo: listOf(), options: { file: OWN_FILE } }))));
+
+test('[AC3] --omit-dev refuses an id npm audit reported and the global database does not hold', () => withTree(A_ONLY, (root) =>
+  refused(ownGate(root, own(), { report: report(advisory(OWN_ID, 'picomatch', 'high', '<=4.0.7')), options: { file: OWN_FILE, argv: OMIT_DEV } }))));
+
+test('[AC3] --omit-dev still checks the importers of an entry it leaves', () => withTree(A_ONLY, async (root) => {
+  const file = { exceptions: [{ ...OWN_ENTRY, importers: ['src/a.ts', 'src/gone.ts'] }] };
+  const g = ownGate(root, own(), { options: { file, argv: OMIT_DEV } });
+  assert.equal(await g.run(), 1);
+  assert.match(g.err.join('\n'), /the files that import picomatch changed: revisit the reachability analysis/);
+}));
+
+test('[AC3] an installed pre-release in the range counts', () => withTree(lockfile({ 'node_modules/picomatch': { version: '4.0.7-rc.1' } }), async (root) => {
+  const g = ownGate(root, ranged('< 4.0.7'));
+  assert.equal(await g.run(), 1);
+  assert.deepEqual(blocked(g), [`BLOCKING: ${OWN_ID} picomatch < 4.0.7 (high) — no owner decision accepts it`]);
+}));
+
 /** No program gets a token, no line holds one, and no request leaves api.github.com. */
 const keptInside = (g, label) => {
   for (const call of g.spawnCalls) assert.deepEqual(Object.keys(call.options.env).filter((k) => /TOKEN/.test(k)), [], label);

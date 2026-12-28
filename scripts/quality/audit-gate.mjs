@@ -16,6 +16,8 @@
 // `--omit-dev` also reads the advisories each direct dependency's own GitHub repository publishes. One that names an
 // installed npm version (or a range that cannot be read) and that the global database does not hold (404) is judged like
 // any other. Without GITHUB_TOKEN the gate says they were not read; in GitHub Actions that fails.
+// A run that read no repository leaves an accepted advisory that the global database does not hold (404), and `npm audit`
+// did not report, to the run that does.
 // The catalog (the cisagov/kev-data mirror) and every advisory are read through api.github.com; a report npm could not
 // produce, a catalog that cannot be read, is empty or is older than KEV_MAX_AGE_DAYS, and an advisory, a manifest or a
 // repository that cannot be read fail closed. Exit 1 on a blocking advisory or a bad exceptions file, 2 when the audit
@@ -390,17 +392,24 @@ export async function runGate({ argv, file, root, env, spawn, fetchFn, now, log,
     const own = new Map(published.map((a) => [a.ghsa_id, a]));
     const read = new Map();
     const pending = new Set();
+    // Without the token in GitHub Actions the gate has returned above, so these two say whether the repositories were read.
+    const repositoriesRead = !args.omitDev && Boolean(token);
+    const left = new Set();
     // One request per advisory id. An advisory npm did not report and the global database does not hold yet (404) is read
-    // from the repository that published it.
+    // from the repository that published it; a run that read none leaves it (only an exception asks for one) to the run that does.
     const readAdvisory = async (id) => {
       if (read.has(id)) return;
       try { read.set(id, await fetchAdvisory(id, { fetchFn, token })); } catch (err) {
-        if (err.status !== 404 || reported.has(id) || !own.has(id)) throw err;
-        read.set(id, own.get(id));
-        pending.add(id);
+        if (err.status !== 404 || reported.has(id)) throw err;
+        if (own.has(id)) {
+          read.set(id, own.get(id));
+          pending.add(id);
+        } else if (!repositoriesRead) left.add(id);
+        else throw err;
       }
     };
     for (const id of new Set([...reported, ...entries.map((e) => e.advisory)])) await readAdvisory(id);
+    for (const id of left) log(`audit-gate: ${id} is not in the global database and this run read no repository: its acceptance is left to the run that does`);
     for (const advisory of published) {
       const id = advisory.ghsa_id;
       const hits = affected(advisory, installed);
@@ -411,7 +420,8 @@ export async function runGate({ argv, file, root, env, spawn, fetchFn, now, log,
       for (const [name, range] of hits) report.vulnerabilities[`${id} ${name}`] = { via: [{ name, range, severity, url: `https://github.com/advisories/${id}` }] };
     }
     const advisoryOf = (id) => { const a = read.get(id); if (!a) throw new Error(`the advisory ${id} was not read`); return a; };
-    for (const p of [...withdrawnProblems(entries, advisoryOf), ...importerProblems(entries, (name) => importersOf(root, name))]) { error(`audit-gate: ${p}`); problems.push(p); }
+    const answered = entries.filter((e) => !left.has(e.advisory)); // the run that reads the repositories asks about the others
+    for (const p of [...withdrawnProblems(answered, advisoryOf), ...importerProblems(entries, (name) => importersOf(root, name))]) { error(`audit-gate: ${p}`); problems.push(p); }
     const result = auditFindings(report, problems.length ? [] : file.exceptions, { level: args.level, now, latestOf: latestOnNpm, kev: kev.cves, cveOf: (id) => advisoryOf(id).cve_id });
     const scope = args.omitDev ? 'production dependencies' : 'every dependency';
     for (const a of result.accepted) log(`accepted by ${a.decision}: ${a.id} ${a.name} ${a.range} (${a.severity})`);

@@ -44,7 +44,10 @@ export function Map({ lat, lng, title }: MapProps) {
         popupAnchor: [0, -40],
       })
       const popupMaxWidth = Math.min(300, Math.max(120, containerRef.current!.clientWidth - 2 * 44)) // 300 is Leaflet's own default maximum
-      const marker = L.marker([lat, lng], { icon: pin }).addTo(map).bindPopup(title, { maxWidth: popupMaxWidth })
+      // Leaflet writes a string popup as HTML, and the title is a person's text: it goes in as text, in an element.
+      const popupText = document.createElement('span')
+      popupText.textContent = title
+      const marker = L.marker([lat, lng], { icon: pin }).addTo(map).bindPopup(popupText, { maxWidth: popupMaxWidth })
       // Leaflet measures the popup, and pans the map to bring it into view, at the moment it opens. Its stylesheet is loaded from unpkg and may
       // not have been applied yet (an unstyled popup measured then is placed 1px outside the map), so the popup opens once the map pane has
       // its stylesheet position. The container size changes are passed to the map.

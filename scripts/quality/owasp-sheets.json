@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "3e708e442163f95d3fc99dc6d208b7fd3619f2fc",
- "fetchedOn": "2026-12-28T07:50:49.506Z",
+ "commit": "9221afaa33570343a1e8d2c3530096f0de02c3bc",
+ "fetchedOn": "2026-12-28T11:21:41.690Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -225,7 +225,7 @@
    "name": "Database_Security",
    "file": "Database_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Database_Security_Cheat_Sheet.html",
-   "sha": "fe4add1e51d1fbd1cdebdd0a3316012243f5488e",
+   "sha": "7dffd337a2731ef295383d93d98024f0b69527cd",
    "title": "Database Security Cheat Sheet"
   },
   {
@@ -610,7 +610,7 @@
    "name": "OAuth2",
    "file": "OAuth2_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html",
-   "sha": "27fa0efc1ef1da8fb107d839446b88f8b9b3b987",
+   "sha": "369fdff7636fa93d0c3b9de58957af0298e7bbd9",
    "title": "OAuth 2.0 Protocol Cheatsheet"
   },
   {
@@ -988,7 +988,7 @@
    "name": "XML_External_Entity_Prevention",
    "file": "XML_External_Entity_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html",
-   "sha": "7489eecb4b94257520f26b5b5cf3755e37fdb98e",
+   "sha": "623813aeebea6cdbc911f6cff576b7870c8fad4d",
    "title": "XML External Entity Prevention Cheat Sheet"
   },
   {

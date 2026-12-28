@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "63bf7898cb76772a3ea491ee2841d9c12ce38c76",
- "fetchedOn": "2026-12-27T08:47:17.053Z",
+ "commit": "3e708e442163f95d3fc99dc6d208b7fd3619f2fc",
+ "fetchedOn": "2026-12-28T07:50:49.506Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -22,7 +22,7 @@
    "name": "AI_Agent_Security",
    "file": "AI_Agent_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html",
-   "sha": "3351ec26115de8709ce66b27172d366de400d092",
+   "sha": "4762ff40a7a2f81998e664bcab50cbd6cdbeb17a",
    "title": "AI Agent Security Cheat Sheet"
   },
   {
@@ -211,7 +211,7 @@
    "name": "Cross-Site_Request_Forgery_Prevention",
    "file": "Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
-   "sha": "ed6837e182c3230dd7547ec312036d7ecb6d68b7",
+   "sha": "d523afe2c649d456f4c63e758e6a0849a911fab5",
    "title": "Cross-Site Request Forgery Prevention Cheat Sheet"
   },
   {
@@ -344,7 +344,7 @@
    "name": "GraphQL",
    "file": "GraphQL_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html",
-   "sha": "9e62c6c35789a9afc9b7e63e5554af85290a8674",
+   "sha": "dea1faf56ad9b4b3c6e32f3437cea98114e15cb0",
    "title": "GraphQL Cheat Sheet"
   },
   {

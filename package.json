@@ -168,7 +168,7 @@
     "@upstash/redis": "1.41.1",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
-    "apexcharts": "^7.4.0",
+    "apexcharts": "^8.9.2",
     "aws4fetch": "1.0.20",
     "browser-image-compression": "2.0.2",
     "class-variance-authority": "^0.7.1",

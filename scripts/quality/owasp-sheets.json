@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "f61e284235d47f9fcaaff4e8934aef0610a774d7",
- "fetchedOn": "2026-12-28T13:38:43.502Z",
+ "commit": "b6f92c7b16e6ed56c9ea3c337bd9e686e1161042",
+ "fetchedOn": "2026-12-28T14:28:13.501Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -225,7 +225,7 @@
    "name": "Database_Security",
    "file": "Database_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Database_Security_Cheat_Sheet.html",
-   "sha": "7dffd337a2731ef295383d93d98024f0b69527cd",
+   "sha": "a381c1143d68ab232d771ed3a8a4485d2c6d14fe",
    "title": "Database Security Cheat Sheet"
   },
   {
@@ -309,7 +309,7 @@
    "name": "Error_Handling",
    "file": "Error_Handling_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html",
-   "sha": "a20adf879e45e82ecc302d021cd99295f3e5813d",
+   "sha": "d05f8a1bd505c2e7384facea9f60408d5537fc5c",
    "title": "Error Handling Cheat Sheet"
   },
   {
@@ -561,7 +561,7 @@
    "name": "Multifactor_Authentication",
    "file": "Multifactor_Authentication_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html",
-   "sha": "9222117bbc6da2177316b3486dbf8222c6a37752",
+   "sha": "166f5ebf717ef6cfebec5fe15f09000d6de8d0fa",
    "title": "Multifactor Authentication Cheat Sheet"
   },
   {
@@ -1009,7 +1009,7 @@
    "name": "XS_Leaks",
    "file": "XS_Leaks_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/XS_Leaks_Cheat_Sheet.html",
-   "sha": "67ee19de194b75a7183e440a019e5df21c6c16ed",
+   "sha": "b3a44c5ddcf84469edbb4ae231287bb5cd7ad97e",
    "title": "Cross-site leaks Cheat Sheet"
   },
   {

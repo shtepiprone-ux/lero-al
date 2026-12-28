@@ -47,7 +47,7 @@ async function failedByAnswer(response: Response): Promise<boolean> {
 /** an issue that names the job: the monitor's own issue names only the monitor */
 function reportFailure(job: string): void {
   Sentry.withScope((scope) => {
-    scope.addEventProcessor((event) => ({ ...event, breadcrumbs: [] }))
+    scope.addEventProcessor((event) => ({ ...event, breadcrumbs: [], request: undefined }))
     Sentry.captureMessage(`Daily job failed: ${job}`, 'error')
   })
 }

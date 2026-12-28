@@ -182,10 +182,13 @@ interface Breadcrumb {
 /** the ids of users and listings are UUIDs */
 const RECORD_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 /**
- * an e-mail address, also percent-encoded in an address of a page or a call. Its last label starts with a letter, so `name@1.2.3` is a package's version, not an address.
- * A match starts only at the start of its run, so the time stays linear in the text
+ * an e-mail address, its `@` written as it is or percent-encoded any number of times (`%40`, `%2540`); letters and digits of any alphabet, the marks a letter can be written with
+ * (`u` and a combining diaeresis) and `'` are part of it. `_` is no part of a domain, so the name of a server file that holds a package's (`node_modules_@scope_name…`) is no address.
+ * Its last label starts with a letter, so `name@1.2.3` is a package's version. A match starts only at the start of its run, so the time stays linear in the text
  */
-const EMAIL_ADDRESS = /(?<![\w.+%-])[\w.+%-]+(?:@|%40)(?:[\w-]+\.)+[a-z][\w-]*/gi
+const EMAIL_ADDRESS = /(?<![\p{L}\p{M}\p{N}_.+%'-])[\p{L}\p{M}\p{N}_.+%'-]+(?:@|%(?:25)*40)(?:[\p{L}\p{M}\p{N}-]+\.)+\p{L}[\p{L}\p{M}\p{N}-]*/giu
+/** stands where an object holds itself */
+const CIRCULAR = '[circular]'
 
 /** a console call's breadcrumb holds every value that was logged, in `data.arguments` and written into `message`: only the call's first argument stays, when it is a text */
 function lineWithoutValues(crumb: Breadcrumb): Breadcrumb {
@@ -199,13 +202,21 @@ function lineWithoutValues(crumb: Breadcrumb): Breadcrumb {
   return line
 }
 
-/** a copy with every id and e-mail address replaced, in keys and texts at any depth */
-function withoutPersonalValues(value: unknown, depth: number): unknown {
+/**
+ * a copy with every id and e-mail address replaced, in keys and texts at any depth. An object is copied once: met again it gets the same copy, met inside itself the text `[circular]`,
+ * so the copy never refers to itself and can be written as JSON, and the time stays linear in the number of keys
+ */
+function withoutPersonalValues(value: unknown, depth: number, copies = new Map<object, unknown>()): unknown {
   if (typeof value === 'string') return value.replace(RECORD_ID, '[id]').replace(EMAIL_ADDRESS, '[email]')
   if (value === null || typeof value !== 'object') return value
   if (depth > MAX_DEPTH) return REDACTED
-  if (Array.isArray(value)) return value.map((item) => withoutPersonalValues(item, depth + 1))
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [withoutPersonalValues(key, depth), withoutPersonalValues(item, depth + 1)]))
+  if (copies.has(value)) return copies.get(value)
+  copies.set(value, CIRCULAR)
+  const copy = Array.isArray(value)
+    ? value.map((item) => withoutPersonalValues(item, depth + 1, copies))
+    : Object.fromEntries(Object.entries(value).map(([key, item]) => [withoutPersonalValues(key, depth, copies), withoutPersonalValues(item, depth + 1, copies)]))
+  copies.set(value, copy)
+  return copy
 }
 
 /** the same for the named parts of a record; an absent part is not added */

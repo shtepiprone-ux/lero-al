@@ -148,9 +148,12 @@ describe('[SEC-1259-DATA-DENY] nothing of a job leaves with the signal (AC4)', (
   it('[SEC-1259-DATA-DENY] the message of a failure takes none of the request\'s breadcrumbs, which hold the jobs\' log lines and the addresses they called (the real SDK)', async () => {
     const real = await vi.importActual<typeof import('@sentry/nextjs')>('@sentry/nextjs')
     const envelopes: unknown[] = []
+    // Revision 1 (F4): the SDK's HTTP integration puts the request being answered into the scope, and `requestDataIntegration` writes it into every event
+    const REQUEST = ['https://zzsyn-host.example.test/api/cron/inactivity', 'probe=zzSYNquery', 'zzSYNagent/1.0']
     real.init({
       dsn: 'https://synthetic@o4511243338973184.ingest.de.sentry.io/1',
       defaultIntegrations: false,
+      integrations: [real.requestDataIntegration()],
       transport: () => ({
         send: async (envelope: unknown) => { envelopes.push(envelope); return {} },
         flush: async () => true,
@@ -161,17 +164,20 @@ describe('[SEC-1259-DATA-DENY] nothing of a job leaves with the signal (AC4)', (
     sentry.flush.mockImplementation(real.flush)
     sentry.withScope.mockImplementation(real.withScope as never)
     try {
-      real.addBreadcrumb({ category: 'console', message: '[cron/inactivity] reminded', data: { userId: PRIVATE[0] } })
+      await real.withIsolationScope(async (requestScope) => {
+        requestScope.setSDKProcessingMetadata({ normalizedRequest: { method: 'GET', url: REQUEST[0], query_string: REQUEST[1], headers: { 'user-agent': REQUEST[2] } } })
+        real.addBreadcrumb({ category: 'console', message: '[cron/inactivity] reminded', data: { userId: PRIVATE[0] } })
 
-      await monitorCronJob('inactivity', async () => answer({ errors: 1 }))
+        await monitorCronJob('inactivity', async () => answer({ errors: 1 }))
 
-      expect(JSON.stringify(envelopes)).toContain('Daily job failed: inactivity')
-      expect(JSON.stringify(envelopes)).not.toContain(PRIVATE[0])
-      // the control: the breadcrumb is on the request's scope, and any other event still carries it
-      envelopes.length = 0
-      real.captureMessage('another event')
-      await real.flush(2000)
-      expect(JSON.stringify(envelopes)).toContain(PRIVATE[0])
+        expect(JSON.stringify(envelopes)).toContain('Daily job failed: inactivity')
+        for (const value of [PRIVATE[0], ...REQUEST]) expect(JSON.stringify(envelopes), value).not.toContain(value)
+        // the control: the breadcrumb and the request are on the request's scope, and any other event still carries them
+        envelopes.length = 0
+        real.captureMessage('another event')
+        await real.flush(2000)
+        for (const value of [PRIVATE[0], ...REQUEST]) expect(JSON.stringify(envelopes), value).toContain(value)
+      })
     } finally {
       await real.close()
     }

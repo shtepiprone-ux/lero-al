@@ -347,12 +347,69 @@ describe('sentryScrub', () => {
     expect(scrubSentryLog({ message: versions }).message).toBe(versions)
   })
 
+  // Revision 1 (F1): the build names a server file after its package; that name is in the frame and in `debug_meta`, and Sentry joins the two
+  it('[SEC-1259-CHUNK-ALLOW] the name of a server file that holds a package name is no e-mail address, so a frame keeps the name its source map has', () => {
+    const names = [
+      'node_modules_@mantine_core_esm_13-bgmr9yx22s._.js',
+      'node_modules_@supabase_supabase-js_dist_index_mjs_0u-n9p7vv2xad._.js',
+      'node_modules_next_dist_compiled_@edge-runtime_cookies_index_1kiz_an963mbg.js',
+      'node_modules_@base-ui_09iag4pdvdi45._.js',
+    ].map((name) => `/var/task/.next/server/chunks/ssr/${name}`)
+    const out = scrubSentryEvent({
+      exception: { values: [{ type: 'Error', value: 'synthetic', stacktrace: { frames: names.map((name) => ({ filename: name, abs_path: name })) } }] },
+      debug_meta: { images: names.map((name, i) => ({ type: 'sourcemap', code_file: name, debug_id: `c0ffee00-1111-4222-8333-44445555666${i}` })) },
+    } as never) as unknown as { exception: { values: { stacktrace: { frames: { filename: string; abs_path: string }[] } }[] }; debug_meta: { images: { code_file: string }[] } }
+    const { frames } = out.exception.values[0].stacktrace
+    expect(out.debug_meta.images.map((image) => image.code_file)).toEqual(names)
+    expect(frames.map((frame) => frame.filename)).toEqual(names)
+    expect(frames.map((frame) => frame.abs_path)).toEqual(names)
+  })
+
+  // Revision 1 (F2): encoded more than once, an apostrophe before the `@`, letters outside ASCII
+  it('[SEC-1259-ID-DENY] an e-mail address leaves in no form: encoded twice or three times, with an apostrophe or with letters outside ASCII', () => {
+    const forms = [
+      ['to=anna%2540example.test', 'to=[email]'],
+      ['to=anna%252540example.test', 'to=[email]'],
+      ["o'brien@example.test", '[email]'],
+      ['anna@bücher.example', '[email]'],
+      // the same letters written as a base letter and a combining mark (NFD), before and after the `@`
+      ['ge\u0308zim@example.test', '[email]'],
+      ['anna@bu\u0308cher.example', '[email]'],
+    ]
+    expect(forms.map(([text]) => scrubSentryLog({ message: text }).message)).toEqual(forms.map(([, expected]) => expected))
+    // the control: a package's version is still no e-mail address
+    const versions = 'next@16.2.0 could not load @sentry/core@11.13.0'
+    expect(scrubSentryLog({ message: versions }).message).toBe(versions)
+  })
+
+  // Revision 1 (F3): an object is copied once, however many keys lead to it, and one met inside itself is named as such
+  it('[SEC-1259-ID-DENY] a log attribute that refers to itself under twelve keys is copied once and can still be written as JSON', () => {
+    const keys = [...'abcdefghijkl']
+    const ring: Record<string, unknown> = { owner: USER_ID, mail: 'anna@example.test' }
+    for (const key of keys) ring[key] = ring
+    const shared = { owner: USER_ID }
+    const started = performance.now()
+    const log = scrubSentryLog({ message: 'm', attributes: { ring, first: shared, second: shared } })
+    expect(performance.now() - started).toBeLessThan(1_000)
+    expect(log.attributes.ring).toEqual({ owner: '[id]', mail: '[email]', ...Object.fromEntries(keys.map((key) => [key, '[circular]'])) })
+    // the control: an object that stands under two keys is no circle, and is written under both
+    expect([log.attributes.first, log.attributes.second]).toEqual([{ owner: '[id]' }, { owner: '[id]' }])
+    const sent = JSON.stringify(log)
+    for (const value of [USER_ID, 'anna@example.test']) expect(sent, value).not.toContain(value)
+  })
+
   it('[SEC-1259-CRUMB-DENY] a long run that ends in no address is read in linear time', () => {
     const run = `${'a'.repeat(100_000)}@${'b'.repeat(100_000)}`
     const encoded = `${'a%40'.repeat(50_000)}a`
+    // Revision 1: one `%` before many layers that end in no `40`, and many labels after the `@` that end in a digit (the address ends before it)
+    const layered = `a%${'25'.repeat(50_000)}`
+    const labels = `a@${'b.'.repeat(50_000)}1`
     const started = performance.now()
     expect(scrubSentryEvent({ breadcrumbs: [{ message: run }] }).breadcrumbs[0].message).toBe(run)
     expect(scrubSentryEvent({ breadcrumbs: [{ message: encoded }] }).breadcrumbs[0].message).toBe(encoded)
+    // a message of so many layers is redacted as a whole before this rule reads it, so the run stands in `fingerprint`, which the id and e-mail rule alone reads
+    expect((scrubSentryEvent({ fingerprint: [layered] } as never) as unknown as { fingerprint: string[] }).fingerprint).toEqual([layered])
+    expect(scrubSentryEvent({ breadcrumbs: [{ message: labels }] }).breadcrumbs[0].message).toBe('[email].1')
     // measured 2026-12-28: a few milliseconds; a pattern that starts a match anywhere in the run takes over 40 seconds. Vitest does not end a synchronous test at its timeout
     expect(performance.now() - started).toBeLessThan(5_000)
   }, 60_000)

@@ -109,7 +109,8 @@ export const CAUSE_GRANDFATHERED = new Map([
   ['957', '006bef69f393f318c4b25ffc10832f43f422e78542e9ce713424c1bbfe0f2168'],
   // 958: its text with the "## OWASP" Secrets_Management quote replaced on 2026-12-09, because the remap of Task 1186 moved the old one to CI_CD_Security; no design change (owner, 2026-12-09, O1189-4)
   ['958', '08eadd16fc44edef0347a1bf1fa6845365de5cf82771ca37002f550bd0a44a9a'],
-  ['959', '575dab5fb22fdb1011dfa45e8c94f56381060b853610c44ad8a8aa2cdcfed4dd'],
+  // 959: its text with the three "## OWASP" Authentication quotes on the password length replaced on 2026-12-28, because OWASP rewrote those sentences; no design change (owner, 2026-12-28)
+  ['959', 'd38cd8e70debc4a27f5afb213b24d5a8059d7d6320e1fdbe2a7401226f5bee9f'],
   ['962', '4bd89a630299e1b1681cd45baf790c0e824c0a0a3c2c8e67b3fedbc1c1d8d858'],
   ['963', '323199cdcaebf74fcb04aa11a2893789ef8a0d4cc6974e9af7375c9b0e3f1762'],
   // 964: its text with the Ukrainian quotes and labels translated on 2026-12-13, because project files are English only; no design change (owner, 2026-12-13, A11)

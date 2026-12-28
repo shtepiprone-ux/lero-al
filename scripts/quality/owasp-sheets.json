@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "9221afaa33570343a1e8d2c3530096f0de02c3bc",
- "fetchedOn": "2026-12-28T11:21:41.690Z",
+ "commit": "f61e284235d47f9fcaaff4e8934aef0610a774d7",
+ "fetchedOn": "2026-12-28T13:38:43.502Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -50,7 +50,7 @@
    "name": "Authentication",
    "file": "Authentication_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html",
-   "sha": "dabe0def9b580b5db71f25bd7ebc9e362869f8cc",
+   "sha": "ad8d3f563523ea7835690e5c600f15a3684480f6",
    "title": "Authentication Cheat Sheet"
   },
   {
@@ -715,7 +715,7 @@
    "name": "Ruby_on_Rails",
    "file": "Ruby_on_Rails_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Ruby_on_Rails_Cheat_Sheet.html",
-   "sha": "b1fb18446fbe82e59d348f78b7b142716c682646",
+   "sha": "82d4f9a9e5ca288a5b33da0ff6e75c2b7c439463",
    "title": "Ruby on Rails Cheat Sheet"
   },
   {

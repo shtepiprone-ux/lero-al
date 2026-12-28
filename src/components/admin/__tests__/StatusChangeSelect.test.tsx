@@ -105,7 +105,7 @@ describe('StatusChangeSelect — Task 894', () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined)
     renderSelect(onSubmit, false)
 
-    const input = screen.getByRole('textbox', { name: 'Status' })
+    const input = screen.getByRole('combobox', { name: 'Status' })
     await act(async () => { fireEvent.click(input) })
     await act(async () => { fireEvent.click(await screen.findByRole('option', { name: tc.status_new })) })
     expect(onSubmit).not.toHaveBeenCalled()
@@ -120,7 +120,7 @@ describe('StatusChangeSelect — Task 894', () => {
 describe('StatusChangeSelect labels — Task 957 Revision 2', () => {
   it('[AC24] a `label` reaches the select as its visible label, associated with the select input', () => {
     renderSelect(vi.fn(), false, 'Change status')
-    const input = screen.getByRole('textbox', { name: 'Change status' }) as HTMLInputElement
+    const input = screen.getByRole('combobox', { name: 'Change status' }) as HTMLInputElement
     expect(input.tagName).toBe('INPUT')
     expect(screen.getAllByText('Change status').length).toBeGreaterThan(0)
   })

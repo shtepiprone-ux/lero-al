@@ -34,7 +34,8 @@ export function UserMenu({ user, locale, onNavigate, onOpenAdmin, onLogout, isSi
       ? [{
           label: <Text span inherit fw={500}>{t('admin_dashboard')}</Text>,
           icon: <LayoutDashboard size={theme.other.iconSize.standard} />,
-          color: 'brand',
+          // brand.8, not the lighter brand shades: menu text needs 4.5:1 on white (WCAG 1.4.3)
+          color: 'brand.8',
           onClick: onOpenAdmin,
           separator: true,
         }]

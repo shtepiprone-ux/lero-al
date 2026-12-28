@@ -498,6 +498,13 @@
   inset-block: -1px; /* the 1px border of the field */
 }
 
+/* Task 1269: Mantine 9 fades a disabled control of the editor; it keeps the look of a disabled Mantine button, as under Mantine 8. */
+.mantine-RichTextEditor-control[data-disabled] {
+  opacity: 1;
+  color: var(--mantine-color-disabled-color);
+  background-color: var(--mantine-color-disabled);
+}
+
 /* Task 957 Revision 7 (R7-1, Review 6 F42, owner decision O957-20: "the arrows must show on hover in every browser"; on a touch screen on focus) - the step controls of a Mantine
    `NumberInput` (the number fields of the listing form; the browser's own arrows differ by browser and a touch screen has none). Hidden at rest, so a tap beside the field never steps its value
    (a hidden control takes no pointer event); shown while the pointer is over the field, only where the device hovers (as the SegmentedControl hover above), and while the field has focus, on every device. */

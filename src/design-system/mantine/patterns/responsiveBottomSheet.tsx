@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useSyncExternalStore, type ReactNode } from 'react'
-import { Drawer, Box, Text, useMantineTheme } from '@mantine/core'
+import { Drawer, Box, Text, VisuallyHidden, useMantineTheme } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { belowMobileGateQuery } from '../belowMobileGate'
 
@@ -126,6 +126,8 @@ export interface ResponsiveBottomSheetProps {
   onClose: () => void
   /** Optional heading rendered below the drag handle */
   title?: ReactNode
+  /** The accessible name of a sheet without a visible heading (Task 1269, owner "fix now"): read by a screen reader, never drawn. A visible `title` or `header` names the sheet itself. */
+  name?: string
   /**
    * Optional structured header block (Task 857 R44, `MantineModal structured`): replaces the 14px `title` text
    * under the drag handle with an icon tile, title and description. Keeps the drag handle and the header divider.
@@ -168,6 +170,7 @@ export function ResponsiveBottomSheet({
   opened,
   onClose,
   title,
+  name,
   header,
   children,
   footer,
@@ -186,12 +189,12 @@ export function ResponsiveBottomSheet({
       title={
         <Box>
           <DragHandle />
-          {header ?? (title && (
+          {header ?? (title ? (
             // a `div`, not Text's default `p`: a title may be a row with a badge, which a paragraph cannot hold (owner, 2026-12-23)
             <Text component="div" fw={600} size="sm" c="gray.8">
               {title}
             </Text>
-          ))}
+          ) : name && <VisuallyHidden>{name}</VisuallyHidden>)}
         </Box>
       }
       styles={{

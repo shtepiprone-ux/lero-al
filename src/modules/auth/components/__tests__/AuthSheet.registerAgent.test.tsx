@@ -54,7 +54,7 @@ describe('agent sign-up: the company picker (Task 926)', () => {
     openAgentSignUp(locale)
     const messages = LOCALES[locale].auth
     const note = screen.getByText(messages.company_not_found_hint)
-    const input = screen.getByLabelText(messages.company) as HTMLInputElement
+    const input = screen.getByLabelText(messages.company, { selector: 'input' }) as HTMLInputElement
 
     expect(input.tagName).toBe('INPUT')
     expect(input.getAttribute('aria-describedby')).toBe(note.id)
@@ -74,6 +74,6 @@ describe('agent sign-up: the company picker (Task 926)', () => {
     expect(document.querySelector('input[type="file"]')).toBeNull()
     expect(view.baseElement.querySelector('input[maxlength="120"]')).toBeNull()
     // the picker itself is still there
-    expect(screen.getByLabelText(LOCALES[locale].auth.company)).toBeInTheDocument()
+    expect(screen.getByLabelText(LOCALES[locale].auth.company, { selector: 'input' })).toBeInTheDocument()
   })
 })

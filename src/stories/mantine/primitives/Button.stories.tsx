@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { Button, Group, Stack, Text } from '@mantine/core'
+import { Button, Flex, Stack, Text } from '@mantine/core'
 import { ArrowRight, LogOut, Save } from 'lucide-react'
 import { storyT } from '../../_storyI18n'
 import { MantineStoryShell } from '../_MantineStoryShell'
@@ -29,28 +29,23 @@ export const Default: Story = {
             <Text size="xs" c="gray.5" fw={500}>
               variants — filled · default · subtle · light(red) · transparent
             </Text>
-            <Group
-              gap="sm"
-              wrap="wrap"
-              style={{ flexDirection: 'column', alignItems: 'stretch' }}
-              styles={{ root: { '@media (min-width: 40em)': { flexDirection: 'row', alignItems: 'center' } } }}
-            >
-              <Button variant="filled" color="brand" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+            <Flex gap="sm" wrap="wrap" align="center" direction={{ base: 'column', sm: 'row' }}>
+              <Button variant="filled" color="brand" w={{ base: '100%', sm: 'auto' }}>
                 {t('button_variant_filled')}
               </Button>
-              <Button variant="default" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+              <Button variant="default" w={{ base: '100%', sm: 'auto' }}>
                 {t('button_variant_default')}
               </Button>
-              <Button variant="subtle" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+              <Button variant="subtle" w={{ base: '100%', sm: 'auto' }}>
                 {t('button_variant_subtle')}
               </Button>
-              <Button variant="light" color="red" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+              <Button variant="light" color="red" w={{ base: '100%', sm: 'auto' }}>
                 {t('button_variant_light_red')}
               </Button>
-              <Button variant="transparent" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+              <Button variant="transparent" w={{ base: '100%', sm: 'auto' }}>
                 {t('button_variant_transparent')}
               </Button>
-            </Group>
+            </Flex>
           </Stack>
 
           {/* ── Sizes: xs and sm only (NOT md — density rule) ── */}
@@ -58,18 +53,14 @@ export const Default: Story = {
             <Text size="xs" c="gray.5" fw={500}>
               sizes — xs · sm (no md per density rule)
             </Text>
-            <Group
-              gap="sm"
-              style={{ flexDirection: 'column', alignItems: 'stretch' }}
-              styles={{ root: { '@media (min-width: 40em)': { flexDirection: 'row', alignItems: 'center' } } }}
-            >
-              <Button size="xs" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+            <Flex gap="sm" wrap="wrap" align="center" direction={{ base: 'column', sm: 'row' }}>
+              <Button size="xs" w={{ base: '100%', sm: 'auto' }}>
                 {t('button_xs')}
               </Button>
-              <Button size="sm" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+              <Button size="sm" w={{ base: '100%', sm: 'auto' }}>
                 {t('button_sm')}
               </Button>
-            </Group>
+            </Flex>
           </Stack>
 
           {/* ── With leading icon (leftSection, lucide-react) ── */}
@@ -101,19 +92,14 @@ export const Default: Story = {
             <Text size="xs" c="gray.5" fw={500}>
               disabled — dimmed, no pointer, no hover
             </Text>
-            <Group
-              gap="sm"
-              wrap="wrap"
-              style={{ flexDirection: 'column', alignItems: 'stretch' }}
-              styles={{ root: { '@media (min-width: 40em)': { flexDirection: 'row', alignItems: 'center' } } }}
-            >
-              <Button variant="filled" color="brand" disabled fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+            <Flex gap="sm" wrap="wrap" align="center" direction={{ base: 'column', sm: 'row' }}>
+              <Button variant="filled" color="brand" disabled w={{ base: '100%', sm: 'auto' }}>
                 {t('button_save_changes')}
               </Button>
-              <Button variant="default" disabled fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+              <Button variant="default" disabled w={{ base: '100%', sm: 'auto' }}>
                 {t('button_cancel')}
               </Button>
-            </Group>
+            </Flex>
           </Stack>
 
           {/* ── Loading (negative flow) ── */}
@@ -145,20 +131,14 @@ export const Default: Story = {
             <Text size="xs" c="gray.5" fw={500}>
               link / tertiary (§6a-link) — transparent, no border, no hover fill
             </Text>
-            <Group
-              gap="sm"
-              wrap="wrap"
-              style={{ flexDirection: 'column', alignItems: 'stretch' }}
-              styles={{ root: { '@media (min-width: 40em)': { flexDirection: 'row', alignItems: 'center' } } }}
-            >
-              <Button variant="transparent" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+            <Flex gap="sm" wrap="wrap" align="center" direction={{ base: 'column', sm: 'row' }}>
+              <Button variant="transparent" w={{ base: '100%', sm: 'auto' }}>
                 {t('button_link_no_icon')}
               </Button>
               <Button
                 variant="transparent"
                 leftSection={<ArrowRight size={16} aria-hidden />}
-                fullWidth
-                styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}
+                w={{ base: '100%', sm: 'auto' }}
               >
                 {t('button_link_with_icon')}
               </Button>
@@ -166,12 +146,11 @@ export const Default: Story = {
                 variant="transparent"
                 color="red"
                 leftSection={<LogOut size={16} aria-hidden />}
-                fullWidth
-                styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}
+                w={{ base: '100%', sm: 'auto' }}
               >
                 {t('button_link_destructive')}
               </Button>
-            </Group>
+            </Flex>
           </Stack>
 
         </Stack>

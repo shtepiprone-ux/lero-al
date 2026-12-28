@@ -90,7 +90,7 @@ export function MantineDashboardGridTopRow({ children, maxColumns = TOP_ROW_MAX_
 /** The 8 + 4 row of the 12-column grid; stacks to one column below `lg`. */
 export function MantineDashboardGridSplit({ main, side }: MantineDashboardGridSplitProps) {
   return (
-    <Grid gutter={{ base: 'md', md: 'xl' }}>
+    <Grid gap={{ base: 'md', md: 'xl' }}>
       <Grid.Col span={{ base: 12, lg: 8 }}>{main}</Grid.Col>
       <Grid.Col span={{ base: 12, lg: 4 }}>{side}</Grid.Col>
     </Grid>

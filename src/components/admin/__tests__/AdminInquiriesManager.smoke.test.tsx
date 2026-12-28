@@ -165,7 +165,7 @@ describe('AdminInquiriesManager — Task 894', () => {
     renderManager()
     const dialog = await openRow(0)
 
-    const select = within(dialog).getByRole('textbox', { name: t.change_status })
+    const select = within(dialog).getByRole('combobox', { name: t.change_status })
     await act(async () => { fireEvent.click(select) })
     await act(async () => { fireEvent.click(await screen.findByRole('option', { name: tsc.status_closed })) })
 
@@ -179,7 +179,7 @@ describe('AdminInquiriesManager — Task 894', () => {
     renderManager()
     const dialog = await openRow(0)
 
-    const select = within(dialog).getByRole('textbox', { name: t.change_status })
+    const select = within(dialog).getByRole('combobox', { name: t.change_status })
     await act(async () => { fireEvent.click(select) })
     await act(async () => { fireEvent.click(await screen.findByRole('option', { name: tsc.status_closed })) })
 
@@ -206,7 +206,7 @@ describe('AdminInquiriesManager — Task 894', () => {
     expect(mockToastWarning).toHaveBeenCalledWith(t.reply_email_failed)
     expect(mockToastSuccess).not.toHaveBeenCalled()
     await waitFor(() => expect(within(dialog).getByText('Stored but not mailed')).toBeTruthy())
-    expect((within(dialog).getByRole('textbox', { name: t.change_status }) as HTMLInputElement).value).toBe(tsc.status_in_progress)
+    expect((within(dialog).getByRole('combobox', { name: t.change_status }) as HTMLInputElement).value).toBe(tsc.status_in_progress)
     expect(within(rows()[0]).getByTestId('inquiry-reply-count').textContent).toBe('1')
     expect(within(rows()[0]).getByText(t.status_in_progress)).toBeTruthy()
   })

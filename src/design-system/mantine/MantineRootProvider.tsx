@@ -1,6 +1,6 @@
 'use client'
 
-import { MantineProvider } from '@mantine/core'
+import { MantineProvider, v8CssVariablesResolver } from '@mantine/core'
 // Task 868 (R20): the rich-text editor's own chrome. CSS only — no Tiptap module reaches this bundle.
 import '@mantine/tiptap/styles.css'
 import { Notifications } from '@mantine/notifications'
@@ -29,7 +29,8 @@ interface MantineRootProviderProps {
  */
 export function MantineRootProvider({ children }: MantineRootProviderProps) {
   return (
-    <MantineProvider theme={theme} defaultColorScheme="light">
+    // Task 1269: the resolver of Mantine 8 keeps the `light` variant a transparent tint; Mantine 9 made it a solid colour.
+    <MantineProvider theme={theme} defaultColorScheme="light" cssVariablesResolver={v8CssVariablesResolver}>
       <ModalsProvider>
         {/* Task 684's header-clearance offset moved to notification-chrome.css, scoped to
             `[data-position^="top"]` (Task 723 fix, 2026-08-06). The component-level `top` prop

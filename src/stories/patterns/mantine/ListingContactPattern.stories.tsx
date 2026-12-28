@@ -93,7 +93,7 @@ export const Default: Story = {
       // GR-3d: the profile wraps the page content. GR-3b: the card sits in the production sidebar
       // column (MantineListingDetailPattern `rightSpan`, sidebarFrom 'md': full width, then 5/12, 4/12 from xl).
       <StoryPageGutter>
-      <Grid gutter={0}>
+      <Grid gap={0}>
       <Grid.Col span={{ base: 12, md: 5, xl: 4 }}>
       <Stack gap="xl">
         <Stack gap="xs">
@@ -323,7 +323,7 @@ export const ChatOpening: Story = {
 
     return (
       <StoryPageGutter>
-      <Grid gutter={0}>
+      <Grid gap={0}>
       <Grid.Col span={{ base: 12, md: 5, xl: 4 }}>
         <MantineListingContactPattern
           state="normal"

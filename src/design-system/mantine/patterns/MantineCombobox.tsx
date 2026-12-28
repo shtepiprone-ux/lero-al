@@ -303,6 +303,9 @@ export function MantineCombobox({
   // wraps this component in its own flex-grow `Box` (`ListingsSortBar`) is unaffected either way.
   const resolvedWidth = triggerWidth ?? ({ base: '100%', sm: 'auto' } as const)
 
+  // The list and the mobile sheet take the field's own name (Task 1269, owner "fix now"): Mantine names neither, and a listbox needs one (WAI-ARIA APG).
+  const listName = triggerAriaLabel ?? placeholder
+
   const triggerCommonProps = {
     placeholder,
     disabled,
@@ -400,7 +403,7 @@ export function MantineCombobox({
                 resolves to 220px, empirically measured via a rendered long-list `getComputedStyle`
                 proof, NOT the legacy `Combobox.tsx`'s unrelated 224px `max-h-56`). Matches the
                 sibling canonical primitive rather than inventing a new value. */}
-            <Combobox.Options mah={theme.other.boxSize.dropdownPanel} style={{ overflowY: 'auto' }}>
+            <Combobox.Options aria-label={listName} mah={theme.other.boxSize.dropdownPanel} style={{ overflowY: 'auto' }}>
               {clearLabel && (
                 <Combobox.Option value="" key="__clear__" active={value === ''}>
                   <Group justify="space-between" wrap="nowrap" gap="sm">
@@ -426,7 +429,7 @@ export function MantineCombobox({
       </Combobox>
 
       {isMobile && (
-        <ResponsiveBottomSheet opened={drawerOpened} onClose={closeDrawer} title={sheetTitle}>
+        <ResponsiveBottomSheet opened={drawerOpened} onClose={closeDrawer} title={sheetTitle} name={listName}>
           <Stack gap={0}>
             {(variant === 'input' || searchable) && (
               <Box px="md" pb="sm">

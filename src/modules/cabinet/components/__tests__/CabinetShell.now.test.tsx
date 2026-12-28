@@ -1,6 +1,7 @@
 /**
- * Task 965 (AC1) — the cabinet hands the server's `now` to the two tabs that print a relative time (the listings and the saved searches), so the server render and
- * the browser's first render of a row only seconds old print the same text. The tabs are doubles here: what is read is the prop the shell gives them.
+ * Task 965 (AC1) — the cabinet hands the server's `now` to the tab that prints a relative time (the listings), so the server render and the browser's first
+ * render of a row only seconds old print the same text. The tabs are doubles here: what is read is the prop the shell gives them. The saved searches print no date
+ * since the owner removed it from their card (2026-12-28).
  */
 import React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -19,7 +20,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/hooks/usePresence', () => ({ usePresence: () => {} }))
 vi.mock('@/modules/cabinet/components/ProfileTab', () => ({ ProfileTab: () => <div data-testid="profile-tab" /> }))
 vi.mock('@/modules/cabinet/components/ListingsTab', () => ({ ListingsTab: (props: { now?: string }) => <div data-testid="listings-tab" data-now={props.now} /> }))
-vi.mock('@/modules/cabinet/components/SavedSearchesTab', () => ({ SavedSearchesTab: (props: { now?: string }) => <div data-testid="searches-tab" data-now={props.now} /> }))
+vi.mock('@/modules/cabinet/components/SavedSearchesTab', () => ({ SavedSearchesTab: () => <div data-testid="searches-tab" /> }))
 
 import { CabinetShell } from '../CabinetShell'
 
@@ -60,11 +61,5 @@ describe('CabinetShell — the server now', () => {
   it('the listings tab gets it', () => {
     renderShell()
     expect(screen.getByTestId('listings-tab')).toHaveAttribute('data-now', NOW)
-  })
-
-  it('the saved searches tab gets it', () => {
-    tab = 'searches'
-    renderShell()
-    expect(screen.getByTestId('searches-tab')).toHaveAttribute('data-now', NOW)
   })
 })

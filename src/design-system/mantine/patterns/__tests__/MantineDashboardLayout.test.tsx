@@ -134,8 +134,9 @@ describe('MantineDashboardGrid', () => {
     expect(screen.getByText('main')).toBeInTheDocument()
     expect(screen.getByText('side')).toBeInTheDocument()
     expect(cssOf()).toMatch(/--col-flex-basis:100%;/)
-    expect(inMedia('64em', /--col-flex-basis:66\.6/)).toBe(true)
-    expect(inMedia('64em', /--col-flex-basis:33\.3/)).toBe(true)
+    // Mantine 9 writes the share inside `calc(…)`, with the column gap taken off it
+    expect(inMedia('64em', /--col-flex-basis:calc\(66\.6/)).toBe(true)
+    expect(inMedia('64em', /--col-flex-basis:calc\(33\.3/)).toBe(true)
   })
 
   it('a full-width block just holds its children', () => {

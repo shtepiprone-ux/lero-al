@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Combobox, type ComboboxOption } from '@/components/shared/Combobox'
+import { MantineSelect } from '@/design-system/mantine/patterns/MantineSelect'
 import { submitContactInquiry } from '@/modules/contacts/actions'
 
 interface FormValues {
@@ -38,7 +38,7 @@ export function ContactForm() {
   const topic = useWatch({ control, name: 'topic' })
   const isOther = topic === 'other'
 
-  const topicOptions: ComboboxOption[] = [
+  const topicOptions = [
     { value: 'general',     label: t('topics.general') },
     { value: 'sales',       label: t('topics.sales') },
     { value: 'support',     label: t('topics.support') },
@@ -106,13 +106,15 @@ export function ContactForm() {
       {/* Topic */}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="field-topic">{t('topic_label')}</Label>
-        <Combobox
-          options={topicOptions}
-          value={topic}
-          onChange={v => setValue('topic', v, { shouldValidate: true })}
+        <MantineSelect
+          id="field-topic"
+          // the label above names the input; the list and the mobile sheet take this name
+          aria-label={t('topic_label')}
+          data={topicOptions}
+          value={topic || null}
+          onChange={v => setValue('topic', v ?? '', { shouldValidate: true })}
+          allowDeselect={false}
           placeholder={t('topic_placeholder')}
-          variant="button"
-          size="default"
           error={errors.topic?.message}
         />
         <input

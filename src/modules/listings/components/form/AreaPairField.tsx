@@ -5,7 +5,7 @@ import { SimpleGrid } from '@mantine/core'
 import type { FieldRendererProps } from './fieldRegistry'
 import { NumberTextInput } from './NumberTextInput'
 
-export function AreaPairField({ formValues, onChange, disabled }: FieldRendererProps) {
+export function AreaPairField({ formValues, errors, onChange, disabled }: FieldRendererProps) {
   const t = useTranslations('listing')
 
   return (
@@ -17,6 +17,7 @@ export function AreaPairField({ formValues, onChange, disabled }: FieldRendererP
         value={formValues.area_gross}
         min={1}
         placeholder="m²"
+        error={errors.area_gross}
         disabled={disabled}
         onChange={v => onChange({ area_gross: v })}
       />
@@ -26,6 +27,7 @@ export function AreaPairField({ formValues, onChange, disabled }: FieldRendererP
         value={formValues.area_net}
         min={1}
         placeholder="m²"
+        error={errors.area_net}
         disabled={disabled}
         onChange={v => onChange({ area_net: v })}
       />

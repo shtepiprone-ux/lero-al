@@ -1,7 +1,6 @@
 /* Task 869 revision 3 (§19.1, GR-3c) — canonical responsive type scale for CMS rich-text bodies
-   rendered inside Mantine's TypographyStylesProvider (`.mantine-Typography-root`, confirmed by I0
-   runtime probe — TypographyStylesProvider is a direct alias of the Typography component, so it
-   emits the same static class as every other *-chrome.css target in this directory).
+   rendered inside Mantine's `Typography` (`.mantine-Typography-root`, the static class every other
+   *-chrome.css file in this directory also targets).
 
    Owner verdict, 2026-09-26: "I do not accept. The fonts are not adaptive, on mobile screens they are simply
    huge." (translated) Mantine's own Typography.css sets every heading rung (`h1`...`h6`) to one fixed
@@ -114,4 +113,36 @@
    (above) instead of the page-wide `overflow-wrap: anywhere` splitting words mid-letter to make it fit. */
 .mantine-Typography-root :where(th, td) {
   overflow-wrap: normal;
+}
+
+/* Task 1269: Mantine 9 gives the rich-text editor a table look of its own; the editor's table keeps that of a `Typography` body, as under
+   Mantine 8 (the values of @mantine/core's Typography.css). The class chain outranks @mantine/tiptap's stylesheet in either load order. */
+.mantine-Typography-root .mantine-RichTextEditor-content .tableWrapper {
+  margin-bottom: 0;
+  overflow-x: visible;
+}
+
+.mantine-Typography-root .mantine-RichTextEditor-content table {
+  overflow: auto;
+  table-layout: auto;
+}
+
+.mantine-Typography-root .mantine-RichTextEditor-content :where(th, td) {
+  position: static;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  border-width: 0;
+  vertical-align: inherit;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.mantine-Typography-root .mantine-RichTextEditor-content td {
+  border-bottom: 1px solid var(--mantine-color-gray-3); /* design-tokens-allow: border-bottom: 1px — hairline border width; no project token represents border width */
+}
+
+.mantine-Typography-root .mantine-RichTextEditor-content tr:last-of-type td {
+  border-bottom: 0;
+}
+
+.mantine-Typography-root .mantine-RichTextEditor-content .selectedCell {
+  background-color: transparent;
 }

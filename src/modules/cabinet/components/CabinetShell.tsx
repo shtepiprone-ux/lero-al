@@ -132,7 +132,7 @@ export function CabinetShell({ profile, listings, savedSearches, initialTab, ini
         {/* Tab content */}
         {activeTab === 'profile' && <ProfileTab profile={profile} locale={locale} cities={cities} regions={regions} email={email} onAvatarChange={setAvatarUrl} recentlyViewed={profileRecentlyViewed} />}
         {activeTab === 'listings' && <ListingsTab listings={listings} locale={locale} initialFilter={initialFilter} initialPremium={initialPremium} userId={userId} contactCountMap={contactCountMap} now={now} />}
-        {activeTab === 'searches' && <SavedSearchesTab savedSearches={savedSearches} now={now} />}
+        {activeTab === 'searches' && <SavedSearchesTab savedSearches={savedSearches} locations={[...cities, ...regions]} />}
 
       </div>
     </div>

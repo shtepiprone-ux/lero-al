@@ -264,8 +264,8 @@ describe('AdminSupportManager — create dialog (Task 859)', () => {
     renderManager()
     await openCreateAs(t.type_user_complaint)
 
-    await pickUser(screen.getByLabelText(t.reporter_label))
-    await pickUser(screen.getByLabelText(t.reported_label))
+    await pickUser(screen.getByLabelText(t.reporter_label, { selector: 'input' }))
+    await pickUser(screen.getByLabelText(t.reported_label, { selector: 'input' }))
 
     expect(await screen.findByText(t.same_user_warning)).toBeTruthy()
     expect((screen.getByRole('button', { name: t.create_btn }) as HTMLButtonElement).disabled).toBe(true)
@@ -278,11 +278,11 @@ describe('AdminSupportManager — user picker (Task 859)', () => {
     renderManager()
     await openCreateAs(t.type_support)
 
-    const input = screen.getByLabelText(t.requester_label) as HTMLInputElement
+    const input = screen.getByLabelText(t.requester_label, { selector: 'input' }) as HTMLInputElement
     await pickUser(input)
 
     expect(mockSearchUsersForPicker).toHaveBeenCalledWith('ag')
-    await waitFor(() => expect((screen.getByLabelText(t.requester_label) as HTMLInputElement).value).toBe('Agim Krasniqi'))
+    await waitFor(() => expect((screen.getByLabelText(t.requester_label, { selector: 'input' }) as HTMLInputElement).value).toBe('Agim Krasniqi'))
 
     await act(async () => { fireEvent.change(screen.getByPlaceholderText(t.support_subject_placeholder), { target: { value: 'Subject text' } }) })
     await act(async () => { fireEvent.change(screen.getByPlaceholderText(t.support_details_placeholder), { target: { value: 'Details text' } }) })
@@ -297,7 +297,7 @@ describe('AdminSupportManager — user picker (Task 859)', () => {
     renderManager()
     await openCreateAs(t.type_support)
     vi.useFakeTimers()
-    const input = screen.getByLabelText(t.requester_label)
+    const input = screen.getByLabelText(t.requester_label, { selector: 'input' })
 
     await act(async () => { fireEvent.change(input, { target: { value: 'a' } }) })
     await act(async () => { vi.advanceTimersByTime(500) })

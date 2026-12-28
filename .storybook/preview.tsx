@@ -1,6 +1,6 @@
 import type { Preview, Decorator } from '@storybook/nextjs-vite';
 import { NextIntlClientProvider } from 'next-intl';
-import { MantineProvider } from '@mantine/core';
+import { MantineProvider, v8CssVariablesResolver } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { ModalsProvider } from '@mantine/modals';
 
@@ -92,6 +92,7 @@ const withMantine: Decorator = (Story) => {
     <MantineProvider
       theme={mantineTheme}
       forceColorScheme="light"
+      cssVariablesResolver={v8CssVariablesResolver}
     >
       <ModalsProvider>
         <Notifications position="top-right" />

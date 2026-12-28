@@ -113,6 +113,27 @@ describe('listingBounds', () => {
     }
   })
 
+  it('[SEC-X-SRV-LISTING-NUMBERS-DENY] a number of the listing outside its bounds is refused before any write (Task 1269)', async () => {
+    // the bounds as `main` holds them, written out so that the expectation does not come from the module under test
+    const wholeNumbers: [string, number, number][] = [['floor', -10, 200], ['total_floors', 1, 200], ['bedrooms', 0, 50], ['bathrooms', 0, 20], ['toilets', 0, 20]]
+    const outside: [string, number][] = wholeNumbers.flatMap(([field, min, max]): [string, number][] => [[field, min - 1], [field, max + 1], [field, min + 1.5]])
+    for (const field of ['area_gross', 'area_net']) outside.push([field, 0], [field, 100_001])
+
+    for (const [field, value] of outside) {
+      for (const action of ['create', 'update'] as const) {
+        arrange()
+        expect(await call[action]({ ...base, [field]: value }), `${action}: ${field} = ${value}`).toEqual({ error: 'validation_failed' })
+        expect(writes(), `${action}: ${field} = ${value}: nothing was written`).toEqual([])
+      }
+    }
+    // the values on the bounds are valid, so it is the bound that refuses the ones past it
+    for (const [field, min, max] of wholeNumbers) {
+      if (field !== 'floor') expect(listingSchema.safeParse({ ...base, [field]: min }).success, `${field} = ${min}`).toBe(true)
+      expect(listingSchema.safeParse({ ...base, [field]: max }).success, `${field} = ${max}`).toBe(true)
+    }
+    for (const field of ['area_gross', 'area_net']) expect(listingSchema.safeParse({ ...base, [field]: 100_000 }).success, field).toBe(true)
+  })
+
   it('[SEC-X-SRV-LISTING-BOUNDS-ALLOW] a price at the ceiling with active catalogue values is written', async () => {
     const accepted: [string, 'EUR' | 'ALL', number][] = [
       ['the euro ceiling', 'EUR', EUR_CEILING],

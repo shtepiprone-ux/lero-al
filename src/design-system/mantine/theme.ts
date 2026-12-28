@@ -1,4 +1,5 @@
-import { createTheme, darken, lighten, parseThemeColor, type MantineColorsTuple, type MantineTheme, type ButtonProps, type BadgeProps, type AlertProps, type ProgressProps, type NotificationProps } from '@mantine/core'
+import { createElement } from 'react'
+import { createTheme, darken, lighten, parseThemeColor, rem, type MantineColorsTuple, type MantineTheme, type ButtonProps, type BadgeProps, type AlertProps, type ProgressProps, type NotificationProps } from '@mantine/core'
 import { brand } from '@/design-system/brand'
 
 // Task 775 (D775-C = C1) — native Mantine typing for the two additive spacing keys below.
@@ -622,6 +623,17 @@ const warmLatte: MantineColorsTuple = [
   '#3a2c24', // 9 — approximation
 ]
 
+// Task 1269: Mantine 9 draws the eye of a password field anew and larger. These are the two drawings of `PasswordToggleIcon` in
+// @mantine/core 8.3.18, at its size for `sm` (15px).
+const EYE_CROSSED = 'M13.3536 2.35355C13.5488 2.15829 13.5488 1.84171 13.3536 1.64645C13.1583 1.45118 12.8417 1.45118 12.6464 1.64645L10.6828 3.61012C9.70652 3.21671 8.63759 3 7.5 3C4.30786 3 1.65639 4.70638 0.0760002 7.23501C-0.0253338 7.39715 -0.0253334 7.60288 0.0760014 7.76501C0.902945 9.08812 2.02314 10.1861 3.36061 10.9323L1.64645 12.6464C1.45118 12.8417 1.45118 13.1583 1.64645 13.3536C1.84171 13.5488 2.15829 13.5488 2.35355 13.3536L4.31723 11.3899C5.29348 11.7833 6.36241 12 7.5 12C10.6921 12 13.3436 10.2936 14.924 7.76501C15.0253 7.60288 15.0253 7.39715 14.924 7.23501C14.0971 5.9119 12.9769 4.81391 11.6394 4.06771L13.3536 2.35355ZM9.90428 4.38861C9.15332 4.1361 8.34759 4 7.5 4C4.80285 4 2.52952 5.37816 1.09622 7.50001C1.87284 8.6497 2.89609 9.58106 4.09974 10.1931L9.90428 4.38861ZM5.09572 10.6114L10.9003 4.80685C12.1039 5.41894 13.1272 6.35031 13.9038 7.50001C12.4705 9.62183 10.1971 11 7.5 11C6.65241 11 5.84668 10.8639 5.09572 10.6114Z'
+const EYE_OPEN = 'M7.5 11C4.80285 11 2.52952 9.62184 1.09622 7.50001C2.52952 5.37816 4.80285 4 7.5 4C10.1971 4 12.4705 5.37816 13.9038 7.50001C12.4705 9.62183 10.1971 11 7.5 11ZM7.5 3C4.30786 3 1.65639 4.70638 0.0760002 7.23501C-0.0253338 7.39715 -0.0253334 7.60288 0.0760014 7.76501C1.65639 10.2936 4.30786 12 7.5 12C10.6921 12 13.3436 10.2936 14.924 7.76501C15.0253 7.60288 15.0253 7.39715 14.924 7.23501C13.3436 4.70638 10.6921 3 7.5 3ZM7.5 9.5C8.60457 9.5 9.5 8.60457 9.5 7.5C9.5 6.39543 8.60457 5.5 7.5 5.5C6.39543 5.5 5.5 6.39543 5.5 7.5C5.5 8.60457 6.39543 9.5 7.5 9.5Z'
+const passwordEye = ({ reveal }: { reveal: boolean }) =>
+  createElement('svg', { viewBox: '0 0 15 15', fill: 'none', xmlns: 'http://www.w3.org/2000/svg', style: { width: rem(15), height: rem(15) } },
+    createElement('path', { d: reveal ? EYE_CROSSED : EYE_OPEN, fill: 'currentColor', fillRule: 'evenodd', clipRule: 'evenodd' }))
+
+// Task 1269: the theme's `cursorType` is the hand; checkboxes, radios and switches had the arrow and keep it.
+const arrowCursor = { '--mantine-cursor-type': 'default' }
+
 export const theme = createTheme({
   // Primary color: maps to brand-700 (#EC5447) at primaryShade 7.
   primaryColor: 'brand',
@@ -724,6 +736,12 @@ export const theme = createTheme({
     // Exact pre-D69-16 `MantineNotificationPattern.tsx` inline checkmark glyph value.
     micro: '0.625rem', // 10px
   },
+
+  // Task 1269: Mantine 9 made `medium` 600; it stays 500.
+  fontWeights: { medium: '500' },
+
+  // Task 1269: Mantine 9.9.1 gives buttons the arrow by default (9.9.2 gives the hand back); they keep the hand, and `arrowCursor` keeps the arrow of choice controls.
+  cursorType: 'pointer',
 
   // Shadow: TailAdmin §5 shadow-theme-lg (Task 530) + shadow-theme-xs (Task 531) — the two
   // overridden keys. `lg` is consumed exclusively by Popover/Menu (DropdownMenu/NavigationMenu)
@@ -1084,7 +1102,8 @@ export const theme = createTheme({
         // guard), never as the default behavior for a multi-word label in a tight row.
         // Task 923 (R33, owner D6): Mantine's compact buttons set `line-height: 1`, so a label that wraps stacked its lines on a
         // 14px pitch with their text boxes overlapping; the theme `sm` line height keeps a wrapped label readable.
-        label: { whiteSpace: 'normal', overflow: 'visible', wordBreak: 'normal', overflowWrap: 'break-word', lineHeight: 'var(--mantine-line-height-sm)' },
+        // Task 1269: Mantine 9 trims the label's box to its letters; the label keeps its line box.
+        label: { whiteSpace: 'normal', overflow: 'visible', wordBreak: 'normal', overflowWrap: 'break-word', lineHeight: 'var(--mantine-line-height-sm)', textBoxTrim: 'none' },
       }),
     },
     // Task 957 Revision 10 (R10-2, Review 10 F50, owner decision O957-22 "one variable for all"): one canonical field height. Mantine sets `--input-height` inline on every field's wrapper
@@ -1130,7 +1149,7 @@ export const theme = createTheme({
       // Task 923 (R33, owner D6): the show-password toggle is a 44px target (Mantine's own is 26px) and its right section is as wide as it.
       // The size is the Styles API `visibilityToggle` slot, not `visibilityToggleButtonProps`: a consumer passes that prop for its aria-label and
       // it would replace a default.
-      defaultProps: { radius: 'lg', size: 'sm', inputWrapperOrder: ['label', 'input', 'description', 'error'], rightSectionWidth: '2.75rem' },
+      defaultProps: { radius: 'lg', size: 'sm', inputWrapperOrder: ['label', 'input', 'description', 'error'], rightSectionWidth: '2.75rem', visibilityToggleIcon: passwordEye },
       styles: (theme: MantineTheme) => ({
         // border/focus/error/placeholder chrome lives in input-chrome.css (Task 505) — inline styles freeze the cascade
         input: {
@@ -1150,6 +1169,7 @@ export const theme = createTheme({
       // label font-size reset: xs-size defaults to 12px, §6f requires 14px (sm).
       defaultProps: { radius: 'sm', size: 'xs' },
       styles: {
+        root:  arrowCursor,
         body:  { minHeight: '2.75rem', alignItems: 'center' }, // ≥44px touch (rem — same exemption as Button/TextInput)
         label: { fontSize: 'var(--mantine-font-size-sm)', color: 'var(--mantine-color-gray-7)' }, // §6f 14px / gray-7
       },
@@ -1164,6 +1184,7 @@ export const theme = createTheme({
         root: { '--radio-icon-size': '0.625rem' }, // 10px dot (rem — same exemption as the 44px body)
       }),
       styles: {
+        root:  arrowCursor,
         body:  { minHeight: '2.75rem', alignItems: 'center' }, // ≥44px touch (rem — same exemption as Button/Checkbox)
         label: { fontSize: 'var(--mantine-font-size-sm)', color: 'var(--mantine-color-gray-7)' }, // §6g 14px / gray-7
       },
@@ -1179,12 +1200,14 @@ export const theme = createTheme({
       vars: () => ({
         indicator: { '--radio-icon-size': '0.625rem' }, // 10px dot (rem — same exemption as the `Radio` entry)
       }),
+      styles: { indicator: arrowCursor },
     },
     Switch: {
       // size='sm' → 20px track height (closest to source 18.4px); density-correction-approved (Task 499).
       // body min-height 44px touch target; label font-size reset: sm-size may vary, §6h requires 14px.
       defaultProps: { size: 'sm' },
       styles: {
+        root:  arrowCursor,
         body:  { minHeight: '2.75rem', alignItems: 'center' }, // ≥44px touch (rem — same exemption as Button/Checkbox)
         label: { fontSize: 'var(--mantine-font-size-sm)', color: 'var(--mantine-color-gray-7)' }, // §6h 14px / gray-7
       },
@@ -1451,6 +1474,10 @@ export const theme = createTheme({
         header: { paddingBottom: '0.5rem' }, // §6l 8px
       },
     },
+    // Task 1269: Mantine 9 hides a tooltip whose target is scrolled out of view; it stays, as before.
+    Tooltip: {
+      defaultProps: { hideDetached: false },
+    },
     // Popover / Menu (MantinePopover / MantineDropdownMenu / MantineNavigationMenu desktop panels) —
     // §6l Dropdowns (Task 527 fix #8) + §6l Addendum (Task 528 D3, corrects Popover radius): Popover
     // container radius 12px (`rounded-xl`, measured live on /popovers + /modals) + 1px gray-200 border
@@ -1460,7 +1487,8 @@ export const theme = createTheme({
     // referencing Mantine's stock 'lg' shadow scale (wrong value, right key); Task 530 closed the gap by
     // overriding theme.shadows.lg itself (see §5), so no change was needed here — single-source fix.
     Popover: {
-      defaultProps: { radius: 'xl', shadow: 'lg' }, // §6l Addendum — 12px (was '2xl'/16px)
+      // §6l Addendum — 12px (was '2xl'/16px). Task 1269: Mantine 9 keeps an open list on the side it opened; it may change side again.
+      defaultProps: { radius: 'xl', shadow: 'lg', preventPositionChangeWhenVisible: false },
       styles: {
         dropdown: {
           border: '1px solid var(--mantine-color-gray-2)',
@@ -1477,7 +1505,8 @@ export const theme = createTheme({
         },
         item: {
           fontSize: 'var(--mantine-font-size-sm)',     // §6l 14px
-          color: 'var(--mantine-color-gray-7)',         // §6l gray-700
+          // §6l gray-700, unless the item asks for a colour (owner, 2026-12-28: red items were gray on desktop)
+          color: 'var(--menu-item-color, var(--mantine-color-gray-7))',
           padding: '0.625rem 0.75rem',                  // §6l ~10x12
           borderRadius: 'var(--mantine-radius-lg)',     // §6l 8px
         },
@@ -1713,6 +1742,10 @@ export const theme = createTheme({
         }
       },
     },
+    // Task 1269: Mantine 9 makes every notice wait while one is hovered and lets a notice be dragged or swiped away; neither, as before.
+    Notifications: {
+      defaultProps: { pauseResetOnHover: 'notification', allowDragDismiss: false, allowScrollDismiss: false },
+    },
     // Table: TailAdmin CRM card-wrapped table (§6b) → px-6 py-3 = 24×12 → horizontalSpacing=xl(24) / verticalSpacing=sm(12).
     // Header: 12px text, fw=500, gray-500; NOT uppercase. Row dividers + hover per §6b.
     // §6b style justification (Task 488):
@@ -1775,7 +1808,8 @@ export const theme = createTheme({
     // making it unoverridable by any stylesheet rule. All color/background state logic lives in
     // input-chrome.css instead, exactly as SegmentedControl's Task 539 rules do.
     Tabs: {
-      defaultProps: { variant: 'pills', radius: 'md' },
+      // Task 1269: Mantine 9 hides a kept panel with `Activity`, which stops its effects; `display: none`, as before.
+      defaultProps: { variant: 'pills', radius: 'md', keepMountedMode: 'display-none' },
       styles: {
         tab: { fontWeight: 500, minHeight: '2.75rem', paddingInline: '0.75rem' }, // §6c px-3 — 12px
         list: {

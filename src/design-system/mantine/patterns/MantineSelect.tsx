@@ -129,6 +129,7 @@ export function MantineSelect({
           opened={drawerOpened}
           onClose={closeDrawer}
           title={label}
+          name={rest['aria-label']}
         >
           <Stack gap={0}>
             {items.length === 0 ? (

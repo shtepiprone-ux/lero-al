@@ -924,6 +924,14 @@ describe('AdminUserProfile — the company of an agent is a pick from the list (
     expect(names).toEqual(expect.arrayContaining(LISTED_COMPANIES.map((c) => c.name)))
   })
 
+  // Task 1269, owner "fix now" (2026-12-28): the list of the company select had no accessible name
+  it('the list of companies is named by the field', async () => {
+    renderProfile({ user: { ...USER, company_id: null } })
+    enterEditMode()
+    fireEvent.click(getSelectInput(COMPANY_LABEL))
+    expect(await screen.findByRole('listbox', { name: COMPANY_LABEL })).toBeTruthy()
+  })
+
   it('a developer still names the company in free text: an empty name is refused before anything is sent', async () => {
     renderProfile({ user: { ...USER, role: 'user', user_type: 'developer', company_id: null, company_name: '' } })
     enterEditMode()

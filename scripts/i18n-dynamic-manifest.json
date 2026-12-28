@@ -124,7 +124,7 @@
     },
     {
       "id": "admin-user-profile-statuses",
-      "site": "src/components/admin/AdminUserProfileView.tsx:892",
+      "site": "src/components/admin/AdminUserProfileView.tsx:894",
       "namespace": "admin.user_profile.statuses",
       "keys": ["active", "blocked", "inactive"],
       "note": "UserStatus (3) — audit §2 sites #35, 36."

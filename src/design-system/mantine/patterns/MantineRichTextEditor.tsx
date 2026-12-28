@@ -346,15 +346,15 @@ export function MantineRichTextEditor({
   const on = (name: string, attributes?: Record<string, unknown>) => editor?.isActive(name, attributes) ?? false
   const aligned = (textAlign: string) => editor?.isActive({ textAlign }) ?? false
 
-  /** one icon tool: its name is the tooltip and the accessible name; `active` shows its state */
-  const tool = (name: string, Icon: LucideIcon, active: boolean, disabled: boolean, run: () => void) => (
+  /** one icon tool: its name is the tooltip and the accessible name; `active` shows its state, `undefined` for a button that only acts (Mantine 9 announces any other as a toggle) */
+  const tool = (name: string, Icon: LucideIcon, active: boolean | undefined, disabled: boolean, run: () => void) => (
     <RichTextEditor.Control aria-label={name} title={name} active={active} disabled={disabled} onClick={run} {...touch}>
       <Icon size={icon} />
     </RichTextEditor.Control>
   )
 
   /** a tool that opens a menu (`MantineDropdownMenu`: anchored from 640px, a bottom sheet below) */
-  const menuTool = (name: string, trigger: ReactNode, items: DropdownMenuItemDef[], active: boolean, iconOnly = true, tooltip = name) => (
+  const menuTool = (name: string, trigger: ReactNode, items: DropdownMenuItemDef[], active: boolean | undefined, iconOnly = true, tooltip = name) => (
     <MantineDropdownMenu
       title={tooltip}
       items={items}
@@ -506,7 +506,7 @@ export function MantineRichTextEditor({
                   {tool(labels.bulletList, List, on('bulletList'), !canEdit, () => chain()?.toggleBulletList().run())}
                   {tool(labels.orderedList, ListOrdered, on('orderedList'), !canEdit, () => chain()?.toggleOrderedList().run())}
                   {tool(labels.blockquote, Quote, on('blockquote'), !canEdit, () => chain()?.toggleBlockquote().run())}
-                  {tool(labels.hr, Minus, false, !canEdit, () => chain()?.setHorizontalRule().run())}
+                  {tool(labels.hr, Minus, undefined, !canEdit, () => chain()?.setHorizontalRule().run())}
                 </RichTextEditor.ControlsGroup>
                 <RichTextEditor.ControlsGroup>
                   {tool(labels.alignLeft, AlignLeft, aligned('left'), !canEdit, () => chain()?.setTextAlign('left').run())}
@@ -519,7 +519,7 @@ export function MantineRichTextEditor({
                     // the link popover is never wider than the viewport less the page gutter (the editor popover is not `MantinePopover`)
                     popoverProps={{ trapFocus: true, returnFocus: true, styles: { dropdown: { maxWidth: 'calc(100vw - 2 * var(--mantine-spacing-md))' } } }}
                   />
-                  {tool(labels.unlink, Unlink, false, !on('link'), () => chain()?.unsetLink().run())}
+                  {tool(labels.unlink, Unlink, undefined, !on('link'), () => chain()?.unsetLink().run())}
                   {menuTool(labels.tableMenu, <TableIcon size={icon} />, tableItems, on('table'))}
                 </RichTextEditor.ControlsGroup>
                 <RichTextEditor.ControlsGroup>
@@ -531,7 +531,7 @@ export function MantineRichTextEditor({
               {rowTwo && (
                 <Flex wrap="wrap" columnGap="sm">
                   <RichTextEditor.ControlsGroup>
-                    {menuTool(currentBlock.label, currentBlock.label, blockItems, false, false, labels.blockFormat)}
+                    {menuTool(currentBlock.label, currentBlock.label, blockItems, undefined, false, labels.blockFormat)}
                   </RichTextEditor.ControlsGroup>
                   <RichTextEditor.ControlsGroup>
                     {tool(labels.underline, UnderlineIcon, on('underline'), !canEdit, () => chain()?.toggleUnderline().run())}
@@ -539,8 +539,8 @@ export function MantineRichTextEditor({
                     {menuTool(labels.textColor, <Baseline size={icon} />, colorItems, !!currentColor)}
                   </RichTextEditor.ControlsGroup>
                   <RichTextEditor.ControlsGroup>
-                    {tool(labels.undo, Undo2, false, !editor?.can().undo(), () => chain()?.undo().run())}
-                    {tool(labels.redo, Redo2, false, !editor?.can().redo(), () => chain()?.redo().run())}
+                    {tool(labels.undo, Undo2, undefined, !editor?.can().undo(), () => chain()?.undo().run())}
+                    {tool(labels.redo, Redo2, undefined, !editor?.can().redo(), () => chain()?.redo().run())}
                   </RichTextEditor.ControlsGroup>
                 </Flex>
               )}

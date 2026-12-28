@@ -135,7 +135,7 @@ interface FieldRowProps {
 function FieldRow({ label, htmlFor, labelId, editing, children }: FieldRowProps) {
   const theme = useMantineTheme()
   return (
-    <Grid gutter="sm" align="flex-start">
+    <Grid gap="sm" align="flex-start">
       <Grid.Col span={{ base: 12, sm: 3 }}>
         <Flex align="center" mih={editing ? theme.other.touchTarget : undefined}>
           <Text component="label" size="sm" c="dimmed" htmlFor={htmlFor} id={labelId}>
@@ -514,7 +514,7 @@ export function AdminUserProfileView({
         </Alert>
       )}
 
-      <Grid gutter={{ base: 'md', lg: 'xl' }}>
+      <Grid gap={{ base: 'md', lg: 'xl' }}>
         <Grid.Col span={{ base: 12, lg: 8 }}>
           <Stack gap="xl">
             {/* ── Header card ─────────────────────────────────────────────────── */}
@@ -742,6 +742,8 @@ export function AdminUserProfileView({
                       {editing ? (
                         <MantineSelect
                           id="admin-user-company"
+                          // the row's label names the input; Mantine gives the list and the mobile sheet no name from it
+                          aria-label={t('fields.company_name').replace(' *', '')}
                           data={companies.map(c => ({ value: c.id, label: c.name }))}
                           value={values.companyId ?? null}
                           onChange={next => onFieldChange('companyId', next)}

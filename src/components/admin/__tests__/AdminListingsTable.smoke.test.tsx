@@ -356,7 +356,7 @@ describe('ListingPreviewDialog — status select (T4)', () => {
 
   async function chooseSold() {
     const dialog = screen.getByRole('dialog')
-    await act(async () => { fireEvent.click(within(dialog).getByRole('textbox', { name: t.col_status })) })
+    await act(async () => { fireEvent.click(within(dialog).getByRole('combobox', { name: t.col_status })) })
     await act(async () => { fireEvent.click(await screen.findByRole('option', { name: soldLabel })) })
   }
 
@@ -373,7 +373,7 @@ describe('ListingPreviewDialog — status select (T4)', () => {
     await waitFor(() => expect(list().queryAllByText(soldLabel).length).toBeGreaterThan(0))
     // Revision 9 (R64): the dialog's controlled select shows the new status too, because the table patches
     // `previewListing.status` (a parent that skips this leaves the select on the old status after the toast).
-    const dialogSelect = within(screen.getByRole('dialog')).getByRole('textbox', { name: t.col_status }) as HTMLInputElement
+    const dialogSelect = within(screen.getByRole('dialog')).getByRole('combobox', { name: t.col_status }) as HTMLInputElement
     await waitFor(() => expect(dialogSelect.value).toBe(soldLabel))
   })
 

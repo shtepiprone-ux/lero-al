@@ -91,6 +91,35 @@ describe('validateListingForm', () => {
     expect(run({}).parking_floor).toBeUndefined()
   })
 
+  // Task 1269, owner "fix now" (2026-12-28): the form names the field that `listingSchema` would refuse, instead of the one general save error
+  it.each([
+    ['total_floors', 'error_whole_number_range', [1, 200], [0, 201, 999, 2.5]],
+    ['floor', 'error_whole_number_range', [0, 200], [201, 999, 1.5]],
+    ['bedrooms', 'error_whole_number_range', [0, 50], [-1, 51, 1.5]],
+    ['bathrooms', 'error_whole_number_range', [0, 20], [-1, 21, 1.5]],
+    ['toilets', 'error_whole_number_range', [0, 20], [-1, 21, 1.5]],
+    ['area_gross', 'error_area_range', [0.5, 100000], [0, -1, 100001]],
+    ['area_net', 'error_area_range', [0.5, 100000], [0, -1, 100001]],
+  ] as const)('%s outside the bounds of the schema gives %s, and a value on them none', (field, key, allowed, refused) => {
+    for (const value of allowed) expect(run({ [field]: value })[field], String(value)).toBeUndefined()
+    for (const value of refused) expect(run({ [field]: value })[field], String(value)).toBe(key)
+  })
+
+  it('the message of a range names its limits', () => {
+    const withValues = (key: string, values?: Record<string, number>) => `${key} ${JSON.stringify(values ?? {})}`
+    const data = { ...VALID, total_floors: 999, area_net: -1 }
+    const errors = validateListingForm(data, getSchema('apartment'), withValues)
+    expect(errors.total_floors).toBe('error_whole_number_range {"min":1,"max":200}')
+    expect(errors.area_net).toBe('error_area_range {"max":100000}')
+  })
+
+  it('a number the form does not show for the type is not reported: there is no field to show it under', () => {
+    expect(run({ property_type: 'land', bedrooms: 999 }).bedrooms).toBeUndefined()
+    expect(run({ property_type: 'land', total_floors: 999 }).total_floors).toBeUndefined()
+    expect(run({ property_type: 'garage', floor: 999, multi_storey_building: false }).floor).toBeUndefined()
+    expect(run({ property_type: 'garage', floor: 999, multi_storey_building: true }).floor).toBe('error_whole_number_range')
+  })
+
   it('[AC29] several faults give all their errors at once, keyed by field', () => {
     expect(run({ title: '', property_type: '', price: undefined, images: [] })).toEqual({
       title: 'error_title', property_type: 'error_property_type', price: 'error_price', images: 'error_images',

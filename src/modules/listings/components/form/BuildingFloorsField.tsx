@@ -4,7 +4,7 @@ import { useTranslations } from 'next-intl'
 import type { FieldRendererProps } from './fieldRegistry'
 import { NumberTextInput } from './NumberTextInput'
 
-export function BuildingFloorsField({ formValues, onChange, disabled }: FieldRendererProps) {
+export function BuildingFloorsField({ formValues, errors, onChange, disabled }: FieldRendererProps) {
   const t = useTranslations('listing')
 
   return (
@@ -15,6 +15,7 @@ export function BuildingFloorsField({ formValues, onChange, disabled }: FieldRen
       min={1}
       max={200}
       placeholder="—"
+      error={errors.total_floors}
       disabled={disabled}
       onChange={v => onChange({ total_floors: v })}
     />

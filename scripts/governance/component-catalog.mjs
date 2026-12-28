@@ -220,7 +220,7 @@ async function run() {
     // Fast infrastructure check
     const requiredFiles = [
       'src/components/ui/button.tsx',
-      'src/components/shared/Combobox.tsx',
+      'src/design-system/mantine/patterns/MantineCombobox.tsx',
       'src/modules/listings/components/ListingCard.tsx',
       'docs/component-catalog-governance.md',
     ];

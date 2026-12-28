@@ -38,7 +38,7 @@ export function ListingDetailLoading() {
             <Skeleton w="30%" h={theme.other!.touchTarget} />
           </Box>
 
-          <Grid gutter={0}>
+          <Grid gap={0}>
             <Grid.Col span={columns.left.span} pr={columns.left.pr} mb={columns.left.mb}>
               <Stack gap="lg">
                 <Box h={LISTING_GALLERY_FRAME_HEIGHT} bdrs="2xl" style={galleryClipStyle}>

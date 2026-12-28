@@ -103,6 +103,26 @@ describe('items', () => {
     await waitFor(() => expect(screen.queryByText('All chats')).toBeNull())
   })
 
+  // A colour may name its shade (`brand.8`): the light brand shades fail WCAG 1.4.3 (4.5:1) as menu text
+  it('the sheet paints an item with the shade its colour names, or with shade 6', () => {
+    setViewport(320)
+    renderApp(<MantineDropdownMenu trigger={<button type="button">Actions</button>} items={[
+      { label: 'Admin', color: 'brand.8', icon: <span data-testid="admin-icon" /> },
+      { label: 'Leave', color: 'red', icon: <span data-testid="leave-icon" /> },
+    ]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
+    expect(screen.getByTestId('admin-icon').parentElement!.getAttribute('style')).toContain('var(--mantine-color-brand-8)')
+    expect(screen.getByTestId('leave-icon').parentElement!.getAttribute('style')).toContain('var(--mantine-color-red-6)')
+    expect(screen.getByText('Admin').getAttribute('style')).toContain('var(--mantine-color-brand-8)')
+  })
+
+  // Mantine's Menu.Item drops the shade of its `color`, so the menu passes a named shade to the item itself
+  it('the anchored menu paints an item with the shade its colour names', () => {
+    menu({ items: [{ label: 'Admin', color: 'brand.8' }] })
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
+    expect(screen.getByRole('menuitem', { name: 'Admin' }).getAttribute('style')).toContain('var(--mantine-color-brand-8)')
+  })
+
   it('the current item is marked on the desktop menu', () => {
     menu()
     fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
@@ -112,6 +132,24 @@ describe('items', () => {
 })
 
 describe('focus (WCAG 2.4.3)', () => {
+  const choices: DropdownMenuItemDef[] = [{ label: 'Off', active: false }, { label: 'Weekly', active: true }]
+  const marked = () => [...document.querySelectorAll('.mantine-Drawer-content [data-autofocus]')].map(node => node.textContent)
+
+  it('a sheet of choices opens on the current one when the menu asks for it (APG listbox: focus is set on the selected option)', async () => {
+    setViewport(320)
+    renderApp(<MantineDropdownMenu trigger={<button type="button">Actions</button>} items={choices} focusCurrent />)
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
+    await waitFor(() => expect(marked()).toEqual(['Weekly']))
+  })
+
+  it('other menus open as before, with no item marked for the first focus', async () => {
+    setViewport(320)
+    renderApp(<MantineDropdownMenu trigger={<button type="button">Actions</button>} items={choices} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
+    await screen.findByText('Weekly')
+    expect(marked()).toEqual([])
+  })
+
   it('the pressed trigger takes the focus before the sheet opens, even when its mousedown never focused it', () => {
     setViewport(320)
     menu()

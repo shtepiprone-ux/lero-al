@@ -1,0 +1,60 @@
+/*
+ * SavedSearchesTab card. The name is the card's link and its box is stretched over the whole card, so a press anywhere on
+ * the card opens the search. What comes after it in the source with `position: relative` stays above it and takes its own
+ * press (the actions button). Mantine has no prop for the pseudo-element or the hover state.
+ *
+ * The hover lift is the listing card's (MantineListingCardPattern.module.css), so cards of the app answer a pointer alike.
+ */
+.card {
+  transition:
+    transform var(--motion-duration-slow) ease-out,
+    box-shadow var(--motion-duration-slow) ease-out;
+}
+
+.link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* A long name with no space breaks inside the card */
+.link {
+  overflow-wrap: anywhere;
+}
+
+/* The icon stands in the middle of the name's first row, also when the name takes two */
+.icon {
+  display: flex;
+  align-items: center;
+  height: 1lh;
+  font-size: var(--mantine-font-size-md);
+  line-height: var(--mantine-line-height-md);
+}
+
+/* The card is the control, so the keyboard's ring and a finger's press show on the whole card, not on the name alone */
+.card .link:focus-visible {
+  outline: none;
+}
+
+.card .link:focus-visible::after {
+  border-radius: var(--paper-radius);
+  outline: 2px solid var(--mantine-color-brand-filled); /* design-tokens-allow: outline: 2px — the focus ring width Mantine's own focus style draws; no project token represents a ring width */
+  outline-offset: -2px; /* design-tokens-allow: outline-offset: -2px — the ring is drawn inside the card, which clips what is outside; no project token represents a ring offset */
+}
+
+.card:has(.link:active) {
+  background-color: var(--mantine-color-gray-0);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover {
+    transform: translateY(calc(var(--mantine-spacing-micro) * -1));
+    box-shadow: var(--mantine-shadow-lg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card:hover {
+    transform: none;
+  }
+}

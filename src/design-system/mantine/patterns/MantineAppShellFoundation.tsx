@@ -188,6 +188,7 @@ export function MantineAppShellFoundation({
           opened={opened}
           onClose={toggle}
           keepMounted
+          keepMountedMode="display-none"
           position="left"
           padding="sm"
           size={drawerSize}

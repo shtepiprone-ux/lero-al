@@ -52,9 +52,6 @@
     "src/app/[locale]/(site)/cabinet/page.tsx :: src/app/[locale]/(site)/cabinet/page.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
-    "src/app/[locale]/(site)/cabinet/page.tsx :: src/components/shared/Combobox.tsx :: tier1-unenrolled-or-unstoried": {
-      "reasonCode": "tier1-unenrolled-or-unstoried"
-    },
     "src/app/[locale]/(site)/cabinet/page.tsx :: src/components/ui/avatar.tsx :: tier2-legacy-primitive": {
       "reasonCode": "tier2-legacy-primitive"
     },
@@ -92,9 +89,6 @@
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
     "src/app/[locale]/(site)/contact/page.tsx :: src/app/[locale]/(site)/contact/page.tsx :: tier1-unenrolled-or-unstoried": {
-      "reasonCode": "tier1-unenrolled-or-unstoried"
-    },
-    "src/app/[locale]/(site)/contact/page.tsx :: src/components/shared/Combobox.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
     "src/app/[locale]/(site)/contact/page.tsx :: src/components/ui/button.tsx :: tier2-legacy-primitive": {
@@ -361,19 +355,7 @@
     "src/app/[locale]/admin/popular-locations/page.tsx :: src/components/admin/AdminPopularLocationsManager.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
-    "src/app/[locale]/admin/popular-locations/page.tsx :: src/components/shared/Combobox.tsx :: tier1-unenrolled-or-unstoried": {
-      "reasonCode": "tier1-unenrolled-or-unstoried"
-    },
     "src/app/[locale]/admin/popular-locations/page.tsx :: src/components/ui/button.tsx :: tier2-legacy-primitive": {
-      "reasonCode": "tier2-legacy-primitive"
-    },
-    "src/app/[locale]/admin/popular-locations/page.tsx :: src/components/ui/dialog.tsx :: tier2-legacy-primitive": {
-      "reasonCode": "tier2-legacy-primitive"
-    },
-    "src/app/[locale]/admin/popular-locations/page.tsx :: src/components/ui/input.tsx :: tier2-legacy-primitive": {
-      "reasonCode": "tier2-legacy-primitive"
-    },
-    "src/app/[locale]/admin/popular-locations/page.tsx :: src/components/ui/label.tsx :: tier2-legacy-primitive": {
       "reasonCode": "tier2-legacy-primitive"
     },
     "src/app/[locale]/admin/property-types/page.tsx :: src/app/[locale]/admin/property-types/page.tsx :: tier1-unenrolled-or-unstoried": {
@@ -608,9 +590,6 @@
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
     "src/components/admin/AdminUserCreate.tsx :: src/components/admin/AdminUserCreate.tsx :: tier1-unenrolled-or-unstoried": {
-      "reasonCode": "tier1-unenrolled-or-unstoried"
-    },
-    "src/components/admin/AdminUserCreate.tsx :: src/components/shared/Combobox.tsx :: tier1-unenrolled-or-unstoried": {
       "reasonCode": "tier1-unenrolled-or-unstoried"
     },
     "src/components/admin/AdminUserCreate.tsx :: src/components/ui/button.tsx :: tier2-legacy-primitive": {

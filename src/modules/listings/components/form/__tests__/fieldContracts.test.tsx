@@ -132,6 +132,22 @@ describe('number fields keep their parsing: "" and a non-number become undefined
   })
 })
 
+// Task 1269, owner "fix now" (2026-12-28): the range error of a number shows under its own field
+describe('a range error shows under its own number field', () => {
+  it.each([
+    ['AreaPairField gross', AreaPairField, 'area', 'apartment', 'area_gross'],
+    ['AreaPairField net', AreaPairField, 'area', 'apartment', 'area_net'],
+    ['FloorGroupField total floors', FloorGroupField, 'floor', 'apartment', 'total_floors'],
+    ['BuildingFloorsField', BuildingFloorsField, 'building_floors', 'house', 'total_floors'],
+  ] as const)('%s', (_name, Field, key, schema, id) => {
+    mount(Field, key, { schema, errors: { [id]: 'E-range' } })
+    const input = numberInput(id)
+    expect(input.getAttribute('aria-invalid')).toBe('true')
+    const described = (input.getAttribute('aria-describedby') ?? '').split(' ').map((ref) => document.getElementById(ref)?.textContent)
+    expect(described).toContain('E-range')
+  })
+})
+
 describe('FloorGroupField', () => {
   it('[AC18] an apartment: the floor and the companion total are labelled inputs (min 0, max 200), the floor error shows, no checkbox', () => {
     const onChange = mount(FloorGroupField, 'floor', { errors: { floor: 'E-floor' }, values: { floor: 3, total_floors: 8 } })

@@ -70,7 +70,8 @@ function SortableLinkRow({ link, idx, count, wide, disabled, onUpdate, onRemove,
   return (
     <Paper ref={setNodeRef} style={dragStyle} withBorder radius="md" p="sm" shadow={isDragging ? 'md' : undefined} pos="relative" data-testid="footer-link-row">
       <Stack gap="xs">
-        <Group justify="space-between" wrap="nowrap" gap="xs">
+        {/* The controls take their own line where the card is too narrow for both halves (320px), and stay at its right edge (Task 1269, owner "fix now"; WCAG 2.2 1.4.10) */}
+        <Group justify="space-between" wrap="wrap" gap="xs">
           <Group gap="xs" wrap="nowrap">
             <ActionIcon ref={setActivatorNodeRef} type="button" variant="subtle" color="gray" size="sm" mih={controlSize} miw={controlSize} aria-label={t('drag_link')} title={t('drag_link')}
               disabled={disabled} data-testid="footer-link-handle" style={handleStyle} {...attributes} {...listeners}>
@@ -78,7 +79,7 @@ function SortableLinkRow({ link, idx, count, wide, disabled, onUpdate, onRemove,
             </ActionIcon>
             <Text fz="xs" c="dimmed">{idx + 1}</Text>
           </Group>
-          <Group gap="xs" wrap="nowrap">
+          <Group gap="xs" wrap="nowrap" ml="auto">
             <ActionIcon type="button" variant="subtle" color="gray" size="sm" mih={controlSize} miw={controlSize} aria-label={t('move_up', { n: idx + 1 })} title={t('move_up', { n: idx + 1 })}
               disabled={disabled || idx === 0} onClick={() => onMove(idx, idx - 1)}>
               <ChevronUp size={theme.other.iconSize.compact} />
@@ -439,7 +440,7 @@ export function AdminFooterManager({ initialData, initialShared = {}, initialize
       <MantineFormSection title={t('section_shared')}>
         <Stack gap="lg">
           {/* Owner, 2026-11-27: the contacts beside the social list from 768px (a third and two thirds from 1280px), one under the other on a phone */}
-          <Grid gutter="xl">
+          <Grid gap="xl">
             <Grid.Col span={{ base: 12, md: 5, xl: 4 }}>
               <Stack gap="lg">
                 <SwitchedField id="footer-phone" label={t('field_phone')} switchLabel={t('show_phone')} type="tel"

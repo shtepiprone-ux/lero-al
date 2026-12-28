@@ -325,7 +325,8 @@ jobs:
       - name: Lockfile is enforced
         run: npm ci --ignore-scripts
       # audit-gate.mjs is npm audit at the level plus every advisory in the CISA KEV catalog, except an advisory an owner decision in audit-exceptions.json accepts;
-      # it reads the catalog and each advisory through api.github.com (allowed above) with the job's read-only token, which it keeps from npm (Task 1197)
+      # it reads the catalog and each advisory through api.github.com (allowed above) with the job's read-only token, which it keeps from npm (Task 1197).
+      # The run without --omit-dev also reads the advisories each direct dependency's own repository publishes, before GitHub's database holds them (Task 1119)
       - name: Production dependencies have no high, critical or known exploited advisory
         env:
           GITHUB_TOKEN: ${{ github.token }}

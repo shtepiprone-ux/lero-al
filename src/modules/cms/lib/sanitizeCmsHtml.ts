@@ -31,7 +31,7 @@ const TEXT_ALIGN = { 'text-align': [/^(left|center|right|justify)$/] }
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const PALETTE_COLOR_STYLE = { color: TEXT_COLORS.flatMap(({ value, rgb }) => [value, rgb]).map(color => new RegExp(`^${escapeRegExp(color)}$`)) }
 
-// The library default list (`node_modules/sanitize-html/index.js:221-227`, 2.18.2) followed by the tags added here.
+// The library default list (`node_modules/sanitize-html/index.js:231-237`, 2.19.0) followed by the tags added here.
 const NON_TEXT_TAGS = [
   'script',
   'style',

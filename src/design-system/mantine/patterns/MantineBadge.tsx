@@ -69,12 +69,13 @@ export type MantineBadgeProps = MantineBadgeBaseProps & (StatusBadgeProps | Tone
 export function MantineBadge(props: MantineBadgeProps) {
   const { size = 'sm', outline = false, children } = props
   const testIdProps = props['data-testid'] ? { 'data-testid': props['data-testid'] } : {}
+  // Every badge below is a `span` (Task 1258 Review 1, F2; owner 2026-12-27): badges stand inside tabs and buttons, which take phrasing content only.
 
   if (props.variant === 'count') {
     // Colour and variant come from the registry (`BADGE_COUNT_EMPHASIS`, R59), never from a literal here.
     const { color, variant } = BADGE_COUNT_EMPHASIS[props.emphasis ?? 'brand']
     return (
-      <Badge size={size} circle={props.circle} color={color} variant={variant} {...testIdProps}>
+      <Badge component="span" size={size} circle={props.circle} color={color} variant={variant} {...testIdProps}>
         {children}
       </Badge>
     )
@@ -83,6 +84,7 @@ export function MantineBadge(props: MantineBadgeProps) {
   if (props.variant === 'tone') {
     return (
       <Badge
+        component="span"
         size={size}
         color={BADGE_TONES[props.tone]}
         variant={outline ? 'outline' : BADGE_TONE_VARIANT[props.tone]}
@@ -96,7 +98,7 @@ export function MantineBadge(props: MantineBadgeProps) {
   const registry: Record<string, { color: string }> = BADGE_STATUS_REGISTRY[props.entity]
   const entry = registry[props.value as string]
   return (
-    <Badge size={size} color={entry?.color ?? BADGE_TONES.neutral} {...testIdProps}>
+    <Badge component="span" size={size} color={entry?.color ?? BADGE_TONES.neutral} {...testIdProps}>
       {children}
     </Badge>
   )

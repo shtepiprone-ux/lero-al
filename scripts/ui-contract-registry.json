@@ -1558,6 +1558,29 @@
           ]
         }
       ]
+    },
+    {
+      "id": "dashboard-metric-panel",
+      "component": "src/design-system/mantine/patterns/MantineDashboardMetricPanel.tsx",
+      "stories": [
+        "src/stories/patterns/mantine/DashboardMetricPanel.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts"
+      ],
+      "parity": [
+        {
+          "element": "metric tabs with total and change, the chart of the chosen metric",
+          "storyExports": [
+            "Default",
+            "Failed",
+            "Stale",
+            "Empty",
+            "Loading",
+            "LongLabels"
+          ]
+        }
+      ]
     }
   ]
 }

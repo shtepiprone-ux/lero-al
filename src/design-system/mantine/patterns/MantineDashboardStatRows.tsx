@@ -39,7 +39,7 @@ export interface MantineDashboardStatRowsProps {
   onRetry?: () => void
   loadingAriaLabel?: string
   /** Task 1258 (D78-36): a ranked list. Each row has a bar behind its text, `count` / the largest
-   * `count` wide (none at 0); the rows are compact and spread over the height the list's card has. */
+   * `count` wide (none at 0); the rows are compact and start at the top of the height the list's card has. */
   bars?: boolean
 }
 
@@ -106,10 +106,11 @@ export function MantineDashboardStatRows({
   }
 
   if (allZeroState && rows.every((row) => row.count === 0)) {
+    // One row (Task 1258 Revision 1, owner 2026-12-27): wrapped, the icon stood alone above a long text.
     return (
-      <Group gap="xs" py="sm">
+      <Group gap="xs" py="sm" wrap="nowrap">
         {allZeroState.icon}
-        <Text size="sm" c="gray.5">
+        <Text size="sm" c="gray.5" flex={1}>
           {allZeroState.text}
         </Text>
       </Group>
@@ -124,7 +125,7 @@ export function MantineDashboardStatRows({
   const plainRowHeight = bars ? theme.other.boxSize.dashboardBarRowMinHeight : theme.other.touchTarget
 
   return (
-    <Stack gap={bars ? 'tight' : 'xs'} justify={bars ? 'space-between' : undefined} flex={bars ? '1 0 auto' : undefined}>
+    <Stack gap={bars ? 'tight' : 'xs'} flex={bars ? '1 0 auto' : undefined}>
       {rows.map((row) => {
         const rowHeight = row.href ? linkedRowHeight : plainRowHeight
         const key = row.key ?? row.label

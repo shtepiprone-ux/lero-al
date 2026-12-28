@@ -128,13 +128,13 @@ describe('MantineDashboardStatCard — the number beside a chart (Task 1256 Revi
     expect(row).not.toContainElement(screen.getByText('Nothing waits'))
   })
 
-  it('the chart stands beside the number at every width, bottom-aligned, and wraps only under the two minimums', () => {
+  it('the chart stands beside the number at every width, top-aligned, and wraps only under the two minimums', () => {
     const block = numberBlock(<div data-testid="chart" />)
     const row = block.parentElement!
     const chartBox = screen.getByTestId('chart').parentElement!
     expect(row.style.flexDirection).toBe('row')
     expect(row.style.flexWrap).toBe('wrap')
-    expect(row.style.alignItems).toBe('flex-end')
+    expect(row.style.alignItems).toBe('flex-start')
     expect(responsiveCss(row)).toBe('')
     expect(block.style.flex).toMatch(/^1 1 0(px)?$/)
     expect(chartBox.style.flex).toMatch(/^1 1 0(px)?$/)

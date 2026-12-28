@@ -28,7 +28,7 @@ export interface MantineDashboardStatCardProps {
   retryLabel?: string
   onRetry?: () => void
   loadingAriaLabel?: string
-  /** A sparkline (or other small chart) at the right of the number, bottom-aligned, at every width. It
+  /** A sparkline (or other small chart) at the right of the number, top-aligned, at every width. It
    * wraps under the number only where the number's minimum (`dashboardChart.statTextMinWidth`), the gap
    * and the chart's own minimum (`dashboardChart.sparklineMinWidth`) do not fit. Ignored by `loading`
    * and `error`. */
@@ -137,7 +137,7 @@ export function MantineDashboardStatCard({
     <Stack gap="tight">
       {header}
       {chart ? (
-        <Flex direction="row" wrap="wrap" align="flex-end" gap="xs">
+        <Flex direction="row" wrap="wrap" align="flex-start" gap="xs">
           <Box flex="1 1 0px" miw={`min(${rem(theme.other.dashboardChart.statTextMinWidth)}, 100%)`}>
             {figure}
           </Box>

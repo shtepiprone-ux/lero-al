@@ -55,6 +55,20 @@ export function Map({ lat, lng, title }: MapProps) {
         if (styled || frames++ > 120) {
           map.invalidateSize()
           marker.openPopup()
+          // On a narrow map the two zoom buttons stand side by side and the popup, centred over the pin, reached under them
+          // (Task 1258 Revision 1, owner 2026-12-27). 5 is Leaflet's own autoPan padding.
+          const zoom = map.zoomControl.getContainer()!
+          const popup = marker.getPopup()!
+          const element = popup.getElement()!
+          if ((map.getSize().x - element.offsetWidth) / 2 < zoom.offsetLeft + zoom.offsetWidth) {
+            const clear = zoom.offsetTop + zoom.offsetHeight + 5
+            // A later opening (a tap on the pin) is kept clear by Leaflet's own autoPan.
+            popup.options.autoPanPaddingTopLeft = L.point(5, clear)
+            // This first one moves without an animation: the map does not slide as the page opens.
+            map.stop()
+            const top = element.getBoundingClientRect().top - map.getContainer().getBoundingClientRect().top
+            if (top < clear) map.panBy([0, top - clear], { animate: false })
+          }
         } else {
           requestAnimationFrame(openWhenStyled)
         }

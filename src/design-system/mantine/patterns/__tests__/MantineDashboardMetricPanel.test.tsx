@@ -62,6 +62,9 @@ describe('MantineDashboardMetricPanel (Task 1258)', () => {
     expect(screen.getAllByRole('tab')).toHaveLength(3)
     expect(tab('Recorded views')).toHaveTextContent('1,204')
     expect(tab('Recorded views')).toHaveTextContent('+12%')
+    // A tab is a button, which takes phrasing content only: its change badge is in it as a `span`.
+    expect(tab('Recorded views').querySelector('.mantine-Badge-root')).toHaveTextContent('+12%')
+    expect(tab('Recorded views').querySelector('div')).toBeNull()
     expect(tab('WhatsApp clicks')).toHaveTextContent('86')
     expect(tab('WhatsApp clicks')).toHaveTextContent('-4%')
     expect(tab('Recorded views')).toHaveAttribute('aria-selected', 'true')

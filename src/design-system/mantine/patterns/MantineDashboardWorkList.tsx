@@ -127,10 +127,11 @@ export function MantineDashboardWorkList({
   }
 
   if (state === 'empty' || rows.length === 0) {
+    // One row (Task 1258 Revision 1, owner 2026-12-27): wrapped, the icon stood alone above a long text.
     return (
-      <Group gap="xs" py="sm">
+      <Group gap="xs" py="sm" wrap="nowrap">
         {emptyIcon}
-        <Text size="sm" c="gray.5">
+        <Text size="sm" c="gray.5" flex={1}>
           {emptyText}
         </Text>
       </Group>

@@ -69,6 +69,10 @@ describe('MantineDashboardStatRows — allZeroState gate (Revision 1, F1)', () =
     render(withProvider(<MantineDashboardStatRows rows={rows} allZeroState={ALL_ZERO_STATE} state="ready" />))
     expect(screen.getByText(ALL_ZERO_STATE.text)).toBeInTheDocument()
     expect(screen.queryAllByRole('link')).toHaveLength(0)
+    // The icon stands beside its text: their row never wraps (Task 1258 Revision 1, owner 2026-12-27).
+    expect(screen.getByTestId('empty-icon').parentElement!.style.getPropertyValue('--group-wrap')).toBe('nowrap')
+    // The text takes the free space only, so a long one never squeezes the icon.
+    expect(screen.getByText(ALL_ZERO_STATE.text).style.flex).toMatch(/^1( 1 0(%|px)?)?$/)
   })
 
   it('(c) all-zero counts with NO allZeroState → the 3 rows still render as links', () => {
@@ -144,7 +148,7 @@ describe('MantineDashboardStatRows — bars (Task 1258)', () => {
     expect(bars()).toHaveLength(0)
   })
 
-  it('a linked row is 44px below lg, an unlinked row is the bar row token, and the rows share the card height', () => {
+  it('a linked row is 44px below lg, an unlinked row is the bar row token, and the rows start at the top of the card height', () => {
     render(withProvider(<MantineDashboardStatRows rows={RANKED} bars state="ready" />))
     const linked = screen.getByRole('link').querySelector<HTMLElement>('.mantine-Group-root')!
     const plain = screen.getByText('Villa').closest<HTMLElement>('.mantine-Group-root')!
@@ -156,7 +160,8 @@ describe('MantineDashboardStatRows — bars (Task 1258)', () => {
     expect(plain.style.minHeight).toBe('2rem')
     const list = screen.getByRole('link').parentElement!
     expect(list.style.flex).toBe('1 0 auto')
-    expect(list.style.getPropertyValue('--stack-justify')).toBe('space-between')
+    // No `justify` of the pattern's own: the value is the `Stack` default.
+    expect(list.style.getPropertyValue('--stack-justify')).toBe('flex-start')
   })
 
   it('a row without a link keeps the chevron place of the linked rows', () => {

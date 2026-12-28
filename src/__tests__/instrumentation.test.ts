@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 type InitOptions = {
-  dsn?: string; sendDefaultPii?: boolean; tracesSampleRate?: number; enableLogs?: boolean; traceLifecycle?: string; dataCollection?: unknown
+  dsn?: string; enabled?: boolean; sendDefaultPii?: boolean;tracesSampleRate?: number; enableLogs?: boolean; traceLifecycle?: string; dataCollection?: unknown
   beforeSend?: (e: Record<string, unknown>) => Record<string, unknown>
   beforeSendTransaction?: (e: Record<string, unknown>) => Record<string, unknown>
   beforeSendSpan?: (s: Record<string, unknown>) => Record<string, unknown>
@@ -48,7 +48,7 @@ const loaded: string[] = []
 
 const ENV = { ...process.env }
 beforeEach(() => { inits.length = 0; loaded.length = 0; vi.resetModules() })
-afterEach(() => { process.env = { ...ENV } })
+afterEach(() => { vi.unstubAllEnvs(); process.env = { ...ENV } })
 
 describe('instrumentation.register', () => {
   // only these tests replace the two configurations by recorders; the tests below load the real files
@@ -158,6 +158,13 @@ describe.each([
     expect(out).not.toContain('hunter2')
     expect(out).toContain('UA')
     expect(out).toContain('x=1')
+  })
+
+  // Owner, 2026-12-28: the dev server (`next dev` sets NODE_ENV to `development`) sends nothing to Sentry; every build sends as before
+  it.each([['development', false], ['production', true], ['test', true]])('under NODE_ENV=%s the SDK is enabled: %s', async (mode, enabled) => {
+    vi.stubEnv('NODE_ENV', mode)
+    await load()
+    expect(inits[0].enabled).toBe(enabled)
   })
 
   // Task 987 Revision 1: Sentry 11 streams spans and its `beforeSendSpan` is the hook that runs on every span
@@ -288,6 +295,12 @@ describe('instrumentation-client: an error thrown inside Google\'s One Tap scrip
   it('an error of our code reaches the transport with its frames rewritten to app:///<path>, so the real client runs (the control of the next cases)', async () => {
     const sent = await capture(stackOf('own failure', OURS))
     expect(sent).toEqual([['own failure', ['app:///_next/static/chunks/app/page.js']]])
+  })
+
+  // the real SDK with the configuration's own options: under `next dev` the error of the control above stays on the machine
+  it('nothing reaches the transport under the dev server', async () => {
+    vi.stubEnv('NODE_ENV', 'development')
+    expect(await capture(stackOf('own failure', OURS))).toEqual([])
   })
 
   it.each([[GOOGLE], [`${GOOGLE}?hl=sq`]])('is not sent when every frame lies in the script (%s)', async (address) => {

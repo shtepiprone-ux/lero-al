@@ -36,6 +36,8 @@ function isGoogleIdentityScriptError(event: { exception?: { values?: ExceptionVa
 
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+  // The dev server sends nothing (owner, 2026-12-28): `next dev` sets NODE_ENV to `development`; a build sends as before.
+  enabled: process.env.NODE_ENV !== "development",
   // Credentials never leave in a report (Task 923 Revision 7, finding S57; R66 (j)): cookies, authorization headers, request bodies and the one-time tokens in addresses are
   // removed, the application's own data (extra, contexts, exception values, spans, breadcrumbs) is walked at any depth, and logs and streamed spans are scrubbed too.
   // Sentry 11 streams spans and ignores `beforeSendTransaction` then (deprecated, "will be removed in v12"); `beforeSendSpan` is the hook (Task 987 Revision 1, MIGRATION.md "Replacing `beforeSendTransaction`").

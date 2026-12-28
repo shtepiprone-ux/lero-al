@@ -40,6 +40,7 @@ import { assertLocalBase } from './check-signed-in-pages.mjs';
 import { isEntryPoint } from './lib/entry-point.mjs';
 import { redactSensitive } from './lib/redact-log.mjs';
 import { findSecret } from '../src/tests/integration/secretForms.ts';
+import { sessionCookieOptions } from '../src/lib/auth/sessionCookie.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -272,6 +273,8 @@ async function loadFixtures() {
 async function sessionOfCookies(env, cookies) {
   const { createServerClient } = await import('@supabase/ssr');
   const client = createServerClient(env.url, env.anonKey, {
+    // the build under test is the production one: its session cookie has the `__Host-` name (Task 1119 AC7)
+    cookieOptions: sessionCookieOptions(env.url, true),
     cookies: { getAll: () => cookies.map(({ name, value }) => ({ name, value })), setAll: () => {} },
   });
   const { data } = await client.auth.getSession();

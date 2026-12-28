@@ -33,6 +33,8 @@ import { isEntryPoint } from './lib/entry-point.mjs';
 import { redactSensitive } from './lib/redact-log.mjs';
 // Task 1007: the one list of the admin pages a moderator can be given (a plain constant file: nothing is imported at run time, so Node reads it as it is)
 import { ADMIN_PAGES } from '../src/lib/auth/adminPages.ts';
+// Task 1119 AC7: the name of the session cookie of the production build (a file with no import of its own, read the same way)
+import { sessionCookieOptions } from '../src/lib/auth/sessionCookie.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -342,7 +344,8 @@ export async function playwrightBrowser({ base, chromium }) {
   return {
     async openSession(_role, cookies) {
       const context = await browser.newContext();
-      await context.addCookies(cookies.map((cookie) => ({ name: cookie.name, value: cookie.value, url: base })));
+      // by host and path, not by `url`: Chromium refuses a `__Host-` cookie given by an `http:` address, and keeps a `Secure` one of the loopback host
+      await context.addCookies(cookies.map((cookie) => ({ name: cookie.name, value: cookie.value, domain: new URL(base).hostname, path: '/', secure: true })));
       const guard = await installReadOnlyGuard(context);
       return {
         visit: (requested, width, wanted) => visitPage(context, guard, base, requested, width, wanted),
@@ -537,6 +540,7 @@ async function main() {
   const buildCookies = async ({ accessToken, refreshToken }) => {
     const written = new Map();
     const client = createServerClient(current.env.url, current.env.anonKey, {
+      cookieOptions: sessionCookieOptions(current.env.url, true),
       cookies: {
         getAll: () => [],
         setAll: (list) => {

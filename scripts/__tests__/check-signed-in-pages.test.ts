@@ -14,7 +14,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 
-import { ROLES, ROUTES, WIDTHS, checkRouteTable, installReadOnlyGuard, judgeVisit, listPages, readFinalPath, readModeratorPageKeys, resolveTemplate, runCheck } from '../check-signed-in-pages.mjs'
+import { ROLES, ROUTES, WIDTHS, checkRouteTable, installReadOnlyGuard, judgeVisit, listPages, playwrightBrowser, readFinalPath, readModeratorPageKeys, resolveTemplate, runCheck } from '../check-signed-in-pages.mjs'
 import { ADMIN_PAGES } from '../../src/lib/auth/adminPages'
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -392,6 +392,19 @@ describe('AC5 — the walk sends no write', () => {
     expect(result.blockedWrites).toBe(4)
     expect(env.logs.join('\n')).toContain('4 write requests aborted')
     expect(env.logs).toContain('  POST /api/presence x4')
+  })
+})
+
+// ── Task 1119 AC7: the session cookie of the production build ────────────────
+
+describe('Task 1119 AC7 — the walk places the session cookie as a `__Host-` name can be placed', () => {
+  it('by the host and the path with `Secure`, never by the `http:` address, which Chromium refuses for such a name', async () => {
+    const added: unknown[] = []
+    const context = { addCookies: async (cookies: unknown[]) => { added.push(...cookies) }, route: async () => {}, close: async () => {} }
+    const chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) }
+    const browser = await playwrightBrowser({ base: 'http://127.0.0.1:3000', chromium })
+    await browser.openSession('admin', [{ name: '__Host-sb-x-auth-token', value: COOKIE }])
+    expect(added).toEqual([{ name: '__Host-sb-x-auth-token', value: COOKIE, domain: '127.0.0.1', path: '/', secure: true }])
   })
 })
 

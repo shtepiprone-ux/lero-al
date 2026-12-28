@@ -183,10 +183,12 @@ interface Breadcrumb {
 const RECORD_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 /**
  * an e-mail address, its `@` written as it is or percent-encoded any number of times (`%40`, `%2540`); letters and digits of any alphabet, the marks a letter can be written with
- * (`u` and a combining diaeresis) and `'` are part of it. `_` is no part of a domain, so the name of a server file that holds a package's (`node_modules_@scope_name…`) is no address.
- * Its last label starts with a letter, so `name@1.2.3` is a package's version. A match starts only at the start of its run, so the time stays linear in the text
+ * (`u` and a combining diaeresis) and `'` are part of it. A request address holds a domain's letters outside ASCII as the percent-encoded octets of their UTF-8 form (`b%C3%BCcher`), at any
+ * depth too: the octets `80` to `ff` are part of the domain, and none of them is an ASCII sign, so an encoded `&`, `?` or `/` still ends the address. `_` is no part of a domain, so the name of a
+ * server file that holds a package's (`node_modules_@scope_name…`) is no address. The last label starts with a letter or with the first octet of one (`c0` to `ff`), so `name@1.2.3` is a
+ * package's version. A match starts only at the start of its run and an escape is read in one way only, so the time stays linear in the text
  */
-const EMAIL_ADDRESS = /(?<![\p{L}\p{M}\p{N}_.+%'-])[\p{L}\p{M}\p{N}_.+%'-]+(?:@|%(?:25)*40)(?:[\p{L}\p{M}\p{N}-]+\.)+\p{L}[\p{L}\p{M}\p{N}-]*/giu
+const EMAIL_ADDRESS = /(?<![\p{L}\p{M}\p{N}_.+%'-])[\p{L}\p{M}\p{N}_.+%'-]+(?:@|%(?:25)*40)(?:(?:[\p{L}\p{M}\p{N}-]|%(?:25)*[89a-f][0-9a-f])+\.)+(?:\p{L}|%(?:25)*[c-f][0-9a-f])(?:[\p{L}\p{M}\p{N}-]|%(?:25)*[89a-f][0-9a-f])*/giu
 /** stands where an object holds itself */
 const CIRCULAR = '[circular]'
 

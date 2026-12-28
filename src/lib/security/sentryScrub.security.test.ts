@@ -382,6 +382,29 @@ describe('sentryScrub', () => {
     expect(scrubSentryLog({ message: versions }).message).toBe(versions)
   })
 
+  // Revision 2 (F1): a request address holds the letters of a domain outside ASCII as percent-encoded octets, encoded once or more
+  it('[SEC-1259-ID-DENY] an e-mail address whose domain letters are percent-encoded leaves in no log, fetch breadcrumb or span', () => {
+    const address = 'https://db.example.test/rest/v1/x?email=eq.anna%40b%C3%BCcher.example&created_at=gte.2026-12-28'
+    const replaced = 'https://db.example.test/rest/v1/x?email=[email]&created_at=gte.2026-12-28'
+    const forms = [
+      ['to=anna%40b%C3%BCcher.example', 'to=[email]'],
+      ['to=anna%2540b%25C3%25BCcher.example', 'to=[email]'],
+      // the letter written as a base letter and a combining mark (NFD)
+      ['to=anna%40bu%CC%88cher.example', 'to=[email]'],
+      // a last label outside ASCII
+      ['to=anna%40example.%D1%80%D1%84', 'to=[email]'],
+      [address, replaced],
+      // an encoded `&` ends the address
+      ['anna%40b%C3%BCcher.example%26x=1', '[email]%26x=1'],
+      // the control: a package's version is still no e-mail address
+      ['next%4016.2.0 %40sentry%2Fcore%4011.13.0', 'next%4016.2.0 %40sentry%2Fcore%4011.13.0'],
+    ]
+    expect(forms.map(([text]) => scrubSentryLog({ message: text }).message)).toEqual(forms.map(([, expected]) => expected))
+    // the same request address as Sentry records it in a breadcrumb and in a span
+    expect(scrubSentryEvent({ breadcrumbs: [{ category: 'fetch', data: { url: address } }] }).breadcrumbs[0].data).toEqual({ url: replaced })
+    expect(scrubSentrySpan({ attributes: { 'url.full': address } }).attributes).toEqual({ 'url.full': replaced })
+  })
+
   // Revision 1 (F3): an object is copied once, however many keys lead to it, and one met inside itself is named as such
   it('[SEC-1259-ID-DENY] a log attribute that refers to itself under twelve keys is copied once and can still be written as JSON', () => {
     const keys = [...'abcdefghijkl']
@@ -404,12 +427,17 @@ describe('sentryScrub', () => {
     // Revision 1: one `%` before many layers that end in no `40`, and many labels after the `@` that end in a digit (the address ends before it)
     const layered = `a%${'25'.repeat(50_000)}`
     const labels = `a@${'b.'.repeat(50_000)}1`
+    // Revision 2: a domain of percent-encoded letters that has no dot, and one of many labels of them
+    const octets = `a%40${'%c3%bc'.repeat(50_000)}`
+    const octetLabels = `a%40${'%c3%bc.'.repeat(50_000)}1`
     const started = performance.now()
     expect(scrubSentryEvent({ breadcrumbs: [{ message: run }] }).breadcrumbs[0].message).toBe(run)
     expect(scrubSentryEvent({ breadcrumbs: [{ message: encoded }] }).breadcrumbs[0].message).toBe(encoded)
     // a message of so many layers is redacted as a whole before this rule reads it, so the run stands in `fingerprint`, which the id and e-mail rule alone reads
     expect((scrubSentryEvent({ fingerprint: [layered] } as never) as unknown as { fingerprint: string[] }).fingerprint).toEqual([layered])
     expect(scrubSentryEvent({ breadcrumbs: [{ message: labels }] }).breadcrumbs[0].message).toBe('[email].1')
+    expect((scrubSentryEvent({ fingerprint: [octets] } as never) as unknown as { fingerprint: string[] }).fingerprint).toEqual([octets])
+    expect((scrubSentryEvent({ fingerprint: [octetLabels] } as never) as unknown as { fingerprint: string[] }).fingerprint).toEqual(['[email].1'])
     // measured 2026-12-28: a few milliseconds; a pattern that starts a match anywhere in the run takes over 40 seconds. Vitest does not end a synchronous test at its timeout
     expect(performance.now() - started).toBeLessThan(5_000)
   }, 60_000)

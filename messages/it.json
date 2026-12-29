@@ -423,6 +423,7 @@
     "error_phone_country_mismatch": "Questo numero appartiene a un altro paese. Seleziona prima il paese corretto.",
     "captcha_aria_label": "Verifica di sicurezza captcha",
     "captcha_error_failed": "Verifica di sicurezza fallita. Riprova.",
+    "captcha_error_not_loaded": "La verifica di sicurezza non è stata caricata. Disattiva il blocco degli annunci per questo sito, controlla la connessione e ricarica la pagina.",
     "captcha_not_configured": "(Captcha disabilitato — ambiente di sviluppo)",
     "session_recovery_message": "La tua sessione deve essere ripristinata. Effettua nuovamente l'accesso per continuare.",
     "welcome_back_title": "Ti diamo il bentornato",

@@ -423,6 +423,7 @@
     "error_phone_country_mismatch": "Ky numër i takon një shteti tjetër. Ju lutemi zgjidhni shtetin e duhur.",
     "captcha_aria_label": "Verifikim sigurie captcha",
     "captcha_error_failed": "Verifikimi i sigurisë dështoi. Ju lutemi provoni sërish.",
+    "captcha_error_not_loaded": "Verifikimi i sigurisë nuk u ngarkua. Çaktivizoni bllokuesin e reklamave për këtë faqe, kontrolloni lidhjen dhe ringarkoni faqen.",
     "captcha_not_configured": "(Captcha çaktivizuar — mjedis zhvillimi)",
     "session_recovery_message": "Sesioni juaj duhet të rivendoset. Ju lutemi hyni përsëri për të vazhduar.",
     "welcome_back_title": "Mirë se u kthyet",

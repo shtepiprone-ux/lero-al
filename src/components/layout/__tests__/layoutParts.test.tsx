@@ -3,6 +3,7 @@
  * MobileNavDrawer (the same rules in the compact drawer, and that opening a link closes it), and the Footer container (database content wins per field, an empty
  * list falls back, a broken footer service never breaks the page). A person must never be offered an entry of a higher role, and a guest never sees account links.
  */
+import { readFileSync } from 'node:fs'
 import React from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
@@ -140,6 +141,21 @@ describe('MobileNavDrawer', () => {
     expect(dlg.getByRole('button', { name: /agent/i })).toBeInTheDocument()
     expect(dlg.queryByRole('button', { name: 'Logout' })).toBeNull()
     expect(dlg.queryByText('Favorites')).toBeNull()
+  })
+
+  // Owner, 2026-12-29: it stays a text link, but centred under the buttons and in the colour of a link
+  it('register as agent looks like a link: centred, in the brand colour, no frame', () => {
+    drawer(null)
+    const link = within(screen.getByRole('dialog')).getByRole('button', { name: 'Register as agent' })
+    expect(link.getAttribute('data-variant')).toBe('transparent')
+    expect(link.style.getPropertyValue('--button-justify')).toBe('')
+    expect(link.style.paddingLeft).toBe('')
+    expect(link.style.getPropertyValue('--button-color')).toContain('brand')
+  })
+
+  it.each(['en', 'it', 'sq', 'uk'])('in %s the menu and the sign-up form name that action the same', (locale) => {
+    const texts = JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8')) as { nav: Record<string, string>; auth: Record<string, string> }
+    expect(texts.auth.register_agent).toBe(texts.nav.register_agent)
   })
 
   it('each auth button closes the drawer and opens the sheet on its own view', () => {

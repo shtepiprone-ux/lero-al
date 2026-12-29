@@ -14,11 +14,12 @@ import type { RememberedGoogleAccount } from '@/lib/auth/rememberedGoogleAccount
 import { logPasswordRecoveryRequest } from '@/modules/auth/actions/recovery'
 import { signUpWithCaptcha, requestPasswordResetWithCaptcha } from '@/modules/auth/actions/captcha'
 import { explainRefusedSignIn } from '@/modules/auth/actions/explainRefusedSignIn'
-import { CaptchaWidget, type CaptchaWidgetHandle } from '@/components/auth/CaptchaWidget'
+import { CaptchaWidget, type CaptchaFailure, type CaptchaWidgetHandle } from '@/components/auth/CaptchaWidget'
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton'
 import { GoogleWelcomeBack } from '@/components/auth/GoogleWelcomeBack'
-import { Alert, Anchor, Box, Button, Divider, Group, InputLabel, PasswordInput, Stack, Text, TextInput, useMantineTheme } from '@mantine/core'
+import { Alert, Anchor, Box, Button, Divider, FocusTrap, Group, InputLabel, PasswordInput, Stack, Text, TextInput, useMantineTheme } from '@mantine/core'
 import { MantineCombobox, MantineDrawer, PasswordRequirementsHint } from '@/design-system/mantine/patterns'
+import { useMantineDrawerPresentation } from '@/design-system/mantine/patterns/MantineDrawer'
 import { allPasswordRulesMet } from '@/lib/passwordRules'
 import { useLocations } from '@/modules/locations/hooks/useLocations'
 import { LocationCombobox } from '@/components/shared/LocationCombobox'
@@ -42,6 +43,9 @@ interface AuthSheetProps {
   /** Task 988: writes the page language as the account language of an account a Google sign-in just created (the header's `setAccountLocale`) */
   onNewGoogleAccount?: () => Promise<unknown>
 }
+
+/** A check that did not load is mended by the visitor (an ad blocker, the connection), a refused one by another attempt: each has its own text. */
+const captchaErrorKey = (reason: CaptchaFailure) => (reason === 'not_loaded' ? 'captcha_error_not_loaded' : 'captcha_error_failed')
 
 // ── Login view ────────────────────────────────────────────────────────────────
 
@@ -181,8 +185,8 @@ function LoginView({
 
       <CaptchaWidget
         ref={widgetRef}
-        onSuccess={token => { setCaptchaToken(token); if (errorKey === 'captcha_error_failed') setErrorKey(null) }}
-        onError={() => { setCaptchaToken(null); setErrorKey('captcha_error_failed') }}
+        onSuccess={token => { setCaptchaToken(token); if (errorKey?.startsWith('captcha_error_')) setErrorKey(null) }}
+        onError={reason => { setCaptchaToken(null); setErrorKey(captchaErrorKey(reason)) }}
         onExpire={() => setCaptchaToken(null)}
       />
 
@@ -265,13 +269,13 @@ function ForgotPasswordView({
   const [submitted, setSubmitted] = useState(false)
   const [loading, setLoading] = useState(false)
   const [captchaToken, setCaptchaToken] = useState<string | null>(null)
-  const [captchaFailed, setCaptchaFailed] = useState(false)
+  const [captchaFailure, setCaptchaFailure] = useState<CaptchaFailure | null>(null)
   const widgetRef = useRef<CaptchaWidgetHandle>(null)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!captchaToken) return
-    setCaptchaFailed(false)
+    setCaptchaFailure(null)
     setLoading(true)
     const redirectTo = `${SITE_URL}/auth/callback?next=/${locale}/auth/reset-password`
     const result = await requestPasswordResetWithCaptcha({ email, captchaToken, redirectTo })
@@ -281,7 +285,7 @@ function ForgotPasswordView({
     if (!result.ok && result.reason === 'captcha_failed') {
       widgetRef.current?.reset()
       setCaptchaToken(null)
-      setCaptchaFailed(true)
+      setCaptchaFailure('failed')
       return
     }
     // Always show neutral success — never reveal whether email is registered
@@ -316,14 +320,14 @@ function ForgotPasswordView({
         autoFocus
       />
 
-      {captchaFailed && (
-        <Alert color="red">{t('captcha_error_failed')}</Alert>
+      {captchaFailure && (
+        <Alert color="red">{t(captchaErrorKey(captchaFailure))}</Alert>
       )}
 
       <CaptchaWidget
         ref={widgetRef}
-        onSuccess={token => { setCaptchaToken(token); setCaptchaFailed(false) }}
-        onError={() => { setCaptchaToken(null); setCaptchaFailed(true) }}
+        onSuccess={token => { setCaptchaToken(token); setCaptchaFailure(null) }}
+        onError={reason => { setCaptchaToken(null); setCaptchaFailure(reason) }}
         onExpire={() => setCaptchaToken(null)}
       />
 
@@ -591,8 +595,8 @@ function RegisterView({
 
       <CaptchaWidget
         ref={widgetRef}
-        onSuccess={token => { setCaptchaToken(token); if (errorKey === 'captcha_error_failed') setErrorKey(null) }}
-        onError={() => { setCaptchaToken(null); setErrorKey('captcha_error_failed') }}
+        onSuccess={token => { setCaptchaToken(token); if (errorKey?.startsWith('captcha_error_')) setErrorKey(null) }}
+        onError={reason => { setCaptchaToken(null); setErrorKey(captchaErrorKey(reason)) }}
         onExpire={() => setCaptchaToken(null)}
       />
 
@@ -622,6 +626,14 @@ function RegisterView({
 }
 
 // ── AuthSheet ─────────────────────────────────────────────────────────────────
+
+/**
+ * The bottom sheet has no close button, so the focus trap would focus the first field, and the on-screen keyboard would cover the Google button
+ * before the person chose how to sign in (owner, 2026-12-29). The side drawer opens on its close button and needs nothing.
+ */
+function SheetInitialFocus() {
+  return useMantineDrawerPresentation() === 'sheet' ? <FocusTrap.InitialFocus /> : null
+}
 
 export function AuthSheet({ open, onOpenChange, initialView = 'login', googleAccount = null, onForgetGoogleAccount, onNewGoogleAccount }: AuthSheetProps) {
   const t = useTranslations('auth')
@@ -666,6 +678,7 @@ export function AuthSheet({ open, onOpenChange, initialView = 'login', googleAcc
 
   return (
     <MantineDrawer opened={open} onClose={() => onOpenChange(false)} title={drawerTitle} side="right" size="sm">
+      {view !== 'welcome-back' && <SheetInitialFocus />}
       {view === 'welcome-back' && googleAccount && (
         <WelcomeBackView
           account={googleAccount}

@@ -527,3 +527,20 @@
   border-inline-start-color: var(--mantine-color-gray-3); /* the field's resting border */
   color: var(--mantine-color-gray-8);                     /* the field's text */
 }
+
+/* Owner, 2026-12-29 - Safari on iOS zooms the page in on a focused field whose text is under 16px, so on a touch screen a field takes the md size (16px). Keyed on the pointer and not on the 640px
+   gate: a phone on its side is wider than the gate. Unlayered, so it also holds for the legacy fields sized by a layered utility. */
+@media (pointer: coarse) {
+  .mantine-Input-input,
+  input,
+  textarea,
+  select,
+  [contenteditable='true'] {
+    font-size: var(--mantine-font-size-md);
+  }
+
+  /* The bigger text needs the free half of the arrow's 42px slot in a trigger of a fixed width: without it the phone code reads "+3..." */
+  .mantine-Input-input[readonly]:has(~ [data-position='right'] [data-combobox-chevron]) {
+    padding-inline-end: var(--mantine-spacing-2xl);
+  }
+}

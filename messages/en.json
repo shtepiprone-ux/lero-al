@@ -423,6 +423,7 @@
     "error_phone_country_mismatch": "This number belongs to a different country. Please select the correct country first.",
     "captcha_aria_label": "Security captcha verification",
     "captcha_error_failed": "Security verification failed. Please try again.",
+    "captcha_error_not_loaded": "The security check did not load. Turn off your ad blocker for this site, check your connection and reload the page.",
     "captcha_not_configured": "(Captcha disabled — development environment)",
     "session_recovery_message": "Your session needs to be restored. Please sign in again to continue.",
     "welcome_back_title": "Welcome back",

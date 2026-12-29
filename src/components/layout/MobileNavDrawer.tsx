@@ -140,15 +140,8 @@ export function MobileNavDrawer({ opened, onClose, user, locale, onNavigate, onO
               <Button variant="filled" fullWidth onClick={() => openAuth('register')}>
                 {t('register')}
               </Button>
-              {/* §6a-link — STOP-AND-ASK resolved (owner 2026-07-13): left-aligned, no icon today,
-                  consistent with the Logout link below; centered/iconed is a flagged follow-up, not this task. */}
-              <Button
-                variant="transparent"
-                fullWidth
-                justify="flex-start"
-                pl={0}
-                onClick={() => openAuth('register-agent')}
-              >
+              {/* Owner, 2026-12-29: a text link, centred under the two buttons and in the colour of a link (replaces the left-aligned gray text of 2026-07-13). */}
+              <Button variant="transparent" color="brand" fullWidth onClick={() => openAuth('register-agent')}>
                 {t('register_agent')}
               </Button>
             </Stack>

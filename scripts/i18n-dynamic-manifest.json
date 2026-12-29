@@ -225,7 +225,7 @@
       "site": "src/modules/listings/components/ListingsSortBar.tsx:150",
       "namespace": "listing",
       "keys": ["sort_newest", "sort_price_asc", "sort_price_desc", "sort_area_desc", "sort_area_asc"],
-      "note": "SORT_OPTIONS (5) — audit §2 site #78. 'listing.sort_by' exists in messages but is a SUSPECTED ORPHAN per audit §7.2 (zero references in src/) — deliberately EXCLUDED here."
+      "note": "SORT_OPTIONS (5) — audit §2 site #78. 'listing.sort_by' is not one of them: ListingsSortBar.tsx:155 names the control with it directly, so it is not a dynamic key."
     },
     {
       "id": "notification-templates",
@@ -236,7 +236,7 @@
     },
     {
       "id": "chat-arbitration-status",
-      "site": "src/modules/chats/components/ChatThreadView.tsx:468",
+      "site": "src/modules/chats/components/ChatThreadView.tsx:469",
       "namespace": "chats",
       "keys": ["arbitration_status_open", "arbitration_status_in_review", "arbitration_status_done"],
       "note": "ArbitrationStatusValue (3), Task 1238: the pinned line of a chat, and the same labels in AdminArbitrationView.tsx and ArbitrationDetailDialogView.tsx."

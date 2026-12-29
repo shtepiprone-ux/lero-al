@@ -63,3 +63,13 @@ describe('CabinetShell — the server now', () => {
     expect(screen.getByTestId('listings-tab')).toHaveAttribute('data-now', NOW)
   })
 })
+
+// The address names the tab, so it can name one that does not exist (owner, 2026-12-29: fix it now): the page then shows the first tab, never an empty one.
+describe('CabinetShell — a tab the cabinet does not have', () => {
+  it.each(['abc', 'saved-searches', ''])('?tab=%s shows the profile tab and selects it', (value) => {
+    tab = value
+    renderShell()
+    expect(screen.getByTestId('profile-tab')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent(messages.cabinet.profile_tab)
+  })
+})

@@ -1,14 +1,13 @@
 'use client'
 
 import { useEffect, useRef, useState, useTransition } from 'react'
-import Link from 'next/link'
 import { useStateFromProp } from '@/hooks/useStateFromProp'
 import { useTranslations, useLocale, useFormatter } from 'next-intl'
-import { Search, Trash2, EllipsisVertical, Mail } from 'lucide-react'
-import { ActionIcon, Anchor, Box, Button as MantineButton, Card, Group, SimpleGrid, Stack, Text, VisuallyHidden, useMantineTheme } from '@mantine/core'
+import { Search, Trash2 } from 'lucide-react'
+import { Button as MantineButton, Group, SimpleGrid, Stack, Text, VisuallyHidden, useMantineTheme } from '@mantine/core'
 import { toast } from '@/lib/toast'
-import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
-import { MantineDropdownMenu, type DropdownMenuItemDef } from '@/design-system/mantine/patterns/MantineDropdownMenu'
+import type { DropdownMenuItemDef } from '@/design-system/mantine/patterns/MantineDropdownMenu'
+import { MantineSavedSearchCard } from '@/design-system/mantine/patterns/MantineSavedSearchCard'
 import { MantineDeleteConfirmModal } from '@/design-system/mantine/patterns/MantineDeleteConfirmModal'
 import type { SavedSearch } from '@/types/database'
 import { Button } from '@/components/ui/button'
@@ -21,7 +20,6 @@ import {
   deleteAllSavedSearches,
 } from '@/modules/cabinet/actions'
 import { canonicalToSearchParams, type CanonicalFilters } from '@/modules/listings/lib/savedSearchCanonicalize'
-import classes from './SavedSearchesTab.module.css'
 
 type Frequency = 'instant' | 'daily' | 'weekly'
 
@@ -36,7 +34,7 @@ const SHOWN_CRITERIA = 3
 
 /**
  * What the search looks for: the first three of its main criteria, in the order deal, property type, place, price, rooms, area, then
- * "+n" for every other filter it holds. The card keeps its height however many filters are set.
+ * "+n" for every other filter it holds. The line is written in full; the card grows with it.
  */
 function FilterSummary({ filters, locations }: { filters: Record<string, unknown>; locations: NonNullable<Props['locations']> }) {
   const t = useTranslations('saved_search')
@@ -80,7 +78,7 @@ function FilterSummary({ filters, locations }: { filters: Record<string, unknown
     return <Text size="sm" c="dimmed">{others > 0 ? t('more_filters', { count: others }) : t('all_listings')}</Text>
   }
   return (
-    <Text size="sm" c="dimmed" lineClamp={2}>
+    <Text size="sm" c="dimmed">
       {shown.join(' · ')}
       {others > 0 && (
         <>
@@ -264,73 +262,18 @@ export function SavedSearchesTab({ savedSearches: initial, locations = [] }: Pro
             const name = search.name || tc('unnamed_search')
 
             return (
-              // The whole card opens the search; the actions button keeps its own press (owner, 2026-12-28).
-              <Card key={search.id} component="article" padding="lg" shadow="sm" h="100%" className={classes.card}>
-                {/* The name and the criteria are one group; the foot stands apart from it */}
-                <Stack gap="micro" h="100%">
-                  <Group wrap="nowrap" gap="xs" align="flex-start">
-                    <Box className={classes.icon} c="gray.9" flex="none">
-                      <Search size={theme.other.iconSize.standard} aria-hidden />
-                    </Box>
-                    <Anchor
-                      component={Link}
-                      href={buildUrl(filters)}
-                      onClick={() => handleOpen(search.id)}
-                      className={classes.link}
-                      c="gray.9"
-                      size="md"
-                      fw={600}
-                      underline="never"
-                      flex={1}
-                      miw={0}
-                      lineClamp={2}
-                    >
-                      {name}
-                    </Anchor>
-                    {/* Positioned, and after the link in the source, so it stays above the link's stretched box. The negative margins keep
-                        the 44px button from making the name's row taller, and set its dots on the card's right edge. */}
-                    <Box pos="relative" flex="none" my="-xs" me="-xs">
-                      <MantineDropdownMenu
-                        iconOnlyTrigger
-                        position="bottom-end"
-                        focusCurrent
-                        title={name}
-                        items={menuItems(search)}
-                        trigger={
-                          <ActionIcon variant="subtle" color="gray" size={theme.other.touchTarget} aria-label={t('actions_label', { name })} data-search-actions={search.id}>
-                            <EllipsisVertical size={theme.other.iconSize.roomy} aria-hidden />
-                          </ActionIcon>
-                        }
-                      />
-                    </Box>
-                  </Group>
-
-                  <FilterSummary filters={filters} locations={locations} />
-
-                  {/* The foot holds what changes about a search: new listings at the left, its e-mails at the right. A search with neither
-                      has none. It sits on the bottom edge of every card of a row. */}
-                  {(search.new_count > 0 || search.notify_email) && (
-                    <Box mt="auto" pt="md">
-                      <Group justify="space-between" wrap="nowrap" gap="sm" mih={theme.other.iconSize.decorative}>
-                        {search.new_count > 0 && (
-                          // R58: the "N new" counter is the canonical brand count badge (GR-12)
-                          <MantineBadge variant="count">{t('new_listings_badge', { count: search.new_count })}</MantineBadge>
-                        )}
-                        {/* The envelope alone would not say how often; its words do, and a screen reader hears what they are about */}
-                        {search.notify_email && (
-                          <Group gap="micro" wrap="nowrap" ml="auto" c="dimmed">
-                            <Mail size={theme.other.iconSize.compact} aria-hidden />
-                            <Text size="xs" c="dimmed">
-                              <VisuallyHidden>{tc('notify_on_email')}: </VisuallyHidden>
-                              {t(`frequency_${search.notify_frequency ?? 'daily'}`)}
-                            </Text>
-                          </Group>
-                        )}
-                      </Group>
-                    </Box>
-                  )}
-                </Stack>
-              </Card>
+              <MantineSavedSearchCard
+                key={search.id}
+                name={name}
+                href={buildUrl(filters)}
+                onOpen={() => handleOpen(search.id)}
+                criteria={<FilterSummary filters={filters} locations={locations} />}
+                newListingsLabel={search.new_count > 0 ? t('new_listings_badge', { count: search.new_count }) : undefined}
+                email={search.notify_email ? { about: tc('notify_on_email'), frequency: t(`frequency_${search.notify_frequency ?? 'daily'}`) } : undefined}
+                actionsLabel={t('actions_label', { name })}
+                menuItems={menuItems(search)}
+                actionsId={search.id}
+              />
             )
           })}
         </SimpleGrid>

@@ -7,6 +7,7 @@ import { theme } from '@/design-system/mantine/theme'
 import { TITLE_FZ } from '@/design-system/mantine/typography'
 import {
   LISTING_AMENITY_COLS,
+  LISTING_DETAIL_GRID,
   LISTING_FEATURE_COLS,
   LISTING_GALLERY_FRAME_HEIGHT,
   listingDetailColumns,
@@ -38,7 +39,7 @@ export function ListingDetailLoading() {
             <Skeleton w="30%" h={theme.other!.touchTarget} />
           </Box>
 
-          <Grid gap={0}>
+          <Grid {...LISTING_DETAIL_GRID}>
             <Grid.Col span={columns.left.span} pr={columns.left.pr} mb={columns.left.mb}>
               <Stack gap="lg">
                 <Box h={LISTING_GALLERY_FRAME_HEIGHT} bdrs="2xl" style={galleryClipStyle}>

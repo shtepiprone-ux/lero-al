@@ -64,6 +64,22 @@ describe('presentation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
     expect(screen.getByText('Listing actions')).toBeInTheDocument()
   })
+
+  // Task 1269 Revision 1 (F2): the sheet is a dialog, and a dialog has a name (APG, dialog): its visible title, or words given to it
+  it('the sheet is named by its title', async () => {
+    setViewport(320)
+    menu()
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
+    expect(await screen.findByRole('dialog', { name: 'Listing actions' })).toBeInTheDocument()
+  })
+
+  it('a sheet with no visible title is named by `name`, which it does not show', async () => {
+    setViewport(320)
+    renderApp(<MantineDropdownMenu trigger={<button type="button">Actions</button>} items={items} name="Language" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
+    expect(await screen.findByRole('dialog', { name: 'Language' })).toBeInTheDocument()
+    expect(screen.getByText('Language')).toHaveClass('mantine-VisuallyHidden-root')
+  })
 })
 
 describe('items', () => {
@@ -93,7 +109,7 @@ describe('items', () => {
 
   it.each([1024, 320])('an item with an address is a link to it, and pressing it closes the menu (%ipx)', async (w) => {
     setViewport(w)
-    renderApp(<MantineDropdownMenu trigger={<button type="button">Actions</button>} items={[{ label: 'All chats', href: '/en/messages' }]} />)
+    renderApp(<MantineDropdownMenu trigger={<button type="button">Actions</button>} items={[{ label: 'All chats', href: '/en/messages' }]} name="Chats" />)
     fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
     const link = await screen.findByRole(w < 640 ? 'link' : 'menuitem', { name: 'All chats' })
     expect(link.tagName).toBe('A')
@@ -106,7 +122,7 @@ describe('items', () => {
   // A colour may name its shade (`brand.8`): the light brand shades fail WCAG 1.4.3 (4.5:1) as menu text
   it('the sheet paints an item with the shade its colour names, or with shade 6', () => {
     setViewport(320)
-    renderApp(<MantineDropdownMenu trigger={<button type="button">Actions</button>} items={[
+    renderApp(<MantineDropdownMenu trigger={<button type="button">Actions</button>} name="Account" items={[
       { label: 'Admin', color: 'brand.8', icon: <span data-testid="admin-icon" /> },
       { label: 'Leave', color: 'red', icon: <span data-testid="leave-icon" /> },
     ]} />)
@@ -123,6 +139,15 @@ describe('items', () => {
     expect(screen.getByRole('menuitem', { name: 'Admin' }).getAttribute('style')).toContain('var(--mantine-color-brand-8)')
   })
 
+  // A shade given to Menu.Item makes its hover a solid dark fill, red words on dark red (1.18:1; owner, 2026-12-29): the item gets the colour alone
+  it.each([false, true])('an item whose colour names a shade keeps the light hover of its colour (full-width trigger: %s)', (fullWidthTrigger) => {
+    menu({ items: [{ label: 'Admin', color: 'brand.8' }], fullWidthTrigger })
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
+    const item = screen.getByRole('menuitem', { name: 'Admin' })
+    expect(item.style.getPropertyValue('--menu-item-hover')).toBe('var(--mantine-color-brand-light-hover)')
+    expect(item.style.color).toBe('var(--mantine-color-brand-8)')
+  })
+
   it('the current item is marked on the desktop menu', () => {
     menu()
     fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
@@ -137,14 +162,14 @@ describe('focus (WCAG 2.4.3)', () => {
 
   it('a sheet of choices opens on the current one when the menu asks for it (APG listbox: focus is set on the selected option)', async () => {
     setViewport(320)
-    renderApp(<MantineDropdownMenu trigger={<button type="button">Actions</button>} items={choices} focusCurrent />)
+    renderApp(<MantineDropdownMenu trigger={<button type="button">Actions</button>} items={choices} name="E-mails" focusCurrent />)
     fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
     await waitFor(() => expect(marked()).toEqual(['Weekly']))
   })
 
   it('other menus open as before, with no item marked for the first focus', async () => {
     setViewport(320)
-    renderApp(<MantineDropdownMenu trigger={<button type="button">Actions</button>} items={choices} />)
+    renderApp(<MantineDropdownMenu trigger={<button type="button">Actions</button>} items={choices} name="E-mails" />)
     fireEvent.click(screen.getByRole('button', { name: 'Actions' }))
     await screen.findByText('Weekly')
     expect(marked()).toEqual([])

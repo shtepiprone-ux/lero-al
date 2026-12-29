@@ -19,7 +19,7 @@
  * Task 556 (Mantine/TailAdmin migration — presentational swap only, all phone LOGIC unchanged)
  */
 
-import { useState, useMemo } from 'react'
+import { useId, useState, useMemo } from 'react'
 import { useTranslations, useLocale } from 'next-intl'
 import { Group, InputLabel, Stack, TextInput, useMantineTheme } from '@mantine/core'
 import { MantineCombobox } from '@/design-system/mantine/patterns'
@@ -44,6 +44,8 @@ interface PhoneFieldProps {
   value: string
   onChange: (v: PhoneFieldValue) => void
   label?: string
+  /** The `id` of a label the page draws itself: the number's field takes its name from it */
+  labelledBy?: string
   error?: string
   /**
    * Documented no-op (Task 556, STOP-AND-ASK precedent from Task 552's `YearCombobox`):
@@ -61,9 +63,11 @@ export function PhoneField({
   value,
   onChange,
   label,
+  labelledBy,
   error,
   onPasteError,
 }: PhoneFieldProps) {
+  const numberId = useId()
   const t = useTranslations('phone')
   const tc = useTranslations('common')
   const locale = useLocale()
@@ -144,7 +148,7 @@ export function PhoneField({
 
   return (
     <Stack gap="compact">
-      {label && <InputLabel>{label}</InputLabel>}
+      {label && <InputLabel htmlFor={numberId}>{label}</InputLabel>}
       {/* Always inline row: [compact country selector] [national input flex-1]
           The PhoneField container inherits its parent's full width (clause 11) — the
           country trigger is the ONE documented compact exemption (Task 556). */}
@@ -169,6 +173,8 @@ export function PhoneField({
           dropdownMinWidth={theme.other.layout.phoneCountryDropdownMinWidth}
         />
         <TextInput
+          id={numberId}
+          aria-labelledby={labelledBy}
           type="tel"
           value={national}
           onChange={handleNationalChange}

@@ -9807,6 +9807,168 @@
         "outside"
       ],
       "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(4) > div:nth-child(5) > div:nth-child(1) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(3) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(4) > div:nth-child(5) > div:nth-child(1) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > span:nth-child(3) > button:nth-child(1)"
+    },
+    {
+      "id": "patterns-mantine-popularlocationdialogview--add",
+      "story": "patterns-mantine-popularlocationdialogview--add",
+      "open": {
+        "kind": "mount"
+      },
+      "portals": 1,
+      "focus": "trap",
+      "dismiss": [],
+      "reason": "the Story harness leaves onClose a no-op and the dialog stays opened: no dismissal gesture can be exercised"
+    },
+    {
+      "id": "patterns-mantine-popularlocationdialogview--edit-with-photo",
+      "story": "patterns-mantine-popularlocationdialogview--edit-with-photo",
+      "open": {
+        "kind": "mount"
+      },
+      "portals": 1,
+      "focus": "trap",
+      "dismiss": [],
+      "reason": "the Story harness leaves onClose a no-op and the dialog stays opened: no dismissal gesture can be exercised"
+    },
+    {
+      "id": "patterns-mantine-popularlocationdialogview--edit-without-photo",
+      "story": "patterns-mantine-popularlocationdialogview--edit-without-photo",
+      "open": {
+        "kind": "mount"
+      },
+      "portals": 1,
+      "focus": "trap",
+      "dismiss": [],
+      "reason": "the Story harness leaves onClose a no-op and the dialog stays opened: no dismissal gesture can be exercised"
+    },
+    {
+      "id": "patterns-mantine-popularlocationdialogview--saving",
+      "story": "patterns-mantine-popularlocationdialogview--saving",
+      "open": {
+        "kind": "mount"
+      },
+      "portals": 1,
+      "focus": "trap",
+      "dismiss": [],
+      "reason": "the Story harness leaves onClose a no-op and the dialog stays opened: no dismissal gesture can be exercised"
+    },
+    {
+      "id": "patterns-mantine-savedsearchcard--menu-open",
+      "story": "patterns-mantine-savedsearchcard--menu-open",
+      "open": {
+        "kind": "mount"
+      },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [
+        "escape",
+        "outside"
+      ]
+    },
+    {
+      "id": "patterns-mantine-savedsearchcard--row~card-actions",
+      "story": "patterns-mantine-savedsearchcard--row",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > div:nth-child(1) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > span:nth-child(1) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [
+        "escape",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > div:nth-child(1) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > span:nth-child(1) > button:nth-child(1)"
+    },
+    {
+      "id": "patterns-mantine-savedsearchcard--no-foot~card-actions",
+      "story": "patterns-mantine-savedsearchcard--no-foot",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > div:nth-child(1) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > span:nth-child(1) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [
+        "escape",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > div:nth-child(1) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > span:nth-child(1) > button:nth-child(1)"
+    },
+    {
+      "id": "patterns-mantine-savedsearchcard--new-listings~card-actions",
+      "story": "patterns-mantine-savedsearchcard--new-listings",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > div:nth-child(1) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > span:nth-child(1) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [
+        "escape",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > div:nth-child(1) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > span:nth-child(1) > button:nth-child(1)"
+    },
+    {
+      "id": "patterns-mantine-savedsearchcard--email-on~card-actions",
+      "story": "patterns-mantine-savedsearchcard--email-on",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > div:nth-child(1) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > span:nth-child(1) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [
+        "escape",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > div:nth-child(1) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > span:nth-child(1) > button:nth-child(1)"
+    },
+    {
+      "id": "patterns-mantine-savedsearchcard--both~card-actions",
+      "story": "patterns-mantine-savedsearchcard--both",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > div:nth-child(1) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > span:nth-child(1) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [
+        "escape",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > div:nth-child(1) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > span:nth-child(1) > button:nth-child(1)"
+    },
+    {
+      "id": "patterns-mantine-savedsearchcard--long-name~card-actions",
+      "story": "patterns-mantine-savedsearchcard--long-name",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > div:nth-child(1) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > span:nth-child(1) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [
+        "escape",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > div:nth-child(1) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > article:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(3) > span:nth-child(1) > button:nth-child(1)"
+    },
+    {
+      "id": "mantine-primitives-dropdownmenu--choice-with-heading",
+      "story": "mantine-primitives-dropdownmenu--choice-with-heading",
+      "open": {
+        "kind": "click",
+        "selector": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > span:nth-child(1) > button:nth-child(1)"
+      },
+      "portals": 1,
+      "focus": "inside",
+      "dismiss": [
+        "escape",
+        "outside"
+      ],
+      "trigger": ":scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > div:nth-child(1) > button:nth-child(1), :scope > div:nth-child(3) > div:nth-child(2) > div:nth-child(2) > div:nth-child(2) > div:nth-child(1) > span:nth-child(1) > button:nth-child(1)"
     }
   ]
 }

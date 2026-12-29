@@ -405,6 +405,15 @@ describe('SavedSearchesTab', () => {
     expect(screen.getByText(messages.saved_search.all_listings)).toBeInTheDocument()
   })
 
+  // Task 1269 Revision 1 (F8): the card writes its name and its three criteria in full and grows with them
+  it('cuts neither a long name nor three long criteria to a number of lines', () => {
+    const name = 'Apartamentemeballkonepamjengadetineqenderteqytetitmetedrejtaparkimiperdyvetura'
+    const longPlace = [{ id: 38, name_al: 'Fshati turistik i ri pranë bregdetit të Jonit në jug të Sarandës' }]
+    render(wrap(<SavedSearchesTab locations={longPlace} savedSearches={[{ ...searchWith({ propertyType: 'apartment', locationId: 38, priceMin: 1000000, priceMax: 999999999 }), name }]} />))
+    expect(screen.getByRole('link', { name })).not.toHaveAttribute('data-line-clamp')
+    expect(document.querySelector('article [data-line-clamp]')).toBeNull()
+  })
+
   it('confirms a choice of e-mails, which the card itself does not show', async () => {
     state.updateNotify.mockResolvedValue({})
     vi.mocked(toast.success).mockClear()

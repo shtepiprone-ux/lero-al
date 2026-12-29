@@ -101,3 +101,21 @@ describe('PhoneField — Mantine migration wiring (Task 556)', () => {
     expect(nationalInput.value).toBe('')
   })
 })
+
+// Task 1269 Revision 1 (F2): the number's field has a name, from the field's own label or from the label the page draws
+describe('PhoneField — the number field is named (WCAG 1.3.1, 4.1.2)', () => {
+  it('by its own label', () => {
+    render(withProvider(<PhoneField value="+355" onChange={vi.fn()} label="Telefoni" />))
+    expect(screen.getByRole('textbox', { name: 'Telefoni' })).toHaveAttribute('type', 'tel')
+  })
+
+  it('by a label the page draws apart from it', () => {
+    render(withProvider(
+      <>
+        <span id="page-label">Telefoni i agjentit</span>
+        <PhoneField value="+355" onChange={vi.fn()} labelledBy="page-label" />
+      </>,
+    ))
+    expect(screen.getByRole('textbox', { name: 'Telefoni i agjentit' })).toHaveAttribute('type', 'tel')
+  })
+})

@@ -2,15 +2,11 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import { useTranslations } from 'next-intl'
-import { Button as MantineButton, FileInput, Input as MantineInput, NumberInput, useMantineTheme } from '@mantine/core'
 import { toast } from '@/lib/toast'
-import { Plus, MapPin, ImagePlus } from 'lucide-react'
+import { Plus, MapPin } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AppImage } from '@/design-system/media/AppImage'
-import { MantineCombobox } from '@/design-system/mantine/patterns/MantineCombobox'
-import { MantineModal } from '@/design-system/mantine/patterns/MantineModal'
-import { MantineDialogSections, MantineDialogSection } from '@/design-system/mantine/patterns/MantineDialogSections'
-import { MantineDialogFooter } from '@/design-system/mantine/patterns/MantineDialogFooter'
+import { PopularLocationDialogView } from '@/components/admin/PopularLocationDialogView'
 import { MantineDeleteConfirmModal } from '@/design-system/mantine/patterns/MantineDeleteConfirmModal'
 import type { Location } from '@/types/database'
 import {
@@ -55,7 +51,6 @@ function LocationDialog({
   const tc = useTranslations('common')
   const [isPending, startTransition] = useTransition()
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
-  const theme = useMantineTheme()
 
   const isEdit = !!location
   const unfeaturedCities = allCities.filter(c => !c.is_featured || c.id === location?.id)
@@ -127,63 +122,23 @@ function LocationDialog({
     )
   }
 
-  const shownPhoto = photoPreview ?? location?.image_url
-
   return (
-    <MantineModal
-      structured
+    <PopularLocationDialogView
       opened
+      isEdit={isEdit}
+      cityOptions={cityOptions}
+      cityId={selectedId}
+      onCityChange={setSelectedId}
+      displayOrder={displayOrder}
+      onDisplayOrderChange={setDisplayOrder}
+      photoUrl={photoPreview ?? location?.image_url}
+      photoFile={photoFile}
+      onPhotoSelect={handlePhotoSelect}
+      saving={isPending || uploading}
+      onSave={handleSave}
       onClose={onClose}
-      title={isEdit ? t('edit_dialog_title') : t('add_dialog_title')}
-      footer={
-        <MantineDialogFooter
-          secondary={
-            isEdit
-              ? <MantineButton type="button" variant="default" c="red.7" disabled={isPending} onClick={() => setShowDeleteConfirm(true)}>{t('remove')}</MantineButton>
-              : <MantineButton type="button" variant="default" disabled={isPending || uploading} onClick={onClose}>{tc('cancel')}</MantineButton>
-          }
-          primary={<MantineButton type="button" loading={isPending || uploading} onClick={handleSave}>{tc('save')}</MantineButton>}
-        />
-      }
-    >
-      <MantineDialogSections>
-        <MantineDialogSection>
-          <MantineInput.Wrapper label={t('pick_location')}>
-            <MantineCombobox
-              options={cityOptions}
-              value={selectedId}
-              onChange={setSelectedId}
-              placeholder={t('pick_location')}
-              noResultsLabel={tc('no_results')}
-              triggerAriaLabel={t('pick_location')}
-              sheetTitle={t('pick_location')}
-              triggerWidth="100%"
-              disabled={isEdit}
-            />
-          </MantineInput.Wrapper>
-          <NumberInput label={t('display_order')} min={1} value={displayOrder} onChange={v => setDisplayOrder(Number(v))} />
-        </MantineDialogSection>
-        <MantineDialogSection>
-          {shownPhoto && (
-            <AppImage
-              variant="listing-thumb"
-              src={shownPhoto}
-              alt=""
-              className="h-16 w-24 rounded-lg overflow-hidden shrink-0 object-cover"
-            />
-          )}
-          {/* A field, not a button: a dialog's buttons stand only in its footer (check:dialog-canonical) */}
-          <FileInput
-            label={t('photo')}
-            placeholder={t('upload_photo')}
-            leftSection={<ImagePlus size={theme.other.iconSize.compact} />}
-            accept="image/jpeg,image/png,image/webp"
-            value={photoFile}
-            onChange={file => { if (file) handlePhotoSelect(file) }}
-          />
-        </MantineDialogSection>
-      </MantineDialogSections>
-    </MantineModal>
+      onRemove={() => setShowDeleteConfirm(true)}
+    />
   )
 }
 

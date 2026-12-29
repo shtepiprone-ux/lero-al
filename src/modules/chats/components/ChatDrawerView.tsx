@@ -47,6 +47,9 @@ export function ChatDrawerView({ opened, box, screen, allHref, onBack, askedKey,
   const tr = useTranslations('dashboard.common')
   const theme = useMantineTheme()
 
+  // the words of the box menu's trigger, and the name of its sheet below 640px
+  const boxTitle = box === 'archive' ? t('archive_title') : t('active_title')
+
   const close = (
     <ActionIcon variant="subtle" color="gray" aria-label={tc('close')} onClick={onClose} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>
       <X size={theme.other.iconSize.roomy} aria-hidden />
@@ -67,6 +70,7 @@ export function ChatDrawerView({ opened, box, screen, allHref, onBack, askedKey,
         {/* `iconOnlyTrigger` keeps the trigger at its own width on a phone */}
         <MantineDropdownMenu
           iconOnlyTrigger
+          name={boxTitle}
           items={[
             { label: t('box_active'), active: box === 'active', onClick: () => onBox('active') },
             { label: t('archive_title'), active: box === 'archive', onClick: () => onBox('archive') },
@@ -74,7 +78,7 @@ export function ChatDrawerView({ opened, box, screen, allHref, onBack, askedKey,
           ]}
           trigger={
             <Button variant="subtle" color="gray" c="gray.8" fz="lg" fw={700} px="xs" mih={theme.other.touchTarget} rightSection={<ChevronDown size={theme.other.iconSize.standard} aria-hidden />}>
-              {box === 'archive' ? t('archive_title') : t('active_title')}
+              {boxTitle}
             </Button>
           }
         />

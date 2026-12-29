@@ -1,5 +1,5 @@
 /*
- * SavedSearchesTab card. The name is the card's link and its box is stretched over the whole card, so a press anywhere on
+ * MantineSavedSearchCard. The name is the card's link and its box is stretched over the whole card, so a press anywhere on
  * the card opens the search. What comes after it in the source with `position: relative` stays above it and takes its own
  * press (the actions button). Mantine has no prop for the pseudo-element or the hover state.
  *

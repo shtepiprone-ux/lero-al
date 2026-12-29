@@ -43,7 +43,8 @@ export function Header({ logoUrl = null, siteName }: { logoUrl?: string | null; 
   }
   useGoogleOneTap({
     clientId: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
-    guest: status === 'unauthenticated',
+    // Not while a sign-out is on its way: the change of path would cancel that prompt, and Google logs the aborted FedCM request
+    guest: status === 'unauthenticated' && !isSigningOut,
     sheetOpen: authOpen,
     onCredential: handleOneTap,
   })

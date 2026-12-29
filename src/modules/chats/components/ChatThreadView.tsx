@@ -443,6 +443,7 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
           {onAction && (
             <MantineDropdownMenu
               iconOnlyTrigger
+              name={t('menu_label')}
               items={items}
               trigger={
                 <ActionIcon variant="subtle" aria-label={t('menu_label')} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>

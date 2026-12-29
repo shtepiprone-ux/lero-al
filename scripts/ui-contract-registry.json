@@ -896,6 +896,53 @@
       ]
     },
     {
+      "id": "popular-location-dialog-view",
+      "component": "src/components/admin/PopularLocationDialogView.tsx",
+      "stories": [
+        "src/stories/patterns/mantine/PopularLocationDialogView.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts",
+        "src/design-system/mantine/patterns/MantineModal.tsx"
+      ],
+      "parity": [
+        {
+          "element": "popular location add and edit dialog (city, display order, photo frame, file field, the footer pair)",
+          "storyExports": [
+            "Add",
+            "EditWithPhoto",
+            "EditWithoutPhoto",
+            "Saving"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "saved-search-card",
+      "component": "src/design-system/mantine/patterns/MantineSavedSearchCard.tsx",
+      "stories": [
+        "src/stories/patterns/mantine/SavedSearchCard.stories.tsx"
+      ],
+      "tokenOwners": [
+        "src/design-system/mantine/theme.ts",
+        "src/design-system/mantine/patterns/MantineSavedSearchCard.module.css"
+      ],
+      "parity": [
+        {
+          "element": "saved search card (name link over the whole card, criteria, foot, three-dot menu)",
+          "storyExports": [
+            "Row",
+            "NoFoot",
+            "NewListings",
+            "EmailOn",
+            "Both",
+            "LongName",
+            "MenuOpen"
+          ]
+        }
+      ]
+    },
+    {
       "id": "location-form-dialog-view",
       "component": "src/components/admin/LocationFormDialogView.tsx",
       "stories": [

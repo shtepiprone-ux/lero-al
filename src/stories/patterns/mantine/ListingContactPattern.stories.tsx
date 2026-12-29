@@ -7,6 +7,7 @@ import { convertPrice, type ExchangeRates } from '@/lib/getExchangeRate';
 // Direct file import (not the `patterns` barrel) — check:story-coverage resolves import specifiers
 // to concrete file paths (Task 820 — same rationale as `Patterns/Mantine/FilterSection`'s header comment).
 import { MantineListingContactPattern, type MantineListingContactLabels } from '@/design-system/mantine/patterns/MantineListingContactPattern';
+import { LISTING_DETAIL_GRID } from '@/design-system/mantine/patterns/listingDetailGeometry';
 import { ListingContact } from '@/modules/listings/components/ListingContact';
 import { ListingReportDialog } from '@/modules/listings/components/ListingReportDialog';
 import { StoryPageGutter } from '@/stories/_StoryPageGutter';
@@ -93,7 +94,7 @@ export const Default: Story = {
       // GR-3d: the profile wraps the page content. GR-3b: the card sits in the production sidebar
       // column (MantineListingDetailPattern `rightSpan`, sidebarFrom 'md': full width, then 5/12, 4/12 from xl).
       <StoryPageGutter>
-      <Grid gap={0}>
+      <Grid {...LISTING_DETAIL_GRID}>
       <Grid.Col span={{ base: 12, md: 5, xl: 4 }}>
       <Stack gap="xl">
         <Stack gap="xs">
@@ -323,7 +324,7 @@ export const ChatOpening: Story = {
 
     return (
       <StoryPageGutter>
-      <Grid gap={0}>
+      <Grid {...LISTING_DETAIL_GRID}>
       <Grid.Col span={{ base: 12, md: 5, xl: 4 }}>
         <MantineListingContactPattern
           state="normal"

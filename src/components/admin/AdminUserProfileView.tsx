@@ -670,7 +670,7 @@ export function AdminUserProfileView({
               <Stack gap="md">
                 <FieldRow label={t('fields.phone')} labelId="admin-user-phone-label" editing={editing}>
                   {editing ? (
-                    <PhoneField value={phoneE164} onChange={onPhoneChange} error={errors.phone} />
+                    <PhoneField value={phoneE164} onChange={onPhoneChange} error={errors.phone} labelledBy="admin-user-phone-label" />
                   ) : (
                     <ViewValue>{user?.phone}</ViewValue>
                   )}
@@ -684,7 +684,7 @@ export function AdminUserProfileView({
                         onChange={e => onFieldChange('useMainPhone', e.currentTarget.checked)}
                       />
                       {!values.useMainPhone && (
-                        <PhoneField value={whatsappE164} onChange={onWhatsappChange} error={errors.whatsapp} />
+                        <PhoneField value={whatsappE164} onChange={onWhatsappChange} error={errors.whatsapp} labelledBy="admin-user-whatsapp-label" />
                       )}
                     </Stack>
                   ) : (

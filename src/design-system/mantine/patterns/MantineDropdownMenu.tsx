@@ -29,15 +29,27 @@ export interface DropdownMenuItemDef {
   heading?: ReactNode
 }
 
-export interface MantineDropdownMenuProps {
+/**
+ * Below 640px the menu is a dialog, and a dialog has a name (Task 1269): the sheet's visible title, or, for a menu without one, `name`, which a
+ * screen reader reads and the sheet never draws.
+ */
+type DropdownMenuNaming =
+  | {
+      /** The heading of the bottom sheet (mobile only), which names it */
+      title: ReactNode
+      name?: string
+    }
+  | { title?: undefined; name: string }
+
+export type MantineDropdownMenuProps = DropdownMenuBaseProps & DropdownMenuNaming
+
+interface DropdownMenuBaseProps {
   /** Trigger element — activates the menu on click */
   trigger: ReactNode
   /** Menu items — rendered as Menu.Items (≥640) or tappable ≥44px rows (<640) */
   items: DropdownMenuItemDef[]
   /** Disable the trigger entirely — no menu/sheet on either path */
   disabled?: boolean
-  /** Optional sheet title shown in the bottom-sheet header (mobile only) */
-  title?: ReactNode
   /**
    * Icon-only trigger exemption (clause 11). Set true for ⋮ kebab / icon-only triggers
    * to keep them compact at <640. Default false = text trigger = full-width at <640.
@@ -98,11 +110,15 @@ const focusPressed = (event: React.MouseEvent<HTMLElement>) =>
 const linkRoot = ({ href, disabled }: DropdownMenuItemDef) =>
   href && !disabled ? (props: Record<string, unknown>) => <Link {...props} href={href} /> : undefined
 
+/** Menu.Item gets the colour without its shade: from a shade Mantine makes a solid dark hover under words of the same colour; the shade paints the words (`c`) */
+const hoverHue = ({ color }: DropdownMenuItemDef) => color?.split('.')[0]
+
 export function MantineDropdownMenu({
   trigger,
   items,
   disabled = false,
   title,
+  name,
   iconOnlyTrigger = false,
   fullWidthTrigger = false,
   position,
@@ -153,7 +169,7 @@ export function MantineDropdownMenu({
                     rightSection={item.active ? <Check size={theme.other.iconSize.compact} aria-hidden /> : undefined}
                     data-active={item.active || undefined}
                     aria-current={item.active || undefined}
-                    color={item.color}
+                    color={hoverHue(item)}
                     c={item.color?.includes('.') ? item.color : undefined}
                     disabled={item.disabled}
                     onClick={item.onClick}
@@ -182,7 +198,7 @@ export function MantineDropdownMenu({
                     rightSection={item.active ? <Check size={theme.other.iconSize.compact} aria-hidden /> : undefined}
                     data-active={item.active || undefined}
                     aria-current={item.active || undefined}
-                    color={item.color}
+                    color={hoverHue(item)}
                     c={item.color?.includes('.') ? item.color : undefined}
                     disabled={item.disabled}
                     onClick={item.onClick}
@@ -202,6 +218,7 @@ export function MantineDropdownMenu({
           opened={drawerOpened}
           onClose={closeDrawer}
           title={title}
+          name={name}
         >
           <Stack gap={0}>
             {items.length === 0 ? (

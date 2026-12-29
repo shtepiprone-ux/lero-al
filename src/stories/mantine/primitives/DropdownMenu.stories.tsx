@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { Stack, Group, Text, Button, ActionIcon } from '@mantine/core'
+import { Stack, Group, Text, Button, ActionIcon, useMantineTheme } from '@mantine/core'
 import { MoreVertical, Globe, ChevronDown } from 'lucide-react'
+import { BADGE_TONES } from '@/design-system/mantine/badgeTones'
 import { storyT } from '../../_storyI18n'
 // Direct file import (not the `patterns` barrel) — check:story-coverage resolves import specifiers
 // to concrete file paths (Task 820 — same rationale as `Patterns/Mantine/FilterSection`'s header comment).
@@ -89,6 +90,7 @@ export const Default: Story = {
               {t('dm_locale_caption')}
             </Text>
             <MantineDropdownMenu
+              name={storyT(locale, 'nav.language')}
               trigger={
                 <Button variant="default" leftSection={<Globe size={16} />} rightSection={<ChevronDown size={16} />}>
                   SQ
@@ -186,6 +188,7 @@ export const ChoiceWithHeading: Story = {
   render: (_args, context) => {
     const locale = (context?.globals?.locale as string) ?? 'en'
     const t = (key: string) => storyT(locale, `storybook.mantine.${key}`)
+    const theme = useMantineTheme()
 
     return (
       <MantineStoryShell>
@@ -195,8 +198,8 @@ export const ChoiceWithHeading: Story = {
             position="bottom-end"
             focusCurrent
             trigger={
-              <ActionIcon variant="subtle" color="gray" aria-label={t('dm_icononly_aria')} mih="2.75rem" miw="2.75rem">
-                <MoreVertical size={20} />
+              <ActionIcon variant="subtle" color={BADGE_TONES.neutral} size={theme.other.touchTarget} aria-label={t('dm_icononly_aria')}>
+                <MoreVertical size={theme.other.iconSize.roomy} />
               </ActionIcon>
             }
             title={t('dm_title')}

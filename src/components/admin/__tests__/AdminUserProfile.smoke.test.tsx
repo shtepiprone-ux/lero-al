@@ -424,9 +424,11 @@ describe('AdminUserProfile (T1–T9)', () => {
     renderProfile()
     enterEditMode()
 
-    for (const label of [t.fields.first_name, t.fields.last_name, t.fields.phone, t.fields.city]) {
+    for (const label of [t.fields.first_name, t.fields.last_name, t.fields.city]) {
       expect(screen.getByLabelText(label)).toBeTruthy()
     }
+    // Task 1269: the page's label names the field's group and, inside it, the number field itself
+    expect(screen.getByRole('textbox', { name: t.fields.phone })).toBeTruthy()
     // Task 994: an agent's company is a pick from the list, and optional (no asterisk)
     expect(getSelectInput(COMPANY_LABEL)).toBeTruthy()
   })
@@ -642,7 +644,7 @@ describe('AdminUserProfile — every code of the two profile actions is translat
     fireEvent.change(screen.getByLabelText(t.fields.first_name), { target: { value: 'Besnik' } })
     fireEvent.change(screen.getByLabelText(t.fields.last_name), { target: { value: 'Hoxha' } })
     fireEvent.change(screen.getByLabelText(t.fields.email_create), { target: { value: 'besnik@example.com' } })
-    // the national part of the main phone: the first `type="tel"` input (the PhoneField labels the group, not the input)
+    // the national part of the main phone: the first `type="tel"` input
     fireEvent.change(document.querySelector('input[type="tel"]') as HTMLInputElement, { target: { value: '691234567' } })
     const cityGroup = screen.getByRole('group', { name: t.fields.city })
     fireEvent.click(within(cityGroup).getByRole('textbox'))

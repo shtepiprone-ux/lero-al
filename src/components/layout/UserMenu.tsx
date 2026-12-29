@@ -45,6 +45,8 @@ export function UserMenu({ user, locale, onNavigate, onOpenAdmin, onLogout, isSi
 
   return (
     <MantineDropdownMenu
+      // the sheet below 640px is named by the words of the trigger; a person with no name gets the word of the first item
+      name={user.name || t('profile')}
       trigger={
         <Button
           variant="default"

@@ -49,7 +49,7 @@ export function MobileNavDrawer({ opened, onClose, user, locale, onNavigate, onO
   }
 
   return (
-    <MantineDrawer opened={opened} onClose={onClose} side="right" size="xs">
+    <MantineDrawer opened={opened} onClose={onClose} side="right" size="xs" label={t('navigation')}>
       <Stack gap="xl">
         {user && (
           // Nested Stack (gap="md"=16px, matching pb-4) so the outer Stack's own gap="xl"

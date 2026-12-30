@@ -7,7 +7,7 @@
   },
   "mantine": {
     "package": "@mantine/core",
-    "versionRange": "^8.3.18",
+    "versionRange": "^9.9.1",
     "projectAuthority": {
       "source": "docs/mantine-responsive-design-system.md",
       "rule": "Mantine supplies responsive mechanism, interaction, and accessibility behavior; this registry supplies only the required semantic compact outcome and verification."

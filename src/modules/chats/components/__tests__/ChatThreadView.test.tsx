@@ -586,6 +586,13 @@ describe('the chat menu and the earlier messages (AC6)', () => {
     expect(onAction).toHaveBeenLastCalledWith('block')
   })
 
+  // Task 1269 R2-3: red.6, the shade `red` resolves to, is under 4.5:1 on the light red hover (WCAG 1.4.3)
+  it('the words of Block have the darker red', () => {
+    renderApp(<ChatThreadView {...props()} />)
+    open()
+    expect(screen.getByRole('menuitem', { name: t.menu_block }).style.color).toBe('var(--mantine-color-red-7)')
+  })
+
   it('an archived chat offers return from the archive, and a chat the person blocked offers unblock', () => {
     const onAction = vi.fn()
     renderApp(<ChatThreadView {...props({ onAction, chat: { ...chat, box: 'archive', blocked: true, blockedByMe: true, writable: false } })} />)

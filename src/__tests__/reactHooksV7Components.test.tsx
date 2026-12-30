@@ -301,6 +301,13 @@ describe('SavedSearchesTab', () => {
     expect(screen.getByRole('link', { name: 'Flats in Tirana' })).toBeInTheDocument()
   })
 
+  // Task 1269 R2-3: red.6, the shade `red` resolves to, is under 4.5:1 on the light red hover (WCAG 1.4.3)
+  it('the words of delete in the menu have the darker red', async () => {
+    render(wrap(<SavedSearchesTab savedSearches={[search('s1', 'Flats in Tirana')]} />))
+    await openActions('Flats in Tirana')
+    expect(screen.getByRole('menuitem', { name: messages.saved_search.delete_search }).style.color).toBe('var(--mantine-color-red-7)')
+  })
+
   // Owner, 2026-12-28: a search whose e-mails are on says so on its card
   const cardsText = () => [...document.querySelectorAll('article')]
 

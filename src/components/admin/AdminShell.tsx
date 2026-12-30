@@ -14,6 +14,7 @@ export function AdminShell({ children, siteName, logoUrl, allowedPaths }: { chil
   useAdminPageFreshness()
   const theme = useMantineTheme()
   const t = useTranslations('admin.sidebar')
+  const tNav = useTranslations('nav')
   const [opened, { toggle, close }] = useDisclosure()
 
   return (
@@ -28,6 +29,7 @@ export function AdminShell({ children, siteName, logoUrl, allowedPaths }: { chil
       mainBg="gray.0"
       padding={0}
       drawerCloseLabel={t('aria_close')}
+      drawerLabel={tNav('navigation')}
     >
       {children}
     </MantineAppShellFoundation>

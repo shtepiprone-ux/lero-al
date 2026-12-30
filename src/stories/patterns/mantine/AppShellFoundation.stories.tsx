@@ -27,6 +27,7 @@ const makeArgs = (l = 'en') => ({
   ],
   userName: storyT(l, 'storybook.mantine.app_shell_user_name'),
   burgerAriaLabel: storyT(l, 'storybook.mantine.app_shell_burger_aria'),
+  drawerLabel: storyT(l, 'nav.navigation'),
   children: <Box p="xl">{storyT(l, 'storybook.mantine.page_title_dashboard')}</Box>,
 });
 

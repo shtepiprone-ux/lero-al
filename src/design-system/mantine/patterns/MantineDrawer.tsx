@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { Affix, Drawer, Stack, Box, getSize, useMantineTheme } from '@mantine/core'
+import { Affix, Drawer, Stack, Box, VisuallyHidden, getSize, useMantineTheme } from '@mantine/core'
 import { useIsomorphicEffect, useMediaQuery, useWindowEvent } from '@mantine/hooks'
 import { belowMobileGateQuery } from '../belowMobileGate'
 import { useResponsiveDropdown, ResponsiveBottomSheet, SheetContent } from './responsiveBottomSheet'
@@ -19,7 +19,7 @@ export const drawerFlexColumnStyles = {
   body: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' as const, overflow: 'hidden' },
 }
 
-export interface MantineDrawerProps {
+interface MantineDrawerViewProps {
   /** Controlled open state */
   opened: boolean
   /** Close handler — fired by backdrop tap, Esc, and the close affordance */
@@ -41,11 +41,21 @@ export interface MantineDrawerProps {
   modal?: boolean
   /** Task 1236 R1-5: below 640px the whole screen instead of the bottom sheet; `title` is a plain header above the body, never a heading. */
   mobileFullScreen?: boolean
-  /** The dialog's accessible name in the two forms above. */
+  /** The dialog's accessible name in the two forms above, and of a panel with no `title`: a screen reader reads it and the panel never draws it. */
   label?: string
   /** In the two forms above: what the panel shows. When it changes and the control that had the focus went with it, the panel takes the focus. */
   contentKey?: string
 }
+
+/**
+ * A panel is a dialog, and a dialog has a name (APG, dialog; Task 1269): its visible title, or `label`. With `modal={false}` or `mobileFullScreen`
+ * the title is a plain header that names nothing, so those two forms take `label`.
+ */
+type MantineDrawerNaming =
+  | { title: ReactNode; label?: string; modal?: true; mobileFullScreen?: false }
+  | { label: string }
+
+export type MantineDrawerProps = MantineDrawerViewProps & MantineDrawerNaming
 
 /**
  * Task 923 R48 — the presentation the surrounding `MantineDrawer` has chosen: `'sheet'` is the bottom sheet below the 640px gate, `'side'` is the side
@@ -193,7 +203,7 @@ function usePanelFocus(active: boolean) {
  * The two forms of Task 1236 R1-5. Escape works the same in both, from one window listener: Mantine's `closeOnEscape` listens on the window in every open dialog, so a sheet
  * or a menu above the panel would close both. The panel stays when the key was pressed in another dialog or a menu, in a field that keeps the key, or while an input method composes.
  */
-function PanelDrawer({ opened, onClose, title, children, footer, side = 'right', size = 'md', modal = true, mobileFullScreen = false, label, contentKey }: MantineDrawerProps) {
+function PanelDrawer({ opened, onClose, title, children, footer, side = 'right', size = 'md', modal = true, mobileFullScreen = false, label, contentKey }: MantineDrawerViewProps) {
   const theme = useMantineTheme()
   // read before the first paint: the first form is the right one, so a phone never mounts the side panel first
   const isMobile = useMediaQuery(belowMobileGateQuery(theme), undefined, { getInitialValueInEffect: false }) ?? false
@@ -217,7 +227,7 @@ function PanelDrawer({ opened, onClose, title, children, footer, side = 'right',
     },
     { capture: true },
   )
-  if (!fullScreen && !nonModal) return <OverlayDrawer opened={opened} onClose={onClose} title={title} footer={footer} side={side} size={size}>{children}</OverlayDrawer>
+  if (!fullScreen && !nonModal) return <OverlayDrawer opened={opened} onClose={onClose} title={title} label={label} footer={footer} side={side} size={size}>{children}</OverlayDrawer>
 
   // one column: the header and the footer keep their height, the body between them scrolls and gives its whole height to what it holds
   const body = (
@@ -289,13 +299,14 @@ function OverlayDrawer({
   footer,
   side = 'right',
   size = 'md',
-}: MantineDrawerProps) {
+  label,
+}: MantineDrawerViewProps) {
   const { isMobile } = useResponsiveDropdown()
 
   if (isMobile) {
     return (
       <MantineDrawerPresentationContext.Provider value="sheet">
-        <ResponsiveBottomSheet opened={opened} onClose={onClose} title={title} footer={footer}>
+        <ResponsiveBottomSheet opened={opened} onClose={onClose} title={title} name={label} footer={footer}>
           <SheetContent>
             <Stack gap="md">
               <Box>{children}</Box>
@@ -311,7 +322,7 @@ function OverlayDrawer({
       <Drawer
         opened={opened}
         onClose={onClose}
-        title={title}
+        title={title ?? (label ? <VisuallyHidden>{label}</VisuallyHidden> : undefined)}
         position={side}
         size={size}
         styles={{

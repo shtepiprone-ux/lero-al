@@ -94,7 +94,7 @@ function stubViewport(matches: boolean) {
 
 // `/listings` hosts the filter panel in `MantineDrawer` at every width (`ListingsShellView`), so the panel tests render it there.
 function inDrawer(panel: React.ReactNode) {
-  return withProviders(<MantineDrawer opened onClose={() => {}} side="left" size="xs">{panel}</MantineDrawer>)
+  return withProviders(<MantineDrawer opened onClose={() => {}} side="left" size="xs" label="Filters">{panel}</MantineDrawer>)
 }
 
 beforeAll(() => {

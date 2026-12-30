@@ -16,7 +16,7 @@ const nav = [{ label: 'Dashboard', href: '/admin', active: true }, { label: 'Lis
 
 function shell(extra: Partial<MantineAppShellFoundationProps> = {}) {
   return renderApp(
-    <MantineAppShellFoundation siteName="Lero.al" navItems={nav} userName="Alba" burgerAriaLabel="Open menu" drawerCloseLabel="Close menu" opened={false} onToggle={() => {}} {...extra}>
+    <MantineAppShellFoundation siteName="Lero.al" navItems={nav} userName="Alba" burgerAriaLabel="Open menu" drawerCloseLabel="Close menu" drawerLabel="Navigation" opened={false} onToggle={() => {}} {...extra}>
       <p>Page body</p>
     </MantineAppShellFoundation>,
   )
@@ -90,6 +90,13 @@ describe('the drawer', () => {
     expect(style.minHeight).toBe('2.75rem')
   })
 
+  // A dialog has a name (APG, dialog): Task 1269 R2-1
+  it('the open drawer is named by `drawerLabel`, which it does not show', async () => {
+    shell({ opened: true, drawerLabel: 'Navigation' })
+    expect(await screen.findByRole('dialog', { name: 'Navigation' })).toBeInTheDocument()
+    expect(screen.getByText('Navigation')).toHaveClass('mantine-VisuallyHidden-root')
+  })
+
   it('the close control, Escape and a nav link each ask to close it, once', () => {
     const onToggle = vi.fn()
     shell({ opened: true, onToggle })
@@ -121,7 +128,7 @@ describe('the drawer', () => {
     }
     render(
       <MantineProvider theme={theme}>
-        <MantineAppShellFoundation siteName="Lero.al" navItems={nav} userName="Alba" burgerAriaLabel="Open menu" drawerCloseLabel="Close menu" opened={false} onToggle={() => {}} navbarContent={<Probe />}>
+        <MantineAppShellFoundation siteName="Lero.al" navItems={nav} userName="Alba" burgerAriaLabel="Open menu" drawerCloseLabel="Close menu" drawerLabel="Navigation" opened={false} onToggle={() => {}} navbarContent={<Probe />}>
           <p>Page body</p>
         </MantineAppShellFoundation>
       </MantineProvider>,

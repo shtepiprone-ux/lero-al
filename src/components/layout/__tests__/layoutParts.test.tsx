@@ -112,6 +112,12 @@ describe('UserMenu', () => {
     expect(screen.getByRole('button', { name: /Alba/ })).toHaveAttribute('data-loading', 'true')
   })
 
+  // Task 1269 R2-3: red.6, the shade `red` resolves to, is under 4.5:1 on the light red hover (WCAG 1.4.3)
+  it('the words of logout have the darker red', () => {
+    open('user')
+    expect(screen.getByRole('menuitem', { name: 'Logout' }).style.color).toBe('var(--mantine-color-red-7)')
+  })
+
   it('a person with no name still gets a working trigger', () => {
     renderApp(<UserMenu user={{ name: null, avatar_url: null, role: 'user' }} locale="sq" onNavigate={nav} onOpenAdmin={admin} onLogout={logout} />)
     expect(screen.getAllByRole('button').length).toBeGreaterThan(0)
@@ -130,6 +136,14 @@ describe('MobileNavDrawer', () => {
   it('closed, it shows nothing', () => {
     drawer(null, false)
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  // Task 1269 R2-1: the panel shows no title, so it is named by the word for the navigation (APG, dialog)
+  it.each([320, 640])('the panel is a dialog named "Navigation" at %ipx', async (width) => {
+    setViewport(width)
+    drawer(null)
+    expect(await screen.findByRole('dialog', { name: 'Navigation' })).toBeInTheDocument()
+    setViewport(1024)
   })
 
   it('a guest sees home and listings, and login, register and register as agent; no account links', () => {

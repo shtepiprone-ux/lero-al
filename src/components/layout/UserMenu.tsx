@@ -40,7 +40,8 @@ export function UserMenu({ user, locale, onNavigate, onOpenAdmin, onLogout, isSi
           separator: true,
         }]
       : []),
-    { label: t('logout'), icon: <LogOut size={theme.other.iconSize.standard} />, color: 'red', onClick: onLogout, separator: true },
+    // red.7: the default red.6 is under 4.5:1 on the light red hover (WCAG 1.4.3)
+    { label: t('logout'), icon: <LogOut size={theme.other.iconSize.standard} />, color: 'red.7', onClick: onLogout, separator: true },
   ]
 
   return (

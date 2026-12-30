@@ -216,7 +216,7 @@ it('[SEC-927-FE-ONETAP-DENY-SIGNOUT] One Tap waits for a sign-out to arrive on i
   expect(api.cancel).not.toHaveBeenCalled()
 })
 
-it('[SEC-927-FE-ONETAP-DENY-SHEET]One Tap is cancelled when the sign-in sheet opens, ignores a late credential and is not raised again on a page where the sheet was open', async () => {
+it('[SEC-927-FE-ONETAP-DENY-SHEET] One Tap is cancelled when the sign-in sheet opens, ignores a late credential and is not raised again on a page where the sheet was open', async () => {
   // the sheet opens after One Tap was prompted
   const view = renderHeader()
   const api = await loadGis(oneTapPrompted)

@@ -12,6 +12,7 @@ import { MantineProvider } from '@mantine/core'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { theme } from '@/design-system/mantine/theme'
+import { setViewport } from '@/design-system/mantine/patterns/__tests__/viewportKit'
 import { ListingsShellView, type ListingsShellViewProps } from '../ListingsShellView'
 import type { CardListingData } from '../ListingCard'
 
@@ -23,10 +24,11 @@ vi.mock('@/modules/listings/components/ListingsStatusTabs', () => ({ ListingsSta
 vi.mock('@/modules/listings/components/ActiveFilterChips', () => ({ ActiveFilterChips: () => null }))
 vi.mock('@/modules/listings/components/ListingsActionRow', () => ({ ListingsActionRow: () => null }))
 vi.mock('@/modules/listings/components/ListingsPagination', () => ({ ListingsPagination: () => null }))
-vi.mock('@/design-system/mantine/patterns', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  MantineDrawer: () => null,
-}))
+// closed, the filters drawer is left out; open, it is the real `MantineDrawer` (the name of the panel, Task 1269 R2-1)
+vi.mock('@/design-system/mantine/patterns', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/design-system/mantine/patterns')>()
+  return { ...actual, MantineDrawer: (props: React.ComponentProps<typeof actual.MantineDrawer>) => (props.opened ? <actual.MantineDrawer {...props} /> : null) }
+})
 
 beforeAll(() => {
   class IntersectionObserverStub {
@@ -126,6 +128,15 @@ describe('ListingsShellView — "Show more" is the canonical primary Button (Tas
     const button = screen.getByRole('button', { name: messages.listing.show_more })
     expect(button.getAttribute('data-variant')).toBe('filled')
     expect(button.hasAttribute('data-loading')).toBe(true)
+  })
+})
+
+// The filters panel shows no title of its own, so it is named by the word of its heading (APG, dialog; Task 1269 R2-1)
+describe('ListingsShellView — the open filters panel is a named dialog', () => {
+  it.each([320, 640])('at %ipx', async (width) => {
+    setViewport(width)
+    renderView(buildProps({ filtersOpen: true, listings: [], total: 0, showLoadMore: false }))
+    expect(await screen.findByRole('dialog', { name: messages.listing.filters_title })).toBeInTheDocument()
   })
 })
 

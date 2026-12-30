@@ -93,7 +93,7 @@ function readRegistry() {
   try { registry = JSON.parse(readFileSync(join(ROOT, REGISTRY_PATH), 'utf8')) } catch (error) {
     throw new Error(`${REGISTRY_PATH} is unreadable JSON: ${error.message}`)
   }
-  if (registry?.version !== 3 || registry?.mobileGate?.compactRange !== '<640px' || registry.mobileGate?.transition !== '640px' || registry?.mantine?.package !== '@mantine/core' || registry?.mantine?.versionRange !== '^8.3.18' || typeof registry.mantine?.projectAuthority?.source !== 'string' || typeof registry.mantine?.projectAuthority?.rule !== 'string' || !Array.isArray(registry.mantine?.mechanisms) || registry.mantine.mechanisms.length === 0 || !Array.isArray(registry.standards) || registry.standards.length < 3 || !Array.isArray(registry.patterns) || registry.patterns.length === 0 || !Array.isArray(registry.componentFamilies) || registry.componentFamilies.length === 0) {
+  if (registry?.version !== 3 || registry?.mobileGate?.compactRange !== '<640px' || registry.mobileGate?.transition !== '640px' || registry?.mantine?.package !== '@mantine/core' || registry?.mantine?.versionRange !== '^9.9.1' || typeof registry.mantine?.projectAuthority?.source !== 'string' || typeof registry.mantine?.projectAuthority?.rule !== 'string' || !Array.isArray(registry.mantine?.mechanisms) || registry.mantine.mechanisms.length === 0 || !Array.isArray(registry.standards) || registry.standards.length < 3 || !Array.isArray(registry.patterns) || registry.patterns.length === 0 || !Array.isArray(registry.componentFamilies) || registry.componentFamilies.length === 0) {
     throw new Error(`${REGISTRY_PATH} must contain version: 3, the project mobile gate, Mantine authority/mechanisms, standards, patterns, and component families`)
   }
   const mechanismIds = new Set()

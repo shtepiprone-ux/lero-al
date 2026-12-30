@@ -24,7 +24,7 @@ export const Default: Story = {
       { label: t('dm_item_view'), onClick: () => {} },
       { label: t('dm_item_edit'), onClick: () => {} },
       { label: t('dm_item_archive'), onClick: () => {} },
-      { label: t('dm_item_delete'), onClick: () => {}, color: 'red', separator: true },
+      { label: t('dm_item_delete'), onClick: () => {}, color: 'red.7', separator: true },
     ]
 
     return (
@@ -162,7 +162,7 @@ export const WithActiveItems: Story = {
       { label: t('dm_item_view'), onClick: () => {} },
       { label: t('dm_item_edit'), onClick: () => {}, active: true },
       { label: t('dm_item_archive'), onClick: () => {}, active: false },
-      { label: t('dm_item_delete'), onClick: () => {}, color: 'red', separator: true },
+      { label: t('dm_item_delete'), onClick: () => {}, color: 'red.7', separator: true },
     ]
 
     return (
@@ -206,7 +206,7 @@ export const ChoiceWithHeading: Story = {
             items={[
               { label: t('dm_item_view'), heading: t('dm_heading'), active: false, onClick: () => {} },
               { label: t('dm_item_edit'), active: true, onClick: () => {} },
-              { label: t('dm_item_delete'), color: 'red', separator: true, onClick: () => {} },
+              { label: t('dm_item_delete'), color: 'red.7', separator: true, onClick: () => {} },
             ]}
           />
         </Group>

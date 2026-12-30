@@ -54,7 +54,7 @@ function Cards({ states }: { states: State[] }) {
     { label: t('frequency_instant'), active: false, onClick: () => {} },
     { label: t('frequency_daily'), active: true, onClick: () => {} },
     { label: t('frequency_weekly'), active: false, onClick: () => {} },
-    { label: t('delete_search'), icon: <Trash2 size={theme.other.iconSize.standard} aria-hidden />, color: 'red', separator: true, onClick: () => {} },
+    { label: t('delete_search'), icon: <Trash2 size={theme.other.iconSize.standard} aria-hidden />, color: 'red.7', separator: true, onClick: () => {} },
   ]
 
   return (

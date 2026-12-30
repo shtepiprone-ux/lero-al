@@ -181,7 +181,7 @@ export function SavedSearchesTab({ savedSearches: initial, locations = [] }: Pro
       {
         label: t('delete_search'),
         icon: <Trash2 size={theme.other.iconSize.standard} aria-hidden />,
-        color: 'red',
+        color: 'red.7',
         separator: true,
         // The dialog returns the focus to what has it when it opens, and this item goes away with the menu
         onClick: () => {

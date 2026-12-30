@@ -893,7 +893,7 @@ export function runGate(root = ROOT, { verbose = false } = {}) {
     const objMatch = content.match(/const DEFAULT_COLORS\s*=\s*\{([\s\S]*?)\n\};/);
     if (!objMatch) return new Set();
     const names = new Set();
-    for (const m of objMatch[1].matchAll(/^\s{2}([A-Za-z_$][A-Za-z0-9_$]*):\s*\[/gm)) {
+    for (const m of objMatch[1].matchAll(/^\s+([A-Za-z_$][A-Za-z0-9_$]*):\s*\[/gm)) {
       names.add(m[1]);
     }
     return names;

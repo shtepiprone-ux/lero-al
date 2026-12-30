@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "b6f92c7b16e6ed56c9ea3c337bd9e686e1161042",
- "fetchedOn": "2026-12-28T14:28:13.501Z",
+ "commit": "eba0e19020c2f584d4f2d1bb42698add98d0d30d",
+ "fetchedOn": "2026-12-29T21:22:01.832Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -113,7 +113,7 @@
    "name": "Bean_Validation",
    "file": "Bean_Validation_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Bean_Validation_Cheat_Sheet.html",
-   "sha": "dc3e9645ef91dd0e5bfcbe3b9e53f639ac595989",
+   "sha": "a334beef8ae5b6ef9803bc21b990a74937abc165",
    "title": "Bean Validation Cheat Sheet"
   },
   {
@@ -162,7 +162,7 @@
    "name": "Clickjacking_Defense",
    "file": "Clickjacking_Defense_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html",
-   "sha": "5dc9004804adc850f74e9a8cb455caca945c0039",
+   "sha": "25d243f346c924316848aaa595bb0d37330e381f",
    "title": "Clickjacking Defense Cheat Sheet"
   },
   {
@@ -491,21 +491,21 @@
    "name": "LLM_Prompt_Injection_Prevention",
    "file": "LLM_Prompt_Injection_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html",
-   "sha": "1b9a3f0540fd433d7d785ab5f1dba9c9379b4cf9",
+   "sha": "d925ae91bc54b7468ac8c0812d3ef415d8247ca5",
    "title": "LLM Prompt Injection Prevention Cheat Sheet"
   },
   {
    "name": "Logging",
    "file": "Logging_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html",
-   "sha": "dd5a8f9d3866a373e913929221e0312acb6a706c",
+   "sha": "478c2a62fc2022830e82902f489376244787e675",
    "title": "Logging Cheat Sheet"
   },
   {
    "name": "Logging_Vocabulary",
    "file": "Logging_Vocabulary_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Vocabulary_Cheat_Sheet.html",
-   "sha": "1d7885fe9ae6b8ebb306c7da576f29e33b468e64",
+   "sha": "89fa9d7465cb2e06c5af66b87aea8fbdde0b22f1",
    "title": "Application Logging Vocabulary Cheat Sheet"
   },
   {
@@ -820,7 +820,7 @@
    "name": "Software_Supply_Chain_Security",
    "file": "Software_Supply_Chain_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html",
-   "sha": "790e8ec6ec1bf1d8cbe99072da9158245b149100",
+   "sha": "a05428cf948a330c30a33fd6140b0b070742919a",
    "title": "Software Supply Chain Security"
   },
   {

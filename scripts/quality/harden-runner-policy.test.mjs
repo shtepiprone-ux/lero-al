@@ -41,6 +41,10 @@ export const BLOCK_STEP = 'Egress block in force';
 export const BLOCK_CHECKS = [
   '[ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }',
   'if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi',
+  // Run 52535456802 (owner, 2026-12-29): systemd-resolved asked the DNS server Azure gives the network link, 168.63.129.16, past the agent. It
+  // sends a name under the link's own domain to the link's servers whatever the agent sets for all others (systemd-resolved.service(8), "Protocols
+  // and Routing"), so the link keeps neither a server nor a domain (resolvectl(1), `dns` and `domain` with an empty argument) and the agent judges every lookup.
+  'link=$(ip -4 route show default | grep -o "dev [^ ]*" | head -n 1 | cut -d " " -f 2); if [ -z "$link" ] || ! sudo resolvectl dns "$link" "" || ! sudo resolvectl domain "$link" ""; then echo "::error::the DNS server of the network link is not cleared: a lookup may pass the agent by"; exit 1; fi',
   'curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }',
   // Revision 5 R2 (Review 7 F6): the runner's time service sent NTP (UDP 123) the agent drops; which one runs is
   // UNKNOWN, so each candidate is stopped only when it is active. Revision 7 R3 (Review 10 F11): and snapd, which asked

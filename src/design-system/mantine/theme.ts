@@ -1679,6 +1679,17 @@ export const theme = createTheme({
       defaultProps: { size: 'xs', thumbSize: 12 },
       vars: () => ({ root: { '--slider-track-bg': 'var(--mantine-color-gray-1)' } }),
     },
+    // NavLink (Task 1269, WCAG 2.2 SC 1.4.3): the words of an active item in the primary colour stand on its light tint, where the
+    // index-7 stop is under 4.5:1, so they take the darker brand stop. Another colour, and a filled or other variant, keep their own.
+    NavLink: {
+      vars: (_theme: MantineTheme, props: { color?: string; variant?: string }) => {
+        const darker: Record<string, string> = {}
+        if ((props.color === undefined || props.color === 'brand') && (props.variant ?? 'light') === 'light') {
+          darker['--nl-color'] = 'var(--mantine-color-brand-8)'
+        }
+        return { root: darker, children: {} }
+      },
+    },
     // Notification (Task 550 correction — §6r-LIVE, supersedes Task 549's §6r) — Toast is a
     // real TailAdmin component (UI Elements → Notifications → "Toast Notification"), live-captured
     // by the orchestrator (clause 16a) — Task 549's "formalize prior prose + zero-override" closure

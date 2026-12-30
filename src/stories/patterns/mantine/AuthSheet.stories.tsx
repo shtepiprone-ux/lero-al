@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { expect, within, userEvent } from 'storybook/test'
+import { expect, within, userEvent, waitFor } from 'storybook/test'
 import { Button } from '@mantine/core'
 import { AuthSheet } from '@/modules/auth/components/AuthSheet'
 import { CaptchaWidget } from '@/components/auth/CaptchaWidget'
@@ -115,7 +115,8 @@ export const RegisterAgent: Story = {
     const doc = canvasElement.ownerDocument
     const canvas = within(doc.body)
     const note = await canvas.findByText(authT(locale, 'auth', 'company_not_found_hint'))
-    const input = await canvas.findByLabelText(authT(locale, 'auth', 'company'))
+    // the field and the list of its choices carry the same name (Task 1269): ask for the field
+    const input = await canvas.findByLabelText(authT(locale, 'auth', 'company'), { selector: 'input' })
     await expect(note.id).not.toBe('')
     await expect(input).toHaveAttribute('aria-describedby', note.id)
     await expect(Boolean(input.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
@@ -167,6 +168,7 @@ export const LoginValidationError: Story = {
     await userEvent.type(emailInput, 'a@b')
     await userEvent.type(passwordInput, 'x')
     const submit = await canvas.findByRole('button', { name: authT(locale, 'auth', 'login') })
+    await waitFor(() => expect(submit).toBeEnabled(), { timeout: 20000 })
     await userEvent.click(submit)
   },
 }
@@ -192,8 +194,12 @@ export const LoginBlocked: Story = {
     const canvas = within(doc.body)
     await userEvent.type(doc.getElementById('login-email') as HTMLInputElement, 'blocked@example.com')
     await userEvent.type(doc.getElementById('login-password') as HTMLInputElement, 'x')
-    await userEvent.click(await canvas.findByRole('button', { name: authT(locale, 'auth', 'login') }))
-    const link = await canvas.findByRole('link', { name: authT(locale, 'auth', 'error_account_blocked_contact') })
+    const submit = await canvas.findByRole('button', { name: authT(locale, 'auth', 'login') })
+    // the button takes no click until the security check gave its token: with a site key in the environment that comes later (Task 1269)
+    await waitFor(() => expect(submit).toBeEnabled(), { timeout: 20000 })
+    await userEvent.click(submit)
+    // the answer waits for one more security check, which may take longer than the second `findByRole` allows by itself
+    const link = await canvas.findByRole('link', { name: authT(locale, 'auth', 'error_account_blocked_contact') }, { timeout: 20000 })
     await expect(link).toHaveAttribute('href', `/${locale}/contact`)
     // the alert that holds the link: without a Google client id the sheet also shows the Google notice as an alert (the CI build has none)
     await expect(link.closest('[role="alert"]')).toHaveTextContent(authT(locale, 'auth', 'error_account_blocked'))
@@ -221,7 +227,9 @@ export const RegisterSuccess: Story = {
     await userEvent.type(doc.getElementById('reg-name') as HTMLInputElement, 'Alba Hoxha')
     await userEvent.type(doc.getElementById('reg-email') as HTMLInputElement, 'alba@example.com')
     await userEvent.type(doc.getElementById('reg-password') as HTMLInputElement, 'Str0ng!Passw0rd')
-    await userEvent.click(await canvas.findByRole('button', { name: authT(locale, 'auth', 'register') }))
+    const submit = await canvas.findByRole('button', { name: authT(locale, 'auth', 'register') })
+    await waitFor(() => expect(submit).toBeEnabled(), { timeout: 20000 })
+    await userEvent.click(submit)
     await expect(await canvas.findByText(authT(locale, 'auth', 'register_success_title'))).toBeVisible()
     await expect(canvas.getByText(authT(locale, 'auth', 'register_success_body'))).toBeVisible()
   },

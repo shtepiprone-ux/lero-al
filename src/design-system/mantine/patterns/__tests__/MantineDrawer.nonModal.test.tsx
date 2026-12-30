@@ -6,12 +6,18 @@
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
+import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { theme } from '@/design-system/mantine/theme'
 import { MantineDrawer, useMantineDrawerPresentation } from '../MantineDrawer'
 import { setViewport } from './viewportKit'
+import messages from '../../../../../messages/en.json'
 
-const inProvider = (node: React.ReactNode) => <MantineProvider theme={theme} env="test">{node}</MantineProvider>
+const inProvider = (node: React.ReactNode) => (
+  <NextIntlClientProvider locale="en" messages={messages as never} timeZone="Europe/Tirane">
+    <MantineProvider theme={theme} env="test">{node}</MantineProvider>
+  </NextIntlClientProvider>
+)
 const onClose = vi.fn()
 const escape = (target: Element | Window = window, init: KeyboardEventInit = {}) => fireEvent.keyDown(target, { key: 'Escape', ...init })
 

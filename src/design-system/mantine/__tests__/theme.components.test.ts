@@ -197,6 +197,21 @@ describe('The defaults Mantine 9 changed are those of Mantine 8', () => {
   })
 })
 
+// WCAG 2.2 SC 1.4.3 (Task 1269 R3-2): the words of an active item in the primary colour stand on its light tint, where the index-7 stop is under 4.5:1
+describe('NavLink — the active item of a side menu can be read', () => {
+  const darker = { root: { '--nl-color': 'var(--mantine-color-brand-8)' }, children: {} }
+
+  it('takes the darker brand colour with no colour and with `brand`', () => {
+    expect(vars('NavLink')).toEqual(darker)
+    expect(vars('NavLink', { color: 'brand' })).toEqual(darker)
+  })
+
+  it('keeps the colour it asks for otherwise, and its text on a filled background', () => {
+    expect(vars('NavLink', { color: 'red' })).toEqual({ root: {}, children: {} })
+    expect(vars('NavLink', { variant: 'filled' })).toEqual({ root: {}, children: {} })
+  })
+})
+
 // Owner, 2026-12-28: a menu item that asks for red is red on the desktop menu too, as on the phone sheet
 describe('Menu item colour', () => {
   it('leaves the colour a menu item asks for, and is gray without one', () => {

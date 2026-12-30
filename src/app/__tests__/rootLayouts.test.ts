@@ -12,6 +12,12 @@ import { join, relative, sep } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('next/font/google', () => ({ Open_Sans: () => ({ variable: 'font-open-sans' }) }))
+// the word it returns names what was asked for: the language, the namespace and the key
+vi.mock('next-intl/server', () => ({
+  getTranslations: async ({ locale, namespace }: { locale: string; namespace: string }) => (key: string) => `${locale}:${namespace}.${key}`,
+  getMessages: async () => ({}),
+  setRequestLocale: () => {},
+}))
 
 const ROOT = process.cwd()
 const APP = join(ROOT, 'src', 'app')
@@ -84,7 +90,7 @@ type El = { type: unknown; props: { children?: unknown; [key: string]: unknown }
 describe('RootDocument — the document of main\'s root layout (Task 1200 R2-1)', () => {
   it('<html lang> is the given language; the attributes, the head and the body are those of the root layout of main', async () => {
     const { RootDocument } = await import('../RootDocument')
-    const html = RootDocument({ lang: 'uk', children: 'child' }) as unknown as El
+    const html = RootDocument({ lang: 'uk', closeLabel: 'Закрити', children: 'child' }) as unknown as El
     expect(html.type).toBe('html')
     expect(html.props.lang).toBe('uk')
     // lang, className, data-scroll-behavior, children and the one hydration attribute of main (its name is not written here: `scripts/governance/scan-ssr.mjs` reads every line)
@@ -98,6 +104,7 @@ describe('RootDocument — the document of main\'s root layout (Task 1200 R2-1)'
     const [mantine, analytics, speedInsights] = body.props.children as El[]
     expect(mantine.type).toHaveProperty('name', 'MantineRootProvider')
     expect(mantine.props.children).toBe('child')
+    expect(mantine.props.closeLabel).toBe('Закрити')
     expect(analytics.type).toHaveProperty('name')
     expect(speedInsights.type).toHaveProperty('name')
   })
@@ -113,9 +120,11 @@ describe('auth/layout.tsx — the root layout of the /auth/* pages (Task 1200 R2
     const { RootDocument, viewport } = await import('../RootDocument')
     const auth = await import('../auth/layout')
     const child = 'child'
-    const el = auth.default({ children: child }) as unknown as El
+    const el = (await auth.default({ children: child })) as unknown as El
     expect(el.type).toBe(RootDocument)
     expect(el.props.lang).toBe('sq')
+    // Task 1269 R3-1: the word of the pop-up messages' close button, asked for in the document's own language
+    expect(el.props.closeLabel).toBe('sq:common.close')
     expect(el.props.children).toBe(child)
     expect(auth.viewport).toBe(viewport)
   })

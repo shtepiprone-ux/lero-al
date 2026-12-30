@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useRef } from 'react'
 import type { ReactNode } from 'react'
+import { useTranslations } from 'next-intl'
 import { Affix, Drawer, Stack, Box, VisuallyHidden, getSize, useMantineTheme } from '@mantine/core'
 import { useIsomorphicEffect, useMediaQuery, useWindowEvent } from '@mantine/hooks'
 import { belowMobileGateQuery } from '../belowMobileGate'
@@ -302,6 +303,7 @@ function OverlayDrawer({
   label,
 }: MantineDrawerViewProps) {
   const { isMobile } = useResponsiveDropdown()
+  const tc = useTranslations('common')
 
   if (isMobile) {
     return (
@@ -325,6 +327,8 @@ function OverlayDrawer({
         title={title ?? (label ? <VisuallyHidden>{label}</VisuallyHidden> : undefined)}
         position={side}
         size={size}
+        // the close button is an icon: its name says what it does (WCAG 2.2 SC 4.1.2; Task 1269)
+        closeButtonProps={{ 'aria-label': tc('close') }}
         styles={{
           // Task 567 round-2 Fix 2: bottom border under the header, only when a title is
           // present — same canonical gray-3 divider token as MantineResponsiveActionFooter's

@@ -8,8 +8,10 @@ import React from 'react'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
+import { NextIntlClientProvider } from 'next-intl'
 import { theme } from '@/design-system/mantine/theme'
 import { MantineDrawer, useMantineDrawerPresentation } from '../MantineDrawer'
+import messages from '../../../../../messages/en.json'
 
 function stubViewport(matches: boolean) {
   vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
@@ -23,7 +25,11 @@ function Probe() {
 }
 
 function renderInProvider(node: React.ReactElement) {
-  return render(<MantineProvider theme={theme} env="test">{node}</MantineProvider>)
+  return render(
+    <NextIntlClientProvider locale="en" messages={messages as never} timeZone="Europe/Tirane">
+      <MantineProvider theme={theme} env="test">{node}</MantineProvider>
+    </NextIntlClientProvider>,
+  )
 }
 
 afterEach(() => {
@@ -71,6 +77,14 @@ describe('MantineDrawer — the panel has a name', () => {
     renderInProvider(<MantineDrawer opened onClose={() => {}} label="Filters">body</MantineDrawer>)
     expect(await screen.findByRole('dialog', { name: 'Filters' })).toBeInTheDocument()
     expect(screen.getByText('Filters')).toHaveClass('mantine-VisuallyHidden-root')
+  })
+
+  // WCAG 2.2 SC 4.1.2: the close button is an icon, so its name says what it does (Task 1269 R3-1)
+  it('the close button of the panel from 640px is named', async () => {
+    stubViewport(false)
+    renderInProvider(<MantineDrawer opened onClose={() => {}} label="Filters">body</MantineDrawer>)
+    await screen.findByRole('dialog')
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('mantine-Drawer-close')
   })
 
   it('the hidden name draws no line under the header', async () => {

@@ -90,6 +90,13 @@ describe('the drawer', () => {
     expect(style.minHeight).toBe('2.75rem')
   })
 
+  // Held by `npm run typecheck`: the close button is an icon, so a caller may not leave it without a name (Task 1269 R3-1)
+  it('the type asks for the name of the close control', () => {
+    // @ts-expect-error -- no `drawerCloseLabel`
+    const nameless = <MantineAppShellFoundation siteName="Lero.al" drawerLabel="Navigation" />
+    expect(nameless).toBeTruthy()
+  })
+
   // A dialog has a name (APG, dialog): Task 1269 R2-1
   it('the open drawer is named by `drawerLabel`, which it does not show', async () => {
     shell({ opened: true, drawerLabel: 'Navigation' })

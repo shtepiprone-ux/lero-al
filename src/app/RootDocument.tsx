@@ -34,7 +34,7 @@ const sans = Open_Sans({ subsets: ['latin', 'latin-ext', 'cyrillic', 'cyrillic-e
 
 // `suppressHydrationWarning` is the one exception of `eslint.config.mjs` and `scripts/governance/scan-ssr.mjs`: Mantine's `ColorSchemeScript` sets
 // `data-mantine-color-scheme` on `<html>` before hydration (https://mantine.dev/guides/next/), a single attribute that is unavoidably different (react.dev, `hydrateRoot`).
-export function RootDocument({ lang, children }: { lang: string; children: React.ReactNode }) {
+export function RootDocument({ lang, closeLabel, children }: { lang: string; closeLabel: string; children: React.ReactNode }) {
   return (
     <html lang={lang} suppressHydrationWarning className={sans.variable} data-scroll-behavior="smooth">
       <head>
@@ -49,7 +49,7 @@ export function RootDocument({ lang, children }: { lang: string; children: React
         <link rel="dns-prefetch" href="https://res.cloudinary.com" />
       </head>
       <body>
-        <MantineRootProvider>{children}</MantineRootProvider>
+        <MantineRootProvider closeLabel={closeLabel}>{children}</MantineRootProvider>
         <Analytics beforeSend={withoutAuthCallback} />
         <SpeedInsights beforeSend={withoutAuthCallback} />
       </body>

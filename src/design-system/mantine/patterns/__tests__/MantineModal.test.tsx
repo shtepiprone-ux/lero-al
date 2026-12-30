@@ -37,6 +37,12 @@ describe('MantineModal — which presentation', () => {
     }
   })
 
+  // WCAG 2.2 SC 4.1.2: the close button is an icon, so its name says what it does (Task 1269 R3-1)
+  it('the close button of the plain centred dialog is named', () => {
+    renderApp(<MantineModal {...baseProps} />)
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('mantine-Modal-close')
+  })
+
   it('keeps the title and the body in both presentations', () => {
     for (const w of [1024, 320]) {
       setViewport(w)

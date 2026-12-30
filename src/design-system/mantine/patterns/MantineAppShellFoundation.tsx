@@ -55,7 +55,7 @@ export interface MantineAppShellFoundationProps {
    * containers, e.g. `AdminShell`, passes `0` so its children keep their existing padding). */
   padding?: AppShellProps['padding']
   /** Task 852 R27 — accessible label for the below-breakpoint `Drawer`'s close button (D852-1). */
-  drawerCloseLabel?: string
+  drawerCloseLabel: string
   /** The accessible name of the below-breakpoint `Drawer`, which shows no title: a dialog has a name (APG, dialog; Task 1269). */
   drawerLabel: string
 }
@@ -91,7 +91,7 @@ export function MantineAppShellFoundation({
   opened: openedProp,
   onToggle,
   padding = 'md',
-  drawerCloseLabel = '',
+  drawerCloseLabel,
   drawerLabel,
 }: MantineAppShellFoundationProps) {
   const theme = useMantineTheme()

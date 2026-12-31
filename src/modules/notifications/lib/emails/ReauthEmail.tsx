@@ -17,6 +17,7 @@ import {
 } from 'react-email'
 import * as React from 'react'
 import { BaseEmail, BRAND_ACCENT } from './BaseEmail'
+import { LETTER_MUTED } from './letterParts'
 
 // ── Locale strings ────────────────────────────────────────────────────────────
 
@@ -72,13 +73,14 @@ interface ReauthEmailProps {
   otp: string
   locale?: string
   preview?: string
+  logoUrl?: string | null
 }
 
-export function ReauthEmail({ otp, locale = 'sq', preview }: ReauthEmailProps) {
+export function ReauthEmail({ otp, locale = 'sq', preview, logoUrl }: ReauthEmailProps) {
   const s = getReauthEmailStrings(locale)
 
   return (
-    <BaseEmail preview={preview ?? s.heading} locale={locale}>
+    <BaseEmail preview={preview ?? s.heading} locale={locale} logoUrl={logoUrl}>
       {/* Heading + body */}
       <Section style={contentSection}>
         <Text style={heading}>{s.heading}</Text>
@@ -133,14 +135,15 @@ const otpLabel: React.CSSProperties = {
 
 const otpCode: React.CSSProperties = {
   fontFamily: "ui-monospace,'SF Mono',Menlo,monospace",
-  fontSize: 36,
+  // size, spacing and narrow sides: the eight digits of the code fit a 320px screen (with 36px, 0.15em and 24px sides the letter was wider than the screen)
+  fontSize: 32,
   fontWeight: 700,
-  letterSpacing: '0.15em',
+  letterSpacing: '0.05em',
   color: BRAND_ACCENT,
   backgroundColor: '#fdf1f0',
   border: '1px solid #f7d7d3',
   borderRadius: 10,
-  padding: '16px 24px',
+  padding: '16px 8px',
   textAlign: 'center',
   margin: 0,
 }
@@ -152,6 +155,6 @@ const noticeSection: React.CSSProperties = {
 const notice: React.CSSProperties = {
   fontSize: 13,
   lineHeight: '1.6',
-  color: '#a1a1aa',
+  color: LETTER_MUTED,
   margin: 0,
 }

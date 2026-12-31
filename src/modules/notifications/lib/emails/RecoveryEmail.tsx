@@ -22,6 +22,7 @@ import {
 } from 'react-email'
 import * as React from 'react'
 import { BaseEmail, BRAND_ACCENT } from './BaseEmail'
+import { LETTER_MUTED } from './letterParts'
 
 // ── Locale strings ────────────────────────────────────────────────────────────
 
@@ -82,13 +83,14 @@ interface RecoveryEmailProps {
   resetUrl: string
   locale?: string
   preview?: string
+  logoUrl?: string | null
 }
 
-export function RecoveryEmail({ resetUrl, locale = 'sq', preview }: RecoveryEmailProps) {
+export function RecoveryEmail({ resetUrl, locale = 'sq', preview, logoUrl }: RecoveryEmailProps) {
   const s = getRecoveryEmailStrings(locale)
 
   return (
-    <BaseEmail preview={preview ?? s.heading} locale={locale}>
+    <BaseEmail preview={preview ?? s.heading} locale={locale} logoUrl={logoUrl}>
       {/* Heading + body */}
       <Section style={contentSection}>
         <Text style={heading}>{s.heading}</Text>
@@ -182,6 +184,6 @@ const noticeSection: React.CSSProperties = {
 const notice: React.CSSProperties = {
   fontSize: 13,
   lineHeight: '1.6',
-  color: '#a1a1aa',
+  color: LETTER_MUTED,
   margin: 0,
 }

@@ -9,6 +9,7 @@ import { hasPermission } from '@/lib/auth/permissions'
 import type { ReportReason, ReportStatus } from '@/types/database'
 import * as React from 'react'
 import { revalidatePath } from 'next/cache'
+import { getLetterLogoUrl } from '@/modules/notifications/lib/emails/letterLogo'
 import { sendEmail } from '@/modules/notifications/lib/emails/send'
 import {
   ReporterNotificationEmail,
@@ -333,6 +334,7 @@ async function notifyReporter(
       status,
       listingTitle,
       locale: emailLocale,
+      logoUrl: await getLetterLogoUrl(),
     }),
   })
 }

@@ -9,13 +9,15 @@
 import { Section, Text, Link } from 'react-email'
 import * as React from 'react'
 import { BaseEmail, BRAND_ACCENT } from './BaseEmail'
+import { LETTER_LINKS, LETTER_MUTED } from './letterParts'
 
 interface PasswordChangedEmailProps {
   name?: string | null
   changedAt: Date
+  logoUrl?: string | null
 }
 
-export function PasswordChangedEmail({ name, changedAt }: PasswordChangedEmailProps) {
+export function PasswordChangedEmail({ name, changedAt, logoUrl }: PasswordChangedEmailProps) {
   const greeting = name ? `Përshëndetje, ${name}!` : 'Përshëndetje!'
 
   const dateStr = new Intl.DateTimeFormat('sq-AL', {
@@ -32,11 +34,8 @@ export function PasswordChangedEmail({ name, changedAt }: PasswordChangedEmailPr
     hour12: false,
   }).format(changedAt)
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://lero.al'
-  const forgotPasswordUrl = `${siteUrl}/sq/auth/forgot-password`
-
   return (
-    <BaseEmail preview="Fjalëkalimi juaj në Lero.al është ndryshuar" locale="sq">
+    <BaseEmail preview="Fjalëkalimi juaj në Lero.al është ndryshuar" locale="sq" logoUrl={logoUrl}>
       <Section style={contentSection}>
         <Text style={heading}>Fjalëkalimi i ndryshuar</Text>
 
@@ -56,7 +55,8 @@ export function PasswordChangedEmail({ name, changedAt }: PasswordChangedEmailPr
       </Section>
 
       <Section style={ctaSection}>
-        <Link href={forgotPasswordUrl} style={ctaButton}>Rivendos fjalëkalimin</Link>
+        {/* the password reset is a view of the sign-in drawer, which this address opens; it has no address of its own */}
+        <Link href={LETTER_LINKS.signIn} style={ctaButton}>Rivendos fjalëkalimin</Link>
       </Section>
 
       <Section style={noticeSection}>
@@ -114,6 +114,6 @@ const noticeSection: React.CSSProperties = {
 const notice: React.CSSProperties = {
   fontSize: 13,
   lineHeight: '1.6',
-  color: '#a1a1aa',
+  color: LETTER_MUTED,
   margin: '0 0 4px',
 }

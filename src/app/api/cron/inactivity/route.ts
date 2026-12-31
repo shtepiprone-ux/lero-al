@@ -23,7 +23,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import * as React from 'react'
 import { monitorCronJob } from '@/lib/cron/monitorCronJob'
 import { verifyCronRequest } from '@/lib/cron/verifyCronRequest'
+import { SITE_URL } from '@/lib/siteUrl'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { getLetterLogoUrl } from '@/modules/notifications/lib/emails/letterLogo'
 import { sendEmail } from '@/modules/notifications/lib/emails/send'
 import { InactivityWarningEmail, getInactivityWarningEmailStrings } from '@/modules/notifications/lib/emails/InactivityWarningEmail'
 
@@ -31,14 +33,12 @@ import { InactivityWarningEmail, getInactivityWarningEmailStrings } from '@/modu
 const THREE_MONTHS_MS  = 91  * 24 * 60 * 60 * 1000   // 91 days ≈ 3 months
 const TWELVE_MONTHS_MS = 365 * 24 * 60 * 60 * 1000   // 365 days ≈ 12 months
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://lero.al'
-
 // Accounts that are already without access are left out: blocked and inactive (deactivated). There is no `self_deleted` status in the table (a person's own deletion
 // removes the profile row), so the old filter named a status that does not exist.
 const EXCLUDED_STATUSES = '("blocked","inactive")'
 
 function signInUrl(locale: string): string {
-  return `${SITE_URL}/${locale}`
+  return `${SITE_URL}/${locale}/auth/login`
 }
 
 // ── Handler ───────────────────────────────────────────────────────────────────
@@ -98,6 +98,9 @@ async function run(request: NextRequest) {
     return NextResponse.json({ error: 'read_failed', step: '3_months', at: new Date().toISOString() }, { status: 500 })
   }
 
+  // one read for every reminder of the run
+  const logoUrl = await getLetterLogoUrl()
+
   for (const user of warnUsers ?? []) {
     try {
       if (dryRun) { wouldRemind.push(user.id as string); continue }
@@ -119,7 +122,7 @@ async function run(request: NextRequest) {
       const { error: emailErr } = await sendEmail({
         to: email,
         subject: s.subject,
-        react: React.createElement(InactivityWarningEmail, { signInUrl: signInUrl(locale), locale }),
+        react: React.createElement(InactivityWarningEmail, { signInUrl: signInUrl(locale), locale, logoUrl }),
       })
 
       if (emailErr) { errors++; continue }

@@ -11,13 +11,14 @@
  */
 import { NextRequest } from 'next/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { SITE_URL } from '@/lib/siteUrl'
 
 type Row = { id: string; status: string; deleted_at: string | null; last_seen_at: string | null; created_at: string; inactivity_warning_sent_at: string | null }
 
 const state = vi.hoisted(() => ({
   rows: [] as Array<Record<string, unknown>>,
   writes: [] as Array<{ table: string; op: string; values: unknown; id?: unknown }>,
-  emails: [] as Array<{ to: string; subject: string }>,
+  emails: [] as Array<{ to: string; subject: string; signInUrl?: string }>,
   readFails: false as false | 'users' | 'auth',
   emailFails: false,
   authEmails: {} as Record<string, string | null>,
@@ -90,7 +91,7 @@ vi.mock('@/lib/supabase/admin', () => ({
   }),
 }))
 vi.mock('@/modules/notifications/lib/emails/send', () => ({
-  sendEmail: async (a: { to: string; subject: string }) => { if (state.emailFails) return { error: 'transient' }; state.emails.push({ to: a.to, subject: a.subject }); return { id: 'e' } },
+  sendEmail: async (a: { to: string; subject: string; react?: { props: { signInUrl?: string } } }) => { if (state.emailFails) return { error: 'transient' }; state.emails.push({ to: a.to, subject: a.subject, signInUrl: a.react?.props.signInUrl }); return { id: 'e' } },
 }))
 vi.mock('@/modules/notifications/lib/emails/InactivityWarningEmail', () => ({ InactivityWarningEmail: () => null, getInactivityWarningEmailStrings: () => ({ subject: 'Warning' }) }))
 
@@ -143,6 +144,8 @@ describe('inactivity', () => {
     const first = await (await run()).json()
     expect(first).toMatchObject({ reminded: 2, deactivated: 0, wouldDeactivate: 1, errors: 0 })
     expect(state.emails.map((e) => e.to).sort()).toEqual(['four.b@example.com', 'three@example.com'])
+    // the button of each reminder opens the sign-in (Task 1277)
+    expect(state.emails.map((e) => e.signInUrl)).toEqual([`${SITE_URL}/sq/auth/login`, `${SITE_URL}/sq/auth/login`])
     // the only write is the reminder mark of those two accounts: no status, no deleted_at, no listing
     expect(state.writes.map((w) => w.id).sort()).toEqual(['a3', 'a4b'])
     for (const w of state.writes) expect(Object.keys(w.values as object)).toEqual(['inactivity_warning_sent_at'])

@@ -5,6 +5,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFakeDb } from '@/tests/fakeSupabase'
+import { SITE_URL } from '@/lib/siteUrl'
 
 let db = createFakeDb()
 const sent: { to: string; subject: string; html: string }[] = []
@@ -31,7 +32,7 @@ describe('variables are text, the template is HTML', () => {
     expect(html).not.toContain('<script>')
     expect(html).not.toMatch(/<a href="https:\/\/evil/)
     expect(html).toContain('&lt;a href=&quot;https://evil.example/login&quot;&gt;Verify your account&lt;/a&gt;')
-    expect(html.match(/<a /g)).toHaveLength(3) // the template's own link plus the two fixed footer links
+    expect(html.match(/<a /g)).toHaveLength(5) // the template's own link plus the four of the frame: the logo and the three of the footer line
   })
 
   it('the template\'s own markup is kept', async () => {
@@ -75,7 +76,7 @@ describe('template lookup and sending', () => {
     await sendTemplatedEmail({ key: 'price_change_alert', to: 'ana@example.com', userId: 'u', variables: { listingTitle: 'Flat' } })
     expect(sent[0].to).toBe('ana@example.com')
     expect(sent[0].html.startsWith('<!DOCTYPE html>')).toBe(true)
-    expect(sent[0].html).toContain(`© ${new Date().getFullYear()} Lero.al`)
+    expect(sent[0].html).toContain(`©&nbsp;${new Date().getFullYear()}&nbsp;<a href="${SITE_URL}"`)
   })
 })
 

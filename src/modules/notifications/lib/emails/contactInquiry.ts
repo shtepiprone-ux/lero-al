@@ -8,6 +8,8 @@
  */
 import { BRAND_PRIMARY } from '@/design-system/brand'
 import { escapeHtml, escapeHtmlWithBreaks } from '@/lib/security/escapeHtml'
+import { getLetterLogoUrl } from './letterLogo'
+import { LETTER_MUTED, letterFooterHtml, letterLogoHtml } from './letterParts'
 import { sendEmail, type ThreadingHeaders } from './send'
 
 const STRINGS: Record<string, {
@@ -73,9 +75,9 @@ function buildHtml(opts: {
   displaySubject: string
   message: string
   locale: string
+  logoUrl: string | null
 }): string {
   const s = getStrings(opts.locale)
-  const year = new Date().getFullYear()
   const safeMessage = escapeHtmlWithBreaks(opts.message)
 
   return `<!DOCTYPE html>
@@ -90,7 +92,7 @@ function buildHtml(opts: {
     <tr><td align="center">
       <table width="100%" style="max-width:560px;background:#ffffff;border-radius:12px;padding:40px 32px;border:1px solid #e4e4e7;">
         <tr><td>
-          <div style="font-size:22px;font-weight:700;color:${BRAND_PRIMARY};margin-bottom:8px;">Lero.al</div>
+          <div style="margin-bottom:8px;">${letterLogoHtml(opts.logoUrl)}</div>
           <h2 style="font-size:18px;font-weight:600;color:#18181b;margin:0 0 16px;">${s.heading}</h2>
           <p style="font-size:14px;color:#71717a;margin:0 0 24px;">${s.body}</p>
           <table style="background:#f4f4f5;border-radius:8px;padding:16px;width:100%;border-collapse:collapse;margin-bottom:24px;">
@@ -114,8 +116,8 @@ function buildHtml(opts: {
             </div>
           </div>
           <p style="font-size:13px;color:#71717a;border-top:1px solid #e4e4e7;padding-top:16px;margin:0;">${s.replyHint}</p>
-          <div style="margin-top:32px;border-top:1px solid #e4e4e7;padding-top:16px;font-size:12px;color:#a1a1aa;">
-            © ${year} Lero.al
+          <div style="margin-top:32px;border-top:1px solid #e4e4e7;padding-top:16px;font-size:12px;color:${LETTER_MUTED};">
+            ${letterFooterHtml()}
           </div>
         </td></tr>
       </table>
@@ -149,6 +151,7 @@ export async function sendContactInquiryNotification(opts: {
       displaySubject: opts.displaySubject,
       message: opts.message,
       locale,
+      logoUrl: await getLetterLogoUrl(),
     }),
   })
 
@@ -207,9 +210,9 @@ function buildReplyHtml(opts: {
   displaySubject: string
   fromMailbox: string
   locale: string
+  logoUrl: string | null
 }): string {
   const s = getReplyStrings(opts.locale)
-  const year = new Date().getFullYear()
   const safeBody = escapeHtmlWithBreaks(opts.replyBody)
 
   return `<!DOCTYPE html>
@@ -224,15 +227,15 @@ function buildReplyHtml(opts: {
     <tr><td align="center">
       <table width="100%" style="max-width:560px;background:#ffffff;border-radius:12px;padding:40px 32px;border:1px solid #e4e4e7;">
         <tr><td>
-          <div style="font-size:22px;font-weight:700;color:${BRAND_PRIMARY};margin-bottom:8px;">Lero.al</div>
+          <div style="margin-bottom:8px;">${letterLogoHtml(opts.logoUrl)}</div>
           <h2 style="font-size:18px;font-weight:600;color:#18181b;margin:0 0 12px;">${s.heading}</h2>
           <p style="font-size:14px;color:#71717a;margin:0 0 20px;">${s.body}</p>
           <div style="background:#f9f9fb;border-left:3px solid ${BRAND_PRIMARY};padding:16px;border-radius:0 6px 6px 0;font-size:14px;color:#27272a;line-height:1.7;margin-bottom:24px;">
             ${safeBody}
           </div>
           <p style="font-size:13px;color:#71717a;border-top:1px solid #e4e4e7;padding-top:16px;margin:0;">${s.replyHint}</p>
-          <div style="margin-top:32px;border-top:1px solid #e4e4e7;padding-top:16px;font-size:12px;color:#a1a1aa;">
-            © ${year} Lero.al
+          <div style="margin-top:32px;border-top:1px solid #e4e4e7;padding-top:16px;font-size:12px;color:${LETTER_MUTED};">
+            ${letterFooterHtml()}
           </div>
         </td></tr>
       </table>
@@ -267,6 +270,7 @@ export async function sendContactInquiryReply(opts: {
       displaySubject: opts.displaySubject,
       fromMailbox: opts.fromMailbox,
       locale,
+      logoUrl: await getLetterLogoUrl(),
     }),
   })
 

@@ -38,6 +38,8 @@ import * as React from 'react'
 
 import { BRAND_PRIMARY } from '@/design-system/brand'
 import { trustedAppOrigin } from '@/lib/auth/trustedOrigin'
+import { getLetterLogoUrl } from '@/modules/notifications/lib/emails/letterLogo'
+import { LETTER_MUTED, letterFooterHtml, letterLogoHtml } from '@/modules/notifications/lib/emails/letterParts'
 import { sendEmail, type SendEmailResult } from '@/modules/notifications/lib/emails/send'
 import { VerifyEmail, getVerifyEmailStrings } from '@/modules/notifications/lib/emails/VerifyEmail'
 import { RecoveryEmail, getRecoveryEmailStrings } from '@/modules/notifications/lib/emails/RecoveryEmail'
@@ -124,7 +126,7 @@ function getEmailChangeStrings(locale: string) {
   return EMAIL_CHANGE_STRINGS[locale] ?? EMAIL_CHANGE_STRINGS.en
 }
 
-function emailChangeHtml(s: ReturnType<typeof getEmailChangeStrings>, verifyUrl: string): string {
+function emailChangeHtml(s: ReturnType<typeof getEmailChangeStrings>, verifyUrl: string, logoUrl: string | null): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -138,7 +140,7 @@ function emailChangeHtml(s: ReturnType<typeof getEmailChangeStrings>, verifyUrl:
       <table width="100%" style="max-width:600px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #ececec;">
         <tr><td style="height:3px;background:${BRAND_PRIMARY};padding:0;"></td></tr>
         <tr><td style="padding:38px 48px 0;">
-          <span style="font-size:17px;font-weight:500;color:#18181b;">Lero<span style="color:${BRAND_PRIMARY}">.al</span></span>
+          ${letterLogoHtml(logoUrl)}
         </td></tr>
         <tr><td style="padding:32px 48px 8px;">
           <p style="font-size:16px;color:#18181b;margin:0 0 16px;">${s.greeting}</p>
@@ -151,11 +153,12 @@ function emailChangeHtml(s: ReturnType<typeof getEmailChangeStrings>, verifyUrl:
           <p style="font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:12px;color:#3f3f46;background:#fdf1f0;border:1px solid #f7d7d3;border-radius:8px;padding:10px 12px;word-break:break-all;margin:0;">${verifyUrl}</p>
         </td></tr>
         <tr><td style="padding:22px 48px 36px;">
-          <p style="font-size:13px;color:#a1a1aa;margin:0;">${s.expiry} ${s.ignore}</p>
+          <p style="font-size:13px;color:${LETTER_MUTED};margin:0;">${s.expiry} ${s.ignore}</p>
         </td></tr>
         <tr><td style="border-top:1px solid #f0f0f0;padding:24px 48px 36px;background:#fafafa;">
           <p style="font-size:13px;font-weight:500;color:#3f3f46;margin:0;">Lero<span style="color:${BRAND_PRIMARY}">.al</span></p>
-          <p style="font-size:12px;color:#a1a1aa;margin:4px 0 0;">Tregu kryesor i pasurive të paluajtshme në Shqipëri</p>
+          <p style="font-size:12px;color:${LETTER_MUTED};margin:4px 0 0;">Tregu kryesor i pasurive të paluajtshme në Shqipëri</p>
+          <p style="font-size:12px;color:${LETTER_MUTED};margin:14px 0 0;">${letterFooterHtml()}</p>
         </td></tr>
       </table>
     </td></tr>
@@ -285,6 +288,9 @@ export async function POST(request: NextRequest) {
     // The email_change case below is a safety net using the Supabase verify endpoint.
     const actionUrl = buildConfirmUrl(token_hash, email_action_type, redirect_to)
 
+    // Read once for whichever letter follows, and only for a call that passed the signature check. It takes one second at most (Supabase waits five for the hook).
+    const logoUrl = await getLetterLogoUrl()
+
     // What the mail adapter answered for this request. It reports a failed or impossible delivery through `error`; it does not throw.
     let delivery: SendEmailResult = {}
 
@@ -295,7 +301,7 @@ export async function POST(request: NextRequest) {
         delivery = await sendEmail({
           to: user.email,
           subject: s.subject,
-          react: React.createElement(VerifyEmail, { confirmUrl: actionUrl, locale }),
+          react: React.createElement(VerifyEmail, { confirmUrl: actionUrl, locale, logoUrl }),
         })
         break
       }
@@ -305,7 +311,7 @@ export async function POST(request: NextRequest) {
         delivery = await sendEmail({
           to: user.email,
           subject: s.subject,
-          react: React.createElement(RecoveryEmail, { resetUrl: actionUrl, locale }),
+          react: React.createElement(RecoveryEmail, { resetUrl: actionUrl, locale, logoUrl }),
         })
         break
       }
@@ -315,7 +321,7 @@ export async function POST(request: NextRequest) {
         delivery = await sendEmail({
           to: user.email,
           subject: s.subject,
-          react: React.createElement(MagicLinkEmail, { signInUrl: actionUrl, locale }),
+          react: React.createElement(MagicLinkEmail, { signInUrl: actionUrl, locale, logoUrl }),
         })
         break
       }
@@ -330,7 +336,7 @@ export async function POST(request: NextRequest) {
         delivery = await sendEmail({
           to: recipientEmail,
           subject: s.subject,
-          html: emailChangeHtml(s, emailChangeUrl),
+          html: emailChangeHtml(s, emailChangeUrl, logoUrl),
         })
         break
       }
@@ -341,7 +347,7 @@ export async function POST(request: NextRequest) {
         delivery = await sendEmail({
           to: user.email,
           subject: s.subject,
-          react: React.createElement(ReauthEmail, { otp: token, locale }),
+          react: React.createElement(ReauthEmail, { otp: token, locale, logoUrl }),
         })
         break
       }

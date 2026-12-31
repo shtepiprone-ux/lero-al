@@ -9,9 +9,10 @@
  * Epic C.4 / Task 125
  */
 
-import { Section, Text } from 'react-email'
+import { Section, Text, Link } from 'react-email'
 import * as React from 'react'
 import { BaseEmail } from './BaseEmail'
+import { LETTER_LINKS, LETTER_MUTED } from './letterParts'
 
 // ── Locale strings ────────────────────────────────────────────────────────────
 
@@ -19,20 +20,21 @@ const STRINGS: Record<string, Record<'resolved' | 'dismissed', {
   subject: string
   heading: string
   body: string
-  notice: string
+  /** `link` is the words that open the contact page */
+  notice: { before: string; link: string; after: string }
 }>> = {
   sq: {
     resolved: {
       subject: 'Raporti juaj u zgjidh — Lero.al',
       heading: 'Raporti juaj u shqyrtua',
       body: 'Faleminderit për raportimin tuaj. Ne kemi shqyrtuar ankesën dhe kemi ndërmarrë hapat e nevojshëm. Angazhimi juaj ndihmon komunitetin Lero.al të jetë i sigurt.',
-      notice: 'Nëse keni pyetje shtesë, mund të na kontaktoni nëpërmjet faqes sonë të ndihmës.',
+      notice: { before: 'Nëse keni pyetje shtesë, mund të na kontaktoni nëpërmjet ', link: 'faqes sonë të kontaktit', after: '.' },
     },
     dismissed: {
       subject: 'Raporti juaj u rishikua — Lero.al',
       heading: 'Raporti juaj u rishikua',
       body: 'Faleminderit për raportimin tuaj. Pas shqyrtimit të kujdesshëm, nuk kemi gjetur shkelje të rregullave tona për listimin e raportuar.',
-      notice: 'Nëse besoni se ky vendim nuk është i drejtë, mund të na kontaktoni dhe do t\'ju ndihmojmë.',
+      notice: { before: 'Nëse besoni se ky vendim nuk është i drejtë, mund të ', link: 'na kontaktoni', after: ' dhe do t\'ju ndihmojmë.' },
     },
   },
   en: {
@@ -40,13 +42,13 @@ const STRINGS: Record<string, Record<'resolved' | 'dismissed', {
       subject: 'Your report has been resolved — Lero.al',
       heading: 'Your report has been resolved',
       body: 'Thank you for your report. We have reviewed the complaint and taken the necessary steps. Your contribution helps keep the Lero.al community safe.',
-      notice: 'If you have further questions, you can reach us through our help centre.',
+      notice: { before: 'If you have further questions, you can reach us through ', link: 'our contact page', after: '.' },
     },
     dismissed: {
       subject: 'Your report has been reviewed — Lero.al',
       heading: 'Your report has been reviewed',
       body: 'Thank you for your report. After careful review, we did not find a violation of our guidelines for the reported listing.',
-      notice: 'If you believe this decision is incorrect, please contact us and we will be happy to help.',
+      notice: { before: 'If you believe this decision is incorrect, please ', link: 'contact us', after: ' and we will be happy to help.' },
     },
   },
   uk: {
@@ -54,13 +56,13 @@ const STRINGS: Record<string, Record<'resolved' | 'dismissed', {
       subject: 'Ваш звіт вирішено — Lero.al',
       heading: 'Ваш звіт розглянуто',
       body: 'Дякуємо за ваш звіт. Ми розглянули скаргу і вжили необхідних заходів. Ваша участь допомагає зберегти безпеку спільноти Lero.al.',
-      notice: 'Якщо у вас є додаткові питання, ви можете зв\'язатися з нами через наш центр допомоги.',
+      notice: { before: 'Якщо у вас є додаткові питання, ви можете зв\'язатися з нами через ', link: 'нашу сторінку контактів', after: '.' },
     },
     dismissed: {
       subject: 'Ваш звіт розглянуто — Lero.al',
       heading: 'Ваш звіт розглянуто',
       body: 'Дякуємо за ваш звіт. Після ретельного розгляду ми не виявили порушень наших правил щодо зазначеного оголошення.',
-      notice: 'Якщо ви вважаєте це рішення неправильним, будь ласка, зв\'яжіться з нами — ми з радістю допоможемо.',
+      notice: { before: 'Якщо ви вважаєте це рішення неправильним, будь ласка, ', link: 'зв\'яжіться з нами', after: ' — ми з радістю допоможемо.' },
     },
   },
   it: {
@@ -68,13 +70,13 @@ const STRINGS: Record<string, Record<'resolved' | 'dismissed', {
       subject: 'La tua segnalazione è stata risolta — Lero.al',
       heading: 'La tua segnalazione è stata esaminata',
       body: 'Grazie per la tua segnalazione. Abbiamo esaminato il reclamo e adottato le misure necessarie. Il tuo contributo aiuta a mantenere sicura la comunità di Lero.al.',
-      notice: 'Per ulteriori domande, puoi contattarci tramite il nostro centro assistenza.',
+      notice: { before: 'Per ulteriori domande, puoi contattarci tramite ', link: 'la nostra pagina dei contatti', after: '.' },
     },
     dismissed: {
       subject: 'La tua segnalazione è stata esaminata — Lero.al',
       heading: 'La tua segnalazione è stata esaminata',
       body: 'Grazie per la tua segnalazione. Dopo un\'attenta revisione, non abbiamo riscontrato violazioni delle nostre linee guida per l\'annuncio segnalato.',
-      notice: 'Se ritieni che questa decisione sia errata, ti invitiamo a contattarci e saremo lieti di aiutarti.',
+      notice: { before: 'Se ritieni che questa decisione sia errata, ti invitiamo a ', link: 'contattarci', after: ' e saremo lieti di aiutarti.' },
     },
   },
 }
@@ -93,6 +95,7 @@ interface ReporterNotificationEmailProps {
   listingTitle?: string
   locale?: string
   preview?: string
+  logoUrl?: string | null
 }
 
 export function ReporterNotificationEmail({
@@ -100,11 +103,12 @@ export function ReporterNotificationEmail({
   listingTitle,
   locale = 'sq',
   preview,
+  logoUrl,
 }: ReporterNotificationEmailProps) {
   const s = getReporterNotificationEmailStrings(locale, status)
 
   return (
-    <BaseEmail preview={preview ?? s.heading} locale={locale}>
+    <BaseEmail preview={preview ?? s.heading} locale={locale} logoUrl={logoUrl}>
       <Section style={contentSection}>
         <Text style={heading}>{s.heading}</Text>
         {listingTitle && (
@@ -119,7 +123,11 @@ export function ReporterNotificationEmail({
       </Section>
 
       <Section style={noticeSection}>
-        <Text style={notice}>{s.notice}</Text>
+        <Text style={notice}>
+          {s.notice.before}
+          <Link href={LETTER_LINKS.contact} style={noticeLink}>{s.notice.link}</Link>
+          {s.notice.after}
+        </Text>
       </Section>
     </BaseEmail>
   )
@@ -149,5 +157,8 @@ const bodyText: React.CSSProperties = {
 const noticeSection: React.CSSProperties = { padding: '22px 48px 36px' }
 
 const notice: React.CSSProperties = {
-  fontSize: 13, lineHeight: '1.6', color: '#a1a1aa', margin: 0,
+  fontSize: 13, lineHeight: '1.6', color: LETTER_MUTED, margin: 0,
 }
+
+// the grey of the text around it, told apart by the line under it
+const noticeLink: React.CSSProperties = { color: LETTER_MUTED, textDecoration: 'underline' }

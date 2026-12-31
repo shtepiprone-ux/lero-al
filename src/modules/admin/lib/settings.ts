@@ -1,5 +1,6 @@
 import 'server-only'
 import { unstable_cache } from 'next/cache'
+import { readSiteSettings, SITE_SETTINGS_CACHE_TAG } from '@/lib/siteSettings'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ARCHIVED_NOINDEX_DAYS } from '@/modules/listings/constants'
 import type { FooterLink, SiteFooter } from '@/types/database'
@@ -20,23 +21,8 @@ export async function getDefaultSiteLocale(): Promise<SupportedLocale> {
   }
 }
 
-export const SITE_SETTINGS_CACHE_TAG = 'site-settings'
+export { SITE_SETTINGS_CACHE_TAG }
 export const SITE_FOOTER_CACHE_TAG = 'site-footer'
-
-/**
- * Every `site_settings` row (each is public: the policy `site_settings_public_read`), cached one hour and expired by the admin's saves (Task 1110, O1110-1). A failed
- * read throws: a throw is not cached, so one failure is never served for an hour.
- */
-const readSiteSettings = unstable_cache(
-  async (): Promise<Record<string, string>> => {
-    const db = createAdminClient()
-    const { data, error } = await db.from('site_settings').select('key, value')
-    if (error) throw new Error('site_settings read failed')
-    return Object.fromEntries((data ?? []).map((row) => [row.key as string, row.value as string]))
-  },
-  [SITE_SETTINGS_CACHE_TAG],
-  { revalidate: 3600, tags: [SITE_SETTINGS_CACHE_TAG] },
-)
 
 /**
  * Task 1201: with `strict` a failed read passes through to the caller (the metadata of the cached guest listing page, which must throw so ISR keeps the last good page,

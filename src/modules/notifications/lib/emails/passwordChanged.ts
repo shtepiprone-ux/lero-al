@@ -9,6 +9,7 @@
  * Never throws — all errors are logged and swallowed.
  */
 import * as React from 'react'
+import { getLetterLogoUrl } from './letterLogo'
 import { sendEmail, type SendEmailResult } from './send'
 import { PasswordChangedEmail } from './PasswordChangedEmail'
 
@@ -33,7 +34,7 @@ export async function sendPasswordChangedEmail({
   const result = await sendEmail({
     to,
     subject: SUBJECT,
-    react: React.createElement(PasswordChangedEmail, { name: name ?? null, changedAt }),
+    react: React.createElement(PasswordChangedEmail, { name: name ?? null, changedAt, logoUrl: await getLetterLogoUrl() }),
   })
 
   if (result.error) {

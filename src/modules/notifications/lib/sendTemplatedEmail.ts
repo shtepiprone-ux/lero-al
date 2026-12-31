@@ -22,13 +22,14 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { BRAND_PRIMARY } from '@/design-system/brand'
 import { escapeHtml } from '@/lib/security/escapeHtml'
+import { getLetterLogoUrl } from './emails/letterLogo'
+import { LETTER_MUTED, letterFooterHtml, letterLogoHtml } from './emails/letterParts'
 import { sendEmail } from './emails/send'
 import type { EmailTemplate } from '@/types/database'
 
 const BRAND_ACCENT = BRAND_PRIMARY
 
-function brandEmailLayout(innerHtml: string, locale: string): string {
-  const year = new Date().getFullYear()
+function brandEmailLayout(innerHtml: string, locale: string, logoUrl: string | null): string {
   return `<!DOCTYPE html>
 <html lang="${locale}">
 <head>
@@ -44,14 +45,7 @@ function brandEmailLayout(innerHtml: string, locale: string): string {
         <tr><td style="height:3px;background:${BRAND_ACCENT};padding:0;font-size:0;line-height:0;"></td></tr>
         <!-- logo -->
         <tr><td style="padding:38px 48px 0;">
-          <table cellpadding="0" cellspacing="0"><tr>
-            <td style="width:28px;padding-right:9px;">
-              <div style="display:inline-block;width:28px;height:28px;background:${BRAND_ACCENT};border-radius:7px;color:#ffffff;font-size:15px;font-weight:600;text-align:center;line-height:28px;">L</div>
-            </td>
-            <td>
-              <span style="font-size:17px;font-weight:500;letter-spacing:-0.2px;color:#18181b;">Lero<span style="color:${BRAND_ACCENT}">.al</span></span>
-            </td>
-          </tr></table>
+          ${letterLogoHtml(logoUrl)}
         </td></tr>
         <!-- inner content (admin-edited) -->
         <tr><td style="padding:32px 48px;">
@@ -60,14 +54,8 @@ function brandEmailLayout(innerHtml: string, locale: string): string {
         <!-- footer -->
         <tr><td style="border-top:1px solid #f0f0f0;padding:24px 48px 36px;background:#fafafa;">
           <p style="font-size:13px;font-weight:500;color:#3f3f46;margin:0;">Lero<span style="color:${BRAND_ACCENT}">.al</span></p>
-          <p style="font-size:12px;color:#a1a1aa;margin:4px 0 0;">Tregu kryesor i pasurive të paluajtshme në Shqipëri</p>
-          <p style="font-size:12px;color:#a1a1aa;margin:14px 0 0;">
-            <a href="https://lero.al/help" style="color:#71717a;text-decoration:none;">Qendra e ndihmës</a>
-            &nbsp;·&nbsp;
-            <a href="https://lero.al/privacy" style="color:#71717a;text-decoration:none;">Privatësia</a>
-            &nbsp;·&nbsp;
-            © ${year} Lero.al
-          </p>
+          <p style="font-size:12px;color:${LETTER_MUTED};margin:4px 0 0;">Tregu kryesor i pasurive të paluajtshme në Shqipëri</p>
+          <p style="font-size:12px;color:${LETTER_MUTED};margin:14px 0 0;">${letterFooterHtml()}</p>
         </td></tr>
       </table>
     </td></tr>
@@ -116,7 +104,7 @@ export async function sendTemplatedEmail({
   const htmlVariables = Object.fromEntries(Object.entries(variables).map(([name, value]) => [name, escapeHtml(value)]))
   const subject = interpolate(template.subject, variables)
   const innerHtml = interpolate(template.html_body, htmlVariables)
-  const html = brandEmailLayout(innerHtml, template.locale)
+  const html = brandEmailLayout(innerHtml, template.locale, await getLetterLogoUrl())
 
   return sendEmail({ to, subject, html })
 }

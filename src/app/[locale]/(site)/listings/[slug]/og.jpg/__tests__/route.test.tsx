@@ -173,6 +173,12 @@ describe('Task 1224 AC3 — an open listing is drawn from its content and cached
     expect(shown).toContain('2 Rooms · 58 m² · Durres')
   })
 
+  // Task 1272 (owner, 2026-12-31): the word follows the number
+  it('a listing of one room says one room', async () => {
+    db.result = { data: listing({ rooms: 1 }), error: null }
+    expect((await draw('en')).texts).toContain('1 Room · 65 m² · Durres')
+  })
+
   it('[T4] a title with markup is a text node, never an element', async () => {
     const title = '<script>alert(1)</script><img src=x onerror=alert(1)>'
     db.result = { data: listing({ title }), error: null }

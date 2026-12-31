@@ -4,10 +4,10 @@ import sharp from 'sharp'
 import { brand } from '@/design-system/brand'
 import { formatPrice } from '@/lib/formatters'
 import { createAnonClient } from '@/lib/supabase/anon'
-import { sniffImageType } from '@/lib/uploads/imageSniff'
-import { isBrandImageUrl, isCloudImageUrl, isTrustedImageUrl } from '@/lib/uploads/imageUrl'
+import { isBrandImageUrl, isCloudImageUrl } from '@/lib/uploads/imageUrl'
 import { SITE_LOCALES } from '@/modules/admin/lib/settingKeys'
 import { getSetting } from '@/modules/admin/lib/settings'
+import { fetchPicture, pictureAsJpeg, trustedCoverUrl } from '@/modules/listings/lib/listingPicture'
 import { isListingOpenableByAddress } from '@/modules/listings/lib/visibility'
 import type { ListingStatus } from '@/types/database'
 import { toOgImageUrl } from '../../../../siteMetadata'
@@ -21,9 +21,6 @@ import { toOgImageUrl } from '../../../../siteMetadata'
 const PUBLIC_LISTING_STATUSES = ['active', 'sold', 'rented']
 const SELECT = 'title, status, expires_at, price, currency, listing_type, rooms, area_gross, area_net, location:locations(name_al, name_en), images:listing_images(url, is_cover, "order")'
 const MAX_SLUG_LENGTH = 300
-const FETCH_TIMEOUT_MS = 3000
-/** a listing photo is at most 819 200 bytes (`MAX_PHOTO_BYTES`); a picture of a card is never more than this */
-const MAX_PICTURE_BYTES = 1_048_576
 /** the default `public, immutable, no-transform, max-age=31536000` of `ImageResponse` (S5) would keep a changed price for a year; the CDN keeps the card an hour (S6) */
 const CACHE_CARD = 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400'
 const CACHE_NOT_FOUND = 'public, max-age=0, s-maxage=300'
@@ -47,36 +44,6 @@ type CardRow = {
 const TWO_LINES = { lineClamp: 2 }
 
 const notFound = () => new Response(null, { status: 404, headers: { 'Cache-Control': CACHE_NOT_FOUND } })
-
-/** the bytes of a picture, or null: a refused redirect, a timeout, an answer that is not 2xx, a body over the limit or one that is not a JPEG, PNG or WebP draws the card without it */
-async function fetchPicture(url: string | null): Promise<ArrayBuffer | null> {
-  if (!url) return null
-  try {
-    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
-    if (!response.ok) return null
-    const declared = Number(response.headers.get('content-length'))
-    if (Number.isFinite(declared) && declared > MAX_PICTURE_BYTES) return null
-    const bytes = await response.arrayBuffer()
-    return bytes.byteLength <= MAX_PICTURE_BYTES && sniffImageType(bytes) ? bytes : null
-  } catch {
-    return null
-  }
-}
-
-/**
- * Design change 1: the renderer of `next/og` cannot draw a WebP (its Resvg 2.4.1 has no WebP decoder), and the media host stores `full.webp` as often as `full.jpg`. The cover, whatever
- * `sharp` reads (S14), is cut to the card's size and handed over as a JPEG; bytes `sharp` cannot decode draw the card without the cover, never an error.
- */
-async function coverAsJpeg(bytes: ArrayBuffer | null): Promise<ArrayBuffer | null> {
-  if (!bytes) return null
-  try {
-    const jpeg = await sharp(Buffer.from(bytes)).resize(1200, 630, { fit: 'cover' }).jpeg({ quality: 80 }).toBuffer()
-    // a copy: a `Buffer` may be a view into a shared pool, and the renderer reads a whole `ArrayBuffer`
-    return new Uint8Array(jpeg).buffer
-  } catch {
-    return null
-  }
-}
 
 /** Task 1250 (R1-1): the logo, a WebP one too (design change 1), handed over as a PNG at most 96px high, never enlarged; bytes `sharp` cannot decode give the name of the site, never an error */
 async function logoAsPng(bytes: ArrayBuffer | null): Promise<ArrayBuffer | null> {
@@ -103,20 +70,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ loca
   // fail closed: a read error, no row or a listing that may not be opened by its address is never drawn
   if (error || !row || !isListingOpenableByAddress(row)) return notFound()
 
-  // the cover as the listing page picks it: the flagged one, else the first of the order; only a trusted address is fetched
-  const images = Array.isArray(row.images) ? row.images : []
-  const cover = images.find((image) => image.is_cover) ?? [...images].sort((a, b) => a.order - b.order)[0]
-  const coverUrl = cover && isTrustedImageUrl(cover.url) ? toOgImageUrl(cover.url) : null
+  const cover = trustedCoverUrl(row.images)
+  const coverUrl = cover ? toOgImageUrl(cover) : null
   // the logo of the settings (a failed read gives '': the card shows the name of the site); only an image of the brand, and only one of Cloudinary through its transform (R1-2)
   const logoPromise = getSetting('logo_url', '')
     .then((value) => fetchPicture(isBrandImageUrl(value) ? (isCloudImageUrl(value) ? value.replace('/upload/', '/upload/h_96,f_png/') : value) : null))
     .then(logoAsPng)
-  const [t, coverBytes, logoBytes] = await Promise.all([getTranslations({ locale, namespace: 'listing' }), fetchPicture(coverUrl).then(coverAsJpeg), logoPromise])
+  const [t, coverBytes, logoBytes] = await Promise.all([getTranslations({ locale, namespace: 'listing' }), fetchPicture(coverUrl).then((bytes) => pictureAsJpeg(bytes, 1200, 630)), logoPromise])
 
   const place = Array.isArray(row.location) ? row.location[0] : row.location
   const area = row.area_gross ?? row.area_net
   const facts = [
-    row.rooms != null ? `${row.rooms} ${t('rooms')}` : null,
+    row.rooms != null ? t('rooms_count', { count: row.rooms }) : null,
     area != null ? `${area} m²` : null,
     place ? (locale === 'sq' ? place.name_al : (place.name_en ?? place.name_al)) : null,
   ].filter((part): part is string => !!part)

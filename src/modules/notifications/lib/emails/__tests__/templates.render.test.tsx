@@ -106,6 +106,30 @@ describe('AC1: each template renders through the real render() to a document tha
   })
 })
 
+// Task 1277 Revision 1, R1-3: a template can lose the logo without a sender's test seeing it (the final notice of an absent person has no sender while that part of the job is paused)
+describe('each template draws the logo it is given', () => {
+  const LOGO = `${SITE_URL}/brand/logo.png`
+  const templates = [
+    ['VerifyEmail', <VerifyEmail key="verify" confirmUrl={LINK} logoUrl={LOGO} />],
+    ['RecoveryEmail', <RecoveryEmail key="recovery" resetUrl={LINK} logoUrl={LOGO} />],
+    ['MagicLinkEmail', <MagicLinkEmail key="magic" signInUrl={LINK} logoUrl={LOGO} />],
+    ['ReauthEmail', <ReauthEmail key="reauth" otp={OTP} logoUrl={LOGO} />],
+    ['InactivityWarningEmail', <InactivityWarningEmail key="warning" signInUrl={LINK} logoUrl={LOGO} />],
+    ['InactivityFinalEmail', <InactivityFinalEmail key="final" signInUrl={LINK} logoUrl={LOGO} />],
+    ['PasswordChangedEmail', <PasswordChangedEmail key="password" name="Ana" changedAt={new Date('2026-03-01T10:30:00Z')} logoUrl={LOGO} />],
+    ['ReporterNotificationEmail', <ReporterNotificationEmail key="report" status="resolved" logoUrl={LOGO} />],
+  ] as const
+
+  it('each of the eight templates puts the address into one <img>', async () => {
+    expect(templates).toHaveLength(8)
+    for (const [name, element] of templates) {
+      const html = await render(element)
+      expect(count(html, '<img '), name).toBe(1)
+      expect(count(html, `src="${LOGO}"`), name).toBe(1)
+    }
+  })
+})
+
 describe('AC2: markup typed by a user appears escaped, never as a tag', () => {
   it('PasswordChangedEmail: a name with an <img> tag is text', async () => {
     const html = await render(<PasswordChangedEmail name={HOSTILE} changedAt={new Date('2026-03-01T10:30:00Z')} />)

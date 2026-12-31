@@ -11,7 +11,8 @@
  *   2. Compare to last_notified_price in favorite_price_alerts
  *   3a. No alert row → INSERT baseline price, no notification (first-time seen)
  *   3b. Alert row, price unchanged → skip
- *   3c. Alert row, price changed → send email + in-app, UPSERT new price once the alert was sent
+ *   3c. Alert row, price changed → in-app, and UPSERT the new price once the alert was sent. The e-mail goes only for a LOWER price of a listing its reader can open
+ *       (owner, 2026-12-31) and carries the listing's card; a higher price is told on the site only
  *
  * Paged by favorite id with a time budget (Task 923 R67 (d)); a pair that was not handled keeps its baseline and is picked up by the next run.
  *
@@ -22,6 +23,10 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { getTranslations } from 'next-intl/server'
+import { trustedCoverUrl, type ListingImageRow } from '@/modules/listings/lib/listingPicture'
+import { isListingOpenableByAddress } from '@/modules/listings/lib/visibility'
+import type { ListingStatus } from '@/types/database'
 import { monitorCronJob } from '@/lib/cron/monitorCronJob'
 import { verifyCronRequest } from '@/lib/cron/verifyCronRequest'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -48,7 +53,24 @@ const PAGE_SIZE = 500
 const TIME_BUDGET_MS = 25_000
 
 type FavoriteRow = { id: string; user_id: string; listing_id: string }
-type ListingRow = { id: string; title: string; slug: string; price: number; currency: string }
+type Place = { name_al: string }
+type ListingRow = {
+  id: string; title: string; slug: string; price: number; currency: string; status: ListingStatus; expires_at: string | null
+  rooms: number | null; area_gross: number | null; area_net: number | null; location: Place | Place[] | null; images: ListingImageRow[] | null
+}
+const LISTING_SELECT = 'id, title, slug, price, currency, status, expires_at, rooms, area_gross, area_net, location:locations(name_al), images:listing_images(url, is_cover, "order")'
+
+/** the card of the listing as the letter shows it: its picture and the line under its title. With no trusted photo the picture is the card the site draws for a link */
+async function letterCard(listing: ListingRow): Promise<{ listingImage: string; listingFacts: string }> {
+  const t = await getTranslations({ locale: 'sq', namespace: 'listing' })
+  const place = Array.isArray(listing.location) ? listing.location[0] : listing.location
+  const area = listing.area_gross ?? listing.area_net
+  const facts = [place?.name_al, listing.rooms != null ? t('rooms_count', { count: listing.rooms }).toLocaleLowerCase('sq') : null, area != null ? `${area} m²` : null]
+  return {
+    listingImage: `${SITE_URL}/sq/listings/${listing.slug}/${trustedCoverUrl(listing.images) ? 'cover' : 'og'}.jpg`,
+    listingFacts: facts.filter(Boolean).join(' · '),
+  }
+}
 
 // ── Handler ───────────────────────────────────────────────────────────────────
 
@@ -97,7 +119,7 @@ async function run() {
     const allListingIds = [...new Set(favs.map(f => f.listing_id))]
     const { data: listings, error: listingsError } = await db
       .from('listings')
-      .select('id, title, slug, price, currency')
+      .select(LISTING_SELECT)
       .in('id', allListingIds)
       .neq('status', 'archived')
     if (listingsError) {
@@ -108,7 +130,7 @@ async function run() {
       continue
     }
 
-    const listingMap = new Map((listings ?? [] as ListingRow[]).map((l: ListingRow) => [l.id, l]))
+    const listingMap = new Map(((listings ?? []) as unknown as ListingRow[]).map((l) => [l.id, l]))
 
     // Restrict to favorites with visible listings
     const activeFavs = favs.filter(f => listingMap.has(f.listing_id))
@@ -178,7 +200,8 @@ async function run() {
 
           // The e-mail goes first and decides: when it cannot be sent, nothing else happens and the baseline stays, so the next run tries the same alert again
           // (and the person is not given an in-app copy on every run while the mail keeps failing).
-          if (userEmail) {
+          // Only a lower price of a listing the reader can open is mailed: the letter says the price went down and leads to the listing's page (owner, 2026-12-31)
+          if (userEmail && currentPrice < lastPrice && isListingOpenableByAddress(listing)) {
             const sent = await sendTemplatedEmail({
               key: 'price_change_alert',
               to: userEmail,
@@ -189,6 +212,7 @@ async function run() {
                 newPrice: newPriceStr,
                 currency: listing.currency,
                 listingUrl,
+                ...(await letterCard(listing)),
               },
             })
             if (sent.error) {

@@ -133,6 +133,25 @@ afterEach(() => {
 })
 
 describe('AC3: the saved logo is in the letter', () => {
+  // the cases of AC3 and AC5 are made from this list, so a sender that leaves it would take its cases with it (Task 1277 Revision 1, R1-2)
+  it('every sender of a letter is held by name', () => {
+    expect(NAMES).toEqual([
+      'a template of the database',
+      'the two letters of an address change',
+      'the contact notification',
+      'the contact reply',
+      'the password change',
+      'the answer to a report',
+      'the inactivity reminder',
+      'the hook, signup',
+      'the hook, invite',
+      'the hook, recovery',
+      'the hook, magic link',
+      'the hook, address change',
+      'the hook, reauthentication',
+    ])
+  })
+
   it.each(NAMES)('[SEC-1277-LETTER-LOGO-ALLOW] %s carries it once, linked to the home page', async (name) => {
     state.setting = async () => MEDIA_LOGO
     for (const html of await lettersOf(name)) {

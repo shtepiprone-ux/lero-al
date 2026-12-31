@@ -119,7 +119,8 @@ async function run() {
         let baseQuery = applyPublicVisibility(
           db
             .from('listings')
-            .select('id', { count: 'exact', head: true }),
+            // the location filter is a condition on the embedded row, so the count names it (Task 1272)
+            .select('id, location:locations(id)', { count: 'exact', head: true }),
         )
           .gt('created_at', cutoff)
 

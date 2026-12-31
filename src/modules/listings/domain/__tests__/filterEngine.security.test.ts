@@ -13,7 +13,7 @@ const parse = (qs: string | Record<string, string | string[] | undefined>) => pa
 function recorder() {
   const calls: [string, ...unknown[]][] = []
   const q: Record<string, (...a: unknown[]) => unknown> = {}
-  for (const m of ['eq', 'in', 'gte', 'lte', 'or', 'contains', 'overlaps']) q[m] = (...a: unknown[]) => { calls.push([m, ...a]); return q }
+  for (const m of ['eq', 'in', 'gte', 'lte', 'or', 'not', 'contains', 'overlaps']) q[m] = (...a: unknown[]) => { calls.push([m, ...a]); return q }
   return { q, calls }
 }
 const apply = (qs: string) => { const r = recorder(); applyListingFilters(r.q, parse(qs)); return r.calls }
@@ -100,10 +100,30 @@ describe('applyListingFilters', () => {
 
   it('equality and range filters', () => {
     expect(apply('type=sale&property_type=house&location_id=7&price_min=100&price_max=900&area_min=30&area_max=90&floors_total_min=2&floors_total_max=9&year_built_min=1990&year_built_max=2020')).toEqual([
-      ['eq', 'listing_type', 'sale'], ['eq', 'property_type', 'house'], ['eq', 'location_id', 7],
+      ['eq', 'listing_type', 'sale'], ['eq', 'property_type', 'house'],
+      ['or', 'id.in.(7),region_id.in.(7)', { referencedTable: 'location' }], ['not', 'location', 'is', null],
       ['gte', 'price', 100], ['lte', 'price', 900], ['gte', 'area_gross', 30], ['lte', 'area_gross', 90],
       ['gte', 'total_floors', 2], ['lte', 'total_floors', 9], ['gte', 'year_built', 1990], ['lte', 'year_built', 2020],
     ])
+  })
+
+  // Task 1272: the location is written into an `.or()` filter text, so only a whole number of the `integer` range may reach it
+  it('[SEC-1272-FILTER-DENY] a location that is not a whole number from 1 to 2147483647 never enters the filter text and finds nothing', () => {
+    const applyLocation = (locationId: unknown) => {
+      const r = recorder()
+      applyListingFilters(r.q, { ...parse(''), locationId: locationId as number })
+      return r.calls
+    }
+    for (const bad of [NaN, 0, -1, 1.5, 2147483648, '1),id.gt.0']) {
+      expect(applyLocation(bad), String(bad)).toEqual([['eq', 'location_id', -1]])
+    }
+    // the control: both ends of the range are written
+    for (const good of [1, 2147483647]) {
+      expect(applyLocation(good), String(good)).toEqual([
+        ['or', `id.in.(${good}),region_id.in.(${good})`, { referencedTable: 'location' }],
+        ['not', 'location', 'is', null],
+      ])
+    }
   })
 
   it('a zero bound is ignored, as before', () => {

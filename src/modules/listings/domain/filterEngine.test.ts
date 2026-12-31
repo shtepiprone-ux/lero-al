@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseSearchParams, countActiveFilters, countActiveFilterValues } from './filterEngine'
+import { applyListingFilters, parseSearchParams, countActiveFilters, countActiveFilterValues } from './filterEngine'
 import type { FilterValues } from './filterEngine'
 
 // Verifies that parseSearchParams coerces unknown enum values to '' (drop),
@@ -127,6 +127,30 @@ describe('parseSearchParams — enum coerce-or-drop', () => {
   it('sort defaults to newest for unknown values', () => {
     expect(parseSearchParams(new URLSearchParams('sort=random')).sort).toBe('newest')
     expect(parseSearchParams(new URLSearchParams('sort=price_asc')).sort).toBe('price_asc')
+  })
+})
+
+// ── applyListingFilters — a chosen place (Task 1272) ─────────────────────────
+
+describe('applyListingFilters — a chosen place finds everything in it', () => {
+  function calls(qs: string) {
+    const out: unknown[][] = []
+    const q: Record<string, (...a: unknown[]) => unknown> = {}
+    for (const m of ['eq', 'or', 'not']) q[m] = (...a: unknown[]) => { out.push([m, ...a]); return q }
+    applyListingFilters(q, parseSearchParams(new URLSearchParams(qs)))
+    return out
+  }
+
+  it('[AC1] a location keeps the listings whose embedded place is that row or names it as its region', () => {
+    expect(calls('location_id=7')).toEqual([
+      ['or', 'id.in.(7),region_id.in.(7)', { referencedTable: 'location' }],
+      ['not', 'location', 'is', null],
+    ])
+  })
+
+  it('[AC1] no chosen location adds neither condition', () => {
+    expect(calls('')).toEqual([])
+    expect(calls('location_id=abc')).toEqual([])
   })
 })
 

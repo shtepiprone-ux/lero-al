@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "eba0e19020c2f584d4f2d1bb42698add98d0d30d",
- "fetchedOn": "2026-12-29T21:22:01.832Z",
+ "commit": "0be0d90458d2123686a0087c728c71474ba30a7e",
+ "fetchedOn": "2026-12-31T06:06:42.409Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -330,7 +330,7 @@
    "name": "Forgot_Password",
    "file": "Forgot_Password_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html",
-   "sha": "4fee254810359538e11f1145bb0df5e4e5db88be",
+   "sha": "7ebcc5bc6832b263d57b8ab7bbaee7d8297c0265",
    "title": "Forgot Password Cheat Sheet"
   },
   {

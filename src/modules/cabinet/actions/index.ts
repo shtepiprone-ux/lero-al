@@ -329,7 +329,8 @@ export async function updateSavedSearchNotify(
   const supabase = await createClient()
   const { error } = await supabase
     .from('saved_searches')
-    .update({ notify_email: notifyEmail })
+    // turning the letters on starts their mark now, so the first letter holds what is new from here on (Task 1272)
+    .update({ notify_email: notifyEmail, ...(notifyEmail ? { email_checked_at: new Date().toISOString() } : {}) })
     .eq('id', id)
     .eq('user_id', userId)
 

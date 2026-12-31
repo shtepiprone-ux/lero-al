@@ -46,8 +46,8 @@ vi.mock('next/dynamic', () => ({
 vi.mock('@/components/shared/MapWrapper', () => ({ MapWrapper: () => null }))
 vi.mock('@/modules/listings/components/GalleryIsland', () => ({ GalleryIsland: () => null }))
 vi.mock('@/modules/listings/components/GalleryStaticFrame', () => ({ GalleryStaticFrame: () => null }))
-vi.mock('@/modules/listings/components/ViewTracker', () => ({ ViewTracker: () => null }))
-vi.mock('@/modules/listings/components/RecentlyViewedTracker', () => ({ RecentlyViewedTracker: () => null }))
+vi.mock('@/modules/listings/components/ViewTracker', () => ({ ViewTracker: ({ guest }: { guest?: boolean }) => <i data-testid="view-tracker" data-guest={String(guest)} /> }))
+vi.mock('@/modules/listings/components/RecentlyViewedTracker', () => ({ RecentlyViewedTracker: () => <i data-testid="recently-viewed-tracker" /> }))
 vi.mock('@/modules/listings/components/ListingBackButton', () => ({ ListingBackButton: () => null }))
 vi.mock('@/modules/listings/components/ListingReportDialog', () => ({ ListingReportDialog: () => null }))
 vi.mock('@/modules/listings/components/ListingsPageFrame', () => ({
@@ -204,5 +204,35 @@ describe('ListingDetailViewBody — favourite heart (Task 886 R38, O83-6 (a))', 
     renderBody({ isGuest: true, listingId: undefined })
     await screen.findByRole('button', { name: 'Add to favorites' })
     expect(screen.queryByRole('button', { name: 'Save to collection' })).toBeNull()
+  })
+})
+
+// Task 1272: the word beside the number of views follows that number
+describe('ListingDetailViewBody — the views of a listing', () => {
+  it('one view reads as one', async () => {
+    renderBody()
+    await screen.findByRole('button', { name: 'Add to favorites' })
+    expect(screen.getByText((_, element) => element?.tagName !== 'DIV' && element?.textContent?.replace(/\s+/g, ' ').trim() === '1 view')).toBeInTheDocument()
+  })
+})
+
+// A Server Action that sets a cookie makes Next.js render the page again from the site's own tree, so on the cached guest page it would mount the header anew and close an open sign-in sheet
+describe('ListingDetailViewBody — what records a view', () => {
+  it('the cached guest page: the view tracker in its guest mode, and no Server Action of the recently viewed list', () => {
+    renderBody({ guest: true })
+    expect(screen.getByTestId('view-tracker')).toHaveAttribute('data-guest', 'true')
+    expect(screen.queryByTestId('recently-viewed-tracker')).toBeNull()
+  })
+
+  it('the site\'s own page: both trackers, as before', () => {
+    renderBody()
+    expect(screen.getByTestId('view-tracker')).toHaveAttribute('data-guest', 'false')
+    expect(screen.getByTestId('recently-viewed-tracker')).toBeInTheDocument()
+  })
+
+  it('a staff preview: none', () => {
+    renderBody({ isStaffPreview: true, guest: true })
+    expect(screen.queryByTestId('view-tracker')).toBeNull()
+    expect(screen.queryByTestId('recently-viewed-tracker')).toBeNull()
   })
 })

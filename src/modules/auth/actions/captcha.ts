@@ -78,7 +78,7 @@ export async function signUpWithCaptcha(params: {
 
   if (!captchaToken || typeof captchaToken !== 'string') return { ok: false, reason: 'captcha_failed' }
 
-  const supabase = await createClient()
+  const supabase = await createClient({ writeCookies: false })
   const { data: created, error } = await supabase.auth.signUp({
     email,
     password,
@@ -132,7 +132,7 @@ export async function requestPasswordResetWithCaptcha(params: {
     return { ok: true }
   }
 
-  const supabase = await createClient()
+  const supabase = await createClient({ writeCookies: false })
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: trustedRedirectUrl(redirectTo),
     captchaToken,

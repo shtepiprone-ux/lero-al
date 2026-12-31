@@ -36,6 +36,19 @@ export async function GET(req: NextRequest) {
 
   const { data, count, error } = await query.range(from, to)
 
+  // A range that starts past the last row is refused (PGRST103, Task 1272): past page 1 that is an empty page of this search, not a failure. The refusal carries no
+  // total, so a count of its own reads it with the same status rule and filters; a count that cannot be read leaves the failure below.
+  if (error?.code === 'PGRST103' && page > 1) {
+    let counting = supabase.from('listings').select('id, location:locations(id)', { count: 'exact', head: true })
+    if (tab === 'closed') {
+      counting = counting.in('status', ['sold', 'rented'])
+    } else {
+      counting = applyPublicVisibility(counting)
+    }
+    const { count: total, error: countError } = await applyListingFilters(counting, filters)
+    if (!countError && total !== null) return NextResponse.json({ listings: [], total })
+  }
+
   if (error) {
     console.error('Failed to fetch listings via API', { error })
     return NextResponse.json({ error: 'Failed to fetch listings' }, { status: 500 })

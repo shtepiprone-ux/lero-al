@@ -92,6 +92,25 @@ describe('saved searches', () => {
     expect(row).toBeDefined()
   })
 
+  // Task 1272 Revision 1 (AC8): the letters have their own mark, moved to now when they are turned on, so the first letter holds what is new since then
+  it('[AC8] turning the letters on sets email_checked_at, turning them off does not, and another person\'s row stays as it was', async () => {
+    const OLD = '2026-01-01T00:00:00.000Z'
+    Object.assign(db.tables.saved_searches[0], { email_checked_at: OLD })
+
+    await updateSavedSearchNotify('s-a', true) // B, on A's row
+    expect(db.tables.saved_searches[0]).toMatchObject({ notify_email: false, email_checked_at: OLD })
+
+    currentUser = A
+    const before = Date.now()
+    expect(await updateSavedSearchNotify('s-a', true)).toEqual({})
+    expect(db.tables.saved_searches[0].notify_email).toBe(true)
+    expect(Date.parse(String(db.tables.saved_searches[0].email_checked_at))).toBeGreaterThanOrEqual(before)
+
+    Object.assign(db.tables.saved_searches[0], { email_checked_at: OLD })
+    expect(await updateSavedSearchNotify('s-a', false)).toEqual({})
+    expect(db.tables.saved_searches[0]).toMatchObject({ notify_email: false, email_checked_at: OLD })
+  })
+
   it('B\'s "delete all" removes only B\'s own searches', async () => {
     await deleteAllSavedSearches()
     expect(db.tables.saved_searches.some((s) => s.id === 's-a')).toBe(true)

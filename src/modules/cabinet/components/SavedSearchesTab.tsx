@@ -67,7 +67,7 @@ function FilterSummary({ filters, locations }: { filters: Record<string, unknown
     filters.priceMin || filters.priceMax,
     filters.rooms,
     filters.areaMin || filters.areaMax,
-    filters.floorMin || filters.floorMax,
+    filters.floorMin != null || filters.floorMax != null, // floor 0 is a bound of its own
     filters.floorsTotalMin || filters.floorsTotalMax,
     filters.yearBuiltMin || filters.yearBuiltMax,
     filters.condition, filters.heating, filters.wallType, filters.marketType,
@@ -221,7 +221,7 @@ export function SavedSearchesTab({ savedSearches: initial, locations = [] }: Pro
         <DialogContent showCloseButton={false}>
           <p className="font-semibold text-base">{t('delete_all_confirm')}</p>
           <p className="text-sm text-destructive">{t('delete_all_warning')}</p>
-          <p className="text-xs text-muted-foreground">{items.length} {tc('searches_tab')}</p>
+          <p className="text-xs text-muted-foreground">{tc('searches_count', { count: items.length })}</p>
           <div className="flex flex-col sm:flex-row sm:justify-end gap-3 pt-1">
             <Button variant="outline" size="sm" onClick={() => setShowDeleteAll(false)} disabled={isPendingDeleteAll}>
               {t('cancel')}

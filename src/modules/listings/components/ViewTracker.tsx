@@ -5,9 +5,14 @@ import { useRouter } from 'next/navigation'
 
 interface Props {
   slug: string
+  /**
+   * The cached guest page. A refresh there is answered from the site's own tree as soon as the browser holds `rv_listings`: the header is mounted anew and an open sign-in sheet
+   * closes. It would show no newer count either: the page and its rows come from the public cache.
+   */
+  guest?: boolean
 }
 
-export function ViewTracker({ slug }: Props) {
+export function ViewTracker({ slug, guest = false }: Props) {
   const router = useRouter()
 
   useEffect(() => {
@@ -27,7 +32,7 @@ export function ViewTracker({ slug }: Props) {
             const body = await res.json() as { recorded?: boolean }
             // Refresh RSC data only when a new view was actually written to DB.
             // Deduped revisits (recorded: false) skip the round-trip.
-            if (body.recorded) router.refresh()
+            if (body.recorded && !guest) router.refresh()
           }
         } catch {
           // Network error or abort — silent, never blocks UX.
@@ -53,7 +58,7 @@ export function ViewTracker({ slug }: Props) {
       document.removeEventListener('prerenderingchange', schedulePost)
       controller.abort()
     }
-  }, [slug, router])
+  }, [slug, guest, router])
 
   return null
 }

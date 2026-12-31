@@ -180,7 +180,7 @@ describe('UserPickerField', () => {
 describe('SavedSearchesTab', () => {
   const search = (id: string, name: string, newCount = 0): SavedSearch => ({
     id, user_id: 'u1', name, filters: {}, filters_hash: null, notify_email: false, notify_frequency: 'daily', last_checked_at: null, last_viewed_at: null,
-    new_count: newCount, updated_at: '2026-09-27T14:30:00.000Z', created_at: '2026-09-27T14:30:00.000Z',
+    email_checked_at: '2026-09-27T14:30:00.000Z', new_count: newCount, updated_at: '2026-09-27T14:30:00.000Z', created_at: '2026-09-27T14:30:00.000Z',
   })
 
   it('shows the searches it was given and replaces them when the server sends a new list', () => {
@@ -396,6 +396,19 @@ describe('SavedSearchesTab', () => {
     render(wrap(<SavedSearchesTab savedSearches={[searchWith({ floorMin: 2, floorsTotalMax: 9, yearBuiltMin: 2000, heating: ['central'], offerType: 'owner', layoutFeatures: [], locationId: 77 })]} />))
     expect(screen.getByText('6 more filters')).toBeInTheDocument()
     expect(screen.queryByText('+6')).toBeNull()
+  })
+
+  // Task 1272: a floor bound of 0 is a filter of its own, so the card counts it
+  it.each([[{ floorMin: 0 }], [{ floorMax: 0 }]])('counts the floor bound of %j', (floor) => {
+    render(wrap(<SavedSearchesTab savedSearches={[searchWith(floor)]} />))
+    expect(screen.getByText('1 more filter')).toBeInTheDocument()
+  })
+
+  // Task 1272: the question of "delete all" names how many searches it takes, and one is one
+  it('counts the searches in the question of delete all', async () => {
+    render(wrap(<SavedSearchesTab savedSearches={[search('s1', 'Flats in Tirana')]} />))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: messages.saved_search.delete_all })) })
+    expect(screen.getByText('1 Saved Search')).toBeInTheDocument()
   })
 
   // Owner, 2026-12-28: the day a search was saved is not on the card

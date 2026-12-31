@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createHash } from 'crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
+import { isSameOriginForm } from '@/lib/auth/sameOriginForm'
+import { canonicalAppOrigin } from '@/lib/auth/trustedOrigin'
 import { isListingOpenableByAddress } from '@/modules/listings/lib/visibility'
+import { rememberGuestView } from '@/modules/listings/lib/rememberGuestView'
 
 // Common bot / automated-client UA patterns.
 // Intentionally small — enough to filter curl, Lighthouse, crawlers, and
@@ -41,6 +44,10 @@ export async function POST(
   if (user?.id && user.id === listing.user_id) {
     return NextResponse.json({ ok: true, recorded: false })
   }
+
+  // A guest's recently viewed list is kept here, not only by the Server Action `recordListingView`: a Server Action that sets a cookie makes Next.js render the page again, from the
+  // site's own tree, and the cached guest page (`src/app/[locale]/guest`) lost its header with the open sign-in sheet. Only for a request of this site's own page.
+  if (!user && isSameOriginForm(req, canonicalAppOrigin() ?? '')) await rememberGuestView(listing.id)
 
   // Build anonymous fingerprint: SHA-256(IP + first 60 chars of UA), truncated to 24 hex chars.
   // Privacy note: the hash is one-way and short — it cannot identify individuals.

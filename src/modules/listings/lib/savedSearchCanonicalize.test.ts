@@ -246,4 +246,16 @@ describe('canonicalToSearchParams — comma-joined round-trip', () => {
     const out = canonicalToSearchParams(canonicalizeFilters(sp('condition=good')))
     expect(out.get('condition')).toBe('good')
   })
+
+  // Task 1272: the search page filters by floor 0 (`floorMin !== undefined`), so a saved search keeps it
+  it('keeps a floor bound of 0, stored and written back', () => {
+    const canonical = canonicalizeFilters(sp('floor_min=0&floor_max=0'))
+    expect(canonical).toEqual({ floorMin: 0, floorMax: 0 })
+    expect(canonicalToSearchParams(canonical).toString()).toBe('floor_min=0&floor_max=0')
+  })
+
+  it('stores no floor bound where the address has none or no number', () => {
+    expect(canonicalizeFilters(sp('floor_min=&floor_max=x'))).toEqual({})
+    expect(canonicalToSearchParams({ floorMin: null, floorMax: undefined } as never).toString()).toBe('')
+  })
 })

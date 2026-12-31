@@ -156,6 +156,35 @@ describe('[SEC-1119-WRITERS] every writer of the session, in production', () => 
   })
 })
 
+// A Server Action that sets a cookie makes Next.js render the page again, and for a guest that page comes from the site's own tree, not the cached one they see: the header is mounted anew and
+// the sign-in sheet closes before it can show the answer. The links of the e-mails carry a `token_hash`, so the code verifier the library would keep in a cookie is read by nobody.
+describe('sign-up and the password reset write no cookie', () => {
+  const asked = (path: string) => requests.filter((u) => u.includes(path)).length
+
+  it('the control: the server client itself keeps the code verifier in a cookie', async () => {
+    const { createClient } = await import('@/lib/supabase/server')
+    await (await createClient()).auth.resetPasswordForEmail('synthetic@example.test')
+    expect(jar.written.some((c) => c.name.endsWith('-code-verifier'))).toBe(true)
+  })
+
+  it('signUpWithCaptcha', async () => {
+    const { signUpWithCaptcha } = await import('@/modules/auth/actions/captcha')
+    const result = await signUpWithCaptcha({ email: 'synthetic@example.test', password: 'synthetic-value', captchaToken: 'synthetic', emailRedirectTo: 'http://localhost:3000/auth/callback' })
+    expect(result).toEqual({ ok: true })
+    expect(asked('/auth/v1/signup')).toBe(1)
+    expect(jar.written).toEqual([])
+  })
+
+  it('requestPasswordResetWithCaptcha', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { requestPasswordResetWithCaptcha } = await import('@/modules/auth/actions/captcha')
+    const result = await requestPasswordResetWithCaptcha({ email: 'synthetic@example.test', captchaToken: 'synthetic', redirectTo: 'http://localhost:3000/auth/callback' })
+    expect(result).toEqual({ ok: true })
+    expect(asked('/auth/v1/recover')).toBe(1)
+    expect(jar.written).toEqual([])
+  })
+})
+
 describe('[SEC-1119-OLD-DENY] a session cookie without `__Host-`', () => {
   const OLD = 'sb-synthref-auth-token'
   const request = () => new NextRequest('https://lero.al/sq', { headers: { cookie: `${OLD}=${stored(3600)}; ${OLD}.1=part; lero_ui_locale=sq; other=1` } })

@@ -209,7 +209,7 @@ export function ListingDetailViewBody({
   listingId,
   canOpenChat = true,
   isStaffPreview = false,
-  previewBanner = null,
+  previewBanner = null, guest = false,
   t,
   tNav,
   tc,
@@ -290,7 +290,7 @@ export function ListingDetailViewBody({
     originalPrice: originalPriceStr ?? undefined,
     pricePerSqm: pricePerSqm ? `${formatPrice(pricePerSqm, displayCurrencyCode, locale)} ${t('per_sqm')}` : undefined,
     views: listing.views_count,
-    viewsLabel: t('views'),
+    viewsLabel: t('views', { count: listing.views_count }),
     date: relativeTimeStr,
     publicId: String(listing.public_id),
     description: listing.description ?? undefined,
@@ -398,8 +398,9 @@ export function ListingDetailViewBody({
           inflate view counts or pollute the staff member's recently-viewed list. */}
       {!isStaffPreview && (
         <>
-          <ViewTracker slug={listing.slug} />
-          <RecentlyViewedTracker listingId={listing.id} />
+          <ViewTracker slug={listing.slug} guest={guest} />
+          {/* On the cached guest page the view route keeps the recently viewed list: this one's Server Action would render the page again and close an open sign-in sheet. */}
+          {!guest && <RecentlyViewedTracker listingId={listing.id} />}
         </>
       )}
 

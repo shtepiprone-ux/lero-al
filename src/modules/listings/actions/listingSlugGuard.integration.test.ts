@@ -11,7 +11,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { createRun,type Run, type SyntheticUser } from '@/tests/integration/fixtures'
+import { createRun, type Run, type SyntheticUser } from '@/tests/integration/fixtures'
 
 const acting = vi.hoisted(() => ({ client: null as unknown }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => acting.client }))
@@ -79,7 +79,7 @@ describe('listingSlugGuard', () => {
   // ── Task 923 R162: the same guard seen from the speculation rules (SEC-X-SRV-SLUG-SCRIPT is the page side): a stored slug can never close or add a script ──────────────────────
   it('[SEC-X-INT-SLUG-SCRIPT-ALLOW] slug-script allowed on the real project', async () => {
     acting.client = owner.client
-    const answer = await createListing({ id: randomUUID(), title: 'Shitet apartament ne qender',listing_type: 'sale', property_type: 'apartment', price: 95000, currency: 'EUR', description: undefined, address: undefined, images: [] })
+    const answer = await createListing({ id: randomUUID(), title: 'Shitet apartament ne qender', listing_type: 'sale', property_type: 'apartment', price: 95000, currency: 'EUR', description: undefined, address: undefined, images: [] })
     expect(answer, 'a normal title is not refused').not.toHaveProperty('error')
     const slug = (answer as { slug: string }).slug
     expect(slug, 'the generated slug stays inside the generator alphabet').toMatch(/^[a-z0-9-]+$/)

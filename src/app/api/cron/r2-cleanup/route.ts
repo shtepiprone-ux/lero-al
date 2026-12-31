@@ -7,7 +7,8 @@
  *  object is over 7 days old is a candidate (a form is filled in and saved long before that). 4. Every `listing_images.url` on the media host, 500 a page, by id; a read that fails, or no
  *  row at all, deletes nothing. 5. At most 100 photos no row names go to `deleteListingPhotos`, which checks every table again, follows `CLOUDINARY_DELETE_MODE`, deletes both objects and
  *  purges the CDN. 6. One line and the answer: counts only, no key and no id.
- * The job is idempotent: what a run leaves, a later run finds again. Vercel does not retry a failed run and may start one twice (/docs/cron-jobs/manage-cron-jobs).
+ * The job is idempotent: what a run leaves in the bucket, a later run finds again; a purge that failed is counted in `errors` and is not repeated (O1038-5). Vercel does not retry a failed
+ * run and may start one twice (/docs/cron-jobs/manage-cron-jobs).
  *
  * Authentication: Vercel injects Authorization: Bearer ${CRON_SECRET}; an unset secret refuses every call (401).
  */

@@ -67,6 +67,8 @@ let bucket = new Map<string, number>()
 let pageSize = 1000
 let listStatus = 200
 let deleted: string[] = []
+/** the keys whose delete R2 refuses: they stay in the bucket */
+let refused = new Set<string>()
 let listedKeys: string[] = []
 let listCalls: (string | null)[] = []
 let logged: unknown[][] = []
@@ -93,6 +95,7 @@ beforeEach(() => {
   pageSize = 1000
   listStatus = 200
   deleted = []
+  refused = new Set()
   listedKeys = []
   listCalls = []
   logged = []
@@ -104,6 +107,7 @@ beforeEach(() => {
     const url = new URL(input.url)
     if (input.method === 'DELETE') {
       const key = url.pathname.slice(`/${ENV.R2_BUCKET_NAME}/`.length)
+      if (refused.has(key)) return new Response(null, { status: 403 })
       deleted.push(key)
       bucket.delete(key)
       return new Response(null, { status: 204 })
@@ -204,6 +208,24 @@ describe('what is deleted', () => {
     store(oldPath(1))
     vi.mocked(purgePhotoFolders).mockResolvedValue({ outcome: 'purge_failed', prefixes: [], codes: [10000] })
     expect(await answer()).toMatchObject({ deleted: 1, errors: 1 })
+  })
+
+  // Task 1278 Revision 1 (AC16): the photos whose files are gone are purged in the run that deleted them, because no later run lists them
+  it('[SEC-1278-CRON-ALLOW] R2 refuses one delete: the other photos are counted and purged, the next run finishes that one, every folder purged once', async () => {
+    const folders = [oldPath(1), newPath(2), oldPath(3), newPath(4)]
+    for (const folder of folders) store(folder)
+    refused = new Set([`${newPath(2)}/thumb.webp`])
+    expect(await answer()).toMatchObject({ unreferenced: 4, deleted: 3, errors: 1 })
+    expect([...bucket.keys()]).toEqual([`${newPath(2)}/thumb.webp`])
+    refused = new Set()
+    expect(await answer()).toMatchObject({ scanned: 1, unreferenced: 1, deleted: 1, errors: 0 })
+    expect(bucket.size).toBe(0)
+    const purged = vi.mocked(purgePhotoFolders).mock.calls.flatMap(([prefixes]) => prefixes)
+    expect([...purged].sort()).toEqual(folders.map((folder) => `media.lero.al/${folder}/`).sort())
+    expect(jobLines()).toHaveLength(2)
+    const text = JSON.stringify(jobLines())
+    expect(text).not.toMatch(ID)
+    expect(text).not.toContain('full.webp')
   })
 })
 

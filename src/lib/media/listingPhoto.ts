@@ -84,9 +84,9 @@ export interface PhotoDeleteSummary {
 /**
  * Deletes the files of listing photos that no row uses any more. A Cloudinary address goes to `deleteAsset`, as before. An R2 address: the reference check of `cloudinaryDelete.ts` on the
  * key of `full` (any row, page or setting that still holds it keeps the photo; a check that cannot run keeps it), the same dry-run gate (`CLOUDINARY_DELETE_MODE=enabled`), then BOTH
- * objects, then ONE purge of the photos' folders from the CDN. A failure of the R2 delete is returned and logged and skips the purge (the object is still there); a failed purge is
- * returned as `purge_failed` and logged, never as purged (owner decision O1038-5). Nothing is thrown (the errors of the deletes that failed are in `errors`, for the caller's own log line):
- * the rows are already gone when this runs.
+ * objects of each photo, then ONE purge from the CDN of the folders of the photos whose two objects are gone. A photo whose R2 delete fails is returned and logged and its folder is not purged
+ * (an object may still be there); it does not hold back the other photos of the call. A failed purge is returned as `purge_failed` and logged, never as purged (owner decision O1038-5).
+ * Nothing is thrown (the errors of the deletes that failed are in `errors`, for the caller's own log line): the rows are already gone when this runs.
  */
 export async function deleteListingPhotos(urls: readonly string[], reason: string): Promise<PhotoDeleteSummary> {
   const summary: PhotoDeleteSummary = { removed: 0, kept: 0, failed: 0, dryRun: process.env.CLOUDINARY_DELETE_MODE !== 'enabled', purge: 'not_run', errors: [] }
@@ -125,17 +125,24 @@ export async function deleteListingPhotos(urls: readonly string[], reason: strin
   }
 
   if (doomed.length === 0) return summary
-  try {
-    await deleteObjects(doomed.flatMap((photo) => [photo.fullKey, photo.thumbKey]))
-    summary.removed += doomed.length
-    console.info('[deleteListingPhoto]', { reason, outcome: 'DELETED', photos: doomed.length })
-  } catch (err) {
-    summary.failed += doomed.length
-    summary.errors.push(err)
-    console.error('[deleteListingPhoto]', { reason, outcome: 'ERROR', photos: doomed.length, code: err instanceof Error ? err.name : 'threw' })
-    return summary
+  // one delete for each photo: one that fails does not hold back the purge of the others, whose files are gone and which no later run of the cleanup lists
+  const outcomes = await Promise.allSettled(doomed.map((photo) => deleteObjects([photo.fullKey, photo.thumbKey])))
+  const gone: PhotoLocation[] = []
+  const failures: unknown[] = []
+  outcomes.forEach((outcome, index) => {
+    if (outcome.status === 'fulfilled') gone.push(doomed[index])
+    else failures.push(outcome.reason)
+  })
+  if (failures.length > 0) {
+    const [first] = failures
+    summary.failed += failures.length
+    summary.errors.push(...failures)
+    console.error('[deleteListingPhoto]', { reason, outcome: 'ERROR', photos: failures.length, code: first instanceof Error ? first.name : 'threw' })
   }
-  const prefixes = doomed.map((photo) => photo.prefix)
+  if (gone.length === 0) return summary
+  summary.removed += gone.length
+  console.info('[deleteListingPhoto]', { reason, outcome: 'DELETED', photos: gone.length })
+  const prefixes = gone.map((photo) => photo.prefix)
   try {
     summary.purge = await purgePhotoFolders(prefixes)
   } catch {

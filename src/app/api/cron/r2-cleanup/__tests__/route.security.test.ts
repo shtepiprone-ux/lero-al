@@ -69,6 +69,8 @@ let listStatus = 200
 let deleted: string[] = []
 /** the keys whose delete R2 refuses: they stay in the bucket */
 let refused = new Set<string>()
+/** the keys whose delete R2 does and whose answer never arrives: they leave the bucket and the call throws */
+let lost = new Set<string>()
 let listedKeys: string[] = []
 let listCalls: (string | null)[] = []
 let logged: unknown[][] = []
@@ -96,6 +98,7 @@ beforeEach(() => {
   listStatus = 200
   deleted = []
   refused = new Set()
+  lost = new Set()
   listedKeys = []
   listCalls = []
   logged = []
@@ -110,6 +113,7 @@ beforeEach(() => {
       if (refused.has(key)) return new Response(null, { status: 403 })
       deleted.push(key)
       bucket.delete(key)
+      if (lost.has(key)) throw new TypeError('fetch failed')
       return new Response(null, { status: 204 })
     }
     const after = url.searchParams.get('start-after')
@@ -210,8 +214,8 @@ describe('what is deleted', () => {
     expect(await answer()).toMatchObject({ deleted: 1, errors: 1 })
   })
 
-  // Task 1278 Revision 1 (AC16): the photos whose files are gone are purged in the run that deleted them, because no later run lists them
-  it('[SEC-1278-CRON-ALLOW] R2 refuses one delete: the other photos are counted and purged, the next run finishes that one, every folder purged once', async () => {
+  // Task 1278 Revision 2 (AC16): every folder whose delete was tried is purged in that run, because a failed delete does not show that the file is still there
+  it('[SEC-1278-CRON-ALLOW] R2 refuses one delete: the other photos are counted, every folder is purged, the next run finishes that one and purges it again', async () => {
     const folders = [oldPath(1), newPath(2), oldPath(3), newPath(4)]
     for (const folder of folders) store(folder)
     refused = new Set([`${newPath(2)}/thumb.webp`])
@@ -220,12 +224,24 @@ describe('what is deleted', () => {
     refused = new Set()
     expect(await answer()).toMatchObject({ scanned: 1, unreferenced: 1, deleted: 1, errors: 0 })
     expect(bucket.size).toBe(0)
-    const purged = vi.mocked(purgePhotoFolders).mock.calls.flatMap(([prefixes]) => prefixes)
-    expect([...purged].sort()).toEqual(folders.map((folder) => `media.lero.al/${folder}/`).sort())
+    const purged = vi.mocked(purgePhotoFolders).mock.calls.map(([prefixes]) => [...prefixes].sort())
+    expect(purged).toEqual([folders.map((folder) => `media.lero.al/${folder}/`).sort(), [`media.lero.al/${newPath(2)}/`]])
     expect(jobLines()).toHaveLength(2)
     const text = JSON.stringify(jobLines())
     expect(text).not.toMatch(ID)
     expect(text).not.toContain('full.webp')
+  })
+
+  // Task 1278 Revision 2 (AC17): a delete that R2 did and whose answer was lost leaves nothing for a later run to list, so its purge cannot wait
+  it('[SEC-1278-CRON-ALLOW] the answer of the delete of a photo\'s last file is lost: the run counts an error and purges its folder, which the next run no longer lists', async () => {
+    store(oldPath(1))
+    store(newPath(2))
+    lost = new Set([`${newPath(2)}/thumb.webp`])
+    expect(await answer()).toMatchObject({ unreferenced: 2, deleted: 1, errors: 1 })
+    expect(bucket.size).toBe(0)
+    expect(await answer()).toMatchObject({ scanned: 0, unreferenced: 0, deleted: 0, errors: 0 })
+    const purged = vi.mocked(purgePhotoFolders).mock.calls.map(([prefixes]) => [...prefixes].sort())
+    expect(purged).toEqual([[`media.lero.al/${oldPath(1)}/`, `media.lero.al/${newPath(2)}/`].sort()])
   })
 })
 

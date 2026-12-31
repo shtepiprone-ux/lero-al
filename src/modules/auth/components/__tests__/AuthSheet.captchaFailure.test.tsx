@@ -120,6 +120,18 @@ describe('Cloudflare\'s script does not load (an ad blocker, no network, an outa
     expect(screen.getByRole('button', { name: a.forgot_password_submit })).toBeEnabled()
   })
 
+  it('a script that fails again is asked for again each time', async () => {
+    await openWithoutScript('login')
+    for (let round = 0; round < 3; round++) {
+      const [script] = scripts()
+      act(() => { fireEvent.error(script) })
+      expect(scripts()).toEqual([])
+      await pass(8_000)
+      expect(scripts()).toHaveLength(1)
+      expect(scripts()[0]).not.toBe(script)
+    }
+  })
+
   it('a form closed before the retry leaves no failed script behind, so the next one asks for it again', async () => {
     await openWithoutScript('login')
     act(() => { fireEvent.error(scripts()[0]) })

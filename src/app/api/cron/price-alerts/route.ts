@@ -8,8 +8,8 @@
  *
  * Flow per (user, listing) pair in favorites:
  *   1. Fetch current price from listings (non-archived only)
- *   2. Compare to last_notified_price in favorite_price_alerts
- *   3a. No alert row → INSERT baseline price, no notification (first-time seen)
+ *   2. Compare to last_notified_price in favorite_price_alerts, only with a price in the listing's currency (owner, 2026-12-31)
+ *   3a. No alert row, or one in another or an unknown currency → UPSERT baseline price and currency, no notification (first-time seen)
  *   3b. Alert row, price unchanged → skip
  *   3c. Alert row, price changed → in-app, and UPSERT the new price once the alert was sent. The e-mail goes only for a LOWER price of a listing its reader can open
  *       (owner, 2026-12-31) and carries the listing's card; a higher price is told on the site only
@@ -26,7 +26,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getTranslations } from 'next-intl/server'
 import { trustedCoverUrl, type ListingImageRow } from '@/modules/listings/lib/listingPicture'
 import { isListingOpenableByAddress } from '@/modules/listings/lib/visibility'
-import type { ListingStatus } from '@/types/database'
+import type { FavoritePriceAlert, ListingStatus } from '@/types/database'
 import { monitorCronJob } from '@/lib/cron/monitorCronJob'
 import { verifyCronRequest } from '@/lib/cron/verifyCronRequest'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -140,7 +140,7 @@ async function run() {
       const activeListingIds = [...new Set(activeFavs.map(f => f.listing_id))]
       const { data: alerts, error: alertsError } = await db
         .from('favorite_price_alerts')
-        .select('user_id, listing_id, last_notified_price')
+        .select('user_id, listing_id, last_notified_price, last_notified_currency')
         .in('user_id', userIds)
         .in('listing_id', activeListingIds)
       if (alertsError) {
@@ -151,28 +151,31 @@ async function run() {
         continue
       }
 
-      // Map: "userId:listingId" → last_notified_price
-      const alertMap = new Map<string, number>()
-      for (const a of (alerts ?? []) as { user_id: string; listing_id: string; last_notified_price: number }[]) {
-        alertMap.set(`${a.user_id}:${a.listing_id}`, Number(a.last_notified_price))
+      // Map: "userId:listingId" → the price last told of and its currency (null: not known)
+      const alertMap = new Map<string, { price: number; currency: string | null }>()
+      for (const a of (alerts ?? []) as FavoritePriceAlert[]) {
+        alertMap.set(`${a.user_id}:${a.listing_id}`, { price: Number(a.last_notified_price), currency: a.last_notified_currency })
       }
 
       // Step 4: Process each (user, listing) pair
-      const baselineUpserts: { user_id: string; listing_id: string; last_notified_price: number; last_notified_at: string }[] = []
+      const baselineUpserts: { user_id: string; listing_id: string; last_notified_price: number; last_notified_currency: string; last_notified_at: string }[] = []
 
       for (const fav of activeFavs) {
         if (outOfTime()) break paging
         const key = `${fav.user_id}:${fav.listing_id}`
         const listing = listingMap.get(fav.listing_id)!
         const currentPrice = Number(listing.price)
-        const lastPrice = alertMap.get(key)
+        const last = alertMap.get(key)
+        // a price in another currency, or in one that is not known, cannot be compared: the pair counts as seen for the first time (owner, 2026-12-31)
+        const lastPrice = last?.currency === listing.currency ? last.price : undefined
 
         if (lastPrice === undefined) {
-          // First time we see this pair — record baseline, no notification
+          // First time we see this pair in this currency — record baseline, no notification
           baselineUpserts.push({
             user_id: fav.user_id,
             listing_id: fav.listing_id,
             last_notified_price: currentPrice,
+            last_notified_currency: listing.currency,
             last_notified_at: now,
           })
           continue
@@ -203,14 +206,13 @@ async function run() {
           // Only a lower price of a listing the reader can open is mailed: the letter says the price went down and leads to the listing's page (owner, 2026-12-31)
           if (userEmail && currentPrice < lastPrice && isListingOpenableByAddress(listing)) {
             const sent = await sendTemplatedEmail({
-              key: 'price_change_alert',
+              key: 'price_drop_alert',
               to: userEmail,
               userId: fav.user_id,
               variables: {
                 listingTitle: listing.title,
                 oldPrice: oldPriceStr,
                 newPrice: newPriceStr,
-                currency: listing.currency,
                 listingUrl,
                 ...(await letterCard(listing)),
               },
@@ -249,6 +251,7 @@ async function run() {
               user_id: fav.user_id,
               listing_id: fav.listing_id,
               last_notified_price: currentPrice,
+              last_notified_currency: listing.currency,
               last_notified_at: now,
             }, { onConflict: 'user_id,listing_id' })
           if (baselineError) {

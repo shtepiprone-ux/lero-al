@@ -422,6 +422,8 @@ export interface FavoritePriceAlert {
   user_id: string
   listing_id: string
   last_notified_price: number
+  /** the currency of that price; null = not known, so the price job compares nothing with it (Task 1277) */
+  last_notified_currency: ListingCurrency | null
   last_notified_at: string
 }
 
@@ -435,6 +437,7 @@ export interface SavedSearch {
   notify_frequency: 'instant' | 'daily' | 'weekly'
   last_checked_at: string | null
   last_viewed_at: string | null
+  email_checked_at: string
   new_count: number
   updated_at: string
   created_at: string

@@ -138,4 +138,17 @@ describe('nothing else is answered', () => {
     fetchMock.mockImplementation(async () => answer())
     await expectNotFound(await get())
   })
+
+  // the two size limits of a fetched picture: each case is a picture `sharp` can draw, so only its own limit refuses it
+  it.each([
+    ['a picture over the limit that declares no length', () => {
+      const padded = new Uint8Array(MAX_PICTURE_BYTES + 1)
+      padded.set(webp)
+      return new Response(padded, { status: 200 })
+    }],
+    ['a small picture that declares a length over the limit', () => new Response(webp, { status: 200, headers: { 'content-length': String(MAX_PICTURE_BYTES + 1) } })],
+  ])('[SEC-1277-LETTER-COVER-DENY] %s gives no picture', async (_what, answer) => {
+    fetchMock.mockImplementation(async () => answer())
+    await expectNotFound(await get())
+  })
 })

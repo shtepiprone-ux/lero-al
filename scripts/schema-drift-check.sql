@@ -1,5 +1,5 @@
 -- schema-drift-check.sql
--- Generated 2026-09-20T14:41:46.185Z by: npm run check:schema-drift
+-- Generated 2026-12-31T16:14:35.514Z by: npm run check:schema-drift
 -- Run in Supabase SQL Editor. Read-only — does not modify any data.
 --
 -- Interface → table mapping covered:
@@ -8,29 +8,28 @@
 --   UserStatusHistory    → user_status_history      (7 cols)
 --   EmailChangeToken     → email_change_tokens      (7 cols)
 --   EmailTemplate        → email_templates          (10 cols)
---   Location             → locations                (12 cols)
---   Listing              → listings                 (42 cols)
+--   Location             → locations                (14 cols)
+--   Listing              → listings                 (44 cols)
 --   ListingImage         → listing_images           (5 cols)
 --   Favorite             → favorites                (4 cols)
---   FavoritePriceAlert   → favorite_price_alerts    (4 cols)
---   SavedSearch          → saved_searches           (12 cols)
+--   FavoritePriceAlert   → favorite_price_alerts    (5 cols)
+--   SavedSearch          → saved_searches           (13 cols)
 --   ListingReport        → listing_reports          (7 cols)
 --   ReportAction         → report_actions           (8 cols)
 --   SupportTicket        → support_tickets          (12 cols)
 --   Notification         → notifications            (10 cols)
 --   DBCurrency           → currencies               (12 cols)
---   DBExchangeProvider   → exchange_providers       (11 cols)
 --   DBPropertyType       → property_types           (10 cols)
 --   Page                 → pages                    (7 cols)
 --   SiteSetting          → site_settings            (3 cols)
---   Company              → companies                (4 cols)
+--   Company              → companies                (6 cols)
 --   Collection           → collections              (5 cols)
 --   CollectionItem       → collection_items         (3 cols)
 --   RecentlyViewed       → recently_viewed          (4 cols)
 --   RolePermission       → role_permissions         (5 cols)
 --   RolePermissionEvent  → role_permission_events   (8 cols)
---   ContactInquiry       → contact_inquiries        (13 cols)
---   ContactInquiryReply  → contact_inquiry_replies  (5 cols)
+--   ContactInquiry       → contact_inquiries        (16 cols)
+--   ContactInquiryReply  → contact_inquiry_replies  (9 cols)
 --   PublicUserProfile    → public_user_profiles     (9 cols)
 --   SiteFooter           → site_footer              (12 cols)
 --   ListingContactEvent  → listing_contact_events   (10 cols)
@@ -112,6 +111,8 @@ WITH expected(table_name, column_name) AS (
     ('locations', 'id'),
     ('locations', 'name_al'),
     ('locations', 'name_en'),
+    ('locations', 'name_uk'),
+    ('locations', 'name_it'),
     ('locations', 'slug'),
     ('locations', 'type'),
     ('locations', 'parent_id'),
@@ -137,6 +138,8 @@ WITH expected(table_name, column_name) AS (
     ('listings', 'condition'),
     ('listings', 'wall_type'),
     ('listings', 'heating'),
+    ('listings', 'parking_type'),
+    ('listings', 'parking_floor'),
     ('listings', 'rooms'),
     ('listings', 'bedrooms'),
     ('listings', 'bathrooms'),
@@ -175,6 +178,7 @@ WITH expected(table_name, column_name) AS (
     ('favorite_price_alerts', 'user_id'),
     ('favorite_price_alerts', 'listing_id'),
     ('favorite_price_alerts', 'last_notified_price'),
+    ('favorite_price_alerts', 'last_notified_currency'),
     ('favorite_price_alerts', 'last_notified_at'),
     ('saved_searches', 'id'),
     ('saved_searches', 'user_id'),
@@ -185,6 +189,7 @@ WITH expected(table_name, column_name) AS (
     ('saved_searches', 'notify_frequency'),
     ('saved_searches', 'last_checked_at'),
     ('saved_searches', 'last_viewed_at'),
+    ('saved_searches', 'email_checked_at'),
     ('saved_searches', 'new_count'),
     ('saved_searches', 'updated_at'),
     ('saved_searches', 'created_at'),
@@ -237,17 +242,6 @@ WITH expected(table_name, column_name) AS (
     ('currencies', 'decimals'),
     ('currencies', 'created_at'),
     ('currencies', 'updated_at'),
-    ('exchange_providers', 'id'),
-    ('exchange_providers', 'name'),
-    ('exchange_providers', 'endpoint_url'),
-    ('exchange_providers', 'api_key'),
-    ('exchange_providers', 'refresh_interval_min'),
-    ('exchange_providers', 'priority'),
-    ('exchange_providers', 'mode'),
-    ('exchange_providers', 'is_enabled'),
-    ('exchange_providers', 'notes'),
-    ('exchange_providers', 'created_at'),
-    ('exchange_providers', 'updated_at'),
     ('property_types', 'id'),
     ('property_types', 'slug'),
     ('property_types', 'name_sq'),
@@ -272,6 +266,8 @@ WITH expected(table_name, column_name) AS (
     ('companies', 'name'),
     ('companies', 'logo_url'),
     ('companies', 'created_at'),
+    ('companies', 'status'),
+    ('companies', 'location_id'),
     ('collections', 'id'),
     ('collections', 'user_id'),
     ('collections', 'name'),
@@ -310,11 +306,18 @@ WITH expected(table_name, column_name) AS (
     ('contact_inquiries', 'handled_by'),
     ('contact_inquiries', 'handled_at'),
     ('contact_inquiries', 'reply_count'),
+    ('contact_inquiries', 'source'),
+    ('contact_inquiries', 'message_id'),
+    ('contact_inquiries', 'attachments'),
     ('contact_inquiry_replies', 'id'),
     ('contact_inquiry_replies', 'inquiry_id'),
     ('contact_inquiry_replies', 'replied_by'),
     ('contact_inquiry_replies', 'body'),
     ('contact_inquiry_replies', 'created_at'),
+    ('contact_inquiry_replies', 'direction'),
+    ('contact_inquiry_replies', 'from_email'),
+    ('contact_inquiry_replies', 'message_id'),
+    ('contact_inquiry_replies', 'attachments'),
     ('public_user_profiles', 'id'),
     ('public_user_profiles', 'name'),
     ('public_user_profiles', 'avatar_url'),
@@ -464,6 +467,8 @@ WITH expected(table_name, column_name) AS (
     ('locations', 'id'),
     ('locations', 'name_al'),
     ('locations', 'name_en'),
+    ('locations', 'name_uk'),
+    ('locations', 'name_it'),
     ('locations', 'slug'),
     ('locations', 'type'),
     ('locations', 'parent_id'),
@@ -489,6 +494,8 @@ WITH expected(table_name, column_name) AS (
     ('listings', 'condition'),
     ('listings', 'wall_type'),
     ('listings', 'heating'),
+    ('listings', 'parking_type'),
+    ('listings', 'parking_floor'),
     ('listings', 'rooms'),
     ('listings', 'bedrooms'),
     ('listings', 'bathrooms'),
@@ -527,6 +534,7 @@ WITH expected(table_name, column_name) AS (
     ('favorite_price_alerts', 'user_id'),
     ('favorite_price_alerts', 'listing_id'),
     ('favorite_price_alerts', 'last_notified_price'),
+    ('favorite_price_alerts', 'last_notified_currency'),
     ('favorite_price_alerts', 'last_notified_at'),
     ('saved_searches', 'id'),
     ('saved_searches', 'user_id'),
@@ -537,6 +545,7 @@ WITH expected(table_name, column_name) AS (
     ('saved_searches', 'notify_frequency'),
     ('saved_searches', 'last_checked_at'),
     ('saved_searches', 'last_viewed_at'),
+    ('saved_searches', 'email_checked_at'),
     ('saved_searches', 'new_count'),
     ('saved_searches', 'updated_at'),
     ('saved_searches', 'created_at'),
@@ -589,17 +598,6 @@ WITH expected(table_name, column_name) AS (
     ('currencies', 'decimals'),
     ('currencies', 'created_at'),
     ('currencies', 'updated_at'),
-    ('exchange_providers', 'id'),
-    ('exchange_providers', 'name'),
-    ('exchange_providers', 'endpoint_url'),
-    ('exchange_providers', 'api_key'),
-    ('exchange_providers', 'refresh_interval_min'),
-    ('exchange_providers', 'priority'),
-    ('exchange_providers', 'mode'),
-    ('exchange_providers', 'is_enabled'),
-    ('exchange_providers', 'notes'),
-    ('exchange_providers', 'created_at'),
-    ('exchange_providers', 'updated_at'),
     ('property_types', 'id'),
     ('property_types', 'slug'),
     ('property_types', 'name_sq'),
@@ -624,6 +622,8 @@ WITH expected(table_name, column_name) AS (
     ('companies', 'name'),
     ('companies', 'logo_url'),
     ('companies', 'created_at'),
+    ('companies', 'status'),
+    ('companies', 'location_id'),
     ('collections', 'id'),
     ('collections', 'user_id'),
     ('collections', 'name'),
@@ -662,11 +662,18 @@ WITH expected(table_name, column_name) AS (
     ('contact_inquiries', 'handled_by'),
     ('contact_inquiries', 'handled_at'),
     ('contact_inquiries', 'reply_count'),
+    ('contact_inquiries', 'source'),
+    ('contact_inquiries', 'message_id'),
+    ('contact_inquiries', 'attachments'),
     ('contact_inquiry_replies', 'id'),
     ('contact_inquiry_replies', 'inquiry_id'),
     ('contact_inquiry_replies', 'replied_by'),
     ('contact_inquiry_replies', 'body'),
     ('contact_inquiry_replies', 'created_at'),
+    ('contact_inquiry_replies', 'direction'),
+    ('contact_inquiry_replies', 'from_email'),
+    ('contact_inquiry_replies', 'message_id'),
+    ('contact_inquiry_replies', 'attachments'),
     ('public_user_profiles', 'id'),
     ('public_user_profiles', 'name'),
     ('public_user_profiles', 'avatar_url'),

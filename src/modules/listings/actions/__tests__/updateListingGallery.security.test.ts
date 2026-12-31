@@ -12,6 +12,8 @@ let db = createFakeDb()
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({ from: (t: string) => db.from(t) }),
 }))
+// Task 1278: a create whose photo rows fail removes the new listing with the service role
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ from: (t: string) => db.from(t) }) }))
 vi.mock('@/lib/auth/server', () => ({ getUser: async () => ({ id: 'owner-1' }) }))
 vi.mock('@/lib/auth/blockCheck', () => ({ getBlockedError: async () => null }))
 vi.mock('@/lib/auth/requireViewer', () => ({ requireViewer: async () => ({ ok: true, userId: 'owner-1', role: 'user' }) }))
@@ -82,7 +84,7 @@ describe('updateListingGallery', () => {
 
     // (c) createListing: the insert of the images fails, an error code is returned, not a slug
     failImages('insert')
-    const created = await createListing(payload as never)
+    const created = await createListing({ ...payload, id: '55555555-5555-4555-8555-555555555555' } as never)
     expect(created).toEqual({ error: 'images_failed' })
     expect(JSON.stringify(created)).not.toContain('MARKER-DB-MESSAGE')
 

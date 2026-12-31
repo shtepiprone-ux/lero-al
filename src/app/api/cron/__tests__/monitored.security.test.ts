@@ -18,6 +18,7 @@ import * as inquiriesRetention from '../inquiries-retention/route'
 import * as listingActivity from '../listing-activity/route'
 import * as listingsExpiry from '../listings-expiry/route'
 import * as priceAlerts from '../price-alerts/route'
+import * as r2Cleanup from '../r2-cleanup/route'
 import * as savedSearches from '../saved-searches/route'
 
 const doubles = vi.hoisted(() => ({
@@ -26,7 +27,8 @@ const doubles = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/cron/monitorCronJob', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/cron/monitorCronJob')>()), monitorCronJob: doubles.monitor }))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: doubles.outside }))
-vi.mock('@/lib/media/r2', () => ({ deleteChatFolder: doubles.outside, listChatFolders: doubles.outside, deleteMailFolder: doubles.outside, listMailFolders: doubles.outside }))
+vi.mock('@/lib/media/r2', () => ({ deleteChatFolder: doubles.outside, listChatFolders: doubles.outside, deleteMailFolder: doubles.outside, listMailFolders: doubles.outside, listPhotoPage: doubles.outside, publicUrl: doubles.outside }))
+vi.mock('@/lib/media/listingPhoto', () => ({ deleteListingPhotos: doubles.outside }))
 vi.mock('@/lib/cloudinaryAdminRead', () => ({ BudgetExhausted: class extends Error {}, folderHasAssets: doubles.outside, listChildFolders: doubles.outside, listImageAssets: doubles.outside, spendCall: doubles.outside }))
 vi.mock('@/lib/cloudinaryDelete', () => ({ EMPTY_FOLDER_ALLOWED: /^$/, UUID_PATTERN: 'x', deleteAsset: doubles.outside, deleteEmptyFolder: doubles.outside, purgeAccountFolder: doubles.outside }))
 vi.mock('@/modules/notifications/lib/emails/send', () => ({ sendEmail: doubles.outside }))
@@ -44,6 +46,7 @@ const ROUTES: Record<string, { GET: Handler; POST?: Handler }> = {
   '/api/cron/listing-activity': listingActivity,
   '/api/cron/listings-expiry': listingsExpiry,
   '/api/cron/price-alerts': priceAlerts,
+  '/api/cron/r2-cleanup': r2Cleanup,
   '/api/cron/saved-searches': savedSearches,
 }
 

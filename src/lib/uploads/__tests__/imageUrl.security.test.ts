@@ -3,7 +3,7 @@
  * Security (Task 923 Revision 7, finding S21): which image addresses a browser may send to the listing actions.
  */
 import { describe, expect, it } from 'vitest'
-import { allImagesTrusted, isBrandImageUrl, isOwnedListingImageUrl, isTrustedImageUrl, isValidImagePayload } from '../imageUrl'
+import { allImagesTrusted, isBrandImageUrl, isOwnedListingImageUrl, isTrustedImageUrl, isValidImagePayload, parseR2ListingPhotoUrl, r2ThumbUrl } from '../imageUrl'
 
 const CLOUD = 'lero-cloud'
 
@@ -160,9 +160,9 @@ describe('isOwnedListingImageUrl', () => {
     process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME = CLOUD
     const mine = { url: `${base}/v1/${OWNER}/listings/a.jpg`, is_cover: true, order: 0 }
     const theirs = { url: `${base}/v1/${OTHER}/listings/a.jpg`, is_cover: false, order: 1 }
-    expect(isValidImagePayload([mine], OWNER)).toBe(true)
-    expect(isValidImagePayload([mine, theirs], OWNER)).toBe(false)
-    expect(isValidImagePayload([theirs], OWNER)).toBe(false)
+    expect(isValidImagePayload([mine], OWNER, LISTING)).toBe(true)
+    expect(isValidImagePayload([mine, theirs], OWNER, LISTING)).toBe(false)
+    expect(isValidImagePayload([theirs], OWNER, LISTING)).toBe(false)
   })
 })
 
@@ -236,8 +236,61 @@ describe('an R2 listing photo address', () => {
     const cloud = { url: `https://res.cloudinary.com/${CLOUD}/image/upload/v1/${OWNER}/listings/a.jpg`, is_cover: true, order: 0 }
     const mine = { url: good(), is_cover: false, order: 1 }
     const theirs = { url: good(OTHER), is_cover: false, order: 2 }
-    expect(isValidImagePayload([cloud, mine], OWNER)).toBe(true)
-    expect(isValidImagePayload([cloud, mine, theirs], OWNER)).toBe(false)
+    expect(isValidImagePayload([cloud, mine], OWNER, FOLDER)).toBe(true)
+    expect(isValidImagePayload([cloud, mine, theirs], OWNER, FOLDER)).toBe(false)
     expect(allImagesTrusted([cloud, mine])).toBe(true)
+  })
+})
+
+// Task 1278 (AC3): a new photo lies in the folder of its listing, `https://media.lero.al/<owner>/<listing>/<uuid>/full.{webp,jpg}`; the old path stays accepted
+describe('an R2 photo address that names its listing', () => {
+  const OWNER = '22222222-2222-4222-8222-222222222222'
+  const OTHER = '33333333-3333-4333-8333-333333333333'
+  const LISTING = '55555555-5555-4555-8555-555555555555'
+  const PHOTO = '44444444-4444-4444-8444-444444444444'
+  const good = (listing = LISTING, name = 'full.webp', owner = OWNER) => `https://media.lero.al/${owner}/${listing}/${PHOTO}/${name}`
+  const payload = (url: string) => [{ url, is_cover: true, order: 0 }]
+
+  it.each([
+    ['a WebP photo', good()],
+    ['a JPEG photo', good(LISTING, 'full.jpg')],
+  ])('[SEC-R2URL-OWNER-ALLOW] accepts %s of the owner and of that listing', (_label, url) => {
+    expect(isOwnedListingImageUrl(url, OWNER, CLOUD, LISTING)).toBe(true)
+    expect(isValidImagePayload(payload(url), OWNER, LISTING)).toBe(true)
+    expect(isTrustedImageUrl(url, CLOUD)).toBe(true)
+  })
+
+  it.each([
+    ['another listing', good(OTHER)],
+    ['another owner', good(LISTING, 'full.webp', OTHER)],
+    ['the thumb object', good(LISTING, 'thumb.webp')],
+    ['a listing that is not a UUID', good('not-a-listing')],
+    ['an upper-case listing id', good('ABCDEF12-5555-4555-8555-555555555555')],
+    ['a segment more', good(`${LISTING}/x`)],
+    ['no photo folder', `https://media.lero.al/${OWNER}/${LISTING}/full.webp`],
+    ['a .. segment', `https://media.lero.al/${OWNER}/${OTHER}/../${LISTING}/${PHOTO}/full.webp`],
+    ['a query string', `${good()}?v=1`],
+  ])('[SEC-R2URL-OWNER-DENY] refuses %s', (_label, url) => {
+    expect(isOwnedListingImageUrl(url, OWNER, CLOUD, LISTING)).toBe(false)
+    expect(isValidImagePayload(payload(url), OWNER, LISTING)).toBe(false)
+  })
+
+  it('[SEC-R2URL-OWNER-DENY] without a listing to compare, a photo that names one is refused', () => {
+    expect(isOwnedListingImageUrl(good(), OWNER, CLOUD)).toBe(false)
+  })
+
+  it('[SEC-R2URL-OWNER-ALLOW] a photo of the old path and a Cloudinary photo of the owner are still accepted', () => {
+    process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME = CLOUD
+    const old = `https://media.lero.al/${OWNER}/listings/${PHOTO}/full.webp`
+    const cloud = `https://res.cloudinary.com/${CLOUD}/image/upload/v1/${OWNER}/listings/a.jpg`
+    expect(isValidImagePayload(payload(old), OWNER, LISTING)).toBe(true)
+    expect(isValidImagePayload(payload(cloud), OWNER, LISTING)).toBe(true)
+  })
+
+  it('[SEC-R2URL-OWNER-ALLOW] the thumb address is derived in the same folder, on both paths', () => {
+    expect(r2ThumbUrl(good())).toBe(good(LISTING, 'thumb.webp'))
+    expect(r2ThumbUrl(`https://media.lero.al/${OWNER}/listings/${PHOTO}/full.jpg`)).toBe(`https://media.lero.al/${OWNER}/listings/${PHOTO}/thumb.jpg`)
+    expect(parseR2ListingPhotoUrl(good())).toEqual({ ownerId: OWNER, listingId: LISTING, folder: `${OWNER}/${LISTING}/${PHOTO}`, ext: 'webp' })
+    expect(parseR2ListingPhotoUrl(`https://media.lero.al/${OWNER}/listings/${PHOTO}/full.jpg`)).toEqual({ ownerId: OWNER, listingId: null, folder: `${OWNER}/listings/${PHOTO}`, ext: 'jpg' })
   })
 })

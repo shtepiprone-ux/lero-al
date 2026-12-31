@@ -35,7 +35,7 @@ describe('a job that worked (AC1)', () => {
 
     expect(run).toHaveBeenCalledOnce()
     const monitor = {
-      schedule: { type: 'crontab', value: '0 0,3,4,5,7,8,9,10 * * *' },
+      schedule: { type: 'crontab', value: '0 0,3,4,5,6,7,8,9,10 * * *' },
       timezone: 'Etc/UTC',
       checkinMargin: 60,
       maxRuntime: 6,

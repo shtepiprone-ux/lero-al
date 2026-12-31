@@ -65,7 +65,8 @@ function arrange() {
 }
 const writes = () => db.log.filter((e) => e.op !== 'select')
 const call = {
-  create: (payload: Record<string, unknown>) => createListing(payload as never),
+  // Task 1278: a create request carries the id the form made
+  create: (payload: Record<string, unknown>) => createListing({ id: '55555555-5555-4555-8555-555555555555', ...payload } as never),
   update: (payload: Record<string, unknown>) => updateListing(ID, payload as never),
 }
 

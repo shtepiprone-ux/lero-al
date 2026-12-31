@@ -97,6 +97,26 @@ describe('what is asked of Cloudflare', () => {
     expect(calls).toHaveLength(0)
   })
 
+  // Task 1278 (AC11): a photo of the new path lies in `<owner>/<listing>/<uuid>/`; its purge names that one folder
+  const LISTING = '55555555-5555-4555-8555-555555555555'
+  const listingFolder = `media.lero.al/${OWNER}/${LISTING}/00000001-4444-4444-8444-444444444444/`
+
+  it('[SEC-PURGE-SHAPE] a photo folder of the new path is purged, alone or beside one of the old path', async () => {
+    const result = await run([listingFolder, folder(2)])
+    expect(result).toEqual({ outcome: 'purged', prefixes: [listingFolder, folder(2)] })
+    expect(calls[0].body).toEqual({ prefixes: [listingFolder, folder(2)] })
+  })
+
+  it.each([
+    ['the folder of a whole listing', `media.lero.al/${OWNER}/${LISTING}/`],
+    ['the folder of an account', `media.lero.al/${OWNER}/`],
+    ['a listing segment that is not an id', `media.lero.al/${OWNER}/general-media/00000001-4444-4444-8444-444444444444/`],
+  ])('[SEC-PURGE-SHAPE] %s is refused: nothing is asked, purge_failed', async (_label, prefix) => {
+    const result = await run([prefix])
+    expect(result.outcome).toBe('purge_failed')
+    expect(calls).toHaveLength(0)
+  })
+
   it.each([
     ['a scheme', `https://${folder(1)}`],
     ['a query', `${folder(1)}?x=1`],

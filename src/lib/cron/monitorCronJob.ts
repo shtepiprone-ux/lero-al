@@ -11,7 +11,7 @@ export const CRON_MONITOR_SLUG = 'daily-jobs'
 
 /** sent with every check-in, so Sentry makes the monitor from it; its hours are those of vercel.json (src/app/api/cron/__tests__/monitored.security.test.ts) */
 export const CRON_MONITOR = {
-  schedule: { type: 'crontab', value: '0 0,3,4,5,7,8,9,10 * * *' },
+  schedule: { type: 'crontab', value: '0 0,3,4,5,6,7,8,9,10 * * *' },
   timezone: 'Etc/UTC',
   // minutes: a job starts anywhere inside its hour, and no two jobs are closer than an hour
   checkinMargin: 60,

@@ -97,6 +97,8 @@ export function ListingFormShell(props: Props) {
     }
   }
 
+  // Task 1278: the photos of a new listing are uploaded before it exists, so this form makes its id, once, and hands it to the photo field and to the save
+  const [newListingId] = useState(() => (listingId ? '' : crypto.randomUUID()))
   const [data, setData] = useState<FormValues>(
     isEditMode(mode) ? { ...INITIAL, ...initialValues } as FormValues : INITIAL
   )
@@ -247,7 +249,7 @@ export function ListingFormShell(props: Props) {
       setDone(true)
       setTimeout(() => { router.push(getPostSaveRedirect(result.status, result.slug, activeLocale)) }, 3000)
     } else {
-      const result = await createListing(submitPayload)
+      const result = await createListing({ ...submitPayload, id: newListingId })
       if ('error' in result) {
         setSubmitError(t('error_creating'))
         setSubmitting(false)
@@ -329,7 +331,7 @@ export function ListingFormShell(props: Props) {
       locations={locations}
       patch={patch}
       onPropertyTypeChange={handlePropertyTypeChange}
-      listingId={listingId}
+      listingId={listingId ?? newListingId}
       cloudinary={cloudinary}
       submitting={submitting}
       submitError={submitError}

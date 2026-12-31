@@ -1,5 +1,6 @@
 import 'server-only'
 import { AwsClient, AwsV4Signer } from 'aws4fetch'
+import { MEDIA_HOST, parseR2ListingPhotoUrl } from '@/lib/uploads/imageUrl'
 
 /**
  * The server's Cloudflare R2 client (Task 1038). R2 speaks the S3 protocol; `aws4fetch` signs every call with AWS Signature V4 using the `R2_*` variables of the server environment.
@@ -156,16 +157,22 @@ const LISTED_KEY = /<Key>([^<]*)<\/Key>/g
 const LISTED_COUNT = /<KeyCount>([^<]*)<\/KeyCount>/g
 
 /**
- * The keys of one ListObjectsV2 answer, or a throw when the answer cannot be read (Task 1048). Readable: status 200, a `<ListBucketResult` body, exactly one `<KeyCount>` that is a whole
- * number and equals the number of `<Key>` elements; an unreadable answer is never "empty". Every key must sit under `prefix` and pass `assertKey`. No error text holds a key or the id.
+ * The keys of one ListObjectsV2 answer as written, or a throw when the answer cannot be read (Task 1048). Readable: status 200, a `<ListBucketResult` body, exactly one `<KeyCount>` that is
+ * a whole number and equals the number of `<Key>` elements; an unreadable answer is never "empty". No error text holds a key or the id.
  */
-function listedKeys(status: number, body: string, prefix: string): string[] {
+function readKeys(status: number, body: string): string[] {
   if (status !== 200) throw new Error(`R2 LIST failed: ${status}`)
   if (!body.includes('<ListBucketResult')) throw new Error('R2 LIST unreadable')
   const counts = [...body.matchAll(LISTED_COUNT)]
   if (counts.length !== 1 || !/^[0-9]{1,9}$/.test(counts[0][1])) throw new Error('R2 LIST unreadable')
   const keys = [...body.matchAll(LISTED_KEY)].map((match) => match[1])
   if (keys.length !== Number(counts[0][1])) throw new Error('R2 LIST unreadable')
+  return keys
+}
+
+/** `readKeys` for a folder of the mail bucket: every key must sit under `prefix` and pass `assertKey`. */
+function listedKeys(status: number, body: string, prefix: string): string[] {
+  const keys = readKeys(status, body)
   for (const key of keys) {
     if (!key.startsWith(prefix)) throw new Error('R2 LIST key outside the folder')
     assertKey(key)
@@ -214,19 +221,61 @@ const FOLDER_LIST_KEYS_PER_PAGE = 1000
 const FOLDER_LIST_PAGES = 20
 
 /**
- * One page of the listing of one root of the mail bucket: the keys (read by `listedKeys`, all under `<root>/`), the date of each, and whether more keys follow. Readable only when there is exactly one
- * `<IsTruncated>`, `true` or `false`, as many `<LastModified>` as `<Key>`, each a date `Date.parse` reads, and a truncated page holds a key (a page without one would never advance). No error
- * text holds a key.
+ * The dates of the keys of one page and whether more keys follow. Readable only when there is exactly one `<IsTruncated>`, `true` or `false`, as many `<LastModified>` as `<Key>`, each a
+ * date `Date.parse` reads, and a truncated page holds a key (a page without one would never advance). No error text holds a key.
  */
-function listedPage(status: number, body: string, root: FolderRoot): { keys: string[]; dates: number[]; truncated: boolean } {
-  const keys = listedKeys(status, body, `${root}/`)
+function pageEnd(body: string, keys: readonly string[]): { dates: number[]; truncated: boolean } {
   const flags = [...body.matchAll(LISTED_TRUNCATED)].map((match) => match[1])
   if (flags.length !== 1 || (flags[0] !== 'true' && flags[0] !== 'false')) throw new Error('R2 LIST unreadable')
   const dates = [...body.matchAll(LISTED_DATE)].map((match) => Date.parse(match[1]))
   if (dates.length !== keys.length || dates.some((date) => !Number.isFinite(date))) throw new Error('R2 LIST unreadable')
   const truncated = flags[0] === 'true'
   if (truncated && keys.length === 0) throw new Error('R2 LIST unreadable')
-  return { keys, dates, truncated }
+  return { dates, truncated }
+}
+
+/** one page of the listing of one root of the mail bucket: the keys (read by `listedKeys`, all under `<root>/`), the date of each, and whether more keys follow (`pageEnd`) */
+function listedPage(status: number, body: string, root: FolderRoot): { keys: string[]; dates: number[]; truncated: boolean } {
+  const keys = listedKeys(status, body, `${root}/`)
+  return { keys, ...pageEnd(body, keys) }
+}
+
+/** one object of a listing photo in the listing bucket: `folder` holds the photo's two objects, `date` (ms) is when this one was written */
+export interface ListedPhoto {
+  key: string
+  folder: string
+  ext: 'webp' | 'jpg'
+  date: number
+}
+
+/**
+ * The parts of a key that is `full` or `thumb` of a listing photo of either path, or null for any other key; the path rule is that of the address (`parseR2ListingPhotoUrl`). The owner of a
+ * photo folder is an account (`FOLDER_ID`): a key under any other first segment is not a listing photo.
+ */
+function photoOfKey(key: string): { folder: string; ext: 'webp' | 'jpg' } | null {
+  const parts = parseR2ListingPhotoUrl(`https://${MEDIA_HOST}/${key.replace('/thumb.', '/full.')}`)
+  return parts && FOLDER_ID.test(parts.ownerId) ? { folder: parts.folder, ext: parts.ext } : null
+}
+
+/**
+ * One page of up to 1,000 keys of the LISTING bucket, the keys after `startAfter` in the bucket's order (Task 1278). Only the `full` and `thumb` objects of listing photos are returned;
+ * every other key (a file of the brand, an avatar) is skipped and is never an error. `truncated` says that more keys follow, `last` is the key to ask after, null when the page is empty or
+ * its last key does not pass the key rule. A page that cannot be read in every part throws; a missing listing variable throws before any call.
+ */
+export async function listPhotoPage(startAfter: string | null): Promise<{ photos: ListedPhoto[]; truncated: boolean; last: string | null }> {
+  const s = settings('listing')
+  const query = new URLSearchParams({ 'list-type': '2', 'max-keys': String(FOLDER_LIST_KEYS_PER_PAGE) })
+  if (startAfter !== null) query.set('start-after', startAfter)
+  const res = await client(s).fetch(`${s.origin}/${s.bucket}?${query.toString()}`, { method: 'GET' })
+  const body = await res.text()
+  const keys = readKeys(res.status, body)
+  const { dates, truncated } = pageEnd(body, keys)
+  const photos = keys.flatMap((key, index) => {
+    const photo = photoOfKey(key)
+    return photo ? [{ key, ...photo, date: dates[index] }] : []
+  })
+  const last = keys.length > 0 ? keys[keys.length - 1] : null
+  return { photos, truncated, last: last !== null && KEY.test(last) ? last : null }
 }
 
 /** the folder id of a key `<root>/<lower-case uuid>/<name>`, or null for any other key */

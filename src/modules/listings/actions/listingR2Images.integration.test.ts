@@ -70,6 +70,30 @@ describe('listing_images accepts the media host only in the owner\'s folder', ()
     expect(['42501', '23514']).toContain(error?.code)
   })
 
+  // Task 1278 (AC4): a photo of the new path lies in the folder of its own listing and owner; the old path above stays accepted
+  const listingPhoto = (ownerId: string, listing: string, name = 'full.webp') => `https://media.lero.al/${ownerId}/${listing}/${randomUUID()}/${name}`
+
+  it.each([
+    ['a WebP photo', () => listingPhoto(owner.id, listingId)],
+    ['a JPEG photo', () => listingPhoto(owner.id, listingId, 'full.jpg')],
+  ])('[SEC-1278-DB-ALLOW] accepts %s in the folder of its own listing', async (_label, url) => {
+    const { error } = await insert(url())
+    expect(error, error?.message).toBeNull()
+  })
+
+  it.each([
+    ['another listing id', () => listingPhoto(owner.id, randomUUID())],
+    ['another owner\'s folder', () => listingPhoto(other.id, listingId)],
+    ['the thumb object', () => listingPhoto(owner.id, listingId, 'thumb.webp')],
+    ['no photo folder', () => `https://media.lero.al/${owner.id}/${listingId}/full.webp`],
+    ['an upper-case listing id', () => listingPhoto(owner.id, listingId.toUpperCase())],
+    ['a .. segment', () => `https://media.lero.al/${owner.id}/${randomUUID()}/../${listingId}/${randomUUID()}/full.webp`],
+  ])('[SEC-1278-DB-DENY] refuses %s', async (_label, url) => {
+    const { error } = await insert(url())
+    expect(error, 'the database refuses it').not.toBeNull()
+    expect(error?.code).toBe('42501')
+  })
+
   it('[SEC-R2IMG-DB-DENY] moving a stored photo to another owner\'s listing is refused too', async () => {
     const theirs = (await run.makeListing(other.id, 'active', 'r2-image-theirs')).id
     const { data, error } = await run.admin.from('listing_images').insert({ listing_id: listingId, url: photo(owner.id), order: 1, is_cover: false }).select('id').single()

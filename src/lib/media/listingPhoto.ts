@@ -7,9 +7,9 @@ import { purgePhotoFolders, type PurgeResult } from './cdnPurge'
 import { deleteObjects, headObject, keyFromPublicUrl, readHead } from './r2'
 
 /**
- * A listing photo on R2 (Task 1038). One photo is two objects in one folder of the OWNER's account: `<owner>/listings/<folder uuid>/full.<ext>` (1920 px) and `thumb.<ext>` (640 px), `ext`
- * `webp` or `jpg`. A listing stores only the address of `full`; `thumb` is derived from it. The server issues the keys (`POST /api/listings/upload-url`), so the folder is random and the
- * owner comes from the session or the listing, never from a request.
+ * A listing photo on R2 (Task 1038). One photo is two objects in one folder of the OWNER's account: `<owner>/<listing id>/<folder uuid>/full.<ext>` (1920 px) and `thumb.<ext>` (640 px),
+ * `ext` `webp` or `jpg`; a photo uploaded before Task 1278 lies in `<owner>/listings/<folder uuid>/`. A listing stores only the address of `full`; `thumb` is derived from it. The server
+ * issues the keys (`POST /api/listings/upload-url`), so the folder is random and the owner comes from the session or the listing, never from a request.
  */
 
 /** the most bytes one object of a photo may have: the browser pipeline refuses more, the route signs no more, and the server checks it again before it attaches the photo */
@@ -30,7 +30,7 @@ export interface PhotoLocation {
 export function locatePhoto(url: unknown): PhotoLocation | null {
   const parts = parseR2ListingPhotoUrl(url)
   if (!parts) return null
-  const folder = `${parts.ownerId}/listings/${parts.folder}`
+  const { folder } = parts
   const fullKey = `${folder}/full.${parts.ext}`
   // the address must also be an address of the bucket's public host as the server's configuration names it
   if (keyFromPublicUrl(url) !== fullKey) return null

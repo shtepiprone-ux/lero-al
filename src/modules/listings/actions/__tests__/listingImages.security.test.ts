@@ -18,9 +18,14 @@ vi.mock('@/lib/supabase/server', () => ({
 }))
 vi.mock('@/lib/auth/server', () => ({ getUser: async () => currentUser }))
 // the caller's own row, read by the real `requireViewer()` (Task 923 R44)
+/** the tables reached with the service role, in order */
+const adminTables = vi.hoisted(() => [] as string[])
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({
-    from: (t: string) => (t === 'users' ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: role ? { role, status: 'active', suspended_until: null, deleted_at: null } : null, error: null }) }) }) } : db.from(t)),
+    from: (t: string) => {
+      adminTables.push(t)
+      return t === 'users' ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: role ? { role, status: 'active', suspended_until: null, deleted_at: null } : null, error: null }) }) }) } : db.from(t)
+    },
   }),
 }))
 let blockedError: string | null = null
@@ -31,7 +36,8 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), updateTag: vi.fn() }))
 vi.mock('@/modules/listings/actions/applyListingTransition', () => ({ applyListingTransitionByStatus: vi.fn(async (id: string, to: string) => ({ ok: true, nextStatus: to, listingId: id })) }))
 vi.mock('@/lib/cloudinaryDelete', () => ({ deleteAsset: vi.fn(async () => undefined) }))
 // the schema is not under test here: it passes the payload through (a wrong id or price is covered by its own tests)
-vi.mock('@/modules/listings/validations', () => ({ listingSchema: { safeParse: (p: Record<string, unknown>) => { const { images: _images, ...rest } = p; return { success: true, data: rest } } } }))
+// as the real schema, it drops the keys it does not know, `id` among them (Task 1278)
+vi.mock('@/modules/listings/validations', () => ({ listingSchema: { safeParse: (p: Record<string, unknown>) => { const { images: _images, id: _id, ...rest } = p; return { success: true, data: rest } } } }))
 
 import { deleteAsset } from '@/lib/cloudinaryDelete'
 import { createListing } from '../createListing'
@@ -42,6 +48,24 @@ const CLOUD = 'lero-cloud'
 const GOOD = (n: number, owner = 'user-a') => ({ url: `https://res.cloudinary.com/${CLOUD}/image/upload/v1/${owner}/listings/${n}.jpg`, is_cover: n === 0, order: n })
 const EVIL = { url: 'https://tracker.example/pixel.gif?uid=1', is_cover: false, order: 9 }
 const base = { title: 'Flat in Tirana', price: 90000, currency: 'EUR' }
+// Task 1278: a create request carries the id the form made; an edit does not
+const NEW_ID = '55555555-5555-4555-8555-555555555555'
+const newBase = { ...base, id: NEW_ID }
+
+/** the primary key of `listings`, which the fake database does not have: an insert of a stored id is refused as Postgres refuses it */
+function enforcePrimaryKey() {
+  const origFrom = db.from
+  db.from = ((t: string) => {
+    const c = origFrom(t) as Record<string, (...a: unknown[]) => unknown>
+    if (t === 'listings') {
+      const insert = c.insert.bind(c)
+      c.insert = (values: unknown) => (db.tables.listings.some((l) => l.id === (values as { id?: string }).id)
+        ? { select: () => ({ single: async () => ({ data: null, error: { code: '23505' } }) }) }
+        : insert(values))
+    }
+    return c
+  }) as never
+}
 
 beforeEach(() => {
   process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME = CLOUD
@@ -58,7 +82,7 @@ beforeEach(() => {
 
 describe('createListing', () => {
   it('stores trusted images and sets owner, status and counters on the server', async () => {
-    const res = await createListing({ ...base, user_id: 'user-a', status: 'active', views_count: 9999, images: [GOOD(0, 'user-b'), GOOD(1, 'user-b')] } as never)
+    const res = await createListing({ ...newBase, user_id: 'user-a', status: 'active', views_count: 9999, images: [GOOD(0, 'user-b'), GOOD(1, 'user-b')] } as never)
     expect('slug' in res).toBe(true)
     const row = db.tables.listings.find((l) => l.slug !== 'a-listing')
     expect(row).toMatchObject({ user_id: 'user-b', status: 'pending', views_count: 0, price_old: null })
@@ -66,7 +90,7 @@ describe('createListing', () => {
   })
 
   it('refuses a listing with an image from another site and writes nothing', async () => {
-    const res = await createListing({ ...base, images: [GOOD(0), EVIL] } as never)
+    const res = await createListing({ ...newBase, images: [GOOD(0), EVIL] } as never)
     expect(res).toEqual({ error: 'invalid_image' })
     expect(db.log.filter((l) => l.op !== 'select')).toEqual([])
   })
@@ -77,13 +101,43 @@ describe('createListing', () => {
     ['another cloud', 'https://res.cloudinary.com/someone-else/x.jpg'],
     ['plain http', `http://res.cloudinary.com/${CLOUD}/x.jpg`],
   ])('refuses %s', async (_l, url) => {
-    expect(await createListing({ ...base, images: [{ url, is_cover: true, order: 0 }] } as never)).toEqual({ error: 'invalid_image' })
+    expect(await createListing({ ...newBase, images: [{ url, is_cover: true, order: 0 }] } as never)).toEqual({ error: 'invalid_image' })
   })
 
   it('refuses an anonymous caller', async () => {
     currentUser = null
-    expect(await createListing({ ...base, images: [] } as never)).toEqual({ error: 'unauthenticated' })
+    expect(await createListing({ ...newBase, images: [] } as never)).toEqual({ error: 'unauthenticated' })
     expect(db.log).toEqual([])
+  })
+})
+
+describe('createListing: the id its photos were uploaded under (Task 1278)', () => {
+  it('the listing has the id of the request, and its photo rows point at it', async () => {
+    enforcePrimaryKey()
+    expect('slug' in (await createListing({ ...newBase, images: [GOOD(0, 'user-b')] } as never))).toBe(true)
+    expect(db.tables.listings.map((l) => l.id)).toEqual(['l-a', NEW_ID])
+    expect(db.tables.listing_images.filter((i) => i.listing_id === NEW_ID)).toHaveLength(1)
+  })
+
+  it.each([
+    ['no id', undefined],
+    ['an empty id', ''],
+    ['text that is not a UUID', 'l-a'],
+    ['an upper-case UUID', 'ABCDEF12-5555-4555-8555-555555555555'],
+    ['a UUID with a space after it', `${NEW_ID} `],
+    ['a number', 5],
+    ['a list that prints as a UUID', [NEW_ID]],
+  ])('%s is validation_failed and nothing is written', async (_label, id) => {
+    expect(await createListing({ ...base, id, images: [] } as never)).toEqual({ error: 'validation_failed' })
+    expect(db.log.filter((l) => l.op !== 'select')).toEqual([])
+  })
+
+  it('an id already taken is insert_failed: no photo row is written and the listing that holds it stays', async () => {
+    db.tables.listings.push({ id: NEW_ID, slug: 'taken', user_id: 'user-a', title: 'Taken' })
+    enforcePrimaryKey()
+    expect(await createListing({ ...newBase, images: [GOOD(0, 'user-b')] } as never)).toEqual({ error: 'insert_failed' })
+    expect(db.log.filter((l) => l.op !== 'select')).toEqual([])
+    expect(db.tables.listings.find((l) => l.id === NEW_ID)).toMatchObject({ user_id: 'user-a', title: 'Taken' })
   })
 })
 
@@ -147,7 +201,7 @@ describe('the shape of the images list (finding S49)', () => {
   ]
 
   it.each(bad)('createListing refuses %s and writes nothing', async (_l, images) => {
-    expect(await createListing({ ...base, images } as never)).toEqual({ error: 'invalid_image' })
+    expect(await createListing({ ...newBase, images } as never)).toEqual({ error: 'invalid_image' })
     expect(db.log.filter((l) => l.op !== 'select')).toEqual([])
   })
 
@@ -159,8 +213,8 @@ describe('the shape of the images list (finding S49)', () => {
   })
 
   it('exactly 20 images and an empty list are accepted', async () => {
-    expect('slug' in (await createListing({ ...base, images: Array.from({ length: 20 }, (_, n) => GOOD(n, 'user-b')) } as never))).toBe(true)
-    expect('slug' in (await createListing({ ...base, images: [] } as never))).toBe(true)
+    expect('slug' in (await createListing({ ...newBase, images: Array.from({ length: 20 }, (_, n) => GOOD(n, 'user-b')) } as never))).toBe(true)
+    expect('slug' in (await createListing({ ...newBase, images: [] } as never))).toBe(true)
   })
 })
 
@@ -172,7 +226,7 @@ describe('updateListing: a blocked person and the failure paths after the listin
     owner()
     blockedError = reason
     expect(await updateListing('l-a', okPayload as never)).toEqual({ error: reason })
-    expect(await createListing(okPayload as never)).toEqual({ error: reason })
+    expect(await createListing({ ...okPayload, id: NEW_ID } as never)).toEqual({ error: reason })
     expect(db.log.filter((l) => l.op !== 'select')).toEqual([])
   })
 
@@ -247,9 +301,25 @@ describe('updateListing: a blocked person and the failure paths after the listin
   it('createListing reports images that cannot be saved instead of answering with a slug', async () => {
     owner()
     failImages('insert')
-    const res = await createListing(okPayload as never)
+    const res = await createListing({ ...okPayload, id: NEW_ID } as never)
     expect(res).toEqual(IMAGE_FAILED)
     expect(console.error).toHaveBeenCalledWith('Failed to insert listing images', expect.objectContaining({ listingId: expect.anything() }))
+  })
+
+  // Task 1278 (AC5): the form keeps its id, so the listing made before the photo rows failed must not stay
+  it('photo rows that cannot be written take the new listing with them, and a second save of the same form succeeds', async () => {
+    owner()
+    enforcePrimaryKey()
+    const working = db.from
+    failImages('insert')
+    adminTables.length = 0
+    expect(await createListing({ ...okPayload, id: NEW_ID } as never)).toEqual(IMAGE_FAILED)
+    expect(db.tables.listings.map((l) => l.id)).toEqual(['l-a'])
+    expect(adminTables).toContain('listings')   // the delete is the service role's
+    const removal = db.log.find((l) => l.table === 'listings' && l.op === 'delete')
+    expect(removal?.filters).toEqual([['id', 'eq', NEW_ID], ['user_id', 'eq', 'user-a']])
+    db.from = working
+    expect('slug' in (await createListing({ ...okPayload, id: NEW_ID } as never))).toBe(true)
   })
 
   it('an unknown listing is "not_found"', async () => {
@@ -292,5 +362,5 @@ it('[SEC-S49-SRV-DENY] An image payload is a list of at most 20 trusted images w
   }
   expect(db.log.filter((l) => l.op !== 'select')).toEqual([])           // no row inserted, updated or deleted
   expect(db.tables.listing_images).toHaveLength(1)
-  expect('slug' in (await createListing({ ...base, images: Array.from({ length: 20 }, (_, n) => GOOD(n)) } as never))).toBe(true)   // the control: exactly 20 pass
+  expect('slug' in (await createListing({ ...newBase, images: Array.from({ length: 20 }, (_, n) => GOOD(n)) } as never))).toBe(true)   // the control: exactly 20 pass
 })

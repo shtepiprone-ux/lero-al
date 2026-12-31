@@ -3,10 +3,11 @@
  * Task 1038 (AC3): the route that issues the two presigned R2 addresses of a listing photo.
  *  - SEC-UPLOADURL-SRV-DENY / -ALLOW: the authorization matrix of `upload-signature` (anonymous 401, blocked 403, own folder and own listing 200, another person's listing 403, a
  *    moderator with `listings.moderate` 200 in the OWNER's folder, without it 403); nothing is read from R2 and nothing signed for a refusal.
- *  - SEC-UPLOADURL-SRV-BODY: a strict schema of `{ listingId?, type, fullBytes, thumbBytes }`: an extra key (`key`, `folder`, `owner`), a type other than WebP and JPEG, a size of 0, above
- *    819 200, fractional or not a number, a list, text that is not JSON: 400 before any database call.
- *  - SEC-UPLOADURL-SRV-KEY: the keys are `<owner>/listings/<random uuid>/{full,thumb}.{webp,jpg}` under the folder of the person or of the listing's owner, never from the body; the signed
+ *  - SEC-UPLOADURL-SRV-BODY: a strict schema of `{ listingId, type, fullBytes, thumbBytes }`: an extra key (`key`, `folder`, `owner`), a type other than WebP and JPEG, a size of 0, above
+ *    819 200, fractional or not a number, no `listingId`, a list, text that is not JSON: 400 before any database call.
+ *  - SEC-UPLOADURL-SRV-KEY: the keys are `<owner>/<listing id>/<random uuid>/{full,thumb}.{webp,jpg}` under the folder of the person or of the listing's owner, never from the body; the signed
  *    headers hold the content type, the length and `If-None-Match`; the address expires in 300 s; the answer has `fullUrl`, `thumbUrl`, `publicUrl` and nothing else, with `Cache-Control: no-store`.
+ *  - SEC-1278-UPLOADURL-ALLOW / -DENY (Task 1278, O1278-1): an id no listing has is a listing still being created and gives only the caller's own folder; another person's listing stays 403.
  *  - SEC-UPLOADURL-SRV-LIMIT: the 31st call in 10 minutes and the 201st in a day answer 429 with `Retry-After` and sign nothing; a failing limiter answers 503.
  * The code under test is the real route and the real R2 signer. The doubles are the identity helpers, the permission helper and a service-role client with a sliding limiter. Synthetic values.
  */
@@ -67,7 +68,9 @@ const OWNER = '22222222-2222-4222-8222-222222222222'
 const STRANGER = '33333333-3333-4333-8333-333333333333'
 const LISTING = '44444444-4444-4444-8444-444444444444'
 const UUID_V4 = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}'
-const GOOD = { type: 'image/webp', fullBytes: 300_000, thumbBytes: 40_000 }
+/** the id the create form made: no listing has it */
+const NEW = '55555555-5555-4555-8555-555555555555'
+const GOOD = { listingId: NEW, type: 'image/webp', fullBytes: 300_000, thumbBytes: 40_000 }
 
 const ENV = {
   R2_ACCESS_KEY_ID: 'AKTESTACCESSKEY1038', R2_SECRET_ACCESS_KEY: SECRET, R2_ENDPOINT: 'https://0123456789abcdef.r2.cloudflarestorage.com',
@@ -115,21 +118,27 @@ describe('POST /api/listings/upload-url: the authorization matrix', () => {
     expect(world.calls).toEqual([])
   })
 
-  it('[SEC-UPLOADURL-SRV-ALLOW] an active user gets 200 in its own folder, and in the folder of its own listing', async () => {
+  it('[SEC-UPLOADURL-SRV-ALLOW] [SEC-1278-UPLOADURL-ALLOW] an active user gets 200 in its own folder for a listing still being created, and for its own listing', async () => {
     signIn(CALLER)
     const bare = await POST(post(GOOD))
     expect(bare.status).toBe(200)
-    expect(pathOf((await bare.json()).fullUrl)).toMatch(new RegExp(`^${CALLER}/listings/${UUID_V4}/full\\.webp$`))
+    expect(pathOf((await bare.json()).fullUrl)).toMatch(new RegExp(`^${CALLER}/${NEW}/${UUID_V4}/full\\.webp$`))
     world.listings.set(LISTING, { user_id: CALLER })
     const own = await POST(post({ ...GOOD, listingId: LISTING }))
     expect(own.status).toBe(200)
-    expect(pathOf((await own.json()).fullUrl)).toMatch(new RegExp(`^${CALLER}/listings/${UUID_V4}/full\\.webp$`))
+    expect(pathOf((await own.json()).fullUrl)).toMatch(new RegExp(`^${CALLER}/${LISTING}/${UUID_V4}/full\\.webp$`))
   })
 
-  it('[SEC-UPLOADURL-SRV-DENY] a user gets 403 for another person\'s listing and an unknown listing, and 503 for an unreadable one; no limiter hit, nothing signed', async () => {
+  it('[SEC-1278-UPLOADURL-ALLOW] the listing id of the path is written in lower case', async () => {
+    signIn(CALLER)
+    const res = await POST(post({ ...GOOD, listingId: 'ABCDEF12-5555-4555-8555-555555555555' }))
+    expect(res.status).toBe(200)
+    expect(pathOf((await res.json()).fullUrl).split('/')[1]).toBe('abcdef12-5555-4555-8555-555555555555')
+  })
+
+  it('[SEC-UPLOADURL-SRV-DENY] [SEC-1278-UPLOADURL-DENY] a user gets 403 for another person\'s listing, and 503 for an unreadable one; no limiter hit, nothing signed', async () => {
     signIn(STRANGER)
     expect((await POST(post({ ...GOOD, listingId: LISTING }))).status).toBe(403)
-    expect((await POST(post({ ...GOOD, listingId: '55555555-5555-4555-8555-555555555555' }))).status).toBe(403)
     world.listingReadError = true
     expect((await POST(post({ ...GOOD, listingId: LISTING }))).status).toBe(503)
     expect(world.hits).toEqual([])
@@ -141,7 +150,7 @@ describe('POST /api/listings/upload-url: the authorization matrix', () => {
     world.moderatorKeys.add('listings.moderate')
     const res = await POST(post({ ...GOOD, listingId: LISTING }))
     expect(res.status).toBe(200)
-    expect(pathOf((await res.json()).fullUrl)).toMatch(new RegExp(`^${OWNER}/listings/`))
+    expect(pathOf((await res.json()).fullUrl)).toMatch(new RegExp(`^${OWNER}/${LISTING}/`))
     expect(world.hits.every((h) => h.subject === CALLER)).toBe(true)
     expect(world.hits.map((h) => h.bucket)).toEqual(['listing-upload-10m', 'listing-upload-day'])
   })
@@ -153,7 +162,7 @@ describe('POST /api/listings/upload-url: the authorization matrix', () => {
     signIn(CALLER, 'admin')
     const res = await POST(post({ ...GOOD, listingId: LISTING }))
     expect(res.status).toBe(200)
-    expect(pathOf((await res.json()).fullUrl)).toMatch(new RegExp(`^${OWNER}/listings/`))
+    expect(pathOf((await res.json()).fullUrl)).toMatch(new RegExp(`^${OWNER}/${LISTING}/`))
   })
 })
 
@@ -167,9 +176,10 @@ describe('POST /api/listings/upload-url: the body', () => {
     ['a type that is HEIC', { ...GOOD, type: 'image/heic' }],
     ['a type that is SVG', { ...GOOD, type: 'image/svg+xml' }],
     ['a type that is HTML', { ...GOOD, type: 'text/html' }],
-    ['no type', { fullBytes: 1, thumbBytes: 1 }],
-    ['no fullBytes', { type: 'image/webp', thumbBytes: 1 }],
-    ['no thumbBytes', { type: 'image/webp', fullBytes: 1 }],
+    ['no type', { listingId: NEW, fullBytes: 1, thumbBytes: 1 }],
+    ['no fullBytes', { listingId: NEW, type: 'image/webp', thumbBytes: 1 }],
+    ['no thumbBytes', { listingId: NEW, type: 'image/webp', fullBytes: 1 }],
+    ['no listingId (Task 1278)', { type: 'image/webp', fullBytes: 1, thumbBytes: 1 }],
     ['a fullBytes of 0', { ...GOOD, fullBytes: 0 }],
     ['a thumbBytes of 0', { ...GOOD, thumbBytes: 0 }],
     ['a negative size', { ...GOOD, fullBytes: -1 }],
@@ -193,7 +203,7 @@ describe('POST /api/listings/upload-url: the body', () => {
 
   it('[SEC-UPLOADURL-SRV-BODY] the largest size, 819200 bytes, and the smallest, 1 byte, are accepted', async () => {
     signIn(CALLER)
-    expect((await POST(post({ type: 'image/jpeg', fullBytes: 819_200, thumbBytes: 1 }))).status).toBe(200)
+    expect((await POST(post({ listingId: NEW, type: 'image/jpeg', fullBytes: 819_200, thumbBytes: 1 }))).status).toBe(200)
   })
 
   it('[SEC-UPLOADURL-SRV-BODY] a body that is not JSON answers 400; an empty body answers 400 (a size is required)', async () => {
@@ -220,7 +230,7 @@ describe('POST /api/listings/upload-url: what is signed', () => {
     const body = await (await POST(post(GOOD))).json()
     const full = pathOf(body.fullUrl)
     const thumb = pathOf(body.thumbUrl)
-    const folder = new RegExp(`^(${CALLER}/listings/${UUID_V4})/full\\.webp$`).exec(full)?.[1]
+    const folder = new RegExp(`^(${CALLER}/${NEW}/${UUID_V4})/full\\.webp$`).exec(full)?.[1]
     expect(folder).toBeTruthy()
     expect(thumb).toBe(`${folder}/thumb.webp`)
     expect(body.publicUrl).toBe(`https://media.lero.al/${full}`)
@@ -246,7 +256,7 @@ describe('POST /api/listings/upload-url: what is signed', () => {
 
   it('[SEC-UPLOADURL-SRV-KEY] each address signs its own content type and length, the cache policy, the condition that the key holds no file (Task 1245), and expires in 300 seconds', async () => {
     signIn(CALLER)
-    const body = await (await POST(post({ type: 'image/webp', fullBytes: 300_000, thumbBytes: 40_000 }))).json()
+    const body = await (await POST(post(GOOD))).json()
     for (const address of [body.fullUrl, body.thumbUrl]) {
       const query = new URL(address).searchParams
       expect(query.get('X-Amz-Expires')).toBe('300')

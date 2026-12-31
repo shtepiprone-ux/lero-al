@@ -15,11 +15,14 @@ import { R2ConfigError, presignPut, publicUrl } from '@/lib/media/r2'
 // or, for a listing, the listing owner's), a random folder name, the object names. The body is a strict schema of four keys; the type and both byte counts are signed, so R2 refuses an upload
 // that is another type or another length, and the server reads both objects back before it attaches the photo to a listing (`verifyListingPhoto`).
 //
+// Task 1278: the folder of a photo lies in the folder of its listing. A listing still being created has no row yet, so the create form sends the id it made for it: an id no listing has
+// gives the caller's own folder and nothing else; the id of a listing gives its owner's folder only to the owner and to a person with `listings.moderate`.
+//
 // Order (cheap checks first, Denial_of_Service): the session, the body, the listing and its owner, the limits, then the signatures. It is the order of `upload-signature/route.ts`, and the
 // two limits are the same buckets: one photo is one hit in each, whichever service stores it.
 
 const bodySchema = z.object({
-  listingId: z.uuid().optional(),
+  listingId: z.uuid(),
   type: z.enum(['image/webp', 'image/jpeg']),
   fullBytes: z.number().int().min(1).max(MAX_PHOTO_BYTES),
   thumbBytes: z.number().int().min(1).max(MAX_PHOTO_BYTES),
@@ -55,19 +58,19 @@ export async function POST(req: NextRequest) {
   }
   const parsed = bodySchema.safeParse(raw)
   if (!parsed.success) return refuse(400, 'invalid_body')
-  const { listingId, type, fullBytes, thumbBytes } = parsed.data
+  const { type, fullBytes, thumbBytes } = parsed.data
+  const listingId = parsed.data.listingId.toLowerCase()   // the id as the database writes it, so the trigger and the server compare the same text
 
   const db = createAdminClient()
 
-  // 3. whose folder: the caller's own, or, for a listing, the listing owner's (the caller must be the owner or hold `listings.moderate`)
+  // 3. whose folder: the listing owner's (the caller must be the owner or hold `listings.moderate`); for an id no listing has, a listing still being created, the caller's own
   let ownerId = viewer.userId
-  if (listingId) {
-    const { data: listing, error } = await db.from('listings').select('user_id').eq('id', listingId).maybeSingle()
-    if (error) {
-      console.error('[upload-url] the listing could not be read', { code: error.code })
-      return refuse(503, 'unavailable')
-    }
-    if (!listing) return refuse(403, 'Forbidden')
+  const { data: listing, error: listingError } = await db.from('listings').select('user_id').eq('id', listingId).maybeSingle()
+  if (listingError) {
+    console.error('[upload-url] the listing could not be read', { code: listingError.code })
+    return refuse(503, 'unavailable')
+  }
+  if (listing) {
     if (listing.user_id !== viewer.userId) {
       let allowed = false
       try { allowed = await roleHasPermission(viewer.role ?? '', 'listings.moderate') } catch { allowed = false }
@@ -87,8 +90,8 @@ export async function POST(req: NextRequest) {
     if (data !== true) return NextResponse.json({ error: 'rate_limited', retryAfterSeconds: limit.windowSeconds }, { status: 429, headers: { ...NO_STORE, 'Retry-After': String(limit.windowSeconds) } })
   }
 
-  // 5. the keys, all chosen here: `<owner>/listings/<random uuid>/{full,thumb}.<ext>`
-  const folder = `${ownerId}/listings/${randomUUID()}`
+  // 5. the keys, all chosen here: `<owner>/<listing id>/<random uuid>/{full,thumb}.<ext>`
+  const folder = `${ownerId}/${listingId}/${randomUUID()}`
   const extension = EXTENSION[type]
   const fullKey = `${folder}/full.${extension}`
   const thumbKey = `${folder}/thumb.${extension}`

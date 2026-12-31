@@ -165,6 +165,18 @@ describe('an R2 photo', () => {
   })
 })
 
+// Task 1278 (AC11): the new path is `<owner>/<listing>/<uuid>/`; the delete and the purge stay inside that one photo folder
+describe('an R2 photo whose path names its listing', () => {
+  const LISTING = '55555555-5555-4555-8555-555555555555'
+  const folder = `${OWNER}/${LISTING}/${A}`
+
+  it('[SEC-PHOTO-DELETE-ORDER] both objects of the photo folder are deleted, then that folder alone is purged', async () => {
+    const result = await deleteListingPhoto(`https://media.lero.al/${folder}/full.webp`, 'listing_deleted')
+    expect(order.events).toEqual([`check:${folder}/full.webp`, `delete:${folder}/full.webp,${folder}/thumb.webp`, `purge:media.lero.al/${folder}/`])
+    expect(result).toMatchObject({ removed: 1, failed: 0 })
+  })
+})
+
 describe('a Cloudinary photo', () => {
   const CLOUDINARY = `https://res.cloudinary.com/demo/image/upload/v1/${OWNER}/listings/abc.jpg`
 

@@ -29,7 +29,8 @@ describe('ListingFormShell hands the photo widget its API key and cloud name', (
     wrap(<ListingFormShell mode="create" locale="sq" locations={[]} cloudinary={{ apiKey: 'key-957', cloudName: 'demo-cloud' }} />)
     expect(screen.getByTestId('view').getAttribute('data-key')).toBe('key-957')
     expect(screen.getByTestId('view').getAttribute('data-cloud')).toBe('demo-cloud')
-    expect(screen.getByTestId('view').getAttribute('data-listing')).toBe('')
+    // Task 1278: the form makes the new listing's id before the first photo is uploaded, and the photo widget gets it
+    expect(screen.getByTestId('view').getAttribute('data-listing')).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
   })
 
   it('[AC5] edit mode, next to the listing id', () => {

@@ -131,6 +131,30 @@ describe('Cloudflare\'s script does not load (an ad blocker, no network, an outa
     expect(scripts()).toHaveLength(1)
   })
 
+  // Task 1276 Revision 1 (Review 1 F1): all widgets of a page have one script, so the form that asked for it may be gone when it fails
+  it('a form changed before the script answered still asks for it again, once, and works when it loads', async () => {
+    await openWithoutScript('login')
+    const first = scripts()[0]
+    fireEvent.click(screen.getByRole('button', { name: a.register }))
+    await pass(0)
+    expect(scripts()).toEqual([first])
+    act(() => { fireEvent.error(first) })
+    expect(scripts()).toEqual([])
+    await pass(8_000)
+    expect(scripts()).toHaveLength(1)
+    const again = scripts()[0]
+    await pass(8_000)
+    expect(scripts()).toEqual([again])
+    vi.stubGlobal('turnstile', cloudflare)
+    await pass(100)
+    fireEvent.change(document.getElementById('reg-password')!, { target: { value: 'Passw0rd!' } })
+    const send = screen.getByRole('button', { name: a.register })
+    expect(send).toBeDisabled()
+    act(() => check().callback('token'))
+    expect(send).toBeEnabled()
+    expect(alertText()).toBeNull()
+  })
+
   it('a script that has loaded is never called missing', async () => {
     renderApp(<AuthSheet open onOpenChange={vi.fn()} initialView="login" />)
     await pass(100)

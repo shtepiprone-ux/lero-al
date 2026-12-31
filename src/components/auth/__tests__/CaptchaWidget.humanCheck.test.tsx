@@ -38,7 +38,7 @@ vi.mock('@marsidev/react-turnstile', async () => {
     return <div data-testid="turnstile-double" />
   })
   Double.displayName = 'Turnstile'
-  return { Turnstile: Double }
+  return { Turnstile: Double, DEFAULT_SCRIPT_ID: 'cf-turnstile-script' }
 })
 
 const messages = JSON.parse(readFileSync(join(process.cwd(), 'messages', 'en.json'), 'utf-8')) as Record<string, unknown>

@@ -124,18 +124,27 @@ export const CaptchaWidget = forwardRef<CaptchaWidgetHandle, CaptchaWidgetProps>
     }
 
     // The library asks for the script once and never again while the failed element stands in the page: the element goes at once, and a new mount asks again.
+    // The library's `onError` is that of the widget that asked, which may be closed by then, so it only takes the element away.
     const [scriptFailed, setScriptFailed] = useState(false)
     const [scriptAttempt, setScriptAttempt] = useState(0)
     const scriptOptions = useMemo(() => ({
-      onError: () => { document.getElementById(DEFAULT_SCRIPT_ID)?.remove(); setScriptFailed(true) },
+      onError: () => { document.getElementById(DEFAULT_SCRIPT_ID)?.remove() },
     }), [])
+    // Every widget hears of the failure of the page's one script for itself. The library adds the element in an effect of `Turnstile`, a child, which runs before this one.
+    useEffect(() => {
+      const script = document.getElementById(DEFAULT_SCRIPT_ID)
+      if (!script) return
+      const onScriptError = () => setScriptFailed(true)
+      script.addEventListener('error', onScriptError)
+      return () => script.removeEventListener('error', onScriptError)
+    }, [scriptAttempt])
     useEffect(() => {
       if (!scriptFailed) return
       const timer = setTimeout(() => { setScriptFailed(false); setScriptAttempt((n) => n + 1) }, SCRIPT_RETRY_MS)
       return () => clearTimeout(timer)
     }, [scriptFailed])
 
-    // `always`: a timer and not the error above, because a script may also hang, or have been asked for by another widget of the page
+    // `always`: a timer and not the error above, because a script may also hang, and then no error comes
     const [widgetLoaded, setWidgetLoaded] = useState(false)
     const waitsForScript = Boolean(siteKey) && !onDemand && !widgetLoaded
     const tellNotLoaded = useEffectEvent(() => handleFailure('script', 'not_loaded'))

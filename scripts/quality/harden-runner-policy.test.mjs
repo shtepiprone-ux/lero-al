@@ -140,9 +140,13 @@ export function blockStepProblems(steps, at, name) {
     return [`${name}: "${BLOCK_STEP}" is ${later < 0 ? 'missing' : `step ${later + 1}`}, not right after Harden-Runner`];
   }
   const out = [];
-  if (next.if !== undefined || next['continue-on-error'] !== undefined) out.push(`${name}: "${BLOCK_STEP}" has an if or continue-on-error, so it may not fail the job`);
+  // an allowlist: `if` and `continue-on-error` let a failed step pass, `shell`, `env` and `working-directory` change what its lines do
+  if (Object.keys(next).some((key) => key !== 'name' && key !== 'run')) out.push(`${name}: "${BLOCK_STEP}" has more than a name and a run, so it may not fail the job or run its lines as written`);
   const lines = String(next.run ?? '').split('\n').map((l) => l.trim());
   for (const check of BLOCK_CHECKS) if (!lines.includes(check)) out.push(`${name}: "${BLOCK_STEP}" lacks the check ${check}`);
+  // Task 1276 Revision 1 (Review 1 F2): the step runs its checks, in this order, and nothing else: another command may look a name up before the link is cleared, or give the link a server again
+  const commands = lines.filter((line) => line !== '' && !line.startsWith('#'));
+  if (BLOCK_CHECKS.every((check) => commands.includes(check)) && commands.join('\n') !== BLOCK_CHECKS.join('\n')) out.push(`${name}: "${BLOCK_STEP}" does not run exactly its checks in their order, so a name may be looked up before the link is cleared`);
   return out;
 }
 
@@ -428,6 +432,17 @@ test('planted: a job whose block is not proved in force is refused (AC5, Revisio
   assert.equal(one([hr, { ...block(), 'continue-on-error': true }, run]).length, 1, 'continue-on-error');
   assert.equal(one([hr, { ...block(), if: 'always()' }, run]).length, 1, 'an if');
   assert.equal(one([hr, { ...block(), name: 'Egress check' }, run]).length, 1, 'renamed');
+  // Task 1276 Revision 1 (Review 1 F2): every line stands in the step, but a name is looked up before the link is cleared
+  const [status, reverted, dns, allowed, ...rest] = BLOCK_CHECKS;
+  const moved = one([hr, { ...block(), run: [status, reverted, allowed, dns, ...rest].join('\n') }, run]);
+  assert.equal(moved.length, 1, 'the DNS line after the request to the allowed host');
+  assert.match(moved[0], /"Egress block in force"/);
+  // the step is its checks and nothing else: any other command may send a name out, or give the link a server again
+  const withRun = (lines) => one([hr, { ...block(), run: lines.join('\n') }, run]);
+  assert.equal(withRun(['curl -sS https://github.com', ...BLOCK_CHECKS]).length, 1, 'a request before the link is cleared');
+  assert.equal(withRun([...BLOCK_CHECKS, 'sudo resolvectl dns "$link" 168.63.129.16']).length, 1, 'the server given back to the link');
+  assert.deepEqual(withRun(['# a comment runs nothing', ...BLOCK_CHECKS]), [], 'a comment line');
+  assert.equal(one([hr, { ...block(), shell: 'bash -c true {0}' }, run]).length, 1, 'a shell that does not run the script');
 });
 
 function block() {

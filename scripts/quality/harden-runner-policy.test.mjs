@@ -89,6 +89,11 @@ export const WILDCARDS = ['*.blob.core.windows.net:443', '*.githubapp.com:443', 
 // Revision 2: a runner reads the Ubuntu archive from either mirror, by the run, not by the job; a job lists both or none.
 export const UBUNTU_MIRRORS = ['*.ec2.archive.ubuntu.com:80', 'azure.archive.ubuntu.com:80'];
 
+// Task 1119 Revision 3 (O1119-5, owner 2026-12-31): `playwright install` downloads the browser. `cdn.playwright.dev` only
+// redirects, Chrome to `storage.googleapis.com` and FFmpeg to the Microsoft host, so a job that installs the browser needs
+// all three. `storage.googleapis.com` is a host anybody can hold a bucket on: no other job may reach any of them.
+export const BROWSER_HOSTS = ['cdn.playwright.dev:443', 'playwright.download.prss.microsoft.com:443', 'storage.googleapis.com:443'];
+
 const LABEL = /^[a-z0-9-]{1,63}$/;
 const PORT = /^[1-9][0-9]{0,4}$/;
 
@@ -129,6 +134,28 @@ export function egressProblems(workflow, file = 'ci.yml') {
     if (mirrors.length === 1) out.push(`${name}: the Ubuntu archive only as ${mirrors[0]}; a run may read either of ${UBUNTU_MIRRORS.join(' and ')}`);
     out.push(...blockStepProblems(steps, at, name));
   }
+  return out;
+}
+
+/**
+ * Every job that installs the browser and lacks one of its hosts, and every other job that lists one (Task 1119 AC8). A
+ * workflow in which no job installs a browser is a problem: the rule read nothing.
+ */
+export function browserHostProblems(workflow, file = 'ci.yml') {
+  const out = [];
+  let installs = 0;
+  for (const [id, job] of Object.entries(workflow?.jobs ?? {})) {
+    const steps = job.steps ?? [];
+    const browser = steps.some((s) => String(s.run ?? '').includes('playwright install'));
+    if (browser) installs += 1;
+    const hardener = steps.find((s) => String(s.uses ?? '').startsWith('step-security/harden-runner@'));
+    const entries = String(hardener?.with?.['allowed-endpoints'] ?? '').split(/\s+/).filter(Boolean);
+    for (const host of BROWSER_HOSTS) {
+      if (browser && !entries.includes(host)) out.push(`${file} ${id}: installs the browser, but allowed-endpoints lacks ${host}`);
+      if (!browser && entries.includes(host)) out.push(`${file} ${id}: installs no browser, but allowed-endpoints holds ${host}`);
+    }
+  }
+  if (!installs) out.push(`${file}: no job installs a browser, so the rule read nothing`);
   return out;
 }
 
@@ -443,6 +470,26 @@ test('planted: a job whose block is not proved in force is refused (AC5, Revisio
   assert.equal(withRun([...BLOCK_CHECKS, 'sudo resolvectl dns "$link" 168.63.129.16']).length, 1, 'the server given back to the link');
   assert.deepEqual(withRun(['# a comment runs nothing', ...BLOCK_CHECKS]), [], 'a comment line');
   assert.equal(one([hr, { ...block(), shell: 'bash -c true {0}' }, run]).length, 1, 'a shell that does not run the script');
+});
+
+test('[AC8] only the jobs of ci.yml that install the browser may reach the hosts it comes from, and each of them may', () => {
+  assert.deepEqual(browserHostProblems(ci), []);
+});
+
+test('[AC8] planted: a missing host, a host in a job with no browser and a workflow with no browser are refused', () => {
+  const job = (run, ...hosts) => ({ steps: [{ uses: PIN, with: { 'egress-policy': 'block', 'allowed-endpoints': ['github.com:443', ...hosts].join(' ') } }, { run }] });
+  const installs = job('npx playwright install chromium --with-deps', ...BROWSER_HOSTS);
+  const other = job('npm ci');
+  assert.deepEqual(browserHostProblems({ jobs: { installs, other } }), []);
+  for (const host of BROWSER_HOSTS) {
+    const lacking = job('npx playwright install chromium', ...BROWSER_HOSTS.filter((h) => h !== host));
+    assert.deepEqual(browserHostProblems({ jobs: { lacking } }), [`ci.yml lacking: installs the browser, but allowed-endpoints lacks ${host}`]);
+    assert.deepEqual(browserHostProblems({ jobs: { installs, other: job('npm ci', host) } }), [`ci.yml other: installs no browser, but allowed-endpoints holds ${host}`]);
+  }
+  const none = 'ci.yml: no job installs a browser, so the rule read nothing';
+  assert.deepEqual(browserHostProblems({ jobs: { other } }), [none]);
+  assert.deepEqual(browserHostProblems({ jobs: {} }), [none]);
+  assert.deepEqual(browserHostProblems(undefined), [none]);
 });
 
 function block() {

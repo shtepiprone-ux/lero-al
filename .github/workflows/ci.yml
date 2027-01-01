@@ -39,6 +39,7 @@ jobs:
           allowed-endpoints: >
             api.github.com:443
             azure.archive.ubuntu.com:80
+            cdn.playwright.dev:443
             esm.ubuntu.com:443
             github.com:443
             hosted-compute-request-orchestrator-gccus02-01.githubapp.com:443
@@ -50,6 +51,7 @@ jobs:
             hosted-compute-watchdog-prod-iad-02.githubapp.com:443
             motd.ubuntu.com:443
             packages.microsoft.com:443
+            playwright.download.prss.microsoft.com:443
             productionresultssa15.blob.core.windows.net:443
             productionresultssa32.blob.core.windows.net:443
             productionresultssa6.blob.core.windows.net:443
@@ -57,6 +59,7 @@ jobs:
             registry.npmjs.org:443
             release-assets.githubusercontent.com:443
             results-receiver.actions.githubusercontent.com:443
+            storage.googleapis.com:443
             *.ec2.archive.ubuntu.com:80
       - name: Egress block in force
         run: |
@@ -664,6 +667,7 @@ jobs:
             azure.archive.ubuntu.com:80
             b.tile.openstreetmap.org:443
             c.tile.openstreetmap.org:443
+            cdn.playwright.dev:443
             esm.ubuntu.com:443
             example.com:443
             fonts.googleapis.com:443
@@ -678,6 +682,7 @@ jobs:
             images.unsplash.com:443
             motd.ubuntu.com:443
             packages.microsoft.com:443
+            playwright.download.prss.microsoft.com:443
             productionresultssa1.blob.core.windows.net:443
             productionresultssa12.blob.core.windows.net:443
             productionresultssa15.blob.core.windows.net:443
@@ -688,6 +693,7 @@ jobs:
             release-assets.githubusercontent.com:443
             res.cloudinary.com:443
             results-receiver.actions.githubusercontent.com:443
+            storage.googleapis.com:443
             unpkg.com:443
             *.ec2.archive.ubuntu.com:80
       - name: Egress block in force
@@ -774,6 +780,7 @@ jobs:
             azure.archive.ubuntu.com:80
             b.tile.openstreetmap.org:443
             c.tile.openstreetmap.org:443
+            cdn.playwright.dev:443
             esm.ubuntu.com:443
             example.com:443
             fonts.googleapis.com:443
@@ -792,6 +799,7 @@ jobs:
             images.unsplash.com:443
             motd.ubuntu.com:443
             packages.microsoft.com:443
+            playwright.download.prss.microsoft.com:443
             productionresultssa1.blob.core.windows.net:443
             productionresultssa12.blob.core.windows.net:443
             productionresultssa15.blob.core.windows.net:443
@@ -802,6 +810,7 @@ jobs:
             release-assets.githubusercontent.com:443
             res.cloudinary.com:443
             results-receiver.actions.githubusercontent.com:443
+            storage.googleapis.com:443
             unpkg.com:443
             *.ec2.archive.ubuntu.com:80
       - name: Egress block in force
@@ -898,6 +907,7 @@ jobs:
             api.github.com:443
             api.snapcraft.io:443
             azure.archive.ubuntu.com:80
+            cdn.playwright.dev:443
             esm.ubuntu.com:443
             fonts.googleapis.com:443
             fonts.gstatic.com:443
@@ -908,6 +918,7 @@ jobs:
             iliria98.com:443
             motd.ubuntu.com:443
             packages.microsoft.com:443
+            playwright.download.prss.microsoft.com:443
             productionresultssa1.blob.core.windows.net:443
             productionresultssa12.blob.core.windows.net:443
             productionresultssa32.blob.core.windows.net:443
@@ -918,6 +929,7 @@ jobs:
             results-receiver.actions.githubusercontent.com:443
             run-actions-2-azure-eastus.actions.githubusercontent.com:443
             rwdmotuqwmflqrduulec.supabase.co:443
+            storage.googleapis.com:443
             *.ec2.archive.ubuntu.com:80
             va.vercel-scripts.com:443
       - name: Egress block in force

@@ -393,7 +393,13 @@ const gate = (over = {}) => {
       const { status = 200, body = '[]', headers = {} } = over.repo?.(url) ?? {};
       return { status, headers: new Headers(headers), text: async () => body };
     }
+    // the global database's list of one id, asked after a 403 (`listed(url)` answers { status, body }): unless the test says otherwise it answers as the single advisory does
+    if (url.includes('/advisories?ghsa_id=') && over.listed) {
+      const { status = 200, body = '[]' } = over.listed(url);
+      return { status, text: async () => body };
+    }
     const id = url.split('/').pop();
+    if (over.forbidden?.includes(id)) return { status: 403, text: async () => over.forbiddenBody ?? '{}' };
     if (over.notInDatabase?.includes(id)) return { status: 404, text: async () => '{}' };
     if (over.advisoryStatus) return { status: over.advisoryStatus, text: async () => '{}' };
     return { status: 200, text: async () => JSON.stringify({ ghsa_id: id, ...advisories[id] }) };
@@ -751,6 +757,68 @@ test('[AC4] without a token the maintainers are named as not read; in GitHub Act
   const action = ownGate(root, own(), { options: { env: { PATH: '/bin', GITHUB_ACTIONS: 'true' } } });
   assert.equal(await action.run(), 2);
   assert.match(action.err.join('\n'), /the maintainers' advisories were not read: no GITHUB_TOKEN/);
+}));
+
+// Revision 3 R3-2 (CI run 53038518789): the job's token got 403 for an advisory only its maintainer had published. A 403
+// can also be a limit, so it is settled by a second question, the database's list of that id, and never read as "not there".
+const LIST_URL = `https://api.github.com/advisories?ghsa_id=${OWN_ID}`;
+const forbiddenGate = (root, severity, over) => ownGate(root, own({ severity }), { notInDatabase: [], forbidden: [OWN_ID], listed: () => ({ body: '[]' }), ...over });
+
+test('[AC4] a 403 for an advisory with an empty list of its id is "not held": the maintainer\'s advisory is judged', () => withTree({}, async (root) => {
+  const medium = forbiddenGate(root, 'medium');
+  assert.equal(await medium.run(), 0, medium.err.join('\n'));
+  assert.deepEqual(medium.err, []);
+  assert.deepEqual(medium.fetchCalls.map((c) => c.url), [KEV_URL, PICO_REPO_URL, `https://api.github.com/advisories/${OWN_ID}`, LIST_URL]);
+  assert.equal(medium.fetchCalls.at(-1).init.headers.Authorization, `Bearer ${SECRET}`);
+  keptInside(medium, 'medium');
+  const high = forbiddenGate(root, 'high');
+  assert.equal(await high.run(), 1);
+  assert.deepEqual(blocked(high), [`BLOCKING: ${OWN_ID} picomatch <= 4.0.7 (high) — no owner decision accepts it`]);
+}));
+
+test('[AC4] a 403 whose list does not answer "empty" is exit 2, never a verdict', () => withTree({}, async (root) => {
+  const cases = [
+    ['the list refused too', { status: 403, body: '{}' }, /GitHub answered 403 for https:\/\/api\.github\.com\/advisories\?ghsa_id=/],
+    ['a list that holds the id', { body: JSON.stringify([{ ghsa_id: OWN_ID }]) }, /GitHub answered 403/],
+    ['a list with another id', { body: JSON.stringify([{ ghsa_id: PICO_ID }]) }, /GitHub answered 403/],
+    ['an answer that is no list', { body: '{}' }, /GitHub answered 403/],
+    ['an answer that is not JSON', { body: '<html>' }, /GitHub answered 403/],
+    ['an answer with no text', { body: '' }, /GitHub answered 403/],
+    ['a 404 of the list', { status: 404, body: '[]' }, /GitHub answered 404/],
+  ];
+  for (const [label, listed, message] of cases) {
+    const g = forbiddenGate(root, 'medium', { listed: () => listed });
+    assert.equal(await g.run(), 2, label);
+    assert.match(g.err.join('\n'), message, label);
+    assert.ok(g.fetchCalls.some((c) => c.url === LIST_URL), `${label}: the list was asked`);
+    assert.ok(!g.out.some((line) => /0 blocking|BLOCKING|accepted by/.test(line)), `${label}: no verdict was printed`);
+    keptInside(g, label);
+  }
+}));
+
+test('[AC4] a 403 for an id npm audit reported is exit 2 at once: the list is not asked', () => withTree({}, async (root) => {
+  const g = forbiddenGate(root, 'high', { report: report(advisory(OWN_ID, 'picomatch', 'high', '<=4.0.7')) });
+  assert.equal(await g.run(), 2);
+  assert.match(g.err.join('\n'), /GitHub answered 403 for https:\/\/api\.github\.com\/advisories\/GHSA-4f2j-f7g9-g3gf/);
+  assert.ok(!g.fetchCalls.some((c) => c.url === LIST_URL));
+}));
+
+test('[AC4] the error carries GitHub\'s own message: one line, at most 200 characters, never the token', () => withTree({}, async (root) => {
+  const url = `https://api.github.com/advisories/${OWN_ID}`;
+  const said = async (body) => {
+    const g = forbiddenGate(root, 'medium', { forbiddenBody: body, report: report(advisory(OWN_ID, 'picomatch', 'high', '<=4.0.7')) });
+    assert.equal(await g.run(), 2);
+    keptInside(g, body);
+    return g.err.join('\n');
+  };
+  assert.equal(await said(JSON.stringify({ message: 'Resource not accessible\r\n::error::forged' })), `audit-gate: GitHub answered 403 for ${url}: Resource not accessible ::error::forged`);
+  assert.equal(await said(JSON.stringify({ message: `bad token ${SECRET} here` })), `audit-gate: GitHub answered 403 for ${url}: bad token [token] here`);
+  assert.equal(await said(JSON.stringify({ message: 'a'.repeat(300) })), `audit-gate: GitHub answered 403 for ${url}: ${'a'.repeat(200)}`);
+  // the token is taken out before the cut, so no half of it is left at the end
+  assert.equal(await said(JSON.stringify({ message: `${'a'.repeat(190)}${SECRET}` })), `audit-gate: GitHub answered 403 for ${url}: ${'a'.repeat(190)}[token]`);
+  for (const body of ['{}', '<html>', '[]', 'null', JSON.stringify({ message: 7 }), JSON.stringify({ message: '' })]) {
+    assert.equal(await said(body), `audit-gate: GitHub answered 403 for ${url}`, body);
+  }
 }));
 
 // ---- AC6: the committed exceptions ----------------------------------------------------------------------------------------------

@@ -71,6 +71,9 @@ function expectHostSessionCookies(written: Written[]) {
 }
 
 beforeEach(() => {
+  // In jsdom a client opens a channel named as the cookie, so one test's sign-in makes an earlier test's client write its cookie
+  // again, at a moment nobody waits for. A server has no `window` and opens none.
+  vi.stubGlobal('BroadcastChannel', undefined)
   jar.written.length = 0
   requests.length = 0
   vi.resetModules()
@@ -110,6 +113,18 @@ describe('[SEC-1119-RULE] the name and the attributes', () => {
 
 describe('[SEC-1119-WRITERS] every writer of the session, in production', () => {
   beforeEach(() => { vi.stubEnv('NODE_ENV', 'production') })
+
+  it('a sign-in reaches no earlier client: two server clients write one session cookie each, and none later', async () => {
+    const { createClient } = await import('@/lib/supabase/server')
+    for (let i = 0; i < 2; i += 1) {
+      const supabase = await createClient()
+      const { error } = await supabase.auth.verifyOtp({ token_hash: 'synthetic-hash', type: 'magiclink' })
+      expect(error).toBeNull()
+    }
+    // the second write of an earlier client waits for nobody: give it the time to happen
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(jar.written.filter((c) => c.value !== '' && c.name.includes('auth-token') && !c.name.endsWith('-code-verifier'))).toHaveLength(2)
+  })
 
   it('the server client (`src/lib/supabase/server.ts`)', async () => {
     const { createClient } = await import('@/lib/supabase/server')

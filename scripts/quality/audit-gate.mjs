@@ -14,10 +14,10 @@
 // exist), when the advisory is withdrawn, when the files that import the package change, or on its expiry date.
 // A second source (Task 1119): `npm audit` learns of an advisory only after GitHub has reviewed it, so a run without
 // `--omit-dev` also reads the advisories each direct dependency's own GitHub repository publishes. One that names an
-// installed npm version (or a range that cannot be read) and that the global database does not hold (404) is judged like
-// any other. Without GITHUB_TOKEN the gate says they were not read; in GitHub Actions that fails.
-// A run that read no repository leaves an accepted advisory that the global database does not hold (404), and `npm audit`
-// did not report, to the run that does.
+// installed npm version (or a range that cannot be read) and that the global database does not hold (404, or 403 and an
+// empty list of that id) is judged like any other. Without GITHUB_TOKEN the gate says they were not read; in GitHub Actions
+// that fails. A run that read no repository leaves an accepted advisory the database does not hold, and `npm audit` did not
+// report, to the run that does.
 // The catalog (the cisagov/kev-data mirror) and every advisory are read through api.github.com; a report npm could not
 // produce, a catalog that cannot be read, is empty or is older than KEV_MAX_AGE_DAYS, and an advisory, a manifest or a
 // repository that cannot be read fail closed. Exit 1 on a blocking advisory or a bad exceptions file, 2 when the audit
@@ -220,10 +220,22 @@ export function npmEnv(env) {
 
 const apiHeaders = (accept, token) => ({ Accept: accept, 'X-GitHub-Api-Version': '2022-11-28', ...(token ? { Authorization: `Bearer ${token}` } : {}) });
 
+/**
+ * GitHub's own words for a refusal, as the end of the error: the answer's `message`, the token masked and every control
+ * character taken out (they are another system's words and reach a log), cut to 200. An answer without one adds nothing.
+ */
+async function githubMessage(res, token) {
+  let message;
+  try { message = JSON.parse(await res.text())?.message; } catch { return ''; }
+  if (typeof message !== 'string' || !message) return '';
+  const masked = token ? message.replaceAll(token, '[token]') : message; // before the cut, so no half of it is left
+  return `: ${masked.replace(/\p{Cc}+/gu, ' ').slice(0, 200)}`;
+}
+
 /** One GET of api.github.com: a timeout, no redirect (the token never leaves the host), a status other than 200 throws. */
 async function githubGet(url, accept, { fetchFn = globalThis.fetch, token } = {}) {
   const res = await fetchFn(url, { headers: apiHeaders(accept, token), redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-  if (res.status !== 200) throw Object.assign(new Error(`GitHub answered ${res.status} for ${url}`), { status: res.status });
+  if (res.status !== 200) throw Object.assign(new Error(`GitHub answered ${res.status} for ${url}${await githubMessage(res, token)}`), { status: res.status });
   return res.text();
 }
 
@@ -244,6 +256,18 @@ export async function fetchAdvisory(id, options) {
   if (advisory.cve_id !== null && !(typeof advisory.cve_id === 'string' && CVE.test(advisory.cve_id))) throw new Error(`the advisory ${id} has no valid cve_id`);
   if (advisory.withdrawn_at !== null && typeof advisory.withdrawn_at !== 'string') throw new Error(`the advisory ${id} has no withdrawn_at`);
   return advisory;
+}
+
+/**
+ * Whether the database's list of one id is empty: the second question after a 403, which a rate limit answers too, so alone
+ * it never means "not there". The list names reviewed advisories only, as `npm audit` does. A status other than 200 throws.
+ */
+async function notListed(id, options) {
+  const text = await githubGet(`${API_HOST}advisories?ghsa_id=${id}`, 'application/vnd.github+json', options);
+  try {
+    const list = JSON.parse(text);
+    return Array.isArray(list) && list.length === 0;
+  } catch { return false; }
 }
 
 const isNpmName = (name) => typeof name === 'string' && name.length <= 214 && /^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/i.test(name);
@@ -395,12 +419,14 @@ export async function runGate({ argv, file, root, env, spawn, fetchFn, now, log,
     // Without the token in GitHub Actions the gate has returned above, so these two say whether the repositories were read.
     const repositoriesRead = !args.omitDev && Boolean(token);
     const left = new Set();
-    // One request per advisory id. An advisory npm did not report and the global database does not hold yet (404) is read
-    // from the repository that published it; a run that read none leaves it (only an exception asks for one) to the run that does.
+    // One request per advisory id. An advisory npm did not report and the global database does not hold yet (404, or 403 and
+    // an empty list of that id: what the job's token got, Task 1119 Revision 3) is read from the repository that published
+    // it; a run that read none leaves it (only an exception asks for one) to the run that does.
     const readAdvisory = async (id) => {
       if (read.has(id)) return;
       try { read.set(id, await fetchAdvisory(id, { fetchFn, token })); } catch (err) {
-        if (err.status !== 404 || reported.has(id)) throw err;
+        if (reported.has(id)) throw err;
+        if (err.status !== 404 && !(err.status === 403 && await notListed(id, { fetchFn, token }))) throw err;
         if (own.has(id)) {
           read.set(id, own.get(id));
           pending.add(id);

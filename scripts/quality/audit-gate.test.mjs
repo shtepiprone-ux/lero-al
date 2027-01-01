@@ -803,6 +803,16 @@ test('[AC4] a 403 for an id npm audit reported is exit 2 at once: the list is no
   assert.ok(!g.fetchCalls.some((c) => c.url === LIST_URL));
 }));
 
+// Revision 4 R4-1 (Review 4 F4): the list answers "not held" here, so a run that asked it after another status would pass.
+test('[AC4] a 401, 429 or 500 for an advisory is exit 2: only a 403 is settled by the list', () => withTree({}, async (root) => {
+  for (const status of [401, 429, 500]) {
+    const g = ownGate(root, own({ severity: 'medium' }), { notInDatabase: [], advisoryStatus: status, listed: () => ({ body: '[]' }) });
+    assert.equal(await g.run(), 2, `${status}`);
+    assert.ok(g.err.join('\n').includes(`GitHub answered ${status} for https://api.github.com/advisories/${OWN_ID}`), `${status}: ${g.err.join('\n')}`);
+    assert.ok(!g.fetchCalls.some((c) => c.url === LIST_URL), `${status}: the list was asked`);
+  }
+}));
+
 test('[AC4] the error carries GitHub\'s own message: one line, at most 200 characters, never the token', () => withTree({}, async (root) => {
   const url = `https://api.github.com/advisories/${OWN_ID}`;
   const said = async (body) => {

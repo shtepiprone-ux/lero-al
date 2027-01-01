@@ -149,6 +149,11 @@ test('[1280-I8] a check that did not cover every opening, and a server that does
     assert.match(p.out.join('\n'), /did not finish/);
     p.deps.check = async () => ({ code: 0, expected: 0, scanned: 0, errors: [] });
     assert.equal(await p.run(), 1, 'nothing opened');
+    // Review 2, F4: every opening covered and no error recorded is green only when the process also ended with 0
+    for (const code of [null, 1]) {
+      p.deps.check = async (ids) => ({ code, expected: ids.length * 9, scanned: ids.length * 9, errors: [] });
+      assert.equal(await p.run(), 1, `everything opened, no error, exit ${code}`);
+    }
     // Review 1, F1: a process that ended early after one timeout says nothing of the Stories it never opened, so the
     // timeout is not opened again and the run is red, whether a signal ended it (no code) or it ended with a code
     for (const code of [null, 1]) {

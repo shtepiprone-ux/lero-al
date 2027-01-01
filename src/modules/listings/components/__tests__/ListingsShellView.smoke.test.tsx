@@ -6,7 +6,7 @@
  */
 import React from 'react'
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { MantineProvider } from '@mantine/core'
 import { readFileSync } from 'fs'
@@ -137,6 +137,15 @@ describe('ListingsShellView — the open filters panel is a named dialog', () =>
     setViewport(width)
     renderView(buildProps({ filtersOpen: true, listings: [], total: 0, showLoadMore: false }))
     expect(await screen.findByRole('dialog', { name: messages.listing.filters_title })).toBeInTheDocument()
+  })
+
+  it('at 640px its close button asks to close the panel', async () => {
+    setViewport(640)
+    const onFiltersOpenChange = vi.fn()
+    renderView(buildProps({ filtersOpen: true, listings: [], total: 0, showLoadMore: false, onFiltersOpenChange }))
+    const dialog = await screen.findByRole('dialog', { name: messages.listing.filters_title })
+    fireEvent.click(within(dialog).getByRole('button', { name: messages.common.close }))
+    expect(onFiltersOpenChange.mock.calls).toEqual([[false]])
   })
 })
 

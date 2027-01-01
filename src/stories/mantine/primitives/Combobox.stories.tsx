@@ -285,7 +285,7 @@ export const WithDescription: Story = {
     const notes = await canvas.findAllByText(text)
     // one description per variant, each the aria-describedby target of its own input and rendered after it
     await expect(notes).toHaveLength(2)
-    const inputs = canvas.getAllByLabelText(storyT(locale, 'storybook.mantine.combobox_trigger_aria'))
+    const inputs = canvas.getAllByLabelText(storyT(locale, 'storybook.mantine.combobox_trigger_aria'), { selector: 'input' })
     await expect(inputs).toHaveLength(2)
     for (const [i, input] of inputs.entries()) {
       await expect(notes[i].id).not.toBe('')

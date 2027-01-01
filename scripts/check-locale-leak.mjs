@@ -115,7 +115,7 @@ export function parseCliArgs(argv) {
 
 // ── Locales to compare (en = baseline; sq/uk/it = detection targets) ──────────
 
-const TARGET_LOCALES = ['sq', 'uk', 'it'];
+export const TARGET_LOCALES = ['sq', 'uk', 'it'];
 
 // ── Multi-locale demo story exclusions ────────────────────────────────────────
 //

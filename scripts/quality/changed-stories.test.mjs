@@ -42,11 +42,13 @@ function project(changed) {
     sha: (ref) => (ref === 'HEAD' ? 'abc1234' : ref),
     changed: () => changed,
     index: async () => INDEX,
-    // what `check-locale-leak.mjs` wrote for these ids: its report, with the errors the case gives them
+    // what `check-locale-leak.mjs` wrote for these ids and the code it ended with: its report, with the errors the case gives
+    // them; an error in `en` costs the three languages that are then not opened, as in the real check
     check: async (ids) => {
       calls.push(ids);
       const errors = answer(ids);
-      return { expected: ids.length * 9, scanned: ids.length * 9 - errors.length, errors };
+      const missed = errors.reduce((n, e) => n + (e.locale === 'en' ? 3 : 1), 0);
+      return { code: errors.length ? 1 : 0, expected: ids.length * 9, scanned: ids.length * 9 - missed, errors };
     },
     log: (line) => out.push(line),
   };
@@ -99,6 +101,9 @@ test('[1280-I8] a Story that failed only with a timeout is opened once more; a f
     assert.deepEqual(p.calls.at(-1), ['c--wide']);
     assert.deepEqual(p.record().retried, ['c--wide']);
     p.calls.length = 0;
+    p.answers((ids) => (opens() === 1 ? ids.filter((id) => id === 'c--wide').map((id) => ({ ...timeout(id), locale: 'sq' })) : []));
+    assert.equal(await p.run(), 0, 'an error outside en stands for one opening');
+    p.calls.length = 0;
     p.answers(() => [play('c--wide')]);
     assert.equal(await p.run(), 1);
     assert.equal(opens(), 1);
@@ -144,6 +149,20 @@ test('[1280-I8] a check that did not cover every opening, and a server that does
     assert.match(p.out.join('\n'), /did not finish/);
     p.deps.check = async () => ({ code: 0, expected: 0, scanned: 0, errors: [] });
     assert.equal(await p.run(), 1, 'nothing opened');
+    // Review 1, F1: a process that ended early after one timeout says nothing of the Stories it never opened, so the
+    // timeout is not opened again and the run is red, whether a signal ended it (no code) or it ended with a code
+    for (const code of [null, 1]) {
+      p.calls.length = 0;
+      p.deps.check = async (ids) => {
+        p.calls.push(ids);
+        if (p.calls.length === 1) return { code, expected: 18, scanned: 6, errors: [timeout(ids[0])] };
+        return { code: 0, expected: ids.length * 9, scanned: ids.length * 9, errors: [] };
+      };
+      assert.equal(await p.run(), 1, `ended with exit ${code}`);
+      // a process a signal ended has no code, and the line does not call that 0
+      assert.ok(p.out.join('\n').includes(`6 of 18 openings, exit ${code ?? 'none'})`), `the line of exit ${code}`);
+      assert.deepEqual(p.calls, [['c--default'], ['c--wide']], 'nothing of the unfinished group is opened again');
+    }
     p.deps.index = async () => ({ entries: {} });
     assert.equal(await p.run(), 2);
     assert.match(p.out.join('\n'), /does not list src\/stories\/Card\.stories\.tsx/);

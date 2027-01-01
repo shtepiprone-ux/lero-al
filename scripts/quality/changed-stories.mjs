@@ -16,7 +16,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { DEMO_STORY_SKIP } from '../check-locale-leak.mjs';
+import { DEMO_STORY_SKIP, TARGET_LOCALES } from '../check-locale-leak.mjs';
 import { isEntryPoint } from '../lib/entry-point.mjs';
 import { resolveImportSpecifier } from '../lib/import-resolver.mjs';
 import { isCanonicalMantineTitle } from '../lib/mantine-story-scope.mjs';
@@ -116,11 +116,16 @@ const hashes = (root, files) => Object.fromEntries(files.filter((f) => RELEVANT.
   return [f, existsSync(full) ? createHash('sha256').update(readFileSync(full)).digest('hex') : null];
 }));
 
-/** One process of the Story check over these ids: its errors, and one more when it did not cover all of them. */
+/**
+ * One process of the Story check over these ids: its errors, and one more for each id when it did not cover every opening.
+ * An error in `en` stands for the languages that were not opened after it, every other error for one opening, so the
+ * recorded errors explain the missing openings only when they add up (Review 1 of Task 1280, F1).
+ */
 async function opened(ids, url, check) {
   const r = await check(ids, url);
-  if (r.errors.length || (r.scanned === r.expected && r.expected > 0 && !r.code)) return r.errors;
-  return ids.map((storyId) => ({ storyId, reason: `the run did not finish (${r.scanned ?? 0} of ${r.expected ?? 0} openings, exit ${r.code ?? 0})` }));
+  const explained = r.errors.reduce((n, e) => n + (e.locale === 'en' ? TARGET_LOCALES.length : 1), 0);
+  if (r.expected > 0 && r.scanned + explained === r.expected && (r.errors.length || r.code === 0)) return r.errors;
+  return [...r.errors, ...ids.map((storyId) => ({ storyId, reason: `the run did not finish (${r.scanned ?? 0} of ${r.expected ?? 0} openings, exit ${r.code ?? 'none'})` }))];
 }
 
 async function runStories(ids, url, check) {

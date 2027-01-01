@@ -64,6 +64,8 @@ const NBSP = String.fromCharCode(0xa0)
 const documentOf = (html: string) => new DOMParser().parseFromString(html, 'text/html')
 const textOf = (html: string) => (documentOf(html).body.textContent ?? '').replace(/\s+/g, ' ').trim()
 const linksOf = (html: string) => [...documentOf(html).querySelectorAll('a')].map((a) => ({ text: a.textContent ?? '', href: a.getAttribute('href') ?? '' }))
+/** the links a letter writes itself: every one outside the origin of the address its caller hands to it */
+const ownLinksOf = (html: string) => linksOf(html).filter((link) => new URL(link.href).origin !== new URL(ACTION).origin)
 
 // The pages of the site: every `page.tsx` under `(site)` with no dynamic segment, and the information pages of the footer, which the CMS page draws.
 const SITE_PAGES = new Set(
@@ -142,9 +144,16 @@ describe('AC1: a letter leads only to pages the site has', () => {
     expect(letters).toHaveLength(32 + 1 + 8 + 2 + 1 + 1 + 1)
   })
 
+  it('[AC1] only an address on the origin a caller hands in is not one the letter writes itself', () => {
+    const handed = ['https://action.example', ACTION]
+    const own = ['https://action.example.evil.example/go', 'https://action.examples/go', 'http://action.example/go', `${SITE_URL}/contact`]
+    const html = [...handed, ...own].map((href) => `<a href="${href}">x</a>`).join('')
+    expect(ownLinksOf(html).map((link) => link.href)).toEqual(own)
+  })
+
   it('every address a letter writes itself is a page of the site, and every letter has one', () => {
     const wrong = letters.flatMap(({ name, html }) => {
-      const own = linksOf(html).filter((link) => !link.href.startsWith('https://action.example'))
+      const own = ownLinksOf(html)
       return own.length === 0 ? [`${name}: no link`] : own.filter((link) => !isSitePage(link.href)).map((link) => `${name}: ${link.href}`)
     })
     expect(wrong).toEqual([])

@@ -9,8 +9,10 @@
  *
  * Importing the module must not start a scan (the entry-point guard).
  */
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -116,6 +118,93 @@ describe('check-locale-leak flags', () => {
       expect(() => parseCliArgs([`--story=${bad}`]), JSON.stringify(bad)).toThrow(/Invalid --story/)
     }
   })
+})
+
+// ── A running Storybook (Task 1280 AC2) ──────────────────────────────────────
+
+/** A loopback server that answers `/index.json` as scripted and records what it was asked. */
+async function indexServer(answer: { status?: number; body?: string; location?: string }) {
+  const asked: string[] = []
+  const server = createServer((req, res) => {
+    asked.push(req.url ?? '')
+    res.writeHead(answer.status ?? 200, answer.location ? { location: answer.location } : { 'Content-Type': 'application/json' })
+    res.end(answer.body ?? '')
+  })
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
+  const { port } = server.address() as AddressInfo
+  return { url: `http://127.0.0.1:${port}`, asked, close: () => new Promise<void>(done => { server.closeAllConnections(); server.close(() => done()) }) }
+}
+
+/** The script as a program. Asynchronous, so the server of this process can answer it. A run that names no Story gets one no build has, so none of these can reach a browser. */
+function runCheck(args: string[]) {
+  const named = args.some(arg => arg.startsWith('--story=')) ? args : [...args, '--story=x--y']
+  return new Promise<{ status: number | null; stderr: string }>((resolve, reject) => {
+    const child = spawn(process.execPath, [path.resolve(__dirname, '../check-locale-leak.mjs'), ...named])
+    let stderr = ''
+    child.stderr.on('data', chunk => { stderr += chunk })
+    child.stdout.resume()
+    child.on('error', reject)
+    child.on('close', status => resolve({ status, stderr }))
+  })
+}
+
+const entries = (...ids: Array<[string, string]>) => JSON.stringify({ v: 5, entries: Object.fromEntries(ids.map(([id, type]) => [id, { id, type, title: 'Mantine/Primitives/Example', name: id }])) })
+
+describe('check-locale-leak --url', () => {
+  it('takes a loopback address only, and refuses any other before a request', () => {
+    expect(parseCliArgs(['--url=http://localhost:6006']).url).toBe('http://localhost:6006')
+    expect(parseCliArgs(['--url=http://127.0.0.1:6006']).url).toBe('http://127.0.0.1:6006')
+    expect(parseCliArgs([]).url).toBeUndefined()
+    for (const bad of ['', 'http://example.com:6006', 'https://localhost:6006', 'http://localhost.example.com:6006', 'http://127.0.0.1.example.com:6006', 'http://localhost:6006/', 'http://localhost:6006/x', 'http://user@localhost:6006', 'http://localhost:6006@example.com', 'http://localhost:6006?x=1', 'http://localhost', 'http://0.0.0.0:6006']) {
+      expect(() => parseCliArgs([`--url=${bad}`]), JSON.stringify(bad)).toThrow(/Invalid --url/)
+    }
+  })
+
+  it('reads several ids in --story and refuses a list with an empty or malformed part', () => {
+    expect(parseCliArgs(['--story=a--b,c--d']).story).toBe('a--b,c--d')
+    for (const bad of ['a--b,', ',a--b', 'a--b,,c--d', 'a--b,c d', 'a--b,../x']) {
+      expect(() => parseCliArgs([`--story=${bad}`]), JSON.stringify(bad)).toThrow(/Invalid --story/)
+    }
+  })
+
+  it('exits 1 on a foreign host, a path and a user part', async () => {
+    for (const url of ['http://example.com:6006', 'http://127.0.0.1:1/x', 'http://user@127.0.0.1:1']) {
+      const result = await runCheck([`--url=${url}`])
+      expect(result.status, url).toBe(1)
+      expect(result.stderr, url).toContain('Invalid --url')
+    }
+  }, 30000)
+
+  it('reads the list from the running server and names each id of --story that no Story has', async () => {
+    const server = await indexServer({ body: entries(['a--b', 'story'], ['c--d', 'story'], ['z--docs', 'docs']) })
+    try {
+      const result = await runCheck([`--url=${server.url}`, '--mantine-only', '--report-only-leaks', '--story=a--b,c--d,z--docs,x--y'])
+      expect(server.asked).toEqual(['/index.json'])
+      expect(result.status, result.stderr).toBe(1)
+      expect(result.stderr).toMatch(/no eligible Story has the id z--docs, x--y/)
+    } finally { await server.close() }
+  }, 30000)
+
+  it('exits 1 on a list with no Story, on an answer other than 200 and on a redirect, which it does not follow', async () => {
+    const cases = [
+      { answer: { body: entries(['z--docs', 'docs']) }, message: /lists no Story/ },
+      { answer: { body: JSON.stringify({ entries: {} }) }, message: /lists no Story/ },
+      { answer: { body: '{}' }, message: /lists no Story/ },
+      { answer: { body: 'not json' }, message: /SyntaxError/ },
+      { answer: { status: 404 }, message: /answered 404/ },
+      { answer: { status: 500 }, message: /answered 500/ },
+      { answer: { status: 302, location: '/elsewhere.json' }, message: /unexpected redirect|fetch failed/ },
+    ]
+    for (const { answer, message } of cases) {
+      const server = await indexServer(answer)
+      try {
+        const result = await runCheck([`--url=${server.url}`])
+        expect(result.status, `${JSON.stringify(answer)} ${result.stderr}`).toBe(1)
+        expect(result.stderr).toMatch(message)
+        expect(server.asked).toEqual(['/index.json'])
+      } finally { await server.close() }
+    }
+  }, 60000)
 })
 
 // ── Transport retry (F4) ──────────────────────────────────────────────────────

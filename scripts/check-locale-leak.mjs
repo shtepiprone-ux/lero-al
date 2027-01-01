@@ -26,8 +26,10 @@
  * Usage:
  *   npm run check:locale-leak        — full run (requires built Storybook)
  *   node scripts/check-locale-leak.mjs
- *   node scripts/check-locale-leak.mjs --story=<id> --widths=<px,px,…>
- *       — opt-in (Task 939): one Story and/or explicit viewport widths; with neither flag the run is 320, 375 and 1280 px over every Story
+ *   node scripts/check-locale-leak.mjs --story=<id,id,…> --widths=<px,px,…>
+ *       — opt-in (Task 939; several ids since Task 1280): those Stories and/or explicit viewport widths; with neither flag the run is 320, 375 and 1280 px over every Story
+ *   node scripts/check-locale-leak.mjs --url=http://localhost:6006 --mantine-only --report-only-leaks
+ *       — Task 1280: the Stories of a running Storybook dev server of this machine, no build; the form `scripts/quality/changed-stories.mjs` starts, with `--story` (I8)
  *
  * First run — install Playwright browsers:
  *   npx playwright install chromium
@@ -81,13 +83,19 @@ export function viewportsForWidths(widths) {
     : { name: `desktop-${width}`, width, height: 800 }));
 }
 
+// Task 1280: `--url` names a Storybook server of this machine and nothing else: no path, no user part, no query.
+const LOOPBACK_URL = /^http:\/\/(?:localhost|127\.0\.0\.1):\d{1,5}$/;
+
 /** Pure parse of the command line. No flag keeps the defaults of the CI command: every Story at 320, 375 and 1280 px, shard 1/1. */
 export function parseCliArgs(argv) {
   const value = name => argv.find(arg => arg.startsWith(`${name}=`))?.slice(name.length + 1);
   const fast = argv.includes('--fast');
   const widthsValue = value('--widths');
+  const url = value('--url');
+  // refused here, before any request is made
+  if (url !== undefined && !LOOPBACK_URL.test(url)) throw new Error('Invalid --url: expected http://localhost:<port> or http://127.0.0.1:<port>');
   const story = value('--story');
-  if (story !== undefined && !/^[a-z0-9_-]+$/i.test(story)) throw new Error('Invalid --story: expected a Storybook Story id');
+  if (story !== undefined && !story.split(',').every(id => /^[a-z0-9_-]+$/i.test(id))) throw new Error('Invalid --story: expected a Storybook Story id, or several separated by commas');
   const widths = widthsValue === undefined ? (fast ? [DEFAULT_WIDTHS[0]] : DEFAULT_WIDTHS) : parseWidths(widthsValue);
   return {
     fast,
@@ -99,6 +107,7 @@ export function parseCliArgs(argv) {
     mantineOnly: argv.includes('--mantine-only'),
     shard: value('--shard') || '1/1',
     story,
+    url,
     widths,
     viewports: viewportsForWidths(widths),
   };
@@ -115,7 +124,7 @@ const TARGET_LOCALES = ['sq', 'uk', 'it'];
 // LongLabelLocaleStress / SettlementsLocaleStress). They are SKIPPED entirely from
 // the scan so their cross-locale tokens do NOT need to be globally allowlisted —
 // which would mask the same words when they leak from real component stories.
-const DEMO_STORY_SKIP = /locale-stress|all-locales|locale-variants|locale-placeholder|long-label-locale-stress|settlements-locale-stress/i;
+export const DEMO_STORY_SKIP = /locale-stress|all-locales|locale-variants|locale-placeholder|long-label-locale-stress|settlements-locale-stress/i;
 
 // ── Global allowlist — language-neutral tokens only ───────────────────────────
 //
@@ -398,7 +407,23 @@ const COLLECT_TOKENS_FN = `
 })()
 `;
 
-// ── Load story IDs from built Storybook index ─────────────────────────────────
+// ── Load story IDs from a Storybook index ─────────────────────────────────────
+
+/** The Stories of an index, or null when it holds neither shape. */
+function storiesOfIndex(data) {
+  // Storybook 7 index.json: { entries: { [id]: { id, type, ... } } }
+  if (data?.entries) {
+    return Object.values(data.entries)
+      .filter(e => e.type === 'story')
+      .map(e => ({ id: e.id, title: e.title ?? '', label: e.title + '/' + e.name }));
+  }
+  // Storybook 6 stories.json: { stories: { [id]: { id, kind, name } } }
+  if (data?.stories) {
+    return Object.values(data.stories)
+      .map(e => ({ id: e.id, title: e.kind ?? e.title ?? '', label: (e.kind || e.title || '') + '/' + e.name }));
+  }
+  return null;
+}
 
 function loadStoryIds(storybookStaticDir) {
   // Try index.json first (Storybook 7+), then stories.json
@@ -406,23 +431,22 @@ function loadStoryIds(storybookStaticDir) {
     const filePath = join(storybookStaticDir, name);
     if (!existsSync(filePath)) continue;
     try {
-      const data = JSON.parse(readFileSync(filePath, 'utf8'));
-      // Storybook 7 index.json: { entries: { [id]: { id, type, ... } } }
-      if (data.entries) {
-        return Object.values(data.entries)
-          .filter(e => e.type === 'story')
-          .map(e => ({ id: e.id, title: e.title ?? '', label: e.title + '/' + e.name }));
-      }
-      // Storybook 6 stories.json: { stories: { [id]: { id, kind, name } } }
-      if (data.stories) {
-        return Object.values(data.stories)
-          .map(e => ({ id: e.id, title: e.kind ?? e.title ?? '', label: (e.kind || e.title || '') + '/' + e.name }));
-      }
+      const stories = storiesOfIndex(JSON.parse(readFileSync(filePath, 'utf8')));
+      if (stories) return stories;
     } catch {
       // ignore parse errors
     }
   }
   return null;
+}
+
+/** Task 1280: the Stories of a running Storybook. No redirect is followed, so the request stays on the loopback address. Anything but a list with a Story is an error. */
+async function loadServedStoryIds(url) {
+  const response = await fetch(`${url}/index.json`, { redirect: 'error', signal: AbortSignal.timeout(30000) });
+  if (response.status !== 200) throw new Error(`${url}/index.json answered ${response.status}`);
+  const stories = storiesOfIndex(await response.json());
+  if (!stories?.length) throw new Error(`${url}/index.json lists no Story`);
+  return stories;
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────────
@@ -515,9 +539,10 @@ function renderErrorReason(error) {
 }
 
 async function run() {
-  const { fast: FAST_MODE, reportOnlyLeaks: REPORT_ONLY_LEAKS, mantineOnly: MANTINE_ONLY, shard: SHARD, story: ONLY_STORY, viewports: VIEWPORTS } = parseCliArgs(process.argv.slice(2));
+  const { fast: FAST_MODE, reportOnlyLeaks: REPORT_ONLY_LEAKS, mantineOnly: MANTINE_ONLY, shard: SHARD, story: ONLY_STORY, url: SERVER_URL, viewports: VIEWPORTS } = parseCliArgs(process.argv.slice(2));
   const storybookStaticDir = join(ROOT, 'storybook-static');
-  if (!existsSync(storybookStaticDir)) {
+  const indexName = SERVER_URL ? `${SERVER_URL}/index.json` : 'storybook-static/index.json';
+  if (!SERVER_URL && !existsSync(storybookStaticDir)) {
     console.error('storybook-static/ not found. Build first: npm run build-storybook');
     process.exit(1);
   }
@@ -528,7 +553,7 @@ async function run() {
   });
 
   // Load story IDs
-  const allStories = loadStoryIds(storybookStaticDir);
+  const allStories = SERVER_URL ? await loadServedStoryIds(SERVER_URL) : loadStoryIds(storybookStaticDir);
   if (!allStories) {
     console.error('Cannot find index.json / stories.json in storybook-static/. Rebuild Storybook.');
     process.exit(1);
@@ -540,21 +565,24 @@ async function run() {
   const scopedStories = MANTINE_ONLY ? allStories.filter(s => isCanonicalMantineTitle(s.title)) : allStories;
   if (MANTINE_ONLY && scopedStories.length === 0) {
     console.error(`❌ check-locale-leak --mantine-only: discovered ZERO stories matching any of [${MANTINE_STORY_TITLE_PREFIXES.join(', ')}].`);
-    console.error(`   Checked: storybook-static/index.json — filtering entries with a title starting with one of the prefixes above.`);
+    console.error(`   Checked: ${indexName} — filtering entries with a title starting with one of the prefixes above.`);
     console.error('   This is a hard error, not a skip — either the build is stale/wrong, or a title prefix no longer matches story titles.');
     process.exit(1);
   }
 
   let baseUrl;
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const outputDir = join(ROOT, '.screenshots', 'locale-leak', `${timestamp}-shard-${SHARD.replace('/', '-')}`);
+  // with the process id: `changed-stories.mjs` starts several runs at once, and two may share a millisecond
+  const outputDir = join(ROOT, '.screenshots', 'locale-leak', `${timestamp}-shard-${SHARD.replace('/', '-')}-${process.pid}`);
   mkdirSync(outputDir, { recursive: true });
 
   const eligible = scopedStories.filter(s => !DEMO_STORY_SKIP.test(s.id));
-  // Task 939 (F3): --story=<id> narrows the run to one eligible Story; an id that matches none is a hard error, never an empty pass.
-  const pool = ONLY_STORY === undefined ? eligible : eligible.filter(s => s.id === ONLY_STORY);
-  if (ONLY_STORY !== undefined && pool.length === 0) {
-    console.error(`❌ check-locale-leak --story=${ONLY_STORY}: no eligible Story has this id (Mantine scope and demo-story exclusions apply).`);
+  // Task 939 (F3): --story narrows the run to the eligible Stories it names; each id that matches none is a hard error, never an empty or a shorter pass (Task 1280).
+  const wanted = ONLY_STORY?.split(',');
+  const pool = wanted === undefined ? eligible : eligible.filter(s => wanted.includes(s.id));
+  const unknown = wanted?.filter(id => !pool.some(s => s.id === id)) ?? [];
+  if (unknown.length) {
+    console.error(`❌ check-locale-leak --story=${ONLY_STORY}: no eligible Story has the id ${unknown.join(', ')} (Mantine scope and demo-story exclusions apply).`);
     process.exit(1);
   }
   const scannable = selectShard(pool, SHARD);
@@ -580,8 +608,8 @@ async function run() {
   persist();
 
   try {
-    server = await startStaticServer(storybookStaticDir, 0);
-    baseUrl = `http://127.0.0.1:${server.address().port}`;
+    if (!SERVER_URL) server = await startStaticServer(storybookStaticDir, 0);
+    baseUrl = SERVER_URL ?? `http://127.0.0.1:${server.address().port}`;
     browser = await chromium.launch({ args: ['--disable-quic'] });
 
     const onRetry = retry => retries.push(retry);

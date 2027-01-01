@@ -31,6 +31,8 @@ export default defineConfig({
       exclude: ['src/**/*.{test,spec,stories}.{ts,tsx}', 'src/**/*.d.ts', 'src/**/__tests__/**', 'src/**/__mocks__/**', 'src/tests/**', 'src/stories/**'],
       reporter: ['json'],
       reportsDirectory: 'coverage',
+      // Task 1280: a failing test writes the report too, so the changed-line check runs after it (a run of pull request 48 showed the failing test alone).
+      reportOnFailure: true,
     },
   },
   resolve: {

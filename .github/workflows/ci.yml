@@ -186,8 +186,10 @@ jobs:
       - name: Build (compiled CSS used by regression tests)
         run: npm run build
       - name: Tests with coverage, no focused tests, no retries
+        id: tests
         run: npm test -- --coverage --allowOnly=false --passWithNoTests=false --retry=0
       - name: Every changed product line runs in a test (quality-gates.md §8)
+        if: ${{ !cancelled() && steps.tests.conclusion != 'skipped' }}
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |

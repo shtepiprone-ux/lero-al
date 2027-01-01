@@ -9,6 +9,7 @@
  *    and with `?v=1`; [SEC-R2LIVE-PURGE] after `deleteListingPhoto` (R2 delete, purge `purged`) the same six requests answer 404.
  * Run: SECURITY_TEST_TARGET=development SECURITY_TEST_PROJECT_REF=<ref> npm run test:security-integration -- r2SignedUpload
  */
+import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -31,10 +32,12 @@ vi.mock('@/lib/auth/server', () => ({ getUser: async () => ({ id: acting.userId 
 
 import { NextRequest } from 'next/server'
 import { POST } from '@/app/api/listings/upload-url/route'
-import { CACHE_CONTROL, deleteObjects, keyFromPublicUrl, readHead } from '@/lib/media/r2'
+import { CACHE_CONTROL, deleteObjects, keyFromPublicUrl, listPhotoPage, readHead } from '@/lib/media/r2'
 import { deleteListingPhoto, locatePhoto, verifyListingPhoto } from '@/lib/media/listingPhoto'
 
 const live = NAMES.every((name) => Boolean(process.env[name]))
+/** the id of a listing still being created (Task 1278): the photos of this run lie under it */
+const LISTING_ID = randomUUID()
 /** a 1x1 lossless WebP: a real image file of 26 bytes */
 const WEBP = Buffer.from('UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==', 'base64')
 const PUBLIC_CACHE_CONTROL = 'public, max-age=3600, s-maxage=31536000'
@@ -91,16 +94,24 @@ function sixRequests(publicUrl: string): Probe[] {
 
 describe.skipIf(!live)('a listing photo on R2 and the CDN (live)', () => {
   it('[SEC-R2LIVE-UPLOAD] the route issues two addresses, both versions are PUT with the signed headers, and the server verifies the photo', async () => {
-    const answer = await requestAddresses({ type: 'image/webp', fullBytes: WEBP.length, thumbBytes: WEBP.length })
+    const answer = await requestAddresses({ listingId: LISTING_ID, type: 'image/webp', fullBytes: WEBP.length, thumbBytes: WEBP.length })
     expect(answer.status).toBe(200)
     addresses = answer.body
     expect(Object.keys(answer.body).sort()).toEqual(['fullUrl', 'publicUrl', 'thumbUrl'])
-    expect(answer.body.publicUrl.startsWith(`${process.env.R2_PUBLIC_URL}/${owner.id}/listings/`)).toBe(true)
+    expect(answer.body.publicUrl.startsWith(`${process.env.R2_PUBLIC_URL}/${owner.id}/${LISTING_ID}/`)).toBe(true)
 
     expect((await put(answer.body.fullUrl, signedHeaders)).status, 'full').toBe(200)
     expect((await put(answer.body.thumbUrl, signedHeaders)).status, 'thumb').toBe(200)
     expect(await verifyListingPhoto(answer.body.publicUrl, owner.id), 'the server reads both objects back and accepts the photo').toBe(true)
     expect(await verifyListingPhoto(answer.body.publicUrl, run.RUN), 'another owner is refused').toBe(false)
+  })
+
+  // Task 1278 (AC13): the daily cleanup finds what the route stores; the list starts right before the folder of this run, so its keys are on the first page
+  it('[SEC-1278-R2LIVE-LIST] listPhotoPage finds both objects of the photo just uploaded', async () => {
+    expect(addresses).not.toBeNull()
+    const full = keyFromPublicUrl((addresses as NonNullable<typeof addresses>).publicUrl) as string
+    const page = await listPhotoPage(`${owner.id}/${LISTING_ID}`)
+    expect(page.photos.map((photo) => photo.key)).toEqual(expect.arrayContaining([full, full.replace('/full.', '/thumb.')]))
   })
 
   it('[SEC-1245-PHOTO-ONCE] the address of a stored photo takes no second file of the same length and type', async () => {
@@ -116,9 +127,9 @@ describe.skipIf(!live)('a listing photo on R2 and the CDN (live)', () => {
   })
 
   it('[SEC-R2LIVE-UPLOAD] an upload that is not exactly what was signed is refused by R2', async () => {
-    const answer = await requestAddresses({ type: 'image/webp', fullBytes: WEBP.length, thumbBytes: WEBP.length })
+    const answer = await requestAddresses({ listingId: LISTING_ID, type: 'image/webp', fullBytes: WEBP.length, thumbBytes: WEBP.length })
     expect(answer.status).toBe(200)
-    const other = await requestAddresses({ type: 'image/webp', fullBytes: WEBP.length, thumbBytes: WEBP.length })
+    const other = await requestAddresses({ listingId: LISTING_ID, type: 'image/webp', fullBytes: WEBP.length, thumbBytes: WEBP.length })
     expect((await put(answer.body.fullUrl, { ...signedHeaders, 'Content-Type': 'image/jpeg' })).status, 'another content type').toBe(403)
     expect((await put(answer.body.fullUrl, signedHeaders, Buffer.concat([WEBP, Buffer.from([0])]))).status, 'another length').toBe(403)
     expect((await put(answer.body.fullUrl, { 'Content-Type': 'image/webp', 'If-None-Match': '*' })).status, 'no cache policy').toBe(403)

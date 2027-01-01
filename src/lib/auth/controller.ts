@@ -28,6 +28,7 @@
 
 import { onAuthStateChange, signOut as coreSignOut } from './browser'
 import { createClient } from '@/lib/supabase/client'
+import { isSupabaseSessionCookie } from './sessionCookie'
 import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
 import type { User } from '@/types/database'
 
@@ -82,9 +83,9 @@ async function removeLocalSession(): Promise<void> {
   if (typeof document === 'undefined') return
   for (const pair of document.cookie.split(';')) {
     const name = pair.split('=')[0]?.trim()
-    // the SDK stores the session as `sb-<project>-auth-token`, split into `.0`, `.1`, … parts when it is long
-    if (name && /^sb-.+-auth-token(\.\d+)?$/.test(name)) {
-      document.cookie = `${name}=; Max-Age=0; Path=/`
+    if (name && isSupabaseSessionCookie(name)) {
+      // a browser ignores a line for a `__Host-` name that has no `Secure`, a removal too (Task 1119 AC7)
+      document.cookie = `${name}=; Max-Age=0; Path=/${name.startsWith('__Host-') ? '; Secure' : ''}`
     }
   }
 }

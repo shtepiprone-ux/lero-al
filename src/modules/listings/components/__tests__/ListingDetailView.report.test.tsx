@@ -32,7 +32,6 @@ vi.mock('@/modules/listings/actions/collectionActions', () => ({
   removeFromCollection: vi.fn(),
 }))
 vi.mock('@/components/auth/CaptchaWidget', () => ({ CaptchaWidget: () => <div data-testid="human-check-double" /> }))
-vi.mock('@/modules/listings/components/ListingInquiryDialog', () => ({ ListingInquiryDialog: ({ trigger }: { trigger: React.ReactNode }) => <>{trigger}</> }))
 
 // The contact slot is empty here: every `next/dynamic` import (the contact card, the gallery island, the map) renders nothing, so the page body alone is under test.
 vi.mock('next/dynamic', () => ({ default: () => function DynamicStub() { return null } }))
@@ -95,7 +94,7 @@ function renderContact(props: { canReport: boolean; listingId?: string }) {
         <ListingContact
           owner={{ id: 'owner-1', name: 'Ana Hoxha', has_phone: true, has_whatsapp: true, avatar_url: null, user_type: 'user', is_verified: false } as never}
           listingTitle="Flat in Tirana" price={125000} currency="EUR" listingStatus="active"
-          inquiryListingId="listing-1" contactListingId="listing-1" {...props}
+          contactListingId="listing-1" {...props}
         />
       </NextIntlClientProvider>
     </MantineProvider>,

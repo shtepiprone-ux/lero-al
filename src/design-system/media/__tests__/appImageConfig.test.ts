@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { STATIC_BLUR, VARIANTS, buildBlurUrl, buildSrcset, insertTransform } from '../appImageConfig'
+import styles from '../AppImage.module.css'
 import { GALLERY_MAIN_SIZES, buildGalleryMainPreloadAttrs } from '@/lib/imageDelivery'
 
 const CLOUD = 'https://res.cloudinary.com/demo/image/upload/v123/listings/a.jpg'
@@ -64,6 +65,15 @@ describe('the variants', () => {
       expect(v.sizes.length, name).toBeGreaterThan(3)
       expect(typeof v.containerClass, name).toBe('string')
       expect(typeof v.useLqip, name).toBe('boolean')
+    }
+  })
+
+  // The photo is out of the flow and gives the frame no width: inside a flex row (the logo tile of the admin companies table) a frame without a width of its own is 0 pixels wide
+  it('every frame but the natural-width logo takes the width of its place', () => {
+    for (const [name, v] of Object.entries(VARIANTS)) {
+      const classes = v.containerClass.split(' ')
+      const hasWidth = classes.includes(styles.frameWidth) || classes.includes(styles.frameFill)
+      expect(hasWidth, name).toBe(name !== 'brand-logo')
     }
   })
 

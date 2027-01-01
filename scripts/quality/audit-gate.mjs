@@ -12,14 +12,22 @@
 // npm reports, the package's latest version on npm, the files that import the package and an expiry date. The entry stops
 // matching, and the gate fails again, when the range changes, when the package publishes a new latest version (a fix may
 // exist), when the advisory is withdrawn, when the files that import the package change, or on its expiry date.
-// The catalog (the cisagov/kev-data mirror) and every reported advisory are read through api.github.com; a report npm could
-// not produce, a catalog that cannot be read, is empty or is older than KEV_MAX_AGE_DAYS, and an advisory that cannot be
-// read fail closed. Exit 1 on a blocking advisory or a bad exceptions file, 2 when the audit cannot run.
+// A second source (Task 1119): `npm audit` learns of an advisory only after GitHub has reviewed it, so a run without
+// `--omit-dev` also reads the advisories each direct dependency's own GitHub repository publishes. One that names an
+// installed npm version (or a range that cannot be read) and that the global database does not hold (404, or 403 and an
+// empty list of that id) is judged like any other. Without GITHUB_TOKEN the gate says they were not read; in GitHub Actions
+// that fails. A run that read no repository leaves an accepted advisory the database does not hold, and `npm audit` did not
+// report, to the run that does.
+// The catalog (the cisagov/kev-data mirror) and every advisory are read through api.github.com; a report npm could not
+// produce, a catalog that cannot be read, is empty or is older than KEV_MAX_AGE_DAYS, and an advisory, a manifest or a
+// repository that cannot be read fail closed. Exit 1 on a blocking advisory or a bad exceptions file, 2 when the audit
+// cannot run.
 
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import semver from 'semver';
 import { isEntryPoint } from '../lib/entry-point.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -32,8 +40,14 @@ const DAY_MS = 86400000;
 // The longest gap between two updates of the catalog in a year was 8.9 days (Task 1197 "## Cause"); a catalog older than this is not read.
 export const KEV_MAX_AGE_DAYS = 14;
 export const KEV_URL = 'https://api.github.com/repos/cisagov/kev-data/contents/known_exploited_vulnerabilities.json';
-const ADVISORY_URL = 'https://api.github.com/advisories/';
+const API_HOST = 'https://api.github.com/';
+const ADVISORY_URL = `${API_HOST}advisories/`;
 const REQUEST_TIMEOUT_MS = 15000;
+const CONCURRENT_REPOSITORIES = 8;
+const REDIRECTS = [301, 302, 307, 308];
+// A package.json `repository` on github.com: a URL of it, `github:owner/repo` or the shorthand `owner/repo`. Only what this
+// expression reads reaches a request path (Injection Prevention).
+const GITHUB_REPOSITORY = /^(?:(?:git\+)?(?:https?|git|ssh):\/\/(?:git@)?github\.com\/|git@github\.com:|github:)?([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/?$/;
 // The alphabet of a GitHub advisory id (docs.github.com/en/code-security/security-advisories); constant, no nested quantifier.
 export const GHSA = /^GHSA(-[23456789cfghjmpqrvwx]{4}){3}$/;
 const CVE = /^CVE-\d{4}-\d{4,}$/;
@@ -204,12 +218,24 @@ export function npmEnv(env) {
   return out;
 }
 
+const apiHeaders = (accept, token) => ({ Accept: accept, 'X-GitHub-Api-Version': '2022-11-28', ...(token ? { Authorization: `Bearer ${token}` } : {}) });
+
+/**
+ * GitHub's own words for a refusal, as the end of the error: the answer's `message`, the token masked and every control
+ * character taken out (they are another system's words and reach a log), cut to 200. An answer without one adds nothing.
+ */
+async function githubMessage(res, token) {
+  let message;
+  try { message = JSON.parse(await res.text())?.message; } catch { return ''; }
+  if (typeof message !== 'string' || !message) return '';
+  const masked = token ? message.replaceAll(token, '[token]') : message; // before the cut, so no half of it is left
+  return `: ${masked.replace(/\p{Cc}+/gu, ' ').slice(0, 200)}`;
+}
+
 /** One GET of api.github.com: a timeout, no redirect (the token never leaves the host), a status other than 200 throws. */
 async function githubGet(url, accept, { fetchFn = globalThis.fetch, token } = {}) {
-  const headers = { Accept: accept, 'X-GitHub-Api-Version': '2022-11-28' };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetchFn(url, { headers, redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-  if (res.status !== 200) throw new Error(`GitHub answered ${res.status} for ${url}`);
+  const res = await fetchFn(url, { headers: apiHeaders(accept, token), redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  if (res.status !== 200) throw Object.assign(new Error(`GitHub answered ${res.status} for ${url}${await githubMessage(res, token)}`), { status: res.status });
   return res.text();
 }
 
@@ -232,7 +258,118 @@ export async function fetchAdvisory(id, options) {
   return advisory;
 }
 
+/**
+ * Whether the database's list of one id is empty: the second question after a 403, which a rate limit answers too, so alone
+ * it never means "not there". The list names reviewed advisories only, as `npm audit` does. A status other than 200 throws.
+ */
+async function notListed(id, options) {
+  const text = await githubGet(`${API_HOST}advisories?ghsa_id=${id}`, 'application/vnd.github+json', options);
+  try {
+    const list = JSON.parse(text);
+    return Array.isArray(list) && list.length === 0;
+  } catch { return false; }
+}
+
 const isNpmName = (name) => typeof name === 'string' && name.length <= 214 && /^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/i.test(name);
+
+/**
+ * The GitHub repositories of the direct dependencies of `root`, and the names of the dependencies that name none. A manifest
+ * that cannot be read, and a tree in which no dependency names a repository, throw: nothing read is not nothing to report.
+ */
+function directRepositories(root) {
+  const json = (file) => JSON.parse(readFileSync(`${root}/${file}`, 'utf8'));
+  const pkg = json('package.json');
+  const repositories = new Set();
+  const uncovered = [];
+  for (const name of Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies })) {
+    const { repository } = json(`node_modules/${name}/package.json`);
+    const url = typeof repository === 'string' ? repository : repository?.url;
+    const [, owner, last] = (typeof url === 'string' && GITHUB_REPOSITORY.exec(url)) || [];
+    const repo = last?.endsWith('.git') ? last.slice(0, -4) : last;
+    if (!repo || repo === '.' || repo === '..') uncovered.push(name);
+    else repositories.add(`${owner}/${repo}`.toLowerCase());
+  }
+  if (!repositories.size) throw new Error('no direct dependency names a GitHub repository: the maintainers\' advisories cannot be read');
+  return { repositories: [...repositories], uncovered };
+}
+
+/**
+ * One page of a repository's advisory list and the address of the next one. One redirect (a renamed repository) and every
+ * next page are followed only to api.github.com, so the token goes nowhere else.
+ */
+async function advisoryPage(url, { fetchFn, token }) {
+  const get = (address) => {
+    if (!address.startsWith(API_HOST)) throw new Error(`GitHub pointed ${url} to an address outside ${API_HOST}`);
+    return fetchFn(address, { headers: apiHeaders('application/vnd.github+json', token), redirect: 'manual', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  };
+  let res = await get(url);
+  const location = REDIRECTS.includes(res.status) ? res.headers.get('location') : null;
+  if (location) res = await get(new URL(location, url).href);
+  if (res.status !== 200) throw new Error(`GitHub answered ${res.status} for ${url}`);
+  let list;
+  try { list = JSON.parse(await res.text()); } catch { list = null; }
+  if (!Array.isArray(list)) throw new Error(`the answer for ${url} is no list`);
+  return { list, next: /<([^<>]*)>;\s*rel="next"/.exec(res.headers.get('link') ?? '')?.[1] };
+}
+
+/** Every published advisory of the repositories, CONCURRENT_REPOSITORIES of them at a time. */
+async function publishedAdvisories(repositories, options) {
+  const found = [];
+  const readAll = async (repository) => {
+    for (let url = `${API_HOST}repos/${repository}/security-advisories?state=published&per_page=100`; url;) {
+      const { list, next } = await advisoryPage(url, options);
+      found.push(...list);
+      url = next;
+    }
+  };
+  for (let i = 0; i < repositories.length; i += CONCURRENT_REPOSITORIES) await Promise.all(repositories.slice(i, i + CONCURRENT_REPOSITORIES).map(readAll));
+  return found;
+}
+
+/** The versions of every package the lockfile installs; an alias counts under its `name`. */
+function installedVersions(root) {
+  const { packages } = JSON.parse(readFileSync(`${root}/package-lock.json`, 'utf8'));
+  const installed = new Map();
+  for (const [location, entry] of Object.entries(packages ?? {})) {
+    const at = location.lastIndexOf('node_modules/');
+    if (at < 0 || !entry.version) continue;
+    const name = entry.name ?? location.slice(at + 'node_modules/'.length);
+    installed.set(name, [...(installed.get(name) ?? []), entry.version]);
+  }
+  if (!installed.size) throw new Error('package-lock.json holds no packages');
+  return installed;
+}
+
+/**
+ * Whether one of `versions` is in a range a maintainer typed. A comma joins comparators only, so every part starts with one;
+ * a part without one, a range semver cannot parse and a range no version meets all count: unreadable is never "not affected".
+ */
+function inRange(text, versions) {
+  const parts = String(text ?? '').split(',').map((part) => part.trim());
+  if (!parts.every((part) => /^[<>=]/.test(part))) return true;
+  const range = parts.join(' ');
+  const options = { includePrerelease: true };
+  try {
+    return semver.minVersion(range, options) === null || versions.some((version) => semver.satisfies(version, range, options));
+  } catch {
+    return true;
+  }
+}
+
+/** The installed npm packages one advisory affects, as [name, range]; the range is every range the advisory gives the package. */
+function affected(advisory, installed) {
+  const ranges = new Map();
+  const hit = new Set();
+  for (const v of advisory.vulnerabilities ?? []) {
+    const name = v?.package?.ecosystem === 'npm' ? v.package.name : null;
+    if (!installed.has(name)) continue;
+    // the text is another person's: without control characters it cannot start a log line of its own
+    const range = String(v.vulnerable_version_range ?? '').replace(/\p{Cc}+/gu, ' ');
+    ranges.set(name, ranges.has(name) ? `${ranges.get(name)} || ${range}` : range);
+    if (inRange(v.vulnerable_version_range, installed.get(name))) hit.add(name);
+  }
+  return [...hit].map((name) => [name, ranges.get(name)]);
+}
 
 /**
  * The whole gate, with every outside effect given: `argv`, the parsed exceptions `file`, the repository `root`, the environment
@@ -259,12 +396,58 @@ export async function runGate({ argv, file, root, env, spawn, fetchFn, now, log,
     const kev = kevCatalog(await fetchKevCatalog({ fetchFn, token }), now);
     log(`KEV catalog ${kev.version} released ${kev.released}: ${kev.cves.size} entries`);
     const entries = problems.length ? [] : file.exceptions;
-    const ids = advisoryIds(report);
-    for (const e of entries) ids.add(e.advisory);
+    const reported = advisoryIds(report);
+    // The maintainers' own advisories. Not with --omit-dev: every job runs the gate both ways, and the full run holds the other.
+    let published = [];
+    let installed = new Map();
+    if (!args.omitDev) {
+      if (!token) {
+        const unread = 'audit-gate: the maintainers\' advisories were not read: no GITHUB_TOKEN';
+        if (env.GITHUB_ACTIONS === 'true') { error(unread); return 2; }
+        log(unread);
+      } else {
+        const { repositories, uncovered } = directRepositories(root);
+        if (uncovered.length) log(`maintainers' advisories: not covered (no github.com repository): ${uncovered.join(', ')}`);
+        published = await publishedAdvisories(repositories, { fetchFn, token });
+        installed = installedVersions(root);
+        log(`maintainers' advisories: ${repositories.length} repositories read`);
+      }
+    }
+    const own = new Map(published.map((a) => [a.ghsa_id, a]));
     const read = new Map();
-    for (const id of ids) read.set(id, await fetchAdvisory(id, { fetchFn, token })); // one request per advisory id
+    const pending = new Set();
+    // Without the token in GitHub Actions the gate has returned above, so these two say whether the repositories were read.
+    const repositoriesRead = !args.omitDev && Boolean(token);
+    const left = new Set();
+    // One request per advisory id. An advisory npm did not report and the global database does not hold yet (404, or 403 and
+    // an empty list of that id: what the job's token got, Task 1119 Revision 3) is read from the repository that published
+    // it; a run that read none leaves it (only an exception asks for one) to the run that does.
+    const readAdvisory = async (id) => {
+      if (read.has(id)) return;
+      try { read.set(id, await fetchAdvisory(id, { fetchFn, token })); } catch (err) {
+        if (reported.has(id)) throw err;
+        if (err.status !== 404 && !(err.status === 403 && await notListed(id, { fetchFn, token }))) throw err;
+        if (own.has(id)) {
+          read.set(id, own.get(id));
+          pending.add(id);
+        } else if (!repositoriesRead) left.add(id);
+        else throw err;
+      }
+    };
+    for (const id of new Set([...reported, ...entries.map((e) => e.advisory)])) await readAdvisory(id);
+    for (const id of left) log(`audit-gate: ${id} is not in the global database and this run read no repository: its acceptance is left to the run that does`);
+    for (const advisory of published) {
+      const id = advisory.ghsa_id;
+      const hits = affected(advisory, installed);
+      if (!hits.length || reported.has(id)) continue; // what npm audit reports keeps its reviewed range
+      await readAdvisory(id);
+      if (!pending.has(id) || advisory.withdrawn_at) continue;
+      const severity = advisory.severity === 'medium' ? 'moderate' : advisory.severity ?? 'critical';
+      for (const [name, range] of hits) report.vulnerabilities[`${id} ${name}`] = { via: [{ name, range, severity, url: `https://github.com/advisories/${id}` }] };
+    }
     const advisoryOf = (id) => { const a = read.get(id); if (!a) throw new Error(`the advisory ${id} was not read`); return a; };
-    for (const p of [...withdrawnProblems(entries, advisoryOf), ...importerProblems(entries, (name) => importersOf(root, name))]) { error(`audit-gate: ${p}`); problems.push(p); }
+    const answered = entries.filter((e) => !left.has(e.advisory)); // the run that reads the repositories asks about the others
+    for (const p of [...withdrawnProblems(answered, advisoryOf), ...importerProblems(entries, (name) => importersOf(root, name))]) { error(`audit-gate: ${p}`); problems.push(p); }
     const result = auditFindings(report, problems.length ? [] : file.exceptions, { level: args.level, now, latestOf: latestOnNpm, kev: kev.cves, cveOf: (id) => advisoryOf(id).cve_id });
     const scope = args.omitDev ? 'production dependencies' : 'every dependency';
     for (const a of result.accepted) log(`accepted by ${a.decision}: ${a.id} ${a.name} ${a.range} (${a.severity})`);

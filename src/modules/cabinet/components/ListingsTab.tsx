@@ -334,7 +334,7 @@ export function ListingsTab({ listings: initial, locale, initialFilter, initialP
                 </span>
                 <span className="flex items-center gap-1">
                   <Eye className="h-3 w-3" />
-                  {listing.views_count} {t('views')}
+                  {listing.views_count} {t('views', { count: listing.views_count ?? 0 })}
                 </span>
                 <span className="flex items-center gap-1">
                   <Phone className="h-3 w-3" />

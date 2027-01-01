@@ -34,16 +34,20 @@ export function UserMenu({ user, locale, onNavigate, onOpenAdmin, onLogout, isSi
       ? [{
           label: <Text span inherit fw={500}>{t('admin_dashboard')}</Text>,
           icon: <LayoutDashboard size={theme.other.iconSize.standard} />,
-          color: 'brand',
+          // brand.8, not the lighter brand shades: menu text needs 4.5:1 on white (WCAG 1.4.3)
+          color: 'brand.8',
           onClick: onOpenAdmin,
           separator: true,
         }]
       : []),
-    { label: t('logout'), icon: <LogOut size={theme.other.iconSize.standard} />, color: 'red', onClick: onLogout, separator: true },
+    // red.7: the default red.6 is under 4.5:1 on the light red hover (WCAG 1.4.3)
+    { label: t('logout'), icon: <LogOut size={theme.other.iconSize.standard} />, color: 'red.7', onClick: onLogout, separator: true },
   ]
 
   return (
     <MantineDropdownMenu
+      // the sheet below 640px is named by the words of the trigger; a person with no name gets the word of the first item
+      name={user.name || t('profile')}
       trigger={
         <Button
           variant="default"

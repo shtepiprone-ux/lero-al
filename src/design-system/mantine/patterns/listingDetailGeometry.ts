@@ -29,6 +29,9 @@ export const LISTING_GALLERY_FRAME_HEIGHT = {
   md: 'var(--listing-gallery-h-desktop)',
 }
 
+/** The page's two-column grid draws no space of its own: the columns carry it (Task 609), in the page, its loading state and the Stories */
+export const LISTING_DETAIL_GRID = { gap: 0 }
+
 // The `SimpleGrid` column sets of the detail pattern's key-features card and additional-details card.
 export const LISTING_FEATURE_COLS = { base: 2, sm: 3, md: 4 }
 export const LISTING_AMENITY_COLS = { base: 2, sm: 3 }

@@ -1,6 +1,6 @@
 /**
  * Agent statistics data layer — Task 848 (R2–R6), rebuilt by Task 891 (R7): AGT-05 and the
- * `listing_inquiries` service-role reads are gone; AGT-10's form-inquiries/recorded-views/WhatsApp/
+ * `listing_inquiries` service-role reads are gone; AGT-10's recorded-views/WhatsApp/
  * last-activity columns and their sorts all merge from `activityByListing`, a `Promise` the caller
  * (page.tsx in production, this file's fixtures in a test) starts before calling
  * `getAgentStatisticsData` and passes straight through — proving the exact "one Promise.all with
@@ -134,7 +134,6 @@ function activityRow(over: Partial<ActivityByListingRow>): ActivityByListingRow 
     listingId: 'l-01',
     recordedViews: 0,
     whatsappClicks: 0,
-    listingInquirySubmissions: 0,
     lastActivityDate: '2026-09-05',
     ...over,
   }
@@ -395,17 +394,17 @@ describe('AGT-10', () => {
     expect(idsOf(await run({ table: { sort: 'expires_at', direction: 'desc' } }))).toEqual(['l-02', 'l-03', 'l-01'])
   })
 
-  it('merges recordedViews/whatsappClicks/formInquiries/lastActivityDate from activityByListing, defaulting to 0/null', async () => {
+  it('merges recordedViews/whatsappClicks/lastActivityDate from activityByListing, defaulting to 0/null', async () => {
     rows = listingRows(2)
     const activity = okActivity([
-      activityRow({ listingId: 'l-02', recordedViews: 9, whatsappClicks: 4, listingInquirySubmissions: 2, lastActivityDate: '2026-09-03' }),
+      activityRow({ listingId: 'l-02', recordedViews: 9, whatsappClicks: 4, lastActivityDate: '2026-09-03' }),
     ])
     const data = await run({ table: { direction: 'asc' }, activityByListing: activity })
     if (!data.agt10.ok) throw new Error('agt10 failed')
     const r1 = data.agt10.data.rows.find((r) => r.id === 'l-01')!
     const r2 = data.agt10.data.rows.find((r) => r.id === 'l-02')!
-    expect(r1).toMatchObject({ recordedViews: 0, whatsappClicks: 0, formInquiries: 0, lastActivityDate: null })
-    expect(r2).toMatchObject({ recordedViews: 9, whatsappClicks: 4, formInquiries: 2, lastActivityDate: '2026-09-03' })
+    expect(r1).toMatchObject({ recordedViews: 0, whatsappClicks: 0, lastActivityDate: null })
+    expect(r2).toMatchObject({ recordedViews: 9, whatsappClicks: 4, lastActivityDate: '2026-09-03' })
   })
 
   it('sorts by recorded_views across the whole matching set before paging, not just the page', async () => {

@@ -73,6 +73,8 @@ const PARSED_DATA = {
   title: 'Test apartment Tirana', listing_type: 'sale', property_type: 'apartment',
   price: 95000, currency: 'EUR',
 }
+// Task 1278: the request carries the id the form made
+const PAYLOAD = { ...PARSED_DATA, id: '55555555-5555-4555-8555-555555555555' }
 
 // ── Setup ─────────────────────────────────────────────────────────────────────
 
@@ -90,7 +92,7 @@ beforeEach(() => {
 describe('createListing — smoke tests (Task 442)', () => {
   it('happy path: valid payload → { slug }, status:pending inserted, user_id pinned', async () => {
     const { createListing } = await import('../createListing')
-    const result = await createListing({ ...PARSED_DATA, images: [] } as unknown as Parameters<typeof createListing>[0])
+    const result = await createListing({ ...PAYLOAD, images: [] } as unknown as Parameters<typeof createListing>[0])
 
     expect(result).toEqual({ slug: 'test-apartment-tirana-abc123' })
 
@@ -104,7 +106,7 @@ describe('createListing — smoke tests (Task 442)', () => {
     mockSafeParse.mockReturnValue({ success: true, data: { ...PARSED_DATA, price_old: 123456 } })
 
     const { createListing } = await import('../createListing')
-    await createListing({ ...PARSED_DATA, price_old: 123456, images: [] } as unknown as Parameters<typeof createListing>[0])
+    await createListing({ ...PAYLOAD, price_old: 123456, images: [] } as unknown as Parameters<typeof createListing>[0])
 
     expect(mockListingsInsert).toHaveBeenCalledWith(expect.objectContaining({ price_old: null }))
   })
@@ -113,7 +115,7 @@ describe('createListing — smoke tests (Task 442)', () => {
     mockSafeParse.mockReturnValue({ success: false, error: { issues: [] } })
 
     const { createListing } = await import('../createListing')
-    const result = await createListing({ title: '', images: [] } as unknown as Parameters<typeof createListing>[0])
+    const result = await createListing({ title: '', id: PAYLOAD.id, images: [] } as unknown as Parameters<typeof createListing>[0])
 
     expect(result).toEqual({ error: 'validation_failed' })
     // DB must NOT be touched on validation failure
@@ -124,7 +126,7 @@ describe('createListing — smoke tests (Task 442)', () => {
     mockGetUser.mockResolvedValue(null)
 
     const { createListing } = await import('../createListing')
-    const result = await createListing({ ...PARSED_DATA, images: [] } as unknown as Parameters<typeof createListing>[0])
+    const result = await createListing({ ...PAYLOAD, images: [] } as unknown as Parameters<typeof createListing>[0])
 
     expect(result).toEqual({ error: 'unauthenticated' })
     expect(mockListingsInsert).not.toHaveBeenCalled()
@@ -136,7 +138,7 @@ describe('createListing — smoke tests (Task 442)', () => {
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     const { createListing } = await import('../createListing')
-    const result = await createListing({ ...PARSED_DATA, images: [] } as unknown as Parameters<typeof createListing>[0])
+    const result = await createListing({ ...PAYLOAD, images: [] } as unknown as Parameters<typeof createListing>[0])
 
     // Guard 4: DB failure must surface a typed error — never a silent black hole.
     expect(result).toEqual({ error: 'insert_failed' })

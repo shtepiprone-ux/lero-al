@@ -41,7 +41,6 @@ export interface Agt02 {
 export type Agt10Sort =
   | 'expires_at'
   | 'created_at'
-  | 'form_inquiries'
   | 'recorded_views'
   | 'whatsapp_clicks'
   | 'last_activity_date'
@@ -70,9 +69,6 @@ export interface Agt10Row {
   listingType: ListingType
   createdAt: string
   coverUrl: string | null
-  /** Form inquiries received in the selected period (Task 891: from the activity aggregate's
-   * `listingInquirySubmissions`, not a direct `listing_inquiries` read). */
-  formInquiries: number
   /** Recorded views in the selected period (Task 891, 849's activity aggregate). `0` only after a
    * successful `getOwnerActivityByListing` read; missing from that read also reads as `0`. */
   recordedViews: number

@@ -1,8 +1,8 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import { Drawer, Box, Text, useMantineTheme } from '@mantine/core'
-import { useDisclosure, useMediaQuery } from '@mantine/hooks'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Drawer, Box, Text, VisuallyHidden, useMantineTheme } from '@mantine/core'
+import { useDisclosure, useDrag } from '@mantine/hooks'
 import { belowMobileGateQuery } from '../belowMobileGate'
 
 // ── Shared bottom-sheet Drawer styles ────────────────────────────────────────
@@ -38,6 +38,34 @@ export const bottomSheetDrawerStyles = {
   inner: { padding: 0 },
 }
 
+// ── Shared gate subscription ──────────────────────────────────────────────────
+// One `change` listener per query for every instance, so crossing the gate is one React update. A listener per instance is one update each, and React
+// stops the chain with "Maximum update depth exceeded" on a page with about thirty overlays (Task 1256, the owner's "fix now", 2026-12-27).
+const gateStores = new Map<string, { list: MediaQueryList; subscribers: Set<() => void>; notify: () => void }>()
+
+function subscribeToGate(query: string, onChange: () => void): () => void {
+  let store = gateStores.get(query)
+  if (!store) {
+    const subscribers = new Set<() => void>()
+    const notify = () => subscribers.forEach((subscriber) => subscriber())
+    const list = window.matchMedia(query)
+    list.addEventListener('change', notify)
+    store = { list, subscribers, notify }
+    gateStores.set(query, store)
+  }
+  const { list, subscribers, notify } = store
+  subscribers.add(onChange)
+  return () => {
+    subscribers.delete(onChange)
+    if (subscribers.size > 0) return
+    list.removeEventListener('change', notify)
+    gateStores.delete(query)
+  }
+}
+
+// The server and the hydrating client render the desktop form; the browser's own answer follows.
+const gateServerSnapshot = (): boolean => false
+
 // ── Foundation hook ───────────────────────────────────────────────────────────
 /**
  * useResponsiveDropdown — shared foundation hook for dropdown → bottom-sheet at <640px.
@@ -46,16 +74,17 @@ export const bottomSheetDrawerStyles = {
  * Menu, Combobox, NavigationMenu) consume this hook alongside ResponsiveBottomSheet
  * to build the P0 bottom-sheet pattern without copy-pasting.
  *
- * SSR/hydration caveat: isMobile returns false on first render (getInitialValueInEffect=true
- * in Mantine v8 — query evaluated in useEffect after hydration). Drawer is always closed on
- * SSR; no visible flash. Same documented trade-off as MantineDialogDrawerPattern.
+ * SSR/hydration caveat: isMobile is false on the server and while hydrating, then follows the query. A component
+ * that mounts in the browser reads the query on its first render. Drawer is always closed on SSR; no visible flash.
  */
 export function useResponsiveDropdown() {
   const theme = useMantineTheme()
-  const isMobile = useMediaQuery(belowMobileGateQuery(theme))
+  const query = belowMobileGateQuery(theme)
+  const subscribe = useCallback((onChange: () => void) => subscribeToGate(query, onChange), [query])
+  const isMobile = useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, gateServerSnapshot)
   const [drawerOpened, { open: openDrawer, close: closeDrawer }] = useDisclosure(false)
   return {
-    isMobile: isMobile ?? false,
+    isMobile,
     drawerOpened,
     openDrawer,
     closeDrawer,
@@ -91,12 +120,84 @@ export function DragHandle() {
   )
 }
 
+// ── Swipe down to close ───────────────────────────────────────────────────────
+// The limits of Mantine's own "Swipe to dismiss" example (https://mantine.dev/hooks/use-drag/).
+const SWIPE_DISTANCE = 120 // px
+const SWIPE_VELOCITY = 0.5 // px per ms
+const SWIPE_THRESHOLD = 5 // px, below it the press stays a tap
+
+/** The header is dragged, never the body, which scrolls. Closing without a drag stays: a tap on the backdrop and Escape (WCAG 2.2, 2.5.7). */
+function useSwipeDownToClose(onClose: () => void, enabled: boolean) {
+  const [offset, setOffset] = useState(0)
+  const goingDown = useRef(false)
+  const { ref, active } = useDrag<HTMLElement>(
+    ({ movement: [, y], delta: [, step], velocity: [, speed], last, canceled }) => {
+      if (!last) {
+        if (step !== 0) goingDown.current = step > 0
+        setOffset(Math.max(0, y))
+        return
+      }
+      setOffset(0)
+      if (canceled || y <= 0 || !goingDown.current) return
+      if (y > SWIPE_DISTANCE || speed > SWIPE_VELOCITY) onClose()
+    },
+    { axis: 'y', threshold: SWIPE_THRESHOLD, enabled },
+  )
+  return { headerRef: ref, dragging: active, offset: active ? offset : 0 }
+}
+
+// ── On-screen keyboard ────────────────────────────────────────────────────────
+// The keyboard shrinks the visual viewport only: `dvh` and `position: fixed` do not see it, so it covers the lower part of a sheet that has nothing to scroll.
+// `interactive-widget=resizes-content` would resize the whole site, and Safari on iOS reads it only from 27.3.
+const KEYBOARD_MIN_HEIGHT = 100 // px: a smaller difference is a browser bar, not a keyboard
+
+function subscribeToVisualViewport(onChange: () => void): () => void {
+  const viewport = window.visualViewport
+  viewport?.addEventListener('resize', onChange)
+  viewport?.addEventListener('scroll', onChange)
+  return () => {
+    viewport?.removeEventListener('resize', onChange)
+    viewport?.removeEventListener('scroll', onChange)
+  }
+}
+const subscribeToNothing = () => () => {}
+
+/**
+ * The height left above the keyboard; 0 when there is none. Zoom shrinks the visual viewport too, so it is taken out first: a pinch is no keyboard,
+ * and Safari on iOS zooms in by itself on a field whose text is under 16px while the keyboard opens.
+ */
+function heightAboveKeyboard(): number {
+  const viewport = window.visualViewport
+  if (!viewport || window.innerHeight - viewport.height * viewport.scale < KEYBOARD_MIN_HEIGHT) return 0
+  return Math.round(viewport.height)
+}
+/** From the bottom of the layout viewport, where the sheet stands, to the top of the keyboard. */
+function keyboardInset(): number {
+  if (!window.visualViewport || heightAboveKeyboard() === 0) return 0
+  return Math.max(0, Math.round(window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop))
+}
+
+function useKeyboard(opened: boolean) {
+  const subscribe = opened ? subscribeToVisualViewport : subscribeToNothing
+  const visibleHeight = useSyncExternalStore(subscribe, () => (opened ? heightAboveKeyboard() : 0), () => 0)
+  const inset = useSyncExternalStore(subscribe, () => (opened ? keyboardInset() : 0), () => 0)
+  // the sheet has just become lower: the field being typed in may be below its fold
+  useEffect(() => {
+    if (visibleHeight === 0) return
+    const field = document.activeElement
+    if (field?.matches('input, textarea, [contenteditable="true"]')) field.scrollIntoView({ block: 'nearest' })
+  }, [visibleHeight])
+  return { visibleHeight, inset }
+}
+
 // ── ResponsiveBottomSheet ─────────────────────────────────────────────────────
 export interface ResponsiveBottomSheetProps {
   opened: boolean
   onClose: () => void
   /** Optional heading rendered below the drag handle */
   title?: ReactNode
+  /** The accessible name of a sheet without a visible heading (Task 1269, owner "fix now"): read by a screen reader, never drawn. A visible `title` or `header` names the sheet itself. */
+  name?: string
   /**
    * Optional structured header block (Task 857 R44, `MantineModal structured`): replaces the 14px `title` text
    * under the drag handle with an icon tile, title and description. Keeps the drag handle and the header divider.
@@ -129,7 +230,8 @@ export interface ResponsiveBottomSheetProps {
  *   - optional title text (fw=600, sm, gray.8) below the handle
  *   - ≤90dvh max-height, internal body scroll (flex column)
  *   - withCloseButton=false, returnFocus=true
- *   - closes on backdrop tap or Esc (Mantine Drawer default)
+ *   - closes on backdrop tap or Esc (Mantine Drawer default) and on a swipe down on the header
+ *   - stands above the on-screen keyboard, its body scrolling in the height that is left
  *
  * Consumed by MantineSelect (options list) and MantinePopover (arbitrary content).
  * Every additional Batch C overlay (DropdownMenu, NavigationMenu, Tooltip) should
@@ -139,34 +241,34 @@ export function ResponsiveBottomSheet({
   opened,
   onClose,
   title,
+  name,
   header,
   children,
   footer,
   covered,
 }: ResponsiveBottomSheetProps) {
   const hasHeading = Boolean(title) || Boolean(header)
+  const { headerRef, dragging, offset } = useSwipeDownToClose(onClose, !covered)
+  const { visibleHeight, inset } = useKeyboard(opened)
   return (
-    <Drawer
+    <Drawer.Root
       opened={opened}
       onClose={onClose}
       {...(covered && { 'aria-hidden': true, inert: true, closeOnEscape: false })}
       position="bottom"
-      withCloseButton={false}
       size="auto"
       returnFocus
-      title={
-        <Box>
-          <DragHandle />
-          {header ?? (title && (
-            // a `div`, not Text's default `p`: a title may be a row with a badge, which a paragraph cannot hold (owner, 2026-12-23)
-            <Text component="div" fw={600} size="sm" c="gray.8">
-              {title}
-            </Text>
-          ))}
-        </Box>
-      }
       styles={{
         ...bottomSheetDrawerStyles,
+        // 90 % of the height above the keyboard, as `90dvh` is of the whole screen
+        content: { ...bottomSheetDrawerStyles.content, ...(visibleHeight > 0 && { maxHeight: `${visibleHeight * 0.9}px` }) },
+        // The offset is on `inner`, not on the sheet: Mantine animates the sheet's own `transform`. On release it returns in the
+        // time and curve of that animation, so a closing sheet goes on down from under the finger and a refused close brings it back.
+        inner: {
+          padding: `0 0 ${inset}px`,
+          translate: offset > 0 ? `0 ${offset}px` : undefined,
+          transition: dragging ? undefined : 'translate 200ms ease',
+        },
         // Task 567 round-2 Fix 2 (owner 2026-07-09): a bottom border under the header, ONLY
         // when a title is present — drag-handle-only sheets (Select/Popover/Menu/Nav option
         // lists with no title) must NOT gain a stray divider. Value = the same canonical
@@ -184,6 +286,7 @@ export function ResponsiveBottomSheet({
         // are untouched — this only applies inside the same `title ?` branch as the divider.
         header: {
           ...bottomSheetDrawerStyles.header,
+          touchAction: 'none', // the browser would take the drag for a scroll and cancel it
           ...(hasHeading ? { borderBottom: '1px solid var(--mantine-color-gray-3)', paddingBottom: 'var(--mantine-spacing-md)' } : {}),
         },
         // Task 567 round-2 Fix 4: body becomes ITS OWN flex column (not a single scroll
@@ -208,35 +311,53 @@ export function ResponsiveBottomSheet({
         },
       }}
     >
-      {footer ? (
-        <>
-          <Box
-            data-testid="mantine-drawer-scroll-content"
-            style={{
-              flex: 1,
-              minHeight: 0,
-              overflowY: 'auto',
-              ...(hasHeading && !header ? { paddingTop: 'var(--mantine-spacing-md)' } : {}),
-            }}
-          >
-            {children}
-          </Box>
-          <Box
-            data-testid="mantine-drawer-footer"
-            style={{
-              flexShrink: 0,
-              backgroundColor: 'var(--mantine-color-body)',
-              borderTop: '1px solid var(--mantine-color-gray-3)',
-              padding: 'var(--mantine-spacing-md)',
-            }}
-          >
-            {footer}
-          </Box>
-        </>
-      ) : (
-        children
-      )}
-    </Drawer>
+      <Drawer.Overlay />
+      <Drawer.Content>
+        <Drawer.Header ref={headerRef}>
+          <Drawer.Title>
+            <Box>
+              <DragHandle />
+              {header ?? (title ? (
+                // a `div`, not Text's default `p`: a title may be a row with a badge, which a paragraph cannot hold (owner, 2026-12-23)
+                <Text component="div" fw={600} size="sm" c="gray.8">
+                  {title}
+                </Text>
+              ) : name && <VisuallyHidden>{name}</VisuallyHidden>)}
+            </Box>
+          </Drawer.Title>
+        </Drawer.Header>
+        <Drawer.Body>
+          {footer ? (
+            <>
+              <Box
+                data-testid="mantine-drawer-scroll-content"
+                style={{
+                  flex: 1,
+                  minHeight: 0,
+                  overflowY: 'auto',
+                  ...(hasHeading && !header ? { paddingTop: 'var(--mantine-spacing-md)' } : {}),
+                }}
+              >
+                {children}
+              </Box>
+              <Box
+                data-testid="mantine-drawer-footer"
+                style={{
+                  flexShrink: 0,
+                  backgroundColor: 'var(--mantine-color-body)',
+                  borderTop: '1px solid var(--mantine-color-gray-3)',
+                  padding: 'var(--mantine-spacing-md)',
+                }}
+              >
+                {footer}
+              </Box>
+            </>
+          ) : (
+            children
+          )}
+        </Drawer.Body>
+      </Drawer.Content>
+    </Drawer.Root>
   )
 }
 

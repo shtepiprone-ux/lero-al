@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
+import { createTranslator } from 'next-intl';
 import { storyT } from '@/stories/_storyI18n';
 import { StoryPageGutter } from '@/stories/_StoryPageGutter';
 // Direct file import (not the `patterns` barrel) — check:story-coverage resolves import specifiers
@@ -46,7 +47,7 @@ export const WithCount: Story = {
       <StoryPageGutter>
         <MantinePageHeaderWithActions
           title={storyT(l, 'storybook.mantine.page_title_listings')}
-          actions={[{ label: storyT(l, 'chats.open_archive'), variant: 'outline', count: 2, ariaLabel: storyT(l, 'chats.open_archive_unread').replace('{count}', '2') }]}
+          actions={[{ label: storyT(l, 'chats.open_archive'), variant: 'outline', count: 2, ariaLabel: createTranslator({ locale: l, messages: { text: storyT(l, 'chats.open_archive_unread') } })('text', { count: 2 }) }]}
         />
       </StoryPageGutter>
     );

@@ -38,7 +38,7 @@ vi.mock('@marsidev/react-turnstile', async () => {
     return <div data-testid="turnstile-double" />
   })
   Double.displayName = 'Turnstile'
-  return { Turnstile: Double }
+  return { Turnstile: Double, DEFAULT_SCRIPT_ID: 'cf-turnstile-script' }
 })
 
 const messages = JSON.parse(readFileSync(join(process.cwd(), 'messages', 'en.json'), 'utf-8')) as Record<string, unknown>
@@ -137,7 +137,7 @@ describe('appearance="interaction-only"', () => {
   })
 
   it('shows the box between the before- and after-interactive callbacks only', () => {
-    mount({ appearance: 'interaction-only', action: 'contact_inquiry' })
+    mount({ appearance: 'interaction-only', action: 'another_action' })
     expect(box()).toHaveStyle({ display: 'none' })
     act(() => (lastProps().onBeforeInteractive as () => void)())
     expect(box()).not.toHaveStyle({ display: 'none' })

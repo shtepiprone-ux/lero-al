@@ -59,6 +59,7 @@ export function FloorGroupField({ schema, formValues, errors, onChange, disabled
               min={1}
               max={200}
               placeholder="—"
+              error={errors.total_floors}
               disabled={disabled}
               onChange={v => onChange({ total_floors: v })}
             />

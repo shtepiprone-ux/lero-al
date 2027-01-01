@@ -17,6 +17,8 @@ import { BRAND_PRIMARY } from '@/design-system/brand'
 import { TIRANE_TZ } from '@/lib/dashboard/period'
 import { formatDateTimeInZone } from '@/lib/formatters'
 import { escapeHtml } from '@/lib/security/escapeHtml'
+import { getLetterLogoUrl } from './letterLogo'
+import { LETTER_MUTED, letterFooterHtml, letterLogoHtml } from './letterParts'
 import { sendEmail } from './send'
 
 // ── Locale strings ────────────────────────────────────────────────────────────
@@ -109,7 +111,7 @@ function getStrings(locale: string) {
 
 // ── HTML template ─────────────────────────────────────────────────────────────
 
-function emailLayout(content: string): string {
+function emailLayout(content: string, logoUrl: string | null): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -122,10 +124,10 @@ function emailLayout(content: string): string {
     <tr><td align="center">
       <table width="100%" style="max-width:560px;background:#ffffff;border-radius:12px;padding:40px 32px;border:1px solid #e4e4e7;">
         <tr><td>
-          <div style="font-size:22px;font-weight:700;color:${BRAND_PRIMARY};margin-bottom:24px;">Lero.al</div>
+          <div style="margin-bottom:24px;">${letterLogoHtml(logoUrl)}</div>
           ${content}
-          <div style="margin-top:32px;padding-top:24px;border-top:1px solid #e4e4e7;font-size:12px;color:#71717a;">
-            © ${new Date().getFullYear()} Lero.al — lero.al
+          <div style="margin-top:32px;padding-top:24px;border-top:1px solid #e4e4e7;font-size:12px;color:${LETTER_MUTED};">
+            ${letterFooterHtml()}
           </div>
         </td></tr>
       </table>
@@ -135,7 +137,7 @@ function emailLayout(content: string): string {
 </html>`
 }
 
-function verificationHtml(s: ReturnType<typeof getStrings>, verificationUrl: string): string {
+function verificationHtml(s: ReturnType<typeof getStrings>, verificationUrl: string, logoUrl: string | null): string {
   return emailLayout(`
     <p style="font-size:16px;color:#18181b;margin:0 0 16px;">${s.verifyGreeting}</p>
     <p style="font-size:15px;color:#3f3f46;margin:0 0 24px;line-height:1.6;">${s.verifyBody}</p>
@@ -144,13 +146,13 @@ function verificationHtml(s: ReturnType<typeof getStrings>, verificationUrl: str
     </div>
     <p style="font-size:13px;color:#71717a;margin:0 0 8px;">${s.verifyExpiry}</p>
     <p style="font-size:13px;color:#71717a;margin:0;">${s.verifyIgnore}</p>
-    <p style="font-size:12px;color:#a1a1aa;margin:16px 0 0;word-break:break-all;">
+    <p style="font-size:12px;color:${LETTER_MUTED};margin:16px 0 0;word-break:break-all;">
       ${escapeHtml(verificationUrl)}
     </p>
-  `)
+  `, logoUrl)
 }
 
-function securityHtml(s: ReturnType<typeof getStrings>, oldEmail: string, newEmail: string, timestamp: string, deviceHint: string): string {
+function securityHtml(s: ReturnType<typeof getStrings>, oldEmail: string, newEmail: string, timestamp: string, deviceHint: string, logoUrl: string | null): string {
   return emailLayout(`
     <p style="font-size:16px;color:#18181b;margin:0 0 16px;">${s.securityGreeting}</p>
     <p style="font-size:15px;color:#3f3f46;margin:0 0 24px;line-height:1.6;">${s.securityBody}</p>
@@ -161,7 +163,7 @@ function securityHtml(s: ReturnType<typeof getStrings>, oldEmail: string, newEma
       ${deviceHint ? `<tr><td style="font-size:13px;color:#71717a;padding:4px 0;">${s.labelDevice}</td><td style="font-size:13px;color:#18181b;">${escapeHtml(deviceHint)}</td></tr>` : ''}
     </table>
     <p style="font-size:14px;color:#ef4444;font-weight:500;margin:0;">${s.securityAdvice}</p>
-  `)
+  `, logoUrl)
 }
 
 // ── Sender ────────────────────────────────────────────────────────────────────
@@ -188,16 +190,17 @@ export async function sendEmailChangeEmails(opts: {
     else deviceHint += (deviceHint ? ' · ' : '') + 'Desktop'
   }
 
+  const logoUrl = await getLetterLogoUrl()
   const [verifyResult, securityResult] = await Promise.all([
     sendEmail({
       to: opts.newEmail,
       subject: s.verifySubject,
-      html: verificationHtml(s, opts.verificationUrl),
+      html: verificationHtml(s, opts.verificationUrl, logoUrl),
     }),
     sendEmail({
       to: opts.oldEmail,
       subject: s.securitySubject,
-      html: securityHtml(s, opts.oldEmail, opts.newEmail, timestamp, deviceHint),
+      html: securityHtml(s, opts.oldEmail, opts.newEmail, timestamp, deviceHint, logoUrl),
     }),
   ])
 

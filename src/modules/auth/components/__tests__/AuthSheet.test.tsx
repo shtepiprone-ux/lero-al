@@ -52,12 +52,12 @@ const widget = vi.hoisted(() => ({ reset: vi.fn() }))
 vi.mock('@/components/auth/CaptchaWidget', async () => {
   const React = await import('react')
   return {
-    CaptchaWidget: React.forwardRef(function CaptchaWidgetDouble(p: { onSuccess: (t: string) => void; onError?: () => void; onExpire?: () => void }, ref: React.Ref<unknown>) {
+    CaptchaWidget: React.forwardRef(function CaptchaWidgetDouble(p: { onSuccess: (t: string) => void; onError?: (reason: 'failed') => void; onExpire?: () => void }, ref: React.Ref<unknown>) {
       React.useImperativeHandle(ref, () => ({ reset: widget.reset }))
       return (
         <div>
           <button type="button" onClick={() => p.onSuccess('cap-token')}>captcha-ok</button>
-          <button type="button" onClick={() => p.onError?.()}>captcha-error</button>
+          <button type="button" onClick={() => p.onError?.('failed')}>captcha-error</button>
           <button type="button" onClick={() => p.onExpire?.()}>captcha-expire</button>
         </div>
       )
@@ -106,6 +106,21 @@ describe('the sheet itself', () => {
   ] as const)('the %s view is titled %s', (view, title) => {
     open(view)
     expect(within(screen.getByRole('dialog')).getAllByText(title).length).toBeGreaterThan(0)
+  })
+
+  // Owner, 2026-12-29: a focused field opens the on-screen keyboard, which hid the Google button before the person chose how to sign in
+  it.each(['login', 'register', 'register-agent'] as const)('on a phone the %s view opens with no field focused, so no keyboard opens', async (view) => {
+    setViewport(390)
+    open(view)
+    await waitFor(() => expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true))
+    expect(document.activeElement?.tagName).not.toBe('INPUT')
+    expect(document.activeElement?.hasAttribute('data-autofocus')).toBe(true)
+  })
+
+  it('from 640px the side drawer keeps its focus on the close button', async () => {
+    open('login')
+    await waitFor(() => expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true))
+    expect(document.activeElement?.classList.contains('mantine-Drawer-close')).toBe(true)
   })
 
   it('the agent view says which kind of registration it is', () => {

@@ -119,7 +119,8 @@ describe('proxyGuestCache — [SEC-1200-REWRITE-ALLOW] a request with no session
 })
 
 describe('proxyGuestCache — [SEC-1200-SESSION-DENY] a session, a POST or another path is never rewritten', () => {
-  it.each([['sb-x-auth-token'], ['sb-x-auth-token.0'], ['sb-abc-auth-token.12']])('with %s a GET of /sq and /sq/ is not rewritten', async (name) => {
+  // Task 1119 AC7: the name of production carries the `__Host-` prefix
+  it.each([['sb-x-auth-token'], ['sb-x-auth-token.0'], ['sb-abc-auth-token.12'], ['__Host-sb-x-auth-token.0']])('with %s a GET of /sq and /sq/ is not rewritten', async (name) => {
     const { proxy } = await import('@/proxy')
     for (const path of ['/sq', '/sq/']) {
       const res = await proxy(req(path, { [name]: 'v' }))

@@ -41,6 +41,10 @@ export const BLOCK_STEP = 'Egress block in force';
 export const BLOCK_CHECKS = [
   '[ "$(cat /home/agent/agent.status)" = "Initialized" ] || { echo "::error::Harden-Runner agent is not Initialized: egress is not blocked"; exit 1; }',
   'if [ ! -r /home/agent/agent.log ] || grep -q "Reverted changes" /home/agent/agent.log; then echo "::error::Harden-Runner reverted its changes or wrote no log: egress is not blocked"; exit 1; fi',
+  // Run 52535456802 (owner, 2026-12-29): systemd-resolved asked the DNS server Azure gives the network link, 168.63.129.16, past the agent. It
+  // sends a name under the link's own domain to the link's servers whatever the agent sets for all others (systemd-resolved.service(8), "Protocols
+  // and Routing"), so the link keeps neither a server nor a domain (resolvectl(1), `dns` and `domain` with an empty argument) and the agent judges every lookup.
+  'link=$(ip -4 route show default | grep -o "dev [^ ]*" | head -n 1 | cut -d " " -f 2); if [ -z "$link" ] || ! sudo resolvectl dns "$link" "" || ! sudo resolvectl domain "$link" ""; then echo "::error::the DNS server of the network link is not cleared: a lookup may pass the agent by"; exit 1; fi',
   'curl -sS -o /dev/null --max-time 15 https://results-receiver.actions.githubusercontent.com || { echo "::error::an allowed host does not answer"; exit 1; }',
   // Revision 5 R2 (Review 7 F6): the runner's time service sent NTP (UDP 123) the agent drops; which one runs is
   // UNKNOWN, so each candidate is stopped only when it is active. Revision 7 R3 (Review 10 F11): and snapd, which asked
@@ -85,6 +89,11 @@ export const WILDCARDS = ['*.blob.core.windows.net:443', '*.githubapp.com:443', 
 // Revision 2: a runner reads the Ubuntu archive from either mirror, by the run, not by the job; a job lists both or none.
 export const UBUNTU_MIRRORS = ['*.ec2.archive.ubuntu.com:80', 'azure.archive.ubuntu.com:80'];
 
+// Task 1119 Revision 3 (O1119-5, owner 2026-12-31): `playwright install` downloads the browser. `cdn.playwright.dev` only
+// redirects, Chrome to `storage.googleapis.com` and FFmpeg to the Microsoft host, so a job that installs the browser needs
+// all three. `storage.googleapis.com` is a host anybody can hold a bucket on: no other job may reach any of them.
+export const BROWSER_HOSTS = ['cdn.playwright.dev:443', 'playwright.download.prss.microsoft.com:443', 'storage.googleapis.com:443'];
+
 const LABEL = /^[a-z0-9-]{1,63}$/;
 const PORT = /^[1-9][0-9]{0,4}$/;
 
@@ -128,6 +137,28 @@ export function egressProblems(workflow, file = 'ci.yml') {
   return out;
 }
 
+/**
+ * Every job that installs the browser and lacks one of its hosts, and every other job that lists one (Task 1119 AC8). A
+ * workflow in which no job installs a browser is a problem: the rule read nothing.
+ */
+export function browserHostProblems(workflow, file = 'ci.yml') {
+  const out = [];
+  let installs = 0;
+  for (const [id, job] of Object.entries(workflow?.jobs ?? {})) {
+    const steps = job.steps ?? [];
+    const browser = steps.some((s) => String(s.run ?? '').includes('playwright install'));
+    if (browser) installs += 1;
+    const hardener = steps.find((s) => String(s.uses ?? '').startsWith('step-security/harden-runner@'));
+    const entries = String(hardener?.with?.['allowed-endpoints'] ?? '').split(/\s+/).filter(Boolean);
+    for (const host of BROWSER_HOSTS) {
+      if (browser && !entries.includes(host)) out.push(`${file} ${id}: installs the browser, but allowed-endpoints lacks ${host}`);
+      if (!browser && entries.includes(host)) out.push(`${file} ${id}: installs no browser, but allowed-endpoints holds ${host}`);
+    }
+  }
+  if (!installs) out.push(`${file}: no job installs a browser, so the rule read nothing`);
+  return out;
+}
+
 /** Why the step after Harden-Runner does not prove the block is in force (AC5); empty when it does. */
 export function blockStepProblems(steps, at, name) {
   const next = steps[at + 1];
@@ -136,9 +167,13 @@ export function blockStepProblems(steps, at, name) {
     return [`${name}: "${BLOCK_STEP}" is ${later < 0 ? 'missing' : `step ${later + 1}`}, not right after Harden-Runner`];
   }
   const out = [];
-  if (next.if !== undefined || next['continue-on-error'] !== undefined) out.push(`${name}: "${BLOCK_STEP}" has an if or continue-on-error, so it may not fail the job`);
+  // an allowlist: `if` and `continue-on-error` let a failed step pass, `shell`, `env` and `working-directory` change what its lines do
+  if (Object.keys(next).some((key) => key !== 'name' && key !== 'run')) out.push(`${name}: "${BLOCK_STEP}" has more than a name and a run, so it may not fail the job or run its lines as written`);
   const lines = String(next.run ?? '').split('\n').map((l) => l.trim());
   for (const check of BLOCK_CHECKS) if (!lines.includes(check)) out.push(`${name}: "${BLOCK_STEP}" lacks the check ${check}`);
+  // Task 1276 Revision 1 (Review 1 F2): the step runs its checks, in this order, and nothing else: another command may look a name up before the link is cleared, or give the link a server again
+  const commands = lines.filter((line) => line !== '' && !line.startsWith('#'));
+  if (BLOCK_CHECKS.every((check) => commands.includes(check)) && commands.join('\n') !== BLOCK_CHECKS.join('\n')) out.push(`${name}: "${BLOCK_STEP}" does not run exactly its checks in their order, so a name may be looked up before the link is cleared`);
   return out;
 }
 
@@ -424,6 +459,37 @@ test('planted: a job whose block is not proved in force is refused (AC5, Revisio
   assert.equal(one([hr, { ...block(), 'continue-on-error': true }, run]).length, 1, 'continue-on-error');
   assert.equal(one([hr, { ...block(), if: 'always()' }, run]).length, 1, 'an if');
   assert.equal(one([hr, { ...block(), name: 'Egress check' }, run]).length, 1, 'renamed');
+  // Task 1276 Revision 1 (Review 1 F2): every line stands in the step, but a name is looked up before the link is cleared
+  const [status, reverted, dns, allowed, ...rest] = BLOCK_CHECKS;
+  const moved = one([hr, { ...block(), run: [status, reverted, allowed, dns, ...rest].join('\n') }, run]);
+  assert.equal(moved.length, 1, 'the DNS line after the request to the allowed host');
+  assert.match(moved[0], /"Egress block in force"/);
+  // the step is its checks and nothing else: any other command may send a name out, or give the link a server again
+  const withRun = (lines) => one([hr, { ...block(), run: lines.join('\n') }, run]);
+  assert.equal(withRun(['curl -sS https://github.com', ...BLOCK_CHECKS]).length, 1, 'a request before the link is cleared');
+  assert.equal(withRun([...BLOCK_CHECKS, 'sudo resolvectl dns "$link" 168.63.129.16']).length, 1, 'the server given back to the link');
+  assert.deepEqual(withRun(['# a comment runs nothing', ...BLOCK_CHECKS]), [], 'a comment line');
+  assert.equal(one([hr, { ...block(), shell: 'bash -c true {0}' }, run]).length, 1, 'a shell that does not run the script');
+});
+
+test('[AC8] only the jobs of ci.yml that install the browser may reach the hosts it comes from, and each of them may', () => {
+  assert.deepEqual(browserHostProblems(ci), []);
+});
+
+test('[AC8] planted: a missing host, a host in a job with no browser and a workflow with no browser are refused', () => {
+  const job = (run, ...hosts) => ({ steps: [{ uses: PIN, with: { 'egress-policy': 'block', 'allowed-endpoints': ['github.com:443', ...hosts].join(' ') } }, { run }] });
+  const installs = job('npx playwright install chromium --with-deps', ...BROWSER_HOSTS);
+  const other = job('npm ci');
+  assert.deepEqual(browserHostProblems({ jobs: { installs, other } }), []);
+  for (const host of BROWSER_HOSTS) {
+    const lacking = job('npx playwright install chromium', ...BROWSER_HOSTS.filter((h) => h !== host));
+    assert.deepEqual(browserHostProblems({ jobs: { lacking } }), [`ci.yml lacking: installs the browser, but allowed-endpoints lacks ${host}`]);
+    assert.deepEqual(browserHostProblems({ jobs: { installs, other: job('npm ci', host) } }), [`ci.yml other: installs no browser, but allowed-endpoints holds ${host}`]);
+  }
+  const none = 'ci.yml: no job installs a browser, so the rule read nothing';
+  assert.deepEqual(browserHostProblems({ jobs: { other } }), [none]);
+  assert.deepEqual(browserHostProblems({ jobs: {} }), [none]);
+  assert.deepEqual(browserHostProblems(undefined), [none]);
 });
 
 function block() {

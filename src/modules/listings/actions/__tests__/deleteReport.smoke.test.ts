@@ -92,6 +92,8 @@ vi.mock('@/modules/notifications/lib/emails/ReporterNotificationEmail', () => ({
   getReporterNotificationEmailStrings: vi.fn().mockReturnValue({ subject: '', heading: '', body: '' }),
 }))
 vi.mock('@/modules/notifications/lib/createNotification', () => ({ createNotification: vi.fn() }))
+// the letter's logo comes from the cached settings (Task 1277), which this file's `next/cache` double does not hold
+vi.mock('@/modules/notifications/lib/emails/letterLogo', () => ({ getLetterLogoUrl: vi.fn().mockResolvedValue(null) }))
 
 const AUTH_USER = { id: 'admin-1' }
 

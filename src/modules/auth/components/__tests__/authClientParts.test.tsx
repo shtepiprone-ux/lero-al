@@ -18,6 +18,7 @@ const turnstile = vi.hoisted(() => ({ props: null as null | TurnstileProps, rese
 vi.mock('@marsidev/react-turnstile', async () => {
   const React = await import('react')
   return {
+    DEFAULT_SCRIPT_ID: 'cf-turnstile-script',
     Turnstile: React.forwardRef(function TurnstileDouble(props: TurnstileProps, ref: React.Ref<unknown>) {
       turnstile.props = props
       React.useImperativeHandle(ref, () => ({ reset: turnstile.reset }))

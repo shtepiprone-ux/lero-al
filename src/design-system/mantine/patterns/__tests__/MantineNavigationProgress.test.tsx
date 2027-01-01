@@ -147,7 +147,7 @@ describe('MantineNavigationProgress', () => {
   })
 
   it('[AC6] the root provider holds exactly one line over the page, and the page stays', async () => {
-    render(<MantineRootProvider><main data-testid="page">the page</main></MantineRootProvider>)
+    render(<MantineRootProvider closeLabel="Close"><main data-testid="page">the page</main></MantineRootProvider>)
     const reply = answer()
     await start(reply.promise)
     await pass(400)

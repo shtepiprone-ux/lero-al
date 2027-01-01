@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { Fragment } from 'react'
 import { Check } from 'lucide-react'
 import { Menu, Box, Stack, Group, Text, UnstyledButton, Divider, useMantineTheme } from '@mantine/core'
+import type { MenuProps } from '@mantine/core'
 import { useResponsiveDropdown, ResponsiveBottomSheet } from './responsiveBottomSheet'
 
 export interface DropdownMenuItemDef {
@@ -14,7 +15,7 @@ export interface DropdownMenuItemDef {
   href?: string
   /** Leading icon — optional */
   icon?: ReactNode
-  /** Mantine color key (e.g. 'red' for destructive). Applied to icon and label text. */
+  /** Mantine color key (e.g. 'red' for destructive), shade optional ('brand.8'). Applied to icon and label text. */
   color?: string
   disabled?: boolean
   /** Render a Divider/separator BEFORE this item */
@@ -24,17 +25,31 @@ export interface DropdownMenuItemDef {
    * `data-active` attribute. `undefined` (the default) renders exactly as before, so no existing consumer changes.
    */
   active?: boolean
+  /** Task 1269: a heading above this item, naming the group of choices it starts */
+  heading?: ReactNode
 }
 
-export interface MantineDropdownMenuProps {
+/**
+ * Below 640px the menu is a dialog, and a dialog has a name (Task 1269): the sheet's visible title, or, for a menu without one, `name`, which a
+ * screen reader reads and the sheet never draws.
+ */
+type DropdownMenuNaming =
+  | {
+      /** The heading of the bottom sheet (mobile only), which names it */
+      title: ReactNode
+      name?: string
+    }
+  | { title?: undefined; name: string }
+
+export type MantineDropdownMenuProps = DropdownMenuBaseProps & DropdownMenuNaming
+
+interface DropdownMenuBaseProps {
   /** Trigger element — activates the menu on click */
   trigger: ReactNode
   /** Menu items — rendered as Menu.Items (≥640) or tappable ≥44px rows (<640) */
   items: DropdownMenuItemDef[]
   /** Disable the trigger entirely — no menu/sheet on either path */
   disabled?: boolean
-  /** Optional sheet title shown in the bottom-sheet header (mobile only) */
-  title?: ReactNode
   /**
    * Icon-only trigger exemption (clause 11). Set true for ⋮ kebab / icon-only triggers
    * to keep them compact at <640. Default false = text trigger = full-width at <640.
@@ -49,6 +64,14 @@ export interface MantineDropdownMenuProps {
    * Default `false` — every existing consumer renders byte-identically.
    */
   fullWidthTrigger?: boolean
+  /** Task 1269: where the anchored menu stands at >= 640px; an icon trigger at the end of a row takes 'bottom-end' */
+  position?: MenuProps['position']
+  /**
+   * Task 1269: the items are one choice, so the bottom sheet opens with the focus on the current one, not on the first (which would read as
+   * chosen). WAI-ARIA APG, listbox: 'If an option is selected before the listbox receives focus, focus is set on the selected option.'
+   * Default false: every other menu opens as before.
+   */
+  focusCurrent?: boolean
 }
 
 /**
@@ -87,13 +110,19 @@ const focusPressed = (event: React.MouseEvent<HTMLElement>) =>
 const linkRoot = ({ href, disabled }: DropdownMenuItemDef) =>
   href && !disabled ? (props: Record<string, unknown>) => <Link {...props} href={href} /> : undefined
 
+/** Menu.Item gets the colour without its shade: from a shade Mantine makes a solid dark hover under words of the same colour; the shade paints the words (`c`) */
+const hoverHue = ({ color }: DropdownMenuItemDef) => color?.split('.')[0]
+
 export function MantineDropdownMenu({
   trigger,
   items,
   disabled = false,
   title,
+  name,
   iconOnlyTrigger = false,
   fullWidthTrigger = false,
+  position,
+  focusCurrent = false,
 }: MantineDropdownMenuProps) {
   const theme = useMantineTheme()
   const { isMobile, drawerOpened, openDrawer, closeDrawer } = useResponsiveDropdown()
@@ -127,18 +156,21 @@ export function MantineDropdownMenu({
         /* Desktop, Task 852 R24 — no `alignSelf: 'flex-start'`: the trigger fills its container
            (e.g. a Stack align="stretch" parent), matching the mobile path's behaviour. */
         <Box w="100%" onClickCapture={focusPressed}>
-          <Menu disabled={disabled}>
+          <Menu disabled={disabled} position={position}>
             <Menu.Target>{trigger}</Menu.Target>
             <Menu.Dropdown>
               {items.map((item, i) => (
                 <Fragment key={i}>
                   {item.separator && <Menu.Divider />}
+                  {item.heading && <Menu.Label>{item.heading}</Menu.Label>}
                   <Menu.Item
                     renderRoot={linkRoot(item)}
                     leftSection={item.icon}
                     rightSection={item.active ? <Check size={theme.other.iconSize.compact} aria-hidden /> : undefined}
                     data-active={item.active || undefined}
-                    color={item.color}
+                    aria-current={item.active || undefined}
+                    color={hoverHue(item)}
+                    c={item.color?.includes('.') ? item.color : undefined}
                     disabled={item.disabled}
                     onClick={item.onClick}
                   >
@@ -153,18 +185,21 @@ export function MantineDropdownMenu({
         /* Desktop: alignSelf:flex-start prevents a Stack align="stretch" parent from
            over-stretching the trigger — trigger renders at natural content width. */
         <Box style={{ alignSelf: 'flex-start' }} onClickCapture={focusPressed}>
-          <Menu disabled={disabled}>
+          <Menu disabled={disabled} position={position}>
             <Menu.Target>{trigger}</Menu.Target>
             <Menu.Dropdown>
               {items.map((item, i) => (
                 <Fragment key={i}>
                   {item.separator && <Menu.Divider />}
+                  {item.heading && <Menu.Label>{item.heading}</Menu.Label>}
                   <Menu.Item
                     renderRoot={linkRoot(item)}
                     leftSection={item.icon}
                     rightSection={item.active ? <Check size={theme.other.iconSize.compact} aria-hidden /> : undefined}
                     data-active={item.active || undefined}
-                    color={item.color}
+                    aria-current={item.active || undefined}
+                    color={hoverHue(item)}
+                    c={item.color?.includes('.') ? item.color : undefined}
                     disabled={item.disabled}
                     onClick={item.onClick}
                   >
@@ -183,6 +218,7 @@ export function MantineDropdownMenu({
           opened={drawerOpened}
           onClose={closeDrawer}
           title={title}
+          name={name}
         >
           <Stack gap={0}>
             {items.length === 0 ? (
@@ -190,54 +226,61 @@ export function MantineDropdownMenu({
                 <Text size="sm" c="gray.5" ta="center">—</Text>
               </Box>
             ) : (
-              items.map((item, i) => (
-                <Fragment key={i}>
-                  {item.separator && <Divider />}
-                  <UnstyledButton
-                    renderRoot={linkRoot(item)}
-                    onClick={() => {
-                      if (!item.disabled) {
-                        item.onClick?.()
-                        closeDrawer()
-                      }
-                    }}
-                    disabled={item.disabled}
-                    data-active={item.active || undefined}
-                    w="100%"
-                    mih={theme.other.touchTarget}
-                    py="sm"
-                    px="md"
-                    style={{ opacity: item.disabled ? 0.5 : 1 }}
-                  >
-                    <Group gap="sm" align="center" wrap="nowrap" w={item.active === undefined ? undefined : '100%'}>
-                      {item.icon && (
-                        <Box
-                          style={{
-                            flexShrink: 0,
-                            color: item.color
-                              ? `var(--mantine-color-${item.color}-6)`
-                              : undefined,
-                          }}
+              items.map((item, i) => {
+                // 'red' is shade 6; a colour may name its own shade ('brand.8')
+                const [hue, shade = '6'] = item.color?.split('.') ?? []
+                return (
+                  <Fragment key={i}>
+                    {item.separator && <Divider />}
+                    {item.heading && <Text size="xs" c="dimmed" px="md" py="xs">{item.heading}</Text>}
+                    <UnstyledButton
+                      renderRoot={linkRoot(item)}
+                      onClick={() => {
+                        if (!item.disabled) {
+                          item.onClick?.()
+                          closeDrawer()
+                        }
+                      }}
+                      disabled={item.disabled}
+                      data-active={item.active || undefined}
+                      aria-current={item.active || undefined}
+                      data-autofocus={(focusCurrent && item.active) || undefined}
+                      w="100%"
+                      mih={theme.other.touchTarget}
+                      py="sm"
+                      px="md"
+                      style={{ opacity: item.disabled ? 0.5 : 1 }}
+                    >
+                      <Group gap="sm" align="center" wrap="nowrap" w={item.active === undefined ? undefined : '100%'}>
+                        {item.icon && (
+                          <Box
+                            style={{
+                              flexShrink: 0,
+                              color: item.color
+                                ? `var(--mantine-color-${hue}-${shade})`
+                                : undefined,
+                            }}
+                          >
+                            {item.icon}
+                          </Box>
+                        )}
+                        <Text
+                          size="sm"
+                          c={hue ? `${hue}.${shade}` : 'gray.8'}
+                          style={{ wordBreak: 'break-word', whiteSpace: 'normal', minWidth: 0 }}
                         >
-                          {item.icon}
-                        </Box>
-                      )}
-                      <Text
-                        size="sm"
-                        c={item.color ? `${item.color}.6` : 'gray.8'}
-                        style={{ wordBreak: 'break-word', whiteSpace: 'normal', minWidth: 0 }}
-                      >
-                        {item.label}
-                      </Text>
-                      {item.active && (
-                        <Box ms="auto" flex="0 0 auto">
-                          <Check size={theme.other.iconSize.compact} aria-hidden />
-                        </Box>
-                      )}
-                    </Group>
-                  </UnstyledButton>
-                </Fragment>
-              ))
+                          {item.label}
+                        </Text>
+                        {item.active && (
+                          <Box ms="auto" flex="0 0 auto">
+                            <Check size={theme.other.iconSize.compact} aria-hidden />
+                          </Box>
+                        )}
+                      </Group>
+                    </UnstyledButton>
+                  </Fragment>
+                )
+              })
             )}
           </Stack>
         </ResponsiveBottomSheet>

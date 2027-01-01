@@ -14,6 +14,24 @@ export function isListingPriceWithinCeiling(price: number, currency: keyof typeo
   return price > 0 && price <= MAX_LISTING_PRICE_BY_CURRENCY[currency]
 }
 
+/**
+ * The bounds of the numbers a person types into the listing form (Task 1269, owner "fix now", 2026-12-28). One source for the server (this schema) and the form (`validateListingForm`,
+ * which shows the refusal under its field instead of the one general save error). The floor of an underground parking keeps its own check and message (O1001-2).
+ */
+export const LISTING_WHOLE_NUMBER_BOUNDS = {
+  floor:        { min: -10, max: 200 },
+  total_floors: { min: 1, max: 200 },
+  bedrooms:     { min: 0, max: 50 },
+  bathrooms:    { min: 0, max: 20 },
+  toilets:      { min: 0, max: 20 },
+} as const
+
+/** An area is above 0, up to this many square metres. */
+export const MAX_LISTING_AREA = 100_000
+
+const wholeNumber = ({ min, max }: { min: number; max: number }) => z.number().int().min(min).max(max).optional()
+const area = () => z.number().positive().max(MAX_LISTING_AREA).optional()
+
 const listingBaseSchema = z.object({
   // trim BEFORE the length rule (Task 923 Revision 7): five spaces used to pass `min(5)` and be stored as an empty title
   title:        z.string().trim().min(5).max(150),
@@ -31,15 +49,15 @@ const listingBaseSchema = z.object({
   parking_type: z.enum(['underground', 'private_street', 'city']).optional(),
   parking_floor: z.number().int().min(-10).max(-1).optional(),
   rooms:        z.number().int().min(0).max(50).optional(),
-  bedrooms:     z.number().int().min(0).max(50).optional(),
-  bathrooms:    z.number().int().min(0).max(20).optional(),
-  toilets:      z.number().int().min(0).max(20).optional(),
-  area_gross:   z.number().positive().max(100000).optional(),
-  area_net:     z.number().positive().max(100000).optional(),
+  bedrooms:     wholeNumber(LISTING_WHOLE_NUMBER_BOUNDS.bedrooms),
+  bathrooms:    wholeNumber(LISTING_WHOLE_NUMBER_BOUNDS.bathrooms),
+  toilets:      wholeNumber(LISTING_WHOLE_NUMBER_BOUNDS.toilets),
+  area_gross:   area(),
+  area_net:     area(),
   // Technical floor range: -10 to 200. Business constraint enforced in superRefine below.
-  floor:        z.number().int().min(-10).max(200).optional(),
+  floor:        wholeNumber(LISTING_WHOLE_NUMBER_BOUNDS.floor),
   // total_floors serves as "building floors" for house and total floors for apartments.
-  total_floors: z.number().int().min(1).max(200).optional(),
+  total_floors: wholeNumber(LISTING_WHOLE_NUMBER_BOUNDS.total_floors),
   year_built:   z.number().int().min(MIN_PROPERTY_YEAR).max(new Date().getFullYear() + 5).optional(),
   location_id:  z.number().int().positive().optional(),
   address:      z.string().max(300).optional().transform(v => v?.trim() || undefined),

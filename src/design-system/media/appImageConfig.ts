@@ -147,7 +147,7 @@ export const VARIANTS: Record<ImageVariant, VariantConfig> = {
     placeholderIconSize: 'prominent',
   },
   avatar: {
-    containerClass: cn(styles.frame, styles.frameRatioSquare, styles.frameClip, styles.frameCircle, styles.framePlaceholder),
+    containerClass: cn(styles.frame, styles.frameRatioSquare, styles.frameWidth, styles.frameClip, styles.frameCircle, styles.framePlaceholder),
     imageClass: styles.fitCover,
     sizes: '96px',
     cloudinaryTransform: 'w_192,h_192,c_fill,f_auto,q_auto,dpr_auto',

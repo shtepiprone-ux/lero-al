@@ -13,6 +13,7 @@
  * Authentication: Vercel injects Authorization: Bearer ${CRON_SECRET}; an unset secret refuses every call (401).
  */
 import { NextRequest, NextResponse } from 'next/server'
+import { monitorCronJob } from '@/lib/cron/monitorCronJob'
 import { verifyCronRequest } from '@/lib/cron/verifyCronRequest'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { deleteMailFolder, listMailFolders } from '@/lib/media/r2'
@@ -44,6 +45,10 @@ export async function GET(request: NextRequest) {
 
   if (!auth.ok) return auth.response
 
+  return monitorCronJob('inquiries-retention', () => run())
+}
+
+async function run() {
   let listing: Awaited<ReturnType<typeof listMailFolders>>
   try {
     listing = await listMailFolders()

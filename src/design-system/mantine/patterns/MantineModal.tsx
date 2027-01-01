@@ -232,6 +232,7 @@ export function MantineModal({
   covered,
 }: MantineModalProps) {
   const { isMobile } = useResponsiveDropdown()
+  const tc = useTranslations('common')
   useRestoreFocusOnClose(opened)
   const body = <DialogBody opened={opened}>{children}</DialogBody>
 
@@ -271,7 +272,7 @@ export function MantineModal({
       <Modal.Content>
         <Modal.Header>
           {title && <Modal.Title>{title}</Modal.Title>}
-          <Modal.CloseButton />
+          <Modal.CloseButton aria-label={tc('close')} />
         </Modal.Header>
         <Modal.Body>
           <Box>{body}</Box>

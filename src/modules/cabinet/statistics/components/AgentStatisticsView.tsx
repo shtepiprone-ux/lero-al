@@ -4,32 +4,26 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
 import { useTranslations } from 'next-intl'
-import { ActionIcon, Box, Button, Center, Flex, Group, Stack, Text, useMantineTheme } from '@mantine/core'
-import { Activity, CalendarClock, Check, Eye, Info, Mail, MessageCircle, MessageSquare } from 'lucide-react'
+import { Box, Button, Flex, Group, Stack, Text, useMantineTheme } from '@mantine/core'
+import { Activity, CalendarClock, Clock, Eye, Inbox, MessageCircle } from 'lucide-react'
 import { MantineDashboardHeader } from '@/design-system/mantine/patterns/MantineDashboardHeader'
 import { MantineDashboardPeriodControl, type DashboardPeriodControlLabels } from '@/design-system/mantine/patterns/MantineDashboardPeriodControl'
 import {
   MantineDashboardGrid,
   MantineDashboardGridTopRow,
-  MantineDashboardGridSplit,
   MantineDashboardGridFull,
 } from '@/design-system/mantine/patterns/MantineDashboardGrid'
 import { MantineDashboardCard, type DashboardCardState } from '@/design-system/mantine/patterns/MantineDashboardCard'
 import { MantineDashboardStatCard } from '@/design-system/mantine/patterns/MantineDashboardStatCard'
 import { MantineDashboardStatRows, type DashboardStatRow } from '@/design-system/mantine/patterns/MantineDashboardStatRows'
-import { MantineDashboardLineChart, type DashboardLineChartDatum } from '@/design-system/mantine/patterns/MantineDashboardLineChart'
-import { MantineDashboardBarChart, type DashboardBarChartDatum } from '@/design-system/mantine/patterns/MantineDashboardBarChart'
-import { MantineDashboardDonut, type DashboardDonutSegment } from '@/design-system/mantine/patterns/MantineDashboardDonut'
-import { MantineDashboardSparkline, type DashboardSparklineDatum } from '@/design-system/mantine/patterns/MantineDashboardSparkline'
+import { MantineDashboardMetricPanel, type DashboardMetric } from '@/design-system/mantine/patterns/MantineDashboardMetricPanel'
 import { MantineDataTableToCards, type TableColumn, type CardConfig } from '@/design-system/mantine/patterns/MantineDataTableToCards'
 import { MantinePagination } from '@/design-system/mantine/patterns/MantinePagination'
 import { MantineSelect } from '@/design-system/mantine/patterns/MantineSelect'
-import { MantineTooltip } from '@/design-system/mantine/patterns/MantineTooltip'
 import { MantineEmptyLoadingErrorState } from '@/design-system/mantine/patterns/MantineEmptyLoadingErrorState'
 import { RelativeTime } from '@/components/shared/RelativeTime'
 import { AppImage } from '@/design-system/media/AppImage'
 import { getListingStatusLabel, LISTING_STATUS_CODES } from '@/lib/i18n/listingStatusLabel'
-import { VISIBILITY_TONE_COLOR } from '@/modules/listings/lib/listingStatusTone'
 import { formatCount, formatDate, formatDateOnly, formatDateRange, formatDayNumber, formatShortDate } from '@/lib/formatters'
 import { tiraneAbsoluteLabel, compareToPrevious, serializePeriod, type PeriodSelection } from '@/lib/dashboard/period'
 import { agentCardHref } from '@/modules/cabinet/statistics/hrefs'
@@ -45,19 +39,19 @@ import { MantineBadge } from '@/design-system/mantine/patterns/MantineBadge'
 
 export interface AgentStatisticsViewProps {
   data: AgentStatisticsData
-  /** Task 891 (R1/R3) — the owner's activity aggregate for the current and previous period; every
-   * KPI mini-chart value/comparison and the activity area chart are derived from these, never a
+  /** Task 891 (R1/R3) — the owner's activity aggregate for the current and previous period; each
+   * metric's total and comparison and the activity area chart are derived from these, never a
    * second, separate read. */
   activitySeriesCurrent: BlockResult<ActivityPoint[]>
   activitySeriesPrevious: BlockResult<ActivityPoint[]>
-  /** Task 891 (R10) — when stale, the header and the activity card show the last successful refresh
-   * time instead of treating a stale value as current; when failed, the activity chart and every
-   * KPI mini-chart error instead of a false `0`. */
+  /** Task 891 (R10) — when stale, the header and the activity panel show the last successful refresh
+   * time instead of treating a stale value as current; when failed, both activity metrics show their
+   * error instead of a false `0`. */
   freshness: BlockResult<ActivityFreshness>
   /** Task 891 (R5) — the already-ranked top-5-by-views rows (page.tsx: `rankTopListings`). */
   topListings: BlockResult<TopListingRow[]>
-  /** Task 891 (R6) — the already-computed portfolio-visibility donut segments (page.tsx:
-   * `portfolioSegments`). */
+  /** Task 891 (R6), Task 1258 — the already-computed portfolio counts, one per disjoint status
+   * (page.tsx: `portfolioSegments`). */
   portfolio: BlockResult<PortfolioSegments>
   locale: string
   /** The server's request time (ISO) — this view never reads the clock (791 boundary: serializable
@@ -69,21 +63,19 @@ export interface AgentStatisticsViewProps {
   table: Agt10Table
 }
 
-type ActivityMetric = keyof Pick<ActivityByListingRow, 'recordedViews' | 'whatsappClicks' | 'listingInquirySubmissions'>
+type ActivityMetric = keyof Pick<ActivityByListingRow, 'recordedViews' | 'whatsappClicks'>
 
 function sumMetric(points: ActivityPoint[], metric: ActivityMetric): number {
   return points.reduce((sum, p) => sum + p[metric], 0)
 }
 
-function sparklineOf(points: ActivityPoint[], metric: ActivityMetric): DashboardSparklineDatum[] {
-  return points.map((p) => ({ date: p.date, value: p[metric] }))
-}
+const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`)
 
 /**
- * `/{locale}/cabinet/statistics` — the agent dashboard (Task 854, rebuilt to the owner's chart
- * references by Task 891 §2.1: KPI mini-charts, the activity area chart, the top-listings bar chart
- * and the portfolio donut). Composes only the 843-846/845/889 canonical patterns and 848/849's data;
- * the 791 server→client boundary lesson: this is the client boundary — it receives only serializable
+ * `/{locale}/cabinet/statistics` — the agent dashboard (Task 854, rebuilt compact by Task 1258,
+ * D78-36): three statistics tiles, one metric panel, two ranked lists and the results table. Composes
+ * only canonical patterns and 848/849's data; the 791 server→client boundary lesson: this is the
+ * client boundary — it receives only serializable
  * data/strings/numbers from `src/app/[locale]/(site)/cabinet/statistics/page.tsx` and owns every callback
  * itself (period/table changes and pagination all become a `router.replace`, never a function prop
  * crossing the server/client boundary).
@@ -112,7 +104,8 @@ export function AgentStatisticsView({
 
   const fc = (n: number) => formatCount(n, locale)
   const absoluteLabel = (iso: string) => tiraneAbsoluteLabel(iso, locale)
-  const positiveIcon = <Check size={theme.other.iconSize.decorative} color={theme.colors.green[6]} aria-hidden="true" />
+  const emptyRowsIcon = <Inbox size={theme.other.iconSize.standard} color={theme.colors.gray[5]} aria-hidden="true" />
+  const tileState = (ok: boolean, count: number) => (!ok ? 'error' : count === 0 ? 'zero' : 'ready')
 
   function pushParams(nextPeriod: PeriodSelection, nextTable: Agt10Table) {
     const params = new URLSearchParams({ ...serializePeriod(nextPeriod), ...serializeAgt10Table(nextTable) })
@@ -148,99 +141,72 @@ export function AgentStatisticsView({
   const headerStale = isStale ? { label: t('freshness_stale_badge', { time: staleTimeLabel }) } : undefined
 
   // `activityStates` (review 1, F3): a failed freshness, current- OR previous-period read all put
-  // the three KPI cards into `error` (R2 — every series R1 fetches, never a false "no base"); the
-  // chart depends on freshness/current only and additionally distinguishes a genuine all-zero
-  // period (F2) from a stale one.
+  // both metrics into `error` (R2 — every series R1 fetches, never a false "no base"); a genuine
+  // all-zero period (F2) is `empty`, and a stale aggregate shows its badge with the data.
   const { kpiState, cardState, chartState } = activityStates(freshness, activitySeriesCurrent, activitySeriesPrevious)
   const seriesCurrent = activitySeriesCurrent.ok ? activitySeriesCurrent.data : []
   const seriesPrevious = activitySeriesPrevious.ok ? activitySeriesPrevious.data : []
-
-  function comparisonNode(current: number, previous: number): ReactNode {
-    const cmp = compareToPrevious(current, previous)
-    if (cmp.kind === 'no_base') {
-      return (
-        <Text size="xs" c="gray.5">
-          {t('agt05_no_base')}
-        </Text>
-      )
-    }
-    const delta = cmp.delta > 0 ? `+${cmp.delta}` : `${cmp.delta}`
-    return (
-      <Text size="xs" c="gray.5">
-        {t('agt05_comparison', { delta, days: periodDays })}
-      </Text>
-    )
-  }
-
-  // Review 5 (F11): the info icon moves out of `secondaryLine` — that slot renders inside the
-  // value/label text stack, so its extra line lifted this card's value/sparkline above the other
-  // two (`rev3/measure.out.json` → `ac23`: `valueBottom` 288/288/259). `comparison` renders in the
-  // card's own top-right `Group`, alongside the icon+label row, so it never touches value height.
-  const agt05InfoIcon = (
-    <MantineTooltip label={t('agt05_tooltip')}>
-      <ActionIcon variant="subtle" size="sm" aria-label={t('agt05_tooltip_aria')}>
-        <Info size={theme.other.iconSize.compact} aria-hidden="true" />
-      </ActionIcon>
-    </MantineTooltip>
-  )
+  const metricState: DashboardMetric['state'] = kpiState === 'error' || chartState === 'error' ? 'error' : chartState
 
   const periodLabel =
     period.kind === 'custom'
       ? t('agt05_period_range', { from: formatDateOnly(period.from, locale), to: formatDateOnly(period.to, locale) })
       : t('agt05_period_days', { days: periodDays })
 
-  const viewsSum = sumMetric(seriesCurrent, 'recordedViews')
-  const whatsappSum = sumMetric(seriesCurrent, 'whatsappClicks')
-  const formsSum = sumMetric(seriesCurrent, 'listingInquirySubmissions')
-  const viewsPrevSum = sumMetric(seriesPrevious, 'recordedViews')
-  const whatsappPrevSum = sumMetric(seriesPrevious, 'whatsappClicks')
-  const formsPrevSum = sumMetric(seriesPrevious, 'listingInquirySubmissions')
-
-  // ── AGT-01 (needs my action) ─────────────────────────────────────────────────────────────────
-  const agt01Rows: DashboardStatRow[] = data.agt01.ok
-    ? [
-        { label: t('agt01_pending'), count: data.agt01.data.pending, href: agentCardHref(locale, 'pending'), tone: 'warning' },
-        { label: t('agt01_hidden'), count: data.agt01.data.hidden, href: agentCardHref(locale, 'hidden'), tone: 'danger' },
-        { label: t('agt01_expiring'), count: data.agt01.data.expiring, href: agentCardHref(locale, 'expiring'), tone: 'warning' },
-      ]
-    : []
-
-  // ── AGT-02 inventory rows (moved under the portfolio donut, §2.1 row 3) ────────────────────
-  const agt02Rows: DashboardStatRow[] = data.agt02.ok
-    ? [
-        { label: t('agt02_pending'), count: data.agt02.data.pending, href: agentCardHref(locale, 'pending') },
-        { label: t('agt02_inactive'), count: data.agt02.data.inactive, href: agentCardHref(locale, 'inactive') },
-        { label: t('agt02_sold'), count: data.agt02.data.sold, href: agentCardHref(locale, 'sold') },
-        { label: t('agt02_rented'), count: data.agt02.data.rented, href: agentCardHref(locale, 'rented') },
-      ]
-    : []
-
-  // ── portfolio donut segments (R6) ───────────────────────────────────────────────────────────
-  const portfolioState: DashboardCardState = portfolio.ok && data.agt02.ok ? 'ready' : 'error'
-  const donutSegments: DashboardDonutSegment[] = portfolio.ok
-    ? [
-        { key: 'visible', label: t('portfolio_segment_visible'), count: portfolio.data.visible, color: VISIBILITY_TONE_COLOR.positive },
-        { key: 'needs_action', label: t('portfolio_segment_needs_action'), count: portfolio.data.needsAction, color: 'yellow' },
-        { key: 'not_visible', label: t('portfolio_segment_not_visible'), count: portfolio.data.notVisible, color: VISIBILITY_TONE_COLOR.danger },
-      ]
-    : []
+  // ── the two activity metrics of the panel (R3) ──────────────────────────────────────────────
+  const activityMetric = (key: ActivityMetric, label: string, description: string): DashboardMetric => {
+    const current = sumMetric(seriesCurrent, key)
+    const comparison = kpiState === 'ready' ? compareToPrevious(current, sumMetric(seriesPrevious, key)) : null
+    return {
+      key,
+      label,
+      total: fc(current),
+      change:
+        comparison?.kind === 'delta'
+          ? { text: `${signed(comparison.percent)}%`, tone: comparison.percent > 0 ? 'success' : comparison.percent < 0 ? 'danger' : 'neutral' }
+          : undefined,
+      note:
+        comparison?.kind === 'delta'
+          ? t('agt05_comparison', { delta: signed(comparison.delta), days: periodDays })
+          : comparison
+            ? t('agt05_no_base')
+            : undefined,
+      description,
+      color: theme.other.chartSeries[key],
+      points: seriesCurrent.map((p) => ({ date: p.date, value: p[key] })),
+      state: metricState,
+      emptyText: t('activity_empty'),
+      stale: cardState === 'stale' ? { label: t('freshness_stale_label'), time: staleTimeLabel } : undefined,
+    }
+  }
+  const metrics: DashboardMetric[] = [
+    activityMetric('recordedViews', t('activity_series_views'), t('activity_desc_views')),
+    activityMetric('whatsappClicks', t('activity_series_whatsapp'), t('activity_desc_whatsapp')),
+  ]
 
   // ── top listings by views (R5) ──────────────────────────────────────────────────────────────
-  const topListingsRows = topListings.ok ? topListings.data : []
-  const topListingsData: DashboardBarChartDatum[] = topListingsRows.map((row) => ({
-    category: row.listingId,
-    recordedViews: row.recordedViews,
+  const topListingRows: DashboardStatRow[] = (topListings.ok ? topListings.data : []).map((row) => ({
+    key: row.listingId,
+    label: row.title,
+    count: row.recordedViews,
+    displayCount: fc(row.recordedViews),
   }))
-  const topListingsTitleByCategory = new Map(topListingsRows.map((row) => [row.listingId, row.title]))
-  const topListingsState: 'ready' | 'empty' | 'error' = !topListings.ok ? 'error' : topListingsRows.length === 0 ? 'empty' : 'ready'
 
-  // ── activity area chart (R3) ────────────────────────────────────────────────────────────────
-  const activityChartData: DashboardLineChartDatum[] = seriesCurrent.map((p) => ({
-    date: p.date,
-    recordedViews: p.recordedViews,
-    whatsappClicks: p.whatsappClicks,
-    formInquiries: p.listingInquirySubmissions,
-  }))
+  // ── the portfolio, one row per status (R6, Task 1258) ───────────────────────────────────────
+  // Owner, 2026-12-27: "Expired" is not a status of its own — such a listing is in the archive, and a listing whose
+  // date has passed is not active. Until the status leaves the database, both are counted under "Archived".
+  const archivedCount = portfolio.ok ? portfolio.data.archived + portfolio.data.expired + portfolio.data.active_hidden : 0
+  const portfolioState: DashboardCardState = portfolio.ok && data.agt02.ok ? 'ready' : 'error'
+  const portfolioRows: DashboardStatRow[] = portfolio.ok
+    ? [
+        { key: 'pending', label: t('agt02_pending'), count: portfolio.data.pending, href: agentCardHref(locale, 'pending') },
+        { key: 'visible', label: t('portfolio_segment_visible'), count: portfolio.data.visible },
+        { key: 'inactive', label: t('agt02_inactive'), count: portfolio.data.inactive, href: agentCardHref(locale, 'inactive') },
+        { key: 'sold', label: t('agt02_sold'), count: portfolio.data.sold, href: agentCardHref(locale, 'sold') },
+        { key: 'rented', label: t('agt02_rented'), count: portfolio.data.rented, href: agentCardHref(locale, 'rented') },
+        { key: 'archived', label: getListingStatusLabel('archived', tl), count: archivedCount },
+      ].map((row) => ({ ...row, displayCount: fc(row.count) }))
+    : []
 
   // ── AGT-10 filters/sort data ─────────────────────────────────────────────────────────────────
   const statusData = [
@@ -315,10 +281,6 @@ export function AgentStatisticsView({
     return <Text size="sm" c="gray.7">{fc(row.whatsappClicks)}</Text>
   }
 
-  function formInquiriesCell(row: Agt10Row): ReactNode {
-    return <Text size="sm" c="gray.7">{fc(row.formInquiries)}</Text>
-  }
-
   function lastActivityCell(row: Agt10Row): ReactNode {
     if (!row.lastActivityDate) return <Text size="sm" c="gray.7">—</Text>
     const label = formatDateOnly(row.lastActivityDate, locale)
@@ -341,7 +303,7 @@ export function AgentStatisticsView({
   }
 
   // §7.3 (a)/(b), Task 857 R31/R33 + the §19.1 owner decision (cards below 1024): the title wraps at the table-title
-  // token width (thumbnail + two-line link); status + visibility, expiry + last activity, and the three counts each
+  // token width (thumbnail + two-line link); status + visibility, expiry + last activity, and the two counts each
   // stack in one cell; every other column stays `nowrap`. The card keeps every value separately labelled.
   const columns: TableColumn<Agt10Row>[] = [
     { key: 'title', label: t('agt10_col_title'), width: theme.other.layout.tableTitleColumnWidth, wrap: true, render: (row) => <Group gap="sm" wrap="nowrap">{thumbnail(row)}{titleLink(row)}</Group> },
@@ -385,10 +347,6 @@ export function AgentStatisticsView({
             <MessageCircle size={theme.other.iconSize.badge} aria-hidden="true" />
             {whatsappCell(row)}
           </Group>
-          <Group gap="tight" wrap="nowrap" role="group" aria-label={t('agt10_col_inquiries')}>
-            <Mail size={theme.other.iconSize.badge} aria-hidden="true" />
-            {formInquiriesCell(row)}
-          </Group>
         </Stack>
       ),
     },
@@ -405,7 +363,6 @@ export function AgentStatisticsView({
       { label: t('agt10_col_expires'), value: expiresCell },
       { label: t('agt10_col_views'), value: viewsCell },
       { label: t('agt10_col_whatsapp'), value: whatsappCell },
-      { label: t('agt10_col_inquiries'), value: formInquiriesCell },
       { label: t('agt10_col_activity'), value: lastActivityCell },
     ],
   }
@@ -428,76 +385,40 @@ export function AgentStatisticsView({
         periodControl={<MantineDashboardPeriodControl value={period} onChange={onPeriodChange} now={now} labels={periodLabels} />}
       />
 
-      {/* Row 1 — three activity-aggregate KPI mini-charts (Lahomes KPI row / Task 889). The AGT-02
-          hero moves to row 2's side column with the inventory sub-stats (review 4, R18) — the `lg`
-          3-column track gives each remaining card room for its chart beside the text. */}
+      {/* Row 1 — the active listings and the two things that need a step (AGT-02, AGT-01). The period
+          control does not touch this row. */}
       <MantineDashboardGridTopRow>
         <MantineDashboardStatCard
-          icon={<Eye size={theme.other.iconSize.decorative} aria-hidden="true" />}
-          label={t('agt03_card_title', { period: periodLabel })}
-          value={kpiState === 'ready' ? fc(viewsSum) : ''}
-          comparison={kpiState === 'ready' ? comparisonNode(viewsSum, viewsPrevSum) : undefined}
-          chart={
-            <MantineDashboardSparkline
-              data={sparklineOf(seriesCurrent, 'recordedViews')}
-              color={theme.other.chartSeries.recordedViews}
-              valueLabel={fc}
-              dateLabel={(d) => formatShortDate(d, locale)}
-              ariaLabel={t('agt03_sparkline_aria')}
-            />
-          }
-          state={kpiState}
+          icon={<Eye size={theme.other.iconSize.standard} aria-hidden="true" />}
+          label={t('agt02_label')}
+          value={data.agt02.ok ? fc(data.agt02.data.visible) : ''}
+          state={data.agt02.ok ? 'ready' : 'error'}
           errorMessage={t('error_generic')}
           retryLabel={tCommon('retry')}
           onRetry={onRetry}
           loadingAriaLabel={tCommon('loading_label')}
         />
-
         <MantineDashboardStatCard
-          icon={<MessageCircle size={theme.other.iconSize.decorative} aria-hidden="true" />}
-          label={t('whatsapp_card_title', { period: periodLabel })}
-          value={kpiState === 'ready' ? fc(whatsappSum) : ''}
-          comparison={kpiState === 'ready' ? comparisonNode(whatsappSum, whatsappPrevSum) : undefined}
-          chart={
-            <MantineDashboardSparkline
-              data={sparklineOf(seriesCurrent, 'whatsappClicks')}
-              color={theme.other.chartSeries.whatsappClicks}
-              valueLabel={fc}
-              dateLabel={(d) => formatShortDate(d, locale)}
-              ariaLabel={t('whatsapp_sparkline_aria')}
-            />
-          }
-          state={kpiState}
+          icon={<Clock size={theme.other.iconSize.standard} aria-hidden="true" />}
+          label={t('agt01_pending')}
+          value={data.agt01.ok ? fc(data.agt01.data.pending) : ''}
+          caption={t('agt01_card_title')}
+          href={agentCardHref(locale, 'pending')}
+          state={tileState(data.agt01.ok, data.agt01.ok ? data.agt01.data.pending : 0)}
+          zeroText={t('agt01_zero')}
           errorMessage={t('error_generic')}
           retryLabel={tCommon('retry')}
           onRetry={onRetry}
           loadingAriaLabel={tCommon('loading_label')}
         />
-
         <MantineDashboardStatCard
-          icon={<MessageSquare size={theme.other.iconSize.decorative} aria-hidden="true" />}
-          label={t('agt05_card_title', { period: periodLabel })}
-          value={kpiState === 'ready' ? fc(formsSum) : ''}
-          comparison={
-            kpiState === 'ready' ? (
-              <Group gap="xs" wrap="nowrap">
-                {comparisonNode(formsSum, formsPrevSum)}
-                {agt05InfoIcon}
-              </Group>
-            ) : (
-              agt05InfoIcon
-            )
-          }
-          chart={
-            <MantineDashboardSparkline
-              data={sparklineOf(seriesCurrent, 'listingInquirySubmissions')}
-              color={theme.other.chartSeries.formInquiries}
-              valueLabel={fc}
-              dateLabel={(d) => formatShortDate(d, locale)}
-              ariaLabel={t('agt05_sparkline_aria')}
-            />
-          }
-          state={kpiState}
+          icon={<CalendarClock size={theme.other.iconSize.standard} aria-hidden="true" />}
+          label={t('agt01_expiring')}
+          value={data.agt01.ok ? fc(data.agt01.data.expiring) : ''}
+          caption={t('agt01_card_title')}
+          href={agentCardHref(locale, 'expiring')}
+          state={tileState(data.agt01.ok, data.agt01.ok ? data.agt01.data.expiring : 0)}
+          zeroText={t('agt01_zero')}
           errorMessage={t('error_generic')}
           retryLabel={tCommon('retry')}
           onRetry={onRetry}
@@ -505,155 +426,52 @@ export function AgentStatisticsView({
         />
       </MantineDashboardGridTopRow>
 
-      {/* Row 2 — the activity area chart (Kamr "Guest Activity") + the hero/AGT-01 side column
-          (review 4, R18-R20). The three series descriptions move into the header info tooltip
-          (R19) so the card is compact; the hero keeps its own content height while AGT-01 fills
-          the rest of the `h="100%"` side column, so this row and row 3 end level with row 3. */}
-      <MantineDashboardGridSplit
-        main={
-          <MantineDashboardCard
-            title={t('activity_card_title', { period: periodLabel })}
-            // Task 923 Revision 7: the axis ticks are bare days; the period (with its month) is stated ONCE here, under the title
-            scopeLabel={formatDateRange(activityChartData[0]?.date, activityChartData[activityChartData.length - 1]?.date, locale)}
-            state={cardState}
-            errorMessage={t('error_generic')}
-            retryLabel={tCommon('retry')}
-            onRetry={onRetry}
-            staleLabel={t('freshness_stale_label')}
-            staleTime={staleTimeLabel}
-            loadingAriaLabel={tCommon('loading_label')}
-            fill
-            headerAction={
-              <MantineTooltip
-                label={
-                  <Stack gap="micro">
-                    <Text size="xs" c="white">
-                      {t('activity_desc_views')}
-                    </Text>
-                    <Text size="xs" c="white">
-                      {t('activity_desc_whatsapp')}
-                    </Text>
-                    <Text size="xs" c="white">
-                      {t('activity_desc_form')}
-                    </Text>
-                  </Stack>
-                }
-              >
-                <ActionIcon variant="subtle" size="sm" aria-label={t('agt05_tooltip_aria')}>
-                  <Info size={theme.other.iconSize.compact} aria-hidden="true" />
-                </ActionIcon>
-              </MantineTooltip>
-            }
-          >
-            <MantineDashboardLineChart
-              data={activityChartData}
-              series={[
-                { key: 'recordedViews', label: t('activity_series_views'), color: theme.other.chartSeries.recordedViews },
-                { key: 'whatsappClicks', label: t('activity_series_whatsapp'), color: theme.other.chartSeries.whatsappClicks },
-                { key: 'formInquiries', label: t('activity_series_form'), color: theme.other.chartSeries.formInquiries },
-              ]}
-              mode="multi"
-              dateLabel={formatDayNumber}
-              tooltipDateLabel={(d) => formatShortDate(d, locale)}
-              valueLabel={fc}
-              state={chartState}
-              emptyDescription={t('activity_empty')}
-              allHiddenHint={t('activity_all_hidden')}
-              ariaLabel={t('activity_card_title', { period: periodLabel })}
-            />
-          </MantineDashboardCard>
-        }
-        side={
-          <Stack h="100%">
-            <MantineDashboardStatCard
-              icon={<Eye size={theme.other.iconSize.decorative} aria-hidden="true" />}
-              label={t('agt02_label')}
-              value={data.agt02.ok ? fc(data.agt02.data.visible) : ''}
-              state={data.agt02.ok ? 'ready' : 'error'}
-              errorMessage={t('error_generic')}
-              retryLabel={tCommon('retry')}
-              onRetry={onRetry}
-              loadingAriaLabel={tCommon('loading_label')}
-              variant="accent"
-              substats={agt02Rows.map((row, i) => ({ key: `agt02-substat-${i}`, label: row.label, value: fc(row.count), href: row.href }))}
-            />
-            {/* Review 5 (F14): the hero above has no `fill`, so its height stays content-driven —
-                but a plain flex child still shrinks to fit a height-constrained column once Card's
-                own `overflow: hidden` removes the browser's automatic min-height protection
-                (`evidence/task891/review5/custom-closed-1440.png`: a card height of 186 against a
-                content height of 254, clipping "Sold …"/"Rented …"). Explicit `flex={1}` on this
-                `Box` makes AGT-01 absorb all the column's remaining space instead, so the hero
-                never has to shrink below its own content to make room. */}
-            <Box flex={1}>
-              <MantineDashboardCard
-                title={t('agt01_card_title')}
-                scopeLabel={t('scope_now')}
-                state={data.agt01.ok ? 'ready' : 'error'}
-                errorMessage={t('error_generic')}
-                retryLabel={tCommon('retry')}
-                onRetry={onRetry}
-                fill
-              >
-                <MantineDashboardStatRows
-                  rows={agt01Rows}
-                  allZeroState={{ icon: positiveIcon, text: t('agt01_zero') }}
-                  state="ready"
-                />
-              </MantineDashboardCard>
-            </Box>
-          </Stack>
-        }
-      />
+      {/* Row 2 — one panel over the selected period: views and WhatsApp clicks. */}
+      <MantineDashboardGridFull>
+        <MantineDashboardMetricPanel
+          title={t('activity_card_title', { period: periodLabel })}
+          // Task 923 Revision 7: the axis ticks are bare days; the period (with its month) is stated ONCE here, under the title
+          scopeLabel={formatDateRange(seriesCurrent[0]?.date, seriesCurrent[seriesCurrent.length - 1]?.date, locale)}
+          metrics={metrics}
+          dateLabel={formatDayNumber}
+          tooltipDateLabel={(d) => formatShortDate(d, locale)}
+          valueLabel={fc}
+          errorText={t('error_generic')}
+          retryLabel={tCommon('retry')}
+          onRetry={onRetry}
+          loadingAriaLabel={tCommon('loading_label')}
+        />
+      </MantineDashboardGridFull>
 
-      {/* Row 3 — top listings by views (Lahomes-style bars) + the centred portfolio donut, whose
-          legend now carries each segment's count (review 4, R20-R21). Both cards fill the row. */}
-      <MantineDashboardGridSplit
-        main={
-          <MantineDashboardCard
-            title={t('top_listings_card_title', { period: periodLabel })}
-            state={topListingsState === 'error' ? 'error' : 'ready'}
-            errorMessage={t('error_generic')}
-            retryLabel={tCommon('retry')}
-            onRetry={onRetry}
-            fill
-          >
-            <MantineDashboardBarChart
-              data={topListingsData}
-              series={[{ key: 'recordedViews', label: t('activity_series_views'), color: theme.other.chartSeries.recordedViews }]}
-              categoryLabel={(category) => topListingsTitleByCategory.get(category) ?? category}
-              valueLabel={fc}
-              state={topListingsState}
-              emptyDescription={t('top_listings_empty')}
-              errorText={t('error_generic')}
-              retryLabel={tCommon('retry')}
-              onRetry={onRetry}
-              loadingAriaLabel={tCommon('loading_label')}
-              ariaLabel={t('top_listings_card_title', { period: periodLabel })}
-              horizontal
-            />
-          </MantineDashboardCard>
-        }
-        side={
-          <MantineDashboardCard
-            title={t('portfolio_card_title')}
-            state={portfolioState}
-            errorMessage={t('error_generic')}
-            retryLabel={tCommon('retry')}
-            onRetry={onRetry}
-            fill
-          >
-            <Center>
-              <MantineDashboardDonut
-                segments={donutSegments}
-                formatCount={fc}
-                ariaLabel={t('portfolio_card_title')}
-                state="ready"
-                showCounts
-              />
-            </Center>
-          </MantineDashboardCard>
-        }
-      />
+      {/* Row 3 — two ranked lists: the most viewed listings of the period and the portfolio by status. */}
+      <MantineDashboardGridTopRow maxColumns={2}>
+        <MantineDashboardCard
+          title={t('top_listings_card_title', { period: periodLabel })}
+          state={topListings.ok ? 'ready' : 'error'}
+          errorMessage={t('error_generic')}
+          retryLabel={tCommon('retry')}
+          onRetry={onRetry}
+          fill
+        >
+          <MantineDashboardStatRows
+            bars
+            rows={topListingRows}
+            state="ready"
+            allZeroState={topListingRows.length === 0 ? { icon: emptyRowsIcon, text: t('top_listings_empty') } : undefined}
+          />
+        </MantineDashboardCard>
+
+        <MantineDashboardCard
+          title={t('portfolio_card_title')}
+          state={portfolioState}
+          errorMessage={t('error_generic')}
+          retryLabel={tCommon('retry')}
+          onRetry={onRetry}
+          fill
+        >
+          <MantineDashboardStatRows bars rows={portfolioRows} state="ready" />
+        </MantineDashboardCard>
+      </MantineDashboardGridTopRow>
 
       {/* Row 4 — AGT-10 results table/cards, now full width (D854-1 = A). */}
       <MantineDashboardGridFull>

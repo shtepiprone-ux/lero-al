@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Security (Task 923 Revision 7, findings S22 / S34): the messages that carry text a stranger typed — the contact form, an inquiry about a listing, an e-mail change.
+ * Security (Task 923 Revision 7, findings S22 / S34): the messages that carry text a stranger typed — the contact form, an e-mail change.
  * Every such value is shown as TEXT (never as markup, a link or an attribute), the reply goes to the person who wrote it, the staff reply uses the mailbox of its
  * topic, and a failed send is reported, not thrown.
  */
@@ -14,7 +14,6 @@ vi.mock('../send', () => ({ sendEmail: async (p: Sent) => { sent.push(p); return
 vi.spyOn(console, 'error').mockImplementation(() => {})
 
 import { sendContactInquiryNotification, sendContactInquiryReply } from '../contactInquiry'
-import { sendListingInquiryNotification } from '../listingInquiry'
 import { sendEmailChangeEmails } from '../emailChange'
 import { sendPasswordChangedEmail } from '../passwordChanged'
 
@@ -86,32 +85,6 @@ describe('staff reply to the visitor', () => {
   })
 })
 
-describe('listing inquiry to the owner', () => {
-  const opts = { to: 'owner@example.com', replyTo: 'buyer@example.com', listingTitle: 'Flat in Tirana', name: 'Buyer', email: 'buyer@example.com', message: 'Is it free?\nCall me' }
-
-  it('goes to the owner and replies to the buyer', async () => {
-    expect(await sendListingInquiryNotification(opts)).toEqual({ ok: true, id: 'm1' })
-    expect(sent[0]).toMatchObject({ to: 'owner@example.com', replyTo: 'buyer@example.com' })
-    expect(sent[0].subject).toContain('Flat in Tirana')
-    expect(sent[0].html).toContain('Is it free?<br />Call me')
-  })
-
-  it('the buyer\'s name, e-mail, message and the listing title are all text', async () => {
-    await sendListingInquiryNotification({ ...opts, listingTitle: HOSTILE, name: HOSTILE, email: HOSTILE, message: HOSTILE })
-    noMarkup(sent[0].html!)
-    expect(sent[0].html!.split(ESCAPED_LINK).length - 1).toBe(4)
-  })
-
-  it.each(['sq', 'en', 'uk', 'it', 'xx'])('locale %s sends', async (locale) => {
-    expect((await sendListingInquiryNotification({ ...opts, locale })).ok).toBe(true)
-  })
-
-  it('a failed send is reported', async () => {
-    sendResult = { error: 'send_failed' }
-    expect(await sendListingInquiryNotification(opts)).toEqual({ ok: false, reason: 'send_failed' })
-  })
-})
-
 describe('e-mail change messages', () => {
   const opts = { userId: 'u1', oldEmail: 'old@example.com', newEmail: 'new@example.com', verificationUrl: 'https://lero.al/sq/auth/confirm-email?token=abc', locale: 'en' }
 
@@ -174,7 +147,7 @@ describe('a failed send logs no address', () => {
   const spies = () => (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) => vi.spyOn(console, method).mockImplementation(() => {}))
   const printed = (all: ReturnType<typeof spies>) => all.flatMap((spy) => spy.mock.calls.map((args) => args.map((arg) => inspect(arg, { depth: null }))))
 
-  it('[SEC-1021-HELPER-LOG] sendEmailChangeEmails, sendContactInquiryReply and sendListingInquiryNotification', async () => {
+  it('[SEC-1021-HELPER-LOG] sendEmailChangeEmails and sendContactInquiryReply', async () => {
     const all = spies()
     sendResult = { error: 'transient' }
 
@@ -192,15 +165,7 @@ describe('a failed send logs no address', () => {
     expect(reply[0][0]).toContain('[contact-inquiry] Failed to send reply email')
     expect(reply[0].join(' ')).toContain('transient')
 
-    // the notification to the owner of a listing
-    all.forEach((spy) => spy.mockClear())
-    expect(await sendListingInquiryNotification({ to: 'owner-1021@example.test', replyTo: 'buyer-1021@example.test', listingTitle: 'Flat in Tirana', name: 'Buyer', email: 'buyer-1021@example.test', message: 'Is it free?' })).toEqual({ ok: false, reason: 'transient' })
-    const owner = printed(all)
-    expect(owner).toHaveLength(1)
-    expect(owner[0][0]).toContain('[listing-inquiry] Failed to send owner notification')
-    expect(owner[0].join(' ')).toContain('transient')
-
-    for (const argument of [...change, ...reply, ...owner].flat()) {
+    for (const argument of [...change, ...reply].flat()) {
       expect(argument).not.toMatch(/-1021@example\.test/)
     }
   })

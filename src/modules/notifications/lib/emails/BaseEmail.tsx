@@ -2,7 +2,8 @@
  * BaseEmail — shared layout for all Lero.al transactional emails.
  *
  * Implements the approved design reference (tasks/Epics/Epic_D_email_design_reference.html):
- * top 3px coral strip, logo tile + wordmark, content slot, faint-grey footer.
+ * top 3px coral strip, the admin's logo (the word "Lero.al" without one), content slot, footer.
+ * The sender reads the logo (`getLetterLogoUrl`) and passes it as `logoUrl` (Task 1277).
  *
  * Brand accent is sourced from src/design-system/brand.ts (Task 661 single source of
  * truth) — BRAND_ACCENT = BRAND_PRIMARY (#EC5447), BRAND_AA = BRAND_HOVER (#BD4339,
@@ -14,15 +15,15 @@ import {
   Body,
   Container,
   Section,
-  Row,
-  Column,
   Text,
   Link,
+  Img,
   Preview,
   Hr,
 } from 'react-email'
 import * as React from 'react'
 import { BRAND_PRIMARY, BRAND_HOVER } from '@/design-system/brand'
+import { LETTER_LABELS, LETTER_LINKS, LETTER_MUTED } from './letterParts'
 
 export const BRAND_ACCENT = BRAND_PRIMARY
 export const BRAND_AA = BRAND_HOVER
@@ -30,10 +31,11 @@ export const BRAND_AA = BRAND_HOVER
 interface BaseEmailProps {
   preview?: string
   locale?: string
+  logoUrl?: string | null
   children: React.ReactNode
 }
 
-export function BaseEmail({ preview, locale = 'sq', children }: BaseEmailProps) {
+export function BaseEmail({ preview, locale = 'sq', logoUrl, children }: BaseEmailProps) {
   return (
     <Html lang={locale}>
       <Head>
@@ -47,16 +49,15 @@ export function BaseEmail({ preview, locale = 'sq', children }: BaseEmailProps) 
 
           {/* Logo header */}
           <Section style={logoSection}>
-            <Row>
-              <Column style={{ width: 28, paddingRight: 9 }}>
-                <div style={logoTile}>L</div>
-              </Column>
-              <Column>
-                <span style={wordmark}>
+            <Link href={LETTER_LINKS.home} style={wordmark}>
+              {logoUrl ? (
+                <Img src={logoUrl} alt="Lero.al" height={28} style={logoImage} />
+              ) : (
+                <>
                   Lero<span style={{ color: BRAND_ACCENT }}>.al</span>
-                </span>
-              </Column>
-            </Row>
+                </>
+              )}
+            </Link>
           </Section>
 
           {/* Content slot — wraps template-specific sections */}
@@ -70,11 +71,11 @@ export function BaseEmail({ preview, locale = 'sq', children }: BaseEmailProps) 
             </Text>
             <Text style={footerSub}>Tregu kryesor i pasurive të paluajtshme në Shqipëri</Text>
             <Text style={footerLinks}>
-              <Link href="https://lero.al/help" style={footerLink}>Qendra e ndihmës</Link>
-              <span style={{ color: '#d4d4d8' }}>&nbsp;·&nbsp;</span>
-              <Link href="https://lero.al/privacy" style={footerLink}>Privatësia</Link>
-              <span style={{ color: '#d4d4d8' }}>&nbsp;·&nbsp;</span>
-              <span>© {new Date().getFullYear()} Lero.al</span>
+              <Link href={LETTER_LINKS.contact} style={footerLink}>{LETTER_LABELS.contact}</Link>
+              <span style={{ color: '#d4d4d8' }}>&nbsp;·</span>{' '}
+              <Link href={LETTER_LINKS.privacy} style={footerLink}>{LETTER_LABELS.privacy}</Link>
+              <span style={{ color: '#d4d4d8' }}>&nbsp;·</span>{' '}
+              ©&nbsp;{new Date().getFullYear()}&nbsp;<Link href={LETTER_LINKS.home} style={footerLink}>Lero.al</Link>
             </Text>
           </Section>
         </Container>
@@ -112,17 +113,13 @@ const logoSection: React.CSSProperties = {
   padding: '38px 48px 0',
 }
 
-const logoTile: React.CSSProperties = {
-  display: 'inline-block',
-  width: 28,
+// the height of the logo in the site's header, its width by its own proportions
+const logoImage: React.CSSProperties = {
+  width: 'auto',
   height: 28,
-  backgroundColor: BRAND_ACCENT,
-  borderRadius: 7,
-  color: '#ffffff',
-  fontSize: 15,
-  fontWeight: 600,
-  textAlign: 'center',
-  lineHeight: '28px',
+  maxWidth: '100%',
+  objectFit: 'contain',
+  objectPosition: 'left',
 }
 
 const wordmark: React.CSSProperties = {
@@ -147,18 +144,18 @@ const footerBrand: React.CSSProperties = {
 const footerSub: React.CSSProperties = {
   fontSize: 12,
   lineHeight: '1.6',
-  color: '#a1a1aa',
+  color: LETTER_MUTED,
   margin: '4px 0 0',
 }
 
 const footerLinks: React.CSSProperties = {
   fontSize: 12,
   lineHeight: '1.6',
-  color: '#a1a1aa',
+  color: LETTER_MUTED,
   margin: '14px 0 0',
 }
 
 const footerLink: React.CSSProperties = {
-  color: '#71717a',
-  textDecoration: 'none',
+  color: LETTER_MUTED,
+  textDecoration: 'underline',
 }

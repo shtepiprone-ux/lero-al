@@ -12,6 +12,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { render } from '@react-email/render'
+import { SITE_URL } from '@/lib/siteUrl'
 import { InactivityFinalEmail } from '../InactivityFinalEmail'
 import { InactivityWarningEmail } from '../InactivityWarningEmail'
 import { MagicLinkEmail } from '../MagicLinkEmail'
@@ -37,7 +38,7 @@ function expectDocument(html: string, locale: string) {
   expect(html).toMatch(new RegExp(`<html[^>]* lang="${locale}"`))
   expect(html).toContain('</html>')
   // the footer that BaseEmail wraps around every template
-  expect(html).toContain('https://lero.al/help')
+  expect(html).toContain(`href="${SITE_URL}/contact"`)
 }
 
 describe('AC1: each template renders through the real render() to a document that holds its value', () => {
@@ -63,6 +64,19 @@ describe('AC1: each template renders through the real render() to a document tha
     const html = await render(<ReauthEmail otp={OTP} locale={locale} />)
     expectDocument(html, locale)
     expect(html).toContain(`>${OTP}</p>`)
+  })
+
+  // Task 1277, owner 2026-12-31: a letter fits a 320px screen (WCAG 1.4.10). The project's code has eight digits (docs/integrations.md, "Email OTP length"). There the
+  // frame leaves the code box 190px, so 172px are left for the digits inside its 8px sides and its border. A digit is taken as 0.602 of the font size wide, a little
+  // above the 0.6 measured in the browser for Courier New, the widest monospace font measured.
+  it('ReauthEmail: the code box does not widen the letter on a 320px screen', async () => {
+    const code = '88888888'
+    const html = await render(<ReauthEmail otp={code} locale="sq" />)
+    const style = html.split(`>${code}</p>`)[0].split('style="').pop()!.split('"')[0]
+    const size = Number(style.match(/font-size:(\d+)px/)?.[1])
+    const spacing = Number(style.match(/letter-spacing:([\d.]+)em/)?.[1])
+    expect(style).toContain('padding:16px 8px')
+    expect(code.length * (0.602 + spacing) * size).toBeLessThanOrEqual(172)
   })
 
   it('PasswordChangedEmail: the name is in the greeting and the date is in the Tirana time zone', async () => {
@@ -92,6 +106,30 @@ describe('AC1: each template renders through the real render() to a document tha
   })
 })
 
+// Task 1277 Revision 1, R1-3: a template can lose the logo without a sender's test seeing it (the final notice of an absent person has no sender while that part of the job is paused)
+describe('each template draws the logo it is given', () => {
+  const LOGO = `${SITE_URL}/brand/logo.png`
+  const templates = [
+    ['VerifyEmail', <VerifyEmail key="verify" confirmUrl={LINK} logoUrl={LOGO} />],
+    ['RecoveryEmail', <RecoveryEmail key="recovery" resetUrl={LINK} logoUrl={LOGO} />],
+    ['MagicLinkEmail', <MagicLinkEmail key="magic" signInUrl={LINK} logoUrl={LOGO} />],
+    ['ReauthEmail', <ReauthEmail key="reauth" otp={OTP} logoUrl={LOGO} />],
+    ['InactivityWarningEmail', <InactivityWarningEmail key="warning" signInUrl={LINK} logoUrl={LOGO} />],
+    ['InactivityFinalEmail', <InactivityFinalEmail key="final" signInUrl={LINK} logoUrl={LOGO} />],
+    ['PasswordChangedEmail', <PasswordChangedEmail key="password" name="Ana" changedAt={new Date('2026-03-01T10:30:00Z')} logoUrl={LOGO} />],
+    ['ReporterNotificationEmail', <ReporterNotificationEmail key="report" status="resolved" logoUrl={LOGO} />],
+  ] as const
+
+  it('each of the eight templates puts the address into one <img>', async () => {
+    expect(templates).toHaveLength(8)
+    for (const [name, element] of templates) {
+      const html = await render(element)
+      expect(count(html, '<img '), name).toBe(1)
+      expect(count(html, `src="${LOGO}"`), name).toBe(1)
+    }
+  })
+})
+
 describe('AC2: markup typed by a user appears escaped, never as a tag', () => {
   it('PasswordChangedEmail: a name with an <img> tag is text', async () => {
     const html = await render(<PasswordChangedEmail name={HOSTILE} changedAt={new Date('2026-03-01T10:30:00Z')} />)
@@ -113,7 +151,7 @@ describe('the plain text of an e-mail', () => {
   it('[EMAIL-PLAIN-TEXT] holds the link and the text with no markup, and keeps what a user typed as text', async () => {
     const text = await render(<VerifyEmail confirmUrl={LINK} locale="en" />, { plainText: true })
     expect(text).toContain(LINK)
-    expect(text).toContain('https://lero.al/help')
+    expect(text).toContain(`${SITE_URL}/contact`)
     expect(text).not.toMatch(/<\/?[a-z]/i)
     const named = await render(<PasswordChangedEmail name={HOSTILE} changedAt={new Date('2026-03-01T10:30:00Z')} />, { plainText: true })
     expect(named).toContain(`Përshëndetje, ${HOSTILE}!`)
@@ -159,8 +197,8 @@ describe('AC3 and AC5: the deprecated package is gone and the manifest is as the
   })
 
   it('react-email and @react-email/render are exact production dependencies', () => {
-    expect(manifest.dependencies['react-email']).toBe('6.1.5')
-    expect(manifest.dependencies['@react-email/render']).toBe('2.0.8')
+    expect(manifest.dependencies['react-email']).toBe('6.11.20')
+    expect(manifest.dependencies['@react-email/render']).toBe('2.3.2')
     expect(manifest.devDependencies['react-email']).toBeUndefined()
   })
 

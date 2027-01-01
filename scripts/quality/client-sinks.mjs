@@ -53,7 +53,6 @@ export const REVIEWED = [
   { file: 'src/modules/auth/components/AuthRedirect.tsx', line: 'router.replace(cancelDestination)', rule: 'K7', why: 'always /<locale> (lines 71-74)' },
   { file: 'src/modules/auth/components/AuthSheet.tsx', line: 'router.push(next)', rule: 'K7', why: 'next = sanitizeReturnTo(...) two lines above' },
   { file: 'src/modules/auth/lib/googleSignIn.ts', line: 'router.push(next)', rule: 'K7', why: 'next = sanitizeReturnTo(...) two lines above' },
-  { file: 'src/modules/cabinet/components/SavedSearchesTab.tsx', line: 'router.push(url)', rule: 'K7', why: 'url comes from buildUrl: /<locale>/listings with canonical search parameters' },
   { file: 'src/modules/listings/components/FavoritesTypeFilter.tsx', line: 'router.push(url)', rule: 'K7', why: 'url is /<locale>/favorites with an optional type from the property type list' },
   { file: 'src/modules/listings/components/ListingContact.tsx', line: "window.open(href, '_blank', 'noopener,noreferrer')", rule: 'K7', why: 'href is https://wa.me/<digits only>?text=<encoded>, built two lines above' },
   { file: 'src/modules/listings/hooks/useListingsUrlFilters.ts', line: 'router.push(pathname)', rule: 'K7', why: 'the current pathname from usePathname' },

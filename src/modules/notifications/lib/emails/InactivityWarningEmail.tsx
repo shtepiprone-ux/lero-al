@@ -10,6 +10,7 @@
 import { Section, Text, Link } from 'react-email'
 import * as React from 'react'
 import { BaseEmail, BRAND_ACCENT } from './BaseEmail'
+import { LETTER_MUTED } from './letterParts'
 
 const STRINGS: Record<string, {
   subject: string
@@ -61,13 +62,14 @@ interface InactivityWarningEmailProps {
   signInUrl: string
   locale?: string
   preview?: string
+  logoUrl?: string | null
 }
 
-export function InactivityWarningEmail({ signInUrl, locale = 'sq', preview }: InactivityWarningEmailProps) {
+export function InactivityWarningEmail({ signInUrl, locale = 'sq', preview, logoUrl }: InactivityWarningEmailProps) {
   const s = getInactivityWarningEmailStrings(locale)
 
   return (
-    <BaseEmail preview={preview ?? s.heading} locale={locale}>
+    <BaseEmail preview={preview ?? s.heading} locale={locale} logoUrl={logoUrl}>
       <Section style={contentSection}>
         <Text style={heading}>{s.heading}</Text>
         <Text style={bodyText}>{s.body}</Text>
@@ -98,4 +100,4 @@ const fallbackSection: React.CSSProperties = { padding: '20px 48px 0' }
 const fallbackLabel: React.CSSProperties = { fontSize: 13, lineHeight: '1.6', color: '#71717a', margin: '0 0 8px' }
 const fallbackUrl: React.CSSProperties = { fontFamily: "ui-monospace,'SF Mono',Menlo,monospace", fontSize: 12, color: '#3f3f46', backgroundColor: '#fdf1f0', border: '1px solid #f7d7d3', borderRadius: 8, padding: '10px 12px', wordBreak: 'break-all', margin: 0 }
 const noticeSection: React.CSSProperties = { padding: '22px 48px 36px' }
-const notice: React.CSSProperties = { fontSize: 13, lineHeight: '1.6', color: '#a1a1aa', margin: 0 }
+const notice: React.CSSProperties = { fontSize: 13, lineHeight: '1.6', color: LETTER_MUTED, margin: 0 }

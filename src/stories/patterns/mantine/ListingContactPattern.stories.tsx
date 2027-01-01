@@ -6,7 +6,8 @@ import { formatPrice } from '@/lib/formatters';
 import { convertPrice, type ExchangeRates } from '@/lib/getExchangeRate';
 // Direct file import (not the `patterns` barrel) — check:story-coverage resolves import specifiers
 // to concrete file paths (Task 820 — same rationale as `Patterns/Mantine/FilterSection`'s header comment).
-import { ListingContactEmailTrigger, MantineListingContactPattern, type MantineListingContactLabels } from '@/design-system/mantine/patterns/MantineListingContactPattern';
+import { MantineListingContactPattern, type MantineListingContactLabels } from '@/design-system/mantine/patterns/MantineListingContactPattern';
+import { LISTING_DETAIL_GRID } from '@/design-system/mantine/patterns/listingDetailGeometry';
 import { ListingContact } from '@/modules/listings/components/ListingContact';
 import { ListingReportDialog } from '@/modules/listings/components/ListingReportDialog';
 import { StoryPageGutter } from '@/stories/_StoryPageGutter';
@@ -17,7 +18,7 @@ const meta: Meta<typeof MantineListingContactPattern> = {
   parameters: {
     skipCanvas: true,
     layout: 'fullscreen',
-    docs: { description: { component: 'Listing-detail sticky contact card (Task 616 D2) — all Mantine, mirrors ListingContact.tsx content. favorite/inquiry/report are positioned nodes (hook-free split, Task 605 pattern). Task 793 removed the card\'s own share button (moved to MantineListingDetailPattern\'s badges row) and added the saveTrigger slot + loading state below. Task 1236: the message row is the card\'s own Chat button with the e-mail trigger at its right. States: normal / guest-CTA / owner-deleted / loading (a number, or the chat opening) / contactDisabled (archived/expired) / closedListing (sold/rented, F2: Call/WhatsApp/Chat/e-mail disabled here too).' } },
+    docs: { description: { component: 'Listing-detail sticky contact card (Task 616 D2) — all Mantine, mirrors ListingContact.tsx content. favorite/save/report are positioned nodes (hook-free split, Task 605 pattern). Task 793 removed the card\'s own share button (moved to MantineListingDetailPattern\'s badges row) and added the saveTrigger slot + loading state below. Task 1256: the message row is the card\'s own full-width Chat button. States: normal / guest-CTA / owner-deleted / loading (a number, or the chat opening) / contactDisabled (archived/expired) / closedListing (sold/rented, F2: Call/WhatsApp/Chat disabled here too).' } },
   },
 };
 export default meta;
@@ -40,16 +41,10 @@ function makeLabels(l: string): MantineListingContactLabels {
   };
 }
 
-// Demo positioned nodes. The e-mail trigger is the real `ListingContactEmailTrigger` without its dialog (Task 1236); the save trigger is a plain
-// Mantine primitive standing in for `SaveToCollectionButton`; the report trigger is the real `ListingReportDialog` (Task 795). Favorite and share are no
-// longer rendered by this card (Task 784 D69-25 + Task 793) — both moved to `MantineListingDetailPattern`'s badges row.
+// Demo positioned nodes. The save trigger is a plain Mantine primitive standing in for `SaveToCollectionButton`; the report trigger is the real
+// `ListingReportDialog` (Task 795). Favorite and share are no longer rendered by this card (Task 784 D69-25 + Task 793) — both moved to
+// `MantineListingDetailPattern`'s badges row.
 const demoPress = () => {};
-
-function DemoEmailTrigger({ l, disabledReason }: { l: string; disabledReason?: string }) {
-  return (
-    <ListingContactEmailTrigger label={storyT(l, 'listing.send_email_message')} disabled={disabledReason !== undefined} title={disabledReason} onClick={demoPress} />
-  );
-}
 
 // Task 793 E-A demo trigger — stands in for the real `SaveToCollectionButton`.
 function DemoSaveTrigger({ l }: { l: string }) {
@@ -99,7 +94,7 @@ export const Default: Story = {
       // GR-3d: the profile wraps the page content. GR-3b: the card sits in the production sidebar
       // column (MantineListingDetailPattern `rightSpan`, sidebarFrom 'md': full width, then 5/12, 4/12 from xl).
       <StoryPageGutter>
-      <Grid gutter={0}>
+      <Grid {...LISTING_DETAIL_GRID}>
       <Grid.Col span={{ base: 12, md: 5, xl: 4 }}>
       <Stack gap="xl">
         <Stack gap="xs">
@@ -124,7 +119,7 @@ export const Default: Story = {
                 labels={labels}
                 hasPhone
                 hasWhatsapp
-                onChat={demoPress} inquiryTrigger={<DemoEmailTrigger l={l} />}
+                onChat={demoPress} showChat
                 saveTrigger={<DemoSaveTrigger l={l} />}
                 reportTrigger={<ListingReportDialog listingId="story-contact-1" />}
               />
@@ -149,7 +144,7 @@ export const Default: Story = {
             hasPhone
             hasWhatsapp
             loading="call"
-            onChat={demoPress} inquiryTrigger={<DemoEmailTrigger l={l} />}
+            onChat={demoPress} showChat
             saveTrigger={<DemoSaveTrigger l={l} />}
             reportTrigger={<ListingReportDialog listingId="story-contact-1" />}
           />
@@ -173,7 +168,7 @@ export const Default: Story = {
             hasPhone
             hasWhatsapp
             revealedPhone={{ label: revealedNumber, href: `tel:${revealedDigits}` }}
-            onChat={demoPress} inquiryTrigger={<DemoEmailTrigger l={l} />}
+            onChat={demoPress} showChat
             saveTrigger={<DemoSaveTrigger l={l} />}
             reportTrigger={<ListingReportDialog listingId="story-contact-1" />}
           />
@@ -200,7 +195,7 @@ export const Default: Story = {
               label: storyT(l, 'listing.open_whatsapp'),
               note: storyT(l, 'listing.whatsapp_retry_hint'),
             }}
-            onChat={demoPress} inquiryTrigger={<DemoEmailTrigger l={l} />}
+            onChat={demoPress} showChat
             saveTrigger={<DemoSaveTrigger l={l} />}
             reportTrigger={<ListingReportDialog listingId="story-contact-1" />}
           />
@@ -231,7 +226,7 @@ export const Default: Story = {
         </Stack>
 
         {/* Task 793 F1 (review 16.2) — `contactDisabled` for archived/expired: `state="normal"`
-            unchanged, Call/WhatsApp/Chat/e-mail disabled via `contactDisabled`, no headline
+            unchanged, Call/WhatsApp/Chat disabled via `contactDisabled`, no headline
             block (archived/expired don't get one — only `closedListing` does). */}
         <Stack gap="xs">
           <Text size="xs" c="gray.5" fw={500}>
@@ -251,13 +246,13 @@ export const Default: Story = {
             hasWhatsapp
             contactDisabled
             contactDisabledLabel={storyT(l, 'storybook.mantine.listing_detail_closed_label')}
-            onChat={demoPress} inquiryTrigger={<DemoEmailTrigger l={l} disabledReason={storyT(l, 'storybook.mantine.listing_detail_closed_label')} />}
+            onChat={demoPress} showChat
             saveTrigger={<DemoSaveTrigger l={l} />}
           />
         </Stack>
 
         {/* Task 793 F2 (owner instruction, 2026-09-06) — `closedListing` (sold/rented): the
-            headline block AND disabled Call/WhatsApp/Chat/e-mail now render together (F2
+            headline block AND disabled Call/WhatsApp/Chat now render together (F2
             superseded the original design's "Call/WhatsApp stay active" split — the owner
             reported those buttons still active on a sold listing). */}
         <Stack gap="xs">
@@ -278,7 +273,7 @@ export const Default: Story = {
             hasWhatsapp
             contactDisabled
             contactDisabledLabel={storyT(l, 'storybook.mantine.listing_detail_closed_label')}
-            onChat={demoPress} inquiryTrigger={<DemoEmailTrigger l={l} disabledReason={storyT(l, 'storybook.mantine.listing_detail_closed_label')} />}
+            onChat={demoPress} showChat
             saveTrigger={<DemoSaveTrigger l={l} />}
           />
         </Stack>
@@ -310,9 +305,8 @@ export const Default: Story = {
             listingStatus="active"
             listingId="story-listing-1"
             canReport={false}
-            inquiryListingId="story-listing-1"
             contactListingId="story-listing-1"
-            canSendInquiry
+            canOpenChat
           />
         </Stack>
       </Stack>
@@ -330,7 +324,7 @@ export const ChatOpening: Story = {
 
     return (
       <StoryPageGutter>
-      <Grid gutter={0}>
+      <Grid {...LISTING_DETAIL_GRID}>
       <Grid.Col span={{ base: 12, md: 5, xl: 4 }}>
         <MantineListingContactPattern
           state="normal"
@@ -346,7 +340,7 @@ export const ChatOpening: Story = {
           hasWhatsapp
           loading="chat"
           onChat={demoPress}
-          inquiryTrigger={<DemoEmailTrigger l={l} />}
+          showChat
           saveTrigger={<DemoSaveTrigger l={l} />}
           reportTrigger={<ListingReportDialog listingId="story-contact-1" />}
         />

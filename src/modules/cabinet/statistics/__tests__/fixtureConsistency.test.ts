@@ -16,6 +16,7 @@ import {
   agentStatisticsSortedByViews,
   agentStatisticsNoActivity,
 } from '@/stories/fixtures/agentStatistics.fixtures'
+import { PUBLIC_VISIBLE_STATUSES } from '@/modules/listings/lib/visibility'
 import { portfolioSegments } from '../portfolio'
 import type { AgentStatisticsData } from '../types'
 
@@ -36,5 +37,18 @@ describe('agent statistics fixtures: agt02.visible matches the portfolioSegments
     if (!data.agt02.ok || !data.agt01.ok) return
     const expected = portfolioSegments(data.agt02.data.statusCounts, data.agt01.data.hidden).visible
     expect(data.agt02.data.visible).toBe(expected)
+  })
+})
+
+// Owner, 2026-12-27: a draft or a listing under moderation is never shown as visible in a Story.
+describe('agent statistics fixtures: a row is visible only when its status is public', () => {
+  it.each(FIXTURES)('%s', (_name, build) => {
+    const data = build()
+    expect(data.agt10.ok).toBe(true)
+    if (!data.agt10.ok) return
+    for (const row of data.agt10.data.rows) {
+      const isPublic = PUBLIC_VISIBLE_STATUSES[row.status].publicEligible
+      expect([row.status, row.visible, row.hiddenReason]).toEqual([row.status, isPublic, isPublic ? null : 'status_not_public'])
+    }
   })
 })

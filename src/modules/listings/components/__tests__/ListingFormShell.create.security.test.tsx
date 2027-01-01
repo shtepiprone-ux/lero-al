@@ -23,8 +23,10 @@ vi.mock('@/modules/listings/actions/changeListingStatus', () => ({ changeListing
 // the stub types the title the way a person does (through the container's `patch`) and exposes the container's save and its error texts
 const TYPED = vi.hoisted(() => ({ title: '' }))
 vi.mock('@/modules/listings/components/ListingFormShellView', () => ({
-  ListingFormShellView: (p: { patch: (v: Record<string, unknown>) => void; onSubmit: () => void; errors: Record<string, string>; submitError: string }) => (
+  ListingFormShellView: (p: { patch: (v: Record<string, unknown>) => void; onSubmit: () => void; errors: Record<string, string>; submitError: string; listingId?: string }) => (
     <div>
+      {/* the id the container hands to the photo field (Task 1278) */}
+      <output data-testid="listing-id">{p.listingId}</output>
       <button
         type="button"
         onClick={() => p.patch({
@@ -92,5 +94,43 @@ describe('ListingFormShell', () => {
     expect(document.body.textContent).not.toContain('moderation_body')
     await act(async () => { vi.advanceTimersByTime(10_000) })
     expect(push).not.toHaveBeenCalled()                                                     // no navigation after a refused save
+  })
+})
+
+// Task 1278 (AC6): the photos are uploaded before the listing exists, so the form makes the listing's id and hands the same one to the photo field and to the save
+describe('ListingFormShell: the id of the listing', () => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+  const fieldId = () => screen.getByTestId('listing-id').textContent
+  const savedId = (call: number) => (create.mock.calls[call][0] as { id?: string }).id
+
+  it('the photo field and createListing get one UUID, also at a second save', async () => {
+    create.mockResolvedValue({ error: 'insert_failed' })
+    await typeAndSave('Shitet apartament - 2+1')
+    const id = fieldId()
+    expect(id).toMatch(UUID)
+    await act(async () => { fireEvent.click(screen.getByText('save')) })
+    expect(create).toHaveBeenCalledTimes(2)
+    expect([savedId(0), savedId(1), fieldId()]).toEqual([id, id, id])
+  })
+
+  it('a newly opened form gets another id', async () => {
+    create.mockResolvedValue({ error: 'insert_failed' })
+    await typeAndSave('Shitet apartament - 2+1')
+    const first = fieldId()
+    cleanup()
+    await typeAndSave('Shitet apartament - 2+1')
+    expect(fieldId()).toMatch(UUID)
+    expect(fieldId()).not.toBe(first)
+    expect(savedId(1)).toBe(fieldId())
+  })
+
+  it('the edit form keeps the id of its listing', () => {
+    const LISTING = '44444444-4444-4444-8444-444444444444'
+    render(
+      <MantineProvider theme={theme} env="test">
+        <ListingFormShell mode="edit" locale="sq" locations={[]} cloudinary={{ apiKey: 'key-957', cloudName: 'demo-cloud' }} listingId={LISTING} initialValues={{}} canManageStatus={false} canPublish={false} currentStatus="active" />
+      </MantineProvider>,
+    )
+    expect(fieldId()).toBe(LISTING)
   })
 })

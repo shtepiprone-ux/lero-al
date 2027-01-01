@@ -80,7 +80,7 @@ function CabinetRowsView() {
                 <span className="font-semibold text-foreground text-sm">
                   {formatPrice(listing.price, listing.currency, locale)}
                 </span>
-                <span className="flex items-center gap-1"><Eye className="h-3 w-3" />{listing.views_count} {t('views')}</span>
+                <span className="flex items-center gap-1"><Eye className="h-3 w-3" />{listing.views_count} {t('views', { count: listing.views_count ?? 0 })}</span>
                 <span className="flex items-center gap-1"><Phone className="h-3 w-3" />{t('contact_count', { count: 0 })}</span>
                 <RelativeTime date={listing.created_at} />
               </div>

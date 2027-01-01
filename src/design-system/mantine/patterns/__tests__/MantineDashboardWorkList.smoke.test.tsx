@@ -108,6 +108,17 @@ describe('MantineDashboardWorkList — error state composes MantineEmptyLoadingE
   })
 })
 
+describe('MantineDashboardWorkList — the empty state (Task 1258 Revision 1, owner 2026-12-27)', () => {
+  it('the icon stands beside its text: their row never wraps', () => {
+    render(withProvider(<MantineDashboardWorkList rows={[]} state="empty" emptyIcon={<span data-testid="empty-icon" />} emptyText="Nothing waits" />))
+    const row = screen.getByTestId('empty-icon').parentElement!
+    expect(row).toContainElement(screen.getByText('Nothing waits'))
+    expect(row.style.getPropertyValue('--group-wrap')).toBe('nowrap')
+    // The text takes the free space only, so a long one never squeezes the icon.
+    expect(screen.getByText('Nothing waits').style.flex).toMatch(/^1( 1 0(%|px)?)?$/)
+  })
+})
+
 describe('MantineDashboardWorkList — maxRows never silently truncates past the caller\'s count', () => {
   it('maxRows=5 with 7 rows renders exactly 5 row links', () => {
     render(withProvider(<MantineDashboardWorkList rows={rowsWithMeta(7, false)} maxRows={5} state="ready" />))

@@ -21,6 +21,8 @@ const intl = vi.hoisted(() => ({
 vi.mock('next-intl/server', () => ({
   getMessages: async () => intl.messages,
   setRequestLocale: (locale: string) => intl.setRequestLocale(locale),
+  // the word it returns names what was asked for: the language, the namespace and the key
+  getTranslations: async ({ locale, namespace }: { locale: string; namespace: string }) => (key: string) => `${locale}:${namespace}.${key}`,
 }))
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NEXT_NOT_FOUND') } }))
 vi.mock('next/font/google', () => ({ Open_Sans: () => ({ variable: 'font-open-sans' }) }))
@@ -63,6 +65,13 @@ describe('LocaleLayout — the language of the slug (Task 988)', () => {
     expect(root.type).toBe(RootDocument)
     expect(root.props.lang).toBe('it')
     expect(provider.type).toBe(NextIntlClientProvider)
+  })
+
+  // Task 1269 R3-1: the pop-up messages stand above the translations, so the document hands their close button its word, in the slug's language
+  it.each([['sq'], ['en'], ['uk'], ['it']])('gives the document the word of the close button in %s, and the document hands it to the Mantine provider', async (locale) => {
+    const { root, mantine } = await render(locale)
+    expect(root.props.closeLabel).toBe(`${locale}:common.close`)
+    expect(mantine.props.closeLabel).toBe(`${locale}:common.close`)
   })
 
   it('an unknown slug is not found, before any locale is set', async () => {

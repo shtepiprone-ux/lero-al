@@ -199,6 +199,23 @@ it('[SEC-927-FE-ONETAP-DENY-NOTGUEST] One Tap is never loaded or prompted unless
   }
 })
 
+// A sign-out commits `unauthenticated` before the page it leads to arrives. A prompt raised in between is cancelled by the change of path, and Google logs that
+// as "FedCM get() rejects with AbortError" (owner report, 2026-12-29).
+it('[SEC-927-FE-ONETAP-DENY-SIGNOUT] One Tap waits for a sign-out to arrive on its page, so it is prompted once there and never cancelled on the page being left', async () => {
+  nav.pathname = '/en/cabinet'
+  identity.isSigningOut = true
+  const api = installGis()   // were One Tap to run now, it would find Google at once and initialize
+  const view = renderHeader()
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+  expect(api.prompt, 'no prompt while the sign-out is on its way').not.toHaveBeenCalled()
+
+  nav.pathname = '/en'
+  identity.isSigningOut = false
+  view.again()
+  await waitFor(() => expect(api.prompt).toHaveBeenCalledTimes(1))
+  expect(api.cancel).not.toHaveBeenCalled()
+})
+
 it('[SEC-927-FE-ONETAP-DENY-SHEET] One Tap is cancelled when the sign-in sheet opens, ignores a late credential and is not raised again on a page where the sheet was open', async () => {
   // the sheet opens after One Tap was prompted
   const view = renderHeader()

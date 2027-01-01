@@ -1,6 +1,6 @@
 'use client'
 
-import { MantineProvider } from '@mantine/core'
+import { MantineProvider, MantineThemeProvider, v8CssVariablesResolver } from '@mantine/core'
 // Task 868 (R20): the rich-text editor's own chrome. CSS only — no Tiptap module reaches this bundle.
 import '@mantine/tiptap/styles.css'
 import { Notifications } from '@mantine/notifications'
@@ -9,6 +9,8 @@ import { theme } from './theme'
 import { MantineNavigationProgress } from './patterns/MantineNavigationProgress'
 
 interface MantineRootProviderProps {
+  /** The name of the close button of every pop-up message, in the language of the document: these messages stand above the translations (Task 1269). */
+  closeLabel: string
   children: React.ReactNode
 }
 
@@ -27,9 +29,10 @@ interface MantineRootProviderProps {
  * are in src/app/RootDocument.tsx (server component) per the Next.js App Router
  * convention — CSS in server components is hoisted to <head> automatically.
  */
-export function MantineRootProvider({ children }: MantineRootProviderProps) {
+export function MantineRootProvider({ closeLabel, children }: MantineRootProviderProps) {
   return (
-    <MantineProvider theme={theme} defaultColorScheme="light">
+    // Task 1269: the resolver of Mantine 8 keeps the `light` variant a transparent tint; Mantine 9 made it a solid colour.
+    <MantineProvider theme={theme} defaultColorScheme="light" cssVariablesResolver={v8CssVariablesResolver}>
       <ModalsProvider>
         {/* Task 684's header-clearance offset moved to notification-chrome.css, scoped to
             `[data-position^="top"]` (Task 723 fix, 2026-08-06). The component-level `top` prop
@@ -39,7 +42,13 @@ export function MantineRootProvider({ children }: MantineRootProviderProps) {
             :where() rule) pinned, stretching them to full height and creating an invisible
             click-shield over the page (P0, live on lero.al). See notification-chrome.css for the
             scoped replacement and the R2 pointer-events shield. */}
-        <Notifications position="top-right" />
+        {/* Task 1269: `closeButtonProps` of a nested theme is merged into the theme's own (the button's 24px size stays); set it
+            here, never on a message, which would replace them. The provider holds `Notifications` alone. */}
+        {/* Task 1269 (owner, 2026-12-30): a window of `components/ui/dialog` hides all beside it from assistive technology but what carries
+            `aria-live`, so a message raised while it is open was not read. `off` is the default value: each message stays the alert it is. */}
+        <MantineThemeProvider theme={{ components: { Notification: { defaultProps: { closeButtonProps: { 'aria-label': closeLabel } } } } }}>
+          <Notifications position="top-right" aria-live="off" />
+        </MantineThemeProvider>
         {/* Task 1213: the line over every page while the next one is on its way; imported from its own file, not the barrel */}
         <MantineNavigationProgress />
         {children}

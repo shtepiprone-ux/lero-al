@@ -498,6 +498,13 @@
   inset-block: -1px; /* the 1px border of the field */
 }
 
+/* Task 1269: Mantine 9 fades a disabled control of the editor; it keeps the look of a disabled Mantine button, as under Mantine 8. */
+.mantine-RichTextEditor-control[data-disabled] {
+  opacity: 1;
+  color: var(--mantine-color-disabled-color);
+  background-color: var(--mantine-color-disabled);
+}
+
 /* Task 957 Revision 7 (R7-1, Review 6 F42, owner decision O957-20: "the arrows must show on hover in every browser"; on a touch screen on focus) - the step controls of a Mantine
    `NumberInput` (the number fields of the listing form; the browser's own arrows differ by browser and a touch screen has none). Hidden at rest, so a tap beside the field never steps its value
    (a hidden control takes no pointer event); shown while the pointer is over the field, only where the device hovers (as the SegmentedControl hover above), and while the field has focus, on every device. */
@@ -519,4 +526,21 @@
 .mantine-NumberInput-control {
   border-inline-start-color: var(--mantine-color-gray-3); /* the field's resting border */
   color: var(--mantine-color-gray-8);                     /* the field's text */
+}
+
+/* Owner, 2026-12-29 - Safari on iOS zooms the page in on a focused field whose text is under 16px, so on a touch screen a field takes the md size (16px). Keyed on the pointer and not on the 640px
+   gate: a phone on its side is wider than the gate. Unlayered, so it also holds for the legacy fields sized by a layered utility. */
+@media (pointer: coarse) {
+  .mantine-Input-input,
+  input,
+  textarea,
+  select,
+  [contenteditable='true'] {
+    font-size: var(--mantine-font-size-md);
+  }
+
+  /* The bigger text needs the free half of the arrow's 42px slot in a trigger of a fixed width: without it the phone code reads "+3..." */
+  .mantine-Input-input[readonly]:has(~ [data-position='right'] [data-combobox-chevron]) {
+    padding-inline-end: var(--mantine-spacing-2xl);
+  }
 }

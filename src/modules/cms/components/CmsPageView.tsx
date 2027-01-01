@@ -1,4 +1,4 @@
-import { Box, Title, TypographyStylesProvider } from '@mantine/core'
+import { Box, Title, Typography } from '@mantine/core'
 import { sanitizeCmsHtml } from '@/modules/cms/lib/sanitizeCmsHtml'
 import { TITLE_FZ } from '@/design-system/mantine/typography'
 
@@ -16,7 +16,7 @@ export interface CmsPageViewProps {
  * Width: `var(--width-content)` (`globals.css`, `theme.ts` `other.width.content` = 48rem/768px —
  * the exact value the migrated `max-w-3xl` resolved to). Spacing: theme tokens only
  * (`py-8 md:py-12` → `2xl`/`3xl`, `px-4` → `md`, `mb-6` → `xl`). Body typography: Mantine's
- * `TypographyStylesProvider`, replacing the `prose` classes that emitted no CSS (G8-G10).
+ * `Typography`, replacing the `prose` classes that emitted no CSS (G8-G10).
  */
 export function CmsPageView({ title, body }: CmsPageViewProps) {
   return (
@@ -27,10 +27,10 @@ export function CmsPageView({ title, body }: CmsPageViewProps) {
         </Title>
       )}
       {body && (
-        <TypographyStylesProvider>
+        <Typography>
           {/* eslint-disable-next-line react/no-danger -- sanitized by sanitizeCmsHtml (OWASP XSS Prevention) */}
           <div dangerouslySetInnerHTML={{ __html: sanitizeCmsHtml(body) }} />
-        </TypographyStylesProvider>
+        </Typography>
       )}
     </Box>
   )

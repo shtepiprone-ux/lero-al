@@ -7,7 +7,6 @@ function row(over: Partial<ActivityByListingRow>): ActivityByListingRow {
     listingId: 'l-1',
     recordedViews: 1,
     whatsappClicks: 0,
-    listingInquirySubmissions: 0,
     lastActivityDate: '2026-09-10',
     ...over,
   }

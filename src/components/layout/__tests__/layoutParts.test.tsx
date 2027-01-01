@@ -3,6 +3,7 @@
  * MobileNavDrawer (the same rules in the compact drawer, and that opening a link closes it), and the Footer container (database content wins per field, an empty
  * list falls back, a broken footer service never breaks the page). A person must never be offered an entry of a higher role, and a guest never sees account links.
  */
+import { readFileSync } from 'node:fs'
 import React from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
@@ -111,6 +112,12 @@ describe('UserMenu', () => {
     expect(screen.getByRole('button', { name: /Alba/ })).toHaveAttribute('data-loading', 'true')
   })
 
+  // Task 1269 R2-3: red.6, the shade `red` resolves to, is under 4.5:1 on the light red hover (WCAG 1.4.3)
+  it('the words of logout have the darker red', () => {
+    open('user')
+    expect(screen.getByRole('menuitem', { name: 'Logout' }).style.color).toBe('var(--mantine-color-red-7)')
+  })
+
   it('a person with no name still gets a working trigger', () => {
     renderApp(<UserMenu user={{ name: null, avatar_url: null, role: 'user' }} locale="sq" onNavigate={nav} onOpenAdmin={admin} onLogout={logout} />)
     expect(screen.getAllByRole('button').length).toBeGreaterThan(0)
@@ -131,6 +138,14 @@ describe('MobileNavDrawer', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  // Task 1269 R2-1: the panel shows no title, so it is named by the word for the navigation (APG, dialog)
+  it.each([320, 640])('the panel is a dialog named "Navigation" at %ipx', async (width) => {
+    setViewport(width)
+    drawer(null)
+    expect(await screen.findByRole('dialog', { name: 'Navigation' })).toBeInTheDocument()
+    setViewport(1024)
+  })
+
   it('a guest sees home and listings, and login, register and register as agent; no account links', () => {
     drawer(null)
     expect(names()).toEqual(['Home', 'Listings'])
@@ -140,6 +155,21 @@ describe('MobileNavDrawer', () => {
     expect(dlg.getByRole('button', { name: /agent/i })).toBeInTheDocument()
     expect(dlg.queryByRole('button', { name: 'Logout' })).toBeNull()
     expect(dlg.queryByText('Favorites')).toBeNull()
+  })
+
+  // Owner, 2026-12-29: it stays a text link, but centred under the buttons and in the colour of a link
+  it('register as agent looks like a link: centred, in the brand colour, no frame', () => {
+    drawer(null)
+    const link = within(screen.getByRole('dialog')).getByRole('button', { name: 'Register as agent' })
+    expect(link.getAttribute('data-variant')).toBe('transparent')
+    expect(link.style.getPropertyValue('--button-justify')).toBe('')
+    expect(link.style.paddingLeft).toBe('')
+    expect(link.style.getPropertyValue('--button-color')).toContain('brand')
+  })
+
+  it.each(['en', 'it', 'sq', 'uk'])('in %s the menu and the sign-up form name that action the same', (locale) => {
+    const texts = JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8')) as { nav: Record<string, string>; auth: Record<string, string> }
+    expect(texts.auth.register_agent).toBe(texts.nav.register_agent)
   })
 
   it('each auth button closes the drawer and opens the sheet on its own view', () => {

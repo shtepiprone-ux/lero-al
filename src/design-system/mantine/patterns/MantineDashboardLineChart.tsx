@@ -209,9 +209,12 @@ export function MantineDashboardLineChart({
       retryLabel={retryLabel}
       onRetry={onRetry}
       loadingAriaLabel={loadingAriaLabel}
+      minHeight={theme.other.boxSize.dashboardTrendChartMinHeight}
     >
-      <Stack gap="md">
-        <Box ref={chartBoxRef} h={theme.other.boxSize.dashboardChartMinHeight}>
+      {/* Task 1256 Revision 1: the plot fills the height its card has. It starts at the chart's minimum and grows with a
+          card stretched by its grid row; a card with no height to give keeps the minimum. */}
+      <Stack gap="md" flex="1 1 auto">
+        <Box ref={chartBoxRef} flex={`1 0 ${theme.other.boxSize.dashboardTrendChartMinHeight}`}>
           {visibleSeries.length === 0 ? (
             <Stack align="center" justify="center" h="100%" gap="xs">
               <Text size="sm" c="dimmed">

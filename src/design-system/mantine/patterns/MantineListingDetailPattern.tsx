@@ -9,7 +9,7 @@ import { MantineListingPrice } from './MantineListingPrice'
 import { TITLE_FZ } from '@/design-system/mantine/typography'
 import { MantineBadge } from './MantineBadge'
 import { LISTING_DETAIL_BADGE_TONES } from '../badgeTones'
-import { listingDetailColumns, LISTING_FEATURE_COLS, LISTING_AMENITY_COLS } from './listingDetailGeometry'
+import { listingDetailColumns, LISTING_DETAIL_GRID, LISTING_FEATURE_COLS, LISTING_AMENITY_COLS } from './listingDetailGeometry'
 
 export interface ListingFeature {
   icon: ReactNode
@@ -126,9 +126,9 @@ export interface MantineListingDetailPatternProps {
  * gallery pattern + a Mantine info block (badges/price/meta/key-features card/description
  * card/amenities card) + the D2 sticky contact card. Zero `@/components/ui/*` imports.
  *
- * Keeps the Task 609 `gutter={0}` + `pr`/`mb` gap fix (Grid's negative-margin gutter bleeds
- * past an unclipped standalone story render otherwise) and the Task 615 contact-CTA
- * `Flex`/`minWidth:0` fix (owned by `MantineListingContactPattern`, composed here unchanged).
+ * Keeps the Task 609 fix, `gap={0}` with `pr`/`mb` on the columns (the space between them is the
+ * columns' own), and the Task 615 contact-CTA `Flex`/`minWidth:0` fix (owned by
+ * `MantineListingContactPattern`, composed here unchanged).
  */
 export function MantineListingDetailPattern({
   data,
@@ -151,7 +151,7 @@ export function MantineListingDetailPattern({
   // The columns (Task 886 R20: 7/5 from the sidebar breakpoint, 8/4 from xl) live in `listingDetailGeometry.ts`, which the page's loading shell reads too.
   const columns = listingDetailColumns(sidebarFrom)
   return (
-    <Grid gutter={0}>
+    <Grid {...LISTING_DETAIL_GRID}>
       <Grid.Col span={columns.left.span} pr={columns.left.pr} mb={columns.left.mb}>
         <Stack gap="lg">
           {/* `galleryLabels!` — this branch only runs when `gallerySlot` is absent, and every

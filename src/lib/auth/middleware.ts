@@ -15,6 +15,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { type NextRequest, NextResponse } from 'next/server'
 import { isAppLocale, type AppLocale } from '@/i18n/uiLocale'
+import { isSupabaseSessionCookie, sessionCookieOptions } from '@/lib/auth/sessionCookie'
 
 /**
  * Task 988 (owner decisions O988-1, O988-2): with the refreshed response, the account language of the signed-in person (`users.preferred_locale`), which the proxy
@@ -27,6 +28,14 @@ export interface SessionRefresh {
 }
 
 export async function refreshSession(request: NextRequest): Promise<SessionRefresh> {
+  // Task 1119 AC7: in production a session is taken only from a `__Host-` cookie. A session cookie without the prefix, which a plain-HTTP answer or another host of the
+  // domain can plant, is dropped from the request before anything reads it and is removed with this response; nothing copies it to the new name.
+  const cookieOptions = sessionCookieOptions(process.env.NEXT_PUBLIC_SUPABASE_URL!)
+  const unprefixed = cookieOptions.secure
+    ? request.cookies.getAll().map(({ name }) => name).filter((name) => isSupabaseSessionCookie(name) && !name.startsWith('__Host-'))
+    : []
+  unprefixed.forEach((name) => request.cookies.delete(name))
+
   // Start with a passthrough response; setAll() will replace it if tokens change.
   let supabaseResponse = NextResponse.next({ request })
 
@@ -34,6 +43,7 @@ export async function refreshSession(request: NextRequest): Promise<SessionRefre
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      cookieOptions,
       cookies: {
         getAll() {
           return request.cookies.getAll()
@@ -81,6 +91,9 @@ export async function refreshSession(request: NextRequest): Promise<SessionRefre
       // a failed read never fails the request: the guest rule applies
     }
   }
+
+  // after the last `setAll`, which replaces the response
+  unprefixed.forEach((name) => supabaseResponse.cookies.set(name, '', { path: '/', maxAge: 0 }))
 
   return { response: supabaseResponse, accountLocale }
 }

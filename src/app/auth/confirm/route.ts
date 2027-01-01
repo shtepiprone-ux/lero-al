@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { safeNextPath } from '@/lib/auth/safeRedirect'
 import { isSameOriginForm } from '@/lib/auth/sameOriginForm'
 import { canonicalAppOrigin } from '@/lib/auth/trustedOrigin'
+import { sessionCookieOptions } from '@/lib/auth/sessionCookie'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 // Handles token-hash email confirmation for signup, recovery, and magic-link flows: GET opens the confirmation page, POST of its form verifies.
@@ -80,6 +81,7 @@ async function verify(request: NextRequest, origin: string, { token_hash, type, 
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      cookieOptions: sessionCookieOptions(process.env.NEXT_PUBLIC_SUPABASE_URL!),
       cookies: {
         getAll() {
           return request.cookies.getAll()

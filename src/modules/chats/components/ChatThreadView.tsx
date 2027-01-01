@@ -346,7 +346,7 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
     ...(arbitrationOpen ? [] : [{ label: t('arbitration_start'), onClick: () => onAction('start_arbitration') }]),
     ...(chat.blocked
       ? chat.blockedByMe ? [{ label: t('menu_unblock'), onClick: () => onAction('unblock') }] : []
-      : [{ label: t('menu_block'), color: 'red', onClick: () => onAction('block') }]),
+      : [{ label: t('menu_block'), color: 'red.7', onClick: () => onAction('block') }]),
   ] : []
 
   const partnerName = chat.accountDeleted || chat.partnerName === null ? t('deleted_account') : chat.partnerName
@@ -443,6 +443,7 @@ export function ChatThreadView({ chat, notice, messages, viewer, hasEarlier, ear
           {onAction && (
             <MantineDropdownMenu
               iconOnlyTrigger
+              name={t('menu_label')}
               items={items}
               trigger={
                 <ActionIcon variant="subtle" aria-label={t('menu_label')} mih={theme.other.touchTarget} miw={theme.other.touchTarget}>

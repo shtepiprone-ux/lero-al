@@ -81,23 +81,12 @@ describe('resolveNotificationText — Task 880 producers', () => {
     expect(title).toBe('Njoftimi juaj u raportua: Apartament 2+1 Tiranë')
   })
 
-  it('uk: listing_inquiry_email_failed body carries the sender\'s name and e-mail', () => {
-    const { title, body } = resolve('uk', make({
-      type: 'new_message',
-      template_id: 'listing_inquiry_email_failed',
-      template_params: { listingName: 'Квартира 2+1 Тирана', senderName: 'Арбен', senderEmail: 'arben@example.al' },
-    }))
-    expect(title).toBe('Повідомлення не доставлено на пошту: Квартира 2+1 Тирана')
-    expect(body).toBe('Арбен (arben@example.al) надіслав(ла) вам повідомлення, але лист не вдалося доставити. Ви можете відповісти прямо на цю адресу.')
-  })
-
-  it('missing senderEmail: the body falls back to the stored body, not a broken interpolation', () => {
-    const { body } = resolve('uk', make({
-      type: 'new_message',
-      template_id: 'listing_inquiry_email_failed',
-      template_params: { listingName: 'Квартира 2+1 Тирана', senderName: 'Арбен' },
-    }))
-    expect(body).toBe('stub-stored-body')
+  // Task 1256 AC6: the templates of the removed listing inquiry are gone; an entry stored with one of them reads as it was stored
+  it.each(['listing_inquiry', 'listing_inquiry_email_failed'])('[AC6] an entry stored with the removed template %s shows its stored title and body', (templateId) => {
+    for (const locale of ['sq', 'en', 'uk', 'it']) {
+      const entry = make({ type: 'new_message', template_id: templateId, template_params: { listingName: 'Vila', senderName: 'Arben', senderEmail: 'arben@example.al' } })
+      expect(resolve(locale, entry), locale).toEqual({ title: 'stub-stored-title', body: 'stub-stored-body' })
+    }
   })
 })
 

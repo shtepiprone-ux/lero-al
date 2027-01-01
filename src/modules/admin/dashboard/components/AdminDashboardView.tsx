@@ -3,37 +3,31 @@
 import { useTranslations } from 'next-intl'
 import { useRouter, usePathname } from 'next/navigation'
 import Link from 'next/link'
-import { ActionIcon, Button, Flex, Group, Stack, Text, useMantineTheme } from '@mantine/core'
-import { Check, Eye, EyeOff, FileCheck2, Flag, Info, LifeBuoy } from 'lucide-react'
+import { Button, Text, useMantineTheme } from '@mantine/core'
+import { Check, Eye, FileCheck2, Flag, Inbox, LifeBuoy } from 'lucide-react'
 import { MantineDashboardHeader } from '@/design-system/mantine/patterns/MantineDashboardHeader'
 import { MantineDashboardPeriodControl, type DashboardPeriodControlLabels } from '@/design-system/mantine/patterns/MantineDashboardPeriodControl'
 import {
   MantineDashboardGrid,
   MantineDashboardGridTopRow,
-  MantineDashboardGridSplit,
   MantineDashboardGridFull,
 } from '@/design-system/mantine/patterns/MantineDashboardGrid'
 import { MantineDashboardStatCard } from '@/design-system/mantine/patterns/MantineDashboardStatCard'
 import { MantineDashboardCard } from '@/design-system/mantine/patterns/MantineDashboardCard'
 import { MantineDashboardWorkList, type DashboardWorkListRow } from '@/design-system/mantine/patterns/MantineDashboardWorkList'
 import { MantineDashboardStatRows, type DashboardStatRow } from '@/design-system/mantine/patterns/MantineDashboardStatRows'
-import { MantineDashboardDonut, type DashboardDonutSegment } from '@/design-system/mantine/patterns/MantineDashboardDonut'
-import { MantineDashboardLineChart, type DashboardLineChartDatum } from '@/design-system/mantine/patterns/MantineDashboardLineChart'
-import { MantineDashboardBarChart, type DashboardBarChartDatum } from '@/design-system/mantine/patterns/MantineDashboardBarChart'
+import { MantineDashboardMetricPanel, type DashboardMetric } from '@/design-system/mantine/patterns/MantineDashboardMetricPanel'
 import { MantineDashboardSparkline } from '@/design-system/mantine/patterns/MantineDashboardSparkline'
-import { MantineTooltip } from '@/design-system/mantine/patterns/MantineTooltip'
 import { RelativeTime } from '@/components/shared/RelativeTime'
 import { tiraneAbsoluteLabel, serializePeriod, type PeriodSelection } from '@/lib/dashboard/period'
 import type { BlockResult } from '@/lib/dashboard/blockResult'
 import { AdminDashboardRecentListings } from '@/components/admin/AdminDashboardRecentListings'
-import { LISTING_STATUS_COLOR, VISIBILITY_TONE_COLOR } from '@/modules/listings/lib/listingStatusTone'
 import { formatCount, formatDateOnly, formatDateRange, formatDayNumber, formatShortDate } from '@/lib/formatters'
 import {
   listingPreviewHref,
   pendingListingsHref,
   pendingReportsHref,
   unassignedSupportHref,
-  hiddenEligibleHref,
 } from '@/modules/admin/dashboard/hrefs'
 import { adminHref, type AdminRoute } from '@/lib/auth/adminPages'
 import type { AdminDashboardData, Adm11SegmentKey } from '@/modules/admin/dashboard/types'
@@ -44,7 +38,7 @@ export interface AdminDashboardViewProps {
   data: AdminDashboardData
   /** The platform activity series over the selected period (849). */
   activity: BlockResult<ActivityPoint[]>
-  /** When the activity aggregate was last refreshed (849); a failed read fails the activity card. */
+  /** When the activity aggregate was last refreshed (849); a failed read fails the two activity metrics. */
   freshness: BlockResult<ActivityFreshness>
   /** New listings / new users over the period, and the three queue sparklines (7 days). */
   trends: AdminTrends
@@ -60,48 +54,30 @@ export interface AdminDashboardViewProps {
 
 const CITY_OTHER_KEY = 'other'
 
-const DONUT_SEGMENT_ORDER: Adm11SegmentKey[] = [
+const STATUS_ORDER: Exclude<Adm11SegmentKey, 'active_hidden' | 'expired'>[] = [
   'pending',
   'visible',
-  'active_hidden',
   'inactive',
   'sold',
   'rented',
   'archived',
-  'expired',
 ]
 
-function donutColor(key: Adm11SegmentKey): string {
-  switch (key) {
-    case 'pending':
-      return LISTING_STATUS_COLOR.pending
-    case 'visible':
-      return VISIBILITY_TONE_COLOR.positive
-    case 'active_hidden':
-      return VISIBILITY_TONE_COLOR.danger
-    case 'inactive':
-      return LISTING_STATUS_COLOR.inactive
-    case 'sold':
-      return LISTING_STATUS_COLOR.sold
-    case 'rented':
-      return LISTING_STATUS_COLOR.rented
-    case 'archived':
-      return LISTING_STATUS_COLOR.archived
-    case 'expired':
-      return LISTING_STATUS_COLOR.expired
-  }
-}
+/** Owner, 2026-12-27: "Expired" is not a status of its own — such a listing is in the archive. Until the status
+ *  leaves the database, the dashboard counts it (and a lapsed `active` one) under "Archived". */
+const IN_ARCHIVE: Adm11SegmentKey[] = ['expired', 'active_hidden']
 
 function sparklineOf(points: TrendPoint[]) {
   return points.map((p) => ({ date: p.date, value: p.count }))
 }
 
 /**
- * `/admin` operations dashboard (Task 853, spec v3.3 §6.1, §16.2, §17.2; rebuilt to the owner's
- * Lahomes/Omah references by Task 890 §2.1). Composes only the 843–846 + 889 canonical patterns and
- * 847's `AdminDashboardData`. The 791 server→client boundary lesson: this is the client boundary —
- * it receives only serializable data/strings/numbers from `src/app/[locale]/admin/page.tsx` and owns every
- * callback itself (`onRetry` = `router.refresh()`, the period change = `router.replace`).
+ * `/admin` operations dashboard (Task 853, spec v3.3 §6.1, §16.2, §17.2; rebuilt compact by Task 1258,
+ * D78-36): four statistics tiles, one metric panel, two ranked lists, the work lists and the recent
+ * listings. Composes only canonical patterns and 847's `AdminDashboardData`. The 791 server→client
+ * boundary lesson: this is the client boundary — it receives only serializable data/strings/numbers
+ * from `src/app/[locale]/admin/page.tsx` and owns every callback itself (`onRetry` =
+ * `router.refresh()`, the period change = `router.replace`).
  */
 export function AdminDashboardView({ data, activity, freshness, trends, cities, locale, now, period, periodDays }: AdminDashboardViewProps) {
   const t = useTranslations('admin.dashboard')
@@ -152,6 +128,8 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
   const staleTimeLabel = absoluteLabel(lastSuccessAt ?? now)
 
   const positiveIcon = <Check size={theme.other.iconSize.decorative} color={theme.colors.green[6]} aria-hidden="true" />
+  const emptyRowsIcon = <Inbox size={theme.other.iconSize.standard} color={theme.colors.gray[5]} aria-hidden="true" />
+  const tileState = (ok: boolean, count: number) => (!ok ? 'error' : count === 0 ? 'zero' : 'ready')
 
   // ── Row 1 — queue sparklines: new items per completed Tirane day, never a queue size (R4) ───
   function queueSparkline(result: BlockResult<TrendPoint[]>, ariaLabel: string) {
@@ -180,71 +158,68 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
       </Text>
     ) : undefined
 
-  // ── Row 2 — platform activity (R5, R8) + ADM-11 donut + ADM-09 ──────────────────────────────
+  // ── Row 2 — the metric panel: two activity metrics (R5, R8) and new listings / new users (R6) ─
   const activityPoints = activity.ok ? activity.data : []
   const activityAllZero = activityPoints.every(
-    (p) => p.recordedViews === 0 && p.whatsappClicks === 0 && p.listingInquirySubmissions === 0,
+    (p) => p.recordedViews === 0 && p.whatsappClicks === 0,
   )
   // A failed freshness or series read is an error, never a chart of zeros; a stale aggregate still
-  // shows its data together with the stale caption (the card's own `stale` state).
+  // shows its data together with the stale caption.
   const activityFailed = !activity.ok || !freshness.ok
-  const activityCardState = activityFailed ? 'error' : isStale ? 'stale' : 'ready'
-  const activityChartState = activityFailed ? 'error' : activityAllZero ? 'empty' : 'ready'
+  const activityState: DashboardMetric['state'] = activityFailed ? 'error' : activityAllZero ? 'empty' : 'ready'
+  const activityStale = !activityFailed && isStale ? { label: t('activity_stale_label'), time: staleTimeLabel } : undefined
+  const newListingPoints = trends.newListings.ok ? trends.newListings.data : []
+  const newUserPoints = trends.newUsers.ok ? trends.newUsers.data : []
 
-  const activityChartData: DashboardLineChartDatum[] = activityPoints.map((p) => ({
-    date: p.date,
-    recordedViews: p.recordedViews,
-    whatsappClicks: p.whatsappClicks,
-    formInquiries: p.listingInquirySubmissions,
-  }))
-  // Three different events, three totals — never summed into one number (spec §3.1).
-  const activityTotals: DashboardStatRow[] = [
-    { label: t('activity_series_views'), count: activityPoints.reduce((sum, p) => sum + p.recordedViews, 0) },
-    { label: t('activity_series_whatsapp'), count: activityPoints.reduce((sum, p) => sum + p.whatsappClicks, 0) },
-    { label: t('activity_series_form'), count: activityPoints.reduce((sum, p) => sum + p.listingInquirySubmissions, 0) },
-  ].map((row) => ({ ...row, displayCount: fc(row.count) }))
+  // Four different events, four totals — never summed into one number (spec §3.1).
+  const totalOf = (values: number[]) => fc(values.reduce((sum, value) => sum + value, 0))
+  const activityMetric = (
+    key: 'recordedViews' | 'whatsappClicks',
+    label: string,
+    description: string,
+  ): DashboardMetric => ({
+    key,
+    label,
+    total: totalOf(activityPoints.map((p) => p[key])),
+    description,
+    color: theme.other.chartSeries[key],
+    points: activityPoints.map((p) => ({ date: p.date, value: p[key] })),
+    state: activityState,
+    emptyText: t('activity_empty'),
+    stale: activityStale,
+  })
+  const trendMetric = (key: string, label: string, color: string, result: BlockResult<TrendPoint[]>, points: TrendPoint[]): DashboardMetric => ({
+    key,
+    label,
+    total: totalOf(points.map((p) => p.count)),
+    color,
+    points: sparklineOf(points),
+    state: result.ok ? 'ready' : 'error',
+  })
+  const metrics: DashboardMetric[] = [
+    activityMetric('recordedViews', t('activity_series_views'), t('activity_desc_views')),
+    activityMetric('whatsappClicks', t('activity_series_whatsapp'), t('activity_desc_whatsapp')),
+    trendMetric('newListings', t('trends_series_listings'), 'brand.4', trends.newListings, newListingPoints),
+    trendMetric('newUsers', t('trends_series_users'), 'gray.4', trends.newUsers, newUserPoints),
+  ]
 
-  const donutSegments: DashboardDonutSegment[] = data.adm11.ok
-    ? DONUT_SEGMENT_ORDER.map((key) => {
-        const segment = data.adm11.ok ? data.adm11.data.segments.find((s) => s.key === key) : undefined
-        return {
-          key,
-          label: t(`donut_segment_${key}`),
-          count: segment?.count ?? 0,
-          color: donutColor(key),
-        }
+  // ── Row 3 — the listing status (ADM-11) and the visible listings by city, ranked ────────────
+  // One row per status (owner, 2026-12-27): "Active" is what the public sees; a listing whose date has
+  // passed is not active and is counted in "Archived" (`IN_ARCHIVE`).
+  const segmentCount = (key: Adm11SegmentKey) => (data.adm11.ok ? (data.adm11.data.segments.find((s) => s.key === key)?.count ?? 0) : 0)
+  const statusRows: DashboardStatRow[] = data.adm11.ok
+    ? STATUS_ORDER.map((key) => {
+        const count = segmentCount(key) + (key === 'archived' ? IN_ARCHIVE.reduce((sum, part) => sum + segmentCount(part), 0) : 0)
+        return { key, label: t(`donut_segment_${key}`), count, displayCount: fc(count) }
       })
-    : []
-  const donutAllZero = donutSegments.every((s) => s.count === 0)
-
-  const adm09Rows: DashboardStatRow[] = data.adm09.ok
-    ? [
-        { label: t('adm09_no_expiry'), count: data.adm09.data.noExpiry, href: to(hiddenEligibleHref('no_expiry')), tone: 'warning' },
-        { label: t('adm09_expired'), count: data.adm09.data.expired, href: to(hiddenEligibleHref('expired')), tone: 'warning' },
-      ]
-    : []
-
-  // ── Row 3 — new listings / new users per day (R6) + visible listings by city ────────────────
-  const trendsOk = trends.newListings.ok && trends.newUsers.ok
-  const usersByDate = new Map((trends.newUsers.ok ? trends.newUsers.data : []).map((p) => [p.date, p.count]))
-  const trendsData: DashboardBarChartDatum[] = trends.newListings.ok
-    ? trends.newListings.data.map((p) => ({
-        category: p.date,
-        newListings: p.count,
-        newUsers: usersByDate.get(p.date) ?? 0,
-      }))
     : []
 
   const cityRows = cities.ok ? cities.data.cities : []
   const cityOther = cities.ok ? cities.data.other : 0
-  const cityNames = new Map<string, string>([
-    ...cityRows.map((c): [string, string] => [c.key, c.name]),
-    [CITY_OTHER_KEY, t('cities_other')],
-  ])
-  const citiesData: DashboardBarChartDatum[] = [
-    ...cityRows.map((c) => ({ category: c.key, visible: c.count })),
-    ...(cityOther > 0 ? [{ category: CITY_OTHER_KEY, visible: cityOther }] : []),
-  ]
+  const cityStatRows: DashboardStatRow[] = [
+    ...cityRows.map((c) => ({ key: c.key, label: c.name, count: c.count })),
+    ...(cityOther > 0 ? [{ key: CITY_OTHER_KEY, label: t('cities_other'), count: cityOther }] : []),
+  ].map((row) => ({ ...row, displayCount: fc(row.count) }))
 
   // ── Row 4 — work lists ──────────────────────────────────────────────────────────────────────
   const adm01Rows: DashboardWorkListRow[] = data.adm01.ok
@@ -307,26 +282,13 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
         periodControl={<MantineDashboardPeriodControl value={period} onChange={onPeriodChange} now={now} labels={periodLabels} />}
       />
 
-      {/* Row 1 — the "Visible now" hero (Omah "Total Properties") + the three queue KPIs with
-          new-per-day mini-bars (Lahomes KPI row). The period control does not touch this row. */}
+      {/* Row 1 — the active listings and the three queues with new-per-day mini-bars. The period control
+          does not touch this row. */}
       <MantineDashboardGridTopRow wideFrom="xl">
         <MantineDashboardStatCard
-          variant="accent"
-          icon={<Eye size={theme.other.iconSize.decorative} aria-hidden="true" />}
+          icon={<Eye size={theme.other.iconSize.standard} aria-hidden="true" />}
           label={t('adm08_label')}
           value={data.adm08.ok ? fc(data.adm08.data.visible) : ''}
-          secondaryLine={
-            <Group gap="tight" wrap="nowrap">
-              <Text size="xs" c="white" miw={0}>
-                {t('adm08_tooltip')}
-              </Text>
-              <MantineTooltip label={t('adm08_tooltip')}>
-                <ActionIcon variant="transparent" c="white" size="sm" aria-label={t('adm08_tooltip_aria')}>
-                  <Info size={theme.other.iconSize.compact} aria-hidden="true" />
-                </ActionIcon>
-              </MantineTooltip>
-            </Group>
-          }
           state={data.adm08.ok ? 'ready' : 'error'}
           errorMessage={t('error_generic')}
           retryLabel={tCommon('retry')}
@@ -334,13 +296,13 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
           loadingAriaLabel={tCommon('loading_label')}
         />
         <MantineDashboardStatCard
-          icon={<FileCheck2 size={theme.other.iconSize.decorative} aria-hidden="true" />}
+          icon={<FileCheck2 size={theme.other.iconSize.standard} aria-hidden="true" />}
           label={t('adm01_label')}
           value={data.adm01.ok ? fc(data.adm01.data.count) : ''}
           caption={t('adm01_caption')}
           chart={queueSparkline(trends.sparklines.listings, t('adm01_sparkline_aria'))}
           href={to(pendingListingsHref())}
-          state={data.adm01.ok ? (data.adm01.data.count === 0 ? 'zero' : 'ready') : 'error'}
+          state={tileState(data.adm01.ok, data.adm01.ok ? data.adm01.data.count : 0)}
           zeroText={t('adm01_zero')}
           errorMessage={t('error_generic')}
           retryLabel={tCommon('retry')}
@@ -348,13 +310,13 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
           loadingAriaLabel={tCommon('loading_label')}
         />
         <MantineDashboardStatCard
-          icon={<Flag size={theme.other.iconSize.decorative} aria-hidden="true" />}
+          icon={<Flag size={theme.other.iconSize.standard} aria-hidden="true" />}
           label={t('adm02_label')}
           value={data.adm02.ok ? fc(data.adm02.data.pending) : ''}
           secondaryLine={adm02ReviewedLine}
           chart={queueSparkline(trends.sparklines.reports, t('adm02_sparkline_aria'))}
           href={to(pendingReportsHref())}
-          state={data.adm02.ok ? (data.adm02.data.pending === 0 ? 'zero' : 'ready') : 'error'}
+          state={tileState(data.adm02.ok, data.adm02.ok ? data.adm02.data.pending : 0)}
           zeroText={t('adm02_zero')}
           errorMessage={t('error_generic')}
           retryLabel={tCommon('retry')}
@@ -362,14 +324,14 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
           loadingAriaLabel={tCommon('loading_label')}
         />
         <MantineDashboardStatCard
-          icon={<LifeBuoy size={theme.other.iconSize.decorative} aria-hidden="true" />}
+          icon={<LifeBuoy size={theme.other.iconSize.standard} aria-hidden="true" />}
           label={t('adm06_label')}
           value={data.adm06.ok ? fc(data.adm06.data.unassigned) : ''}
           caption={t('adm06_caption')}
           secondaryLine={adm06AnomalyLine}
           chart={queueSparkline(trends.sparklines.tickets, t('adm06_sparkline_aria'))}
           href={to(unassignedSupportHref())}
-          state={data.adm06.ok ? (data.adm06.data.unassigned === 0 ? 'zero' : 'ready') : 'error'}
+          state={tileState(data.adm06.ok, data.adm06.ok ? data.adm06.data.unassigned : 0)}
           zeroText={t('adm06_zero')}
           errorMessage={t('error_generic')}
           retryLabel={tCommon('retry')}
@@ -378,161 +340,48 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
         />
       </MantineDashboardGridTopRow>
 
-      {/* Row 2 — platform activity area chart + its totals strip (Lahomes "Sales Analytic"), and the
-          listing-status donut over ADM-09 (Kamr "Rooms Availability"). */}
-      <MantineDashboardGridSplit
-        main={
-          <MantineDashboardCard
-            title={t('activity_card_title', { period: periodLabel })}
-            scopeLabel={rangeOf(activityChartData)}
-            state={activityCardState}
-            errorMessage={t('error_generic')}
-            retryLabel={tCommon('retry')}
-            onRetry={onRetry}
-            staleLabel={t('activity_stale_label')}
-            staleTime={staleTimeLabel}
-            loadingAriaLabel={tCommon('loading_label')}
-            fill
-            headerAction={
-              <MantineTooltip
-                label={
-                  <Stack gap="micro">
-                    <Text size="xs" c="white">
-                      {t('activity_desc_views')}
-                    </Text>
-                    <Text size="xs" c="white">
-                      {t('activity_desc_whatsapp')}
-                    </Text>
-                    <Text size="xs" c="white">
-                      {t('activity_desc_form')}
-                    </Text>
-                  </Stack>
-                }
-              >
-                <ActionIcon variant="subtle" size="sm" aria-label={t('activity_info_aria')}>
-                  <Info size={theme.other.iconSize.compact} aria-hidden="true" />
-                </ActionIcon>
-              </MantineTooltip>
-            }
-          >
-            <Stack gap="md">
-              <MantineDashboardLineChart
-                data={activityChartData}
-                series={[
-                  { key: 'recordedViews', label: t('activity_series_views'), color: theme.other.chartSeries.recordedViews },
-                  { key: 'whatsappClicks', label: t('activity_series_whatsapp'), color: theme.other.chartSeries.whatsappClicks },
-                  { key: 'formInquiries', label: t('activity_series_form'), color: theme.other.chartSeries.formInquiries },
-                ]}
-                mode="multi"
-                dateLabel={formatDayNumber}
-                tooltipDateLabel={shortDate}
-                valueLabel={fc}
-                state={activityChartState}
-                emptyDescription={t('activity_empty')}
-                allHiddenHint={t('activity_all_hidden')}
-                errorText={t('error_generic')}
-                retryLabel={tCommon('retry')}
-                onRetry={onRetry}
-                loadingAriaLabel={tCommon('loading_label')}
-                ariaLabel={t('activity_card_title', { period: periodLabel })}
-              />
-              {activityChartState === 'ready' && <MantineDashboardStatRows rows={activityTotals} state="ready" />}
-            </Stack>
-          </MantineDashboardCard>
-        }
-        side={
-          <Flex direction="column" gap={{ base: 'md', md: 'xl' }}>
-            <MantineDashboardCard
-              title={t('adm11_card_title')}
-              scopeLabel={t('scope_now')}
-              state={data.adm11.ok ? 'ready' : 'error'}
-              errorMessage={data.adm11.ok ? undefined : t(`adm11_error_${data.adm11.error}`)}
-              retryLabel={tCommon('retry')}
-              onRetry={onRetry}
-            >
-              <MantineDashboardDonut
-                segments={donutSegments}
-                formatCount={fc}
-                ariaLabel={t('adm11_aria')}
-                state={donutAllZero ? 'empty' : 'ready'}
-                emptyText={t('adm11_empty')}
-              />
-            </MantineDashboardCard>
-            <MantineDashboardStatCard
-              icon={<EyeOff size={theme.other.iconSize.decorative} aria-hidden="true" />}
-              label={t('adm09_label')}
-              value={data.adm09.ok ? fc(data.adm09.data.total) : ''}
-              secondaryLine={
-                data.adm09.ok ? (
-                  <MantineDashboardStatRows
-                    rows={adm09Rows}
-                    allZeroState={{ icon: positiveIcon, text: t('adm09_breakdown_zero') }}
-                    state="ready"
-                  />
-                ) : undefined
-              }
-              state={data.adm09.ok ? 'ready' : 'error'}
-              errorMessage={t('error_generic')}
-              retryLabel={tCommon('retry')}
-              onRetry={onRetry}
-              loadingAriaLabel={tCommon('loading_label')}
-            />
-          </Flex>
-        }
-      />
+      {/* Row 2 — one panel over the selected period: a tab for each metric and the chosen one's chart. */}
+      <MantineDashboardGridFull>
+        <MantineDashboardMetricPanel
+          title={t('activity_card_title', { period: periodLabel })}
+          scopeLabel={rangeOf(activityPoints.length ? activityPoints : newListingPoints)}
+          metrics={metrics}
+          dateLabel={formatDayNumber}
+          tooltipDateLabel={shortDate}
+          valueLabel={fc}
+          errorText={t('error_generic')}
+          retryLabel={tCommon('retry')}
+          onRetry={onRetry}
+          loadingAriaLabel={tCommon('loading_label')}
+        />
+      </MantineDashboardGridFull>
 
-      {/* Row 3 — two different events per day, side by side and never stacked (Lahomes chart row),
-          and the visible listings by city (Lahomes "Sessions by Country"; scope "Now"). */}
-      <MantineDashboardGridSplit
-        main={
-          <MantineDashboardCard
-            title={t('trends_card_title', { period: periodLabel })}
-            scopeLabel={trendsOk ? formatDateRange(trendsData[0]?.category, trendsData[trendsData.length - 1]?.category, locale) : undefined}
-            state={trendsOk ? 'ready' : 'error'}
-            errorMessage={t('error_generic')}
-            retryLabel={tCommon('retry')}
-            onRetry={onRetry}
-            fill
-          >
-            <MantineDashboardBarChart
-              data={trendsData}
-              series={[
-                { key: 'newListings', label: t('trends_series_listings'), color: 'brand.4' },
-                { key: 'newUsers', label: t('trends_series_users'), color: 'gray.4' },
-              ]}
-              categoryLabel={formatDayNumber}
-              tooltipCategoryLabel={shortDate}
-              valueLabel={fc}
-              state="ready"
-              allHiddenHint={t('activity_all_hidden')}
-              ariaLabel={t('trends_card_title', { period: periodLabel })}
-              stacked={false}
-            />
-          </MantineDashboardCard>
-        }
-        side={
-          <MantineDashboardCard
-            title={t('cities_card_title')}
-            scopeLabel={t('scope_now')}
-            state={cities.ok ? 'ready' : 'error'}
-            errorMessage={t('error_generic')}
-            retryLabel={tCommon('retry')}
-            onRetry={onRetry}
-            fill
-          >
-            <MantineDashboardBarChart
-              data={citiesData}
-              series={[{ key: 'visible', label: t('cities_series'), color: 'brand.4' }]}
-              categoryLabel={(category) => cityNames.get(category) ?? category}
-              valueLabel={fc}
-              state={citiesData.length === 0 ? 'empty' : 'ready'}
-              emptyDescription={t('cities_empty')}
-              ariaLabel={t('cities_card_title')}
-              horizontal
-            />
-          </MantineDashboardCard>
-        }
-      />
+      {/* Row 3 — two ranked lists, both "Now". */}
+      <MantineDashboardGridTopRow maxColumns={2}>
+        <MantineDashboardCard
+          title={t('adm11_card_title')}
+          scopeLabel={t('scope_now')}
+          state={data.adm11.ok ? 'ready' : 'error'}
+          errorMessage={data.adm11.ok ? undefined : t(`adm11_error_${data.adm11.error}`)}
+          retryLabel={tCommon('retry')}
+          onRetry={onRetry}
+          fill
+        >
+          <MantineDashboardStatRows bars rows={statusRows} state="ready" allZeroState={{ icon: emptyRowsIcon, text: t('adm11_empty') }} />
+        </MantineDashboardCard>
+
+        <MantineDashboardCard
+          title={t('cities_card_title')}
+          scopeLabel={t('scope_now')}
+          state={cities.ok ? 'ready' : 'error'}
+          errorMessage={t('error_generic')}
+          retryLabel={tCommon('retry')}
+          onRetry={onRetry}
+          fill
+        >
+          <MantineDashboardStatRows bars rows={cityStatRows} state="ready" allZeroState={{ icon: emptyRowsIcon, text: t('cities_empty') }} />
+        </MantineDashboardCard>
+      </MantineDashboardGridTopRow>
 
       {/* Row 4 — the three work lists (ADM-01 first) + conditional location requests; at most 2-up, so the
           work-list text never clips in a narrow card. */}
@@ -543,6 +392,7 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
           errorMessage={t('error_generic')}
           retryLabel={tCommon('retry')}
           onRetry={onRetry}
+          fill
         >
           <MantineDashboardWorkList
             rows={adm01Rows}
@@ -560,6 +410,7 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
           errorMessage={t('error_generic')}
           retryLabel={tCommon('retry')}
           onRetry={onRetry}
+          fill
         >
           <MantineDashboardWorkList
             rows={adm02Rows}
@@ -577,6 +428,7 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
           errorMessage={t('error_generic')}
           retryLabel={tCommon('retry')}
           onRetry={onRetry}
+          fill
         >
           <MantineDashboardWorkList
             rows={adm06Rows}
@@ -595,6 +447,7 @@ export function AdminDashboardView({ data, activity, freshness, trends, cities, 
             errorMessage={t('error_generic')}
             retryLabel={tCommon('retry')}
             onRetry={onRetry}
+            fill
           >
             <MantineDashboardWorkList
               rows={locationRows}

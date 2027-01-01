@@ -510,10 +510,12 @@ describe('accessHardening', () => {
 
   it('[SEC-DB-X-LISTING-CHECKS-ALLOW] valid values are accepted', async () => {
     // values on the bounds of every CHECK: the shortest and the longest title, the longest description, the smallest positive prices, the extreme coordinates
-    const longest = await insertListing('chk-allow-long', { title: 'T'.repeat(150), description: 'D'.repeat(5000), price: 1, lat: 90, lng: -180 })
-    expect(longest.error, 'a 150-character title, a 5000-character description, price 1, lat 90, lng -180').toBeNull()
-    const shortest = await insertListing('chk-allow-short', { title: '  ABCDE  ', description: null, price: 0.01, lat: -90, lng: 180 })
-    expect(shortest.error, 'a 5-character title (spaces do not count), no description, price 0.01, lat -90, lng 180').toBeNull()
+    const highest = { floor: 200, total_floors: 200, rooms: 50, bedrooms: 50, bathrooms: 20, toilets: 20, area_gross: 100000, area_net: 100000 }
+    const lowest = { floor: -10, total_floors: 1, rooms: 0, bedrooms: 0, bathrooms: 0, toilets: 0, area_gross: 0.01, area_net: 0.01, year_built: 1950 }
+    const longest = await insertListing('chk-allow-long', { title: 'T'.repeat(150), description: 'D'.repeat(5000), price: 1, lat: 90, lng: -180, ...highest })
+    expect(longest.error, 'a 150-character title, a 5000-character description, price 1, lat 90, lng -180, the highest numbers').toBeNull()
+    const shortest = await insertListing('chk-allow-short', { title: '  ABCDE  ', description: null, price: 0.01, lat: -90, lng: 180, ...lowest })
+    expect(shortest.error, 'a 5-character title (spaces do not count), no description, price 0.01, lat -90, lng 180, the lowest numbers').toBeNull()
     const noCoordinates = await insertListing('chk-allow-none', { lat: null, lng: null })
     expect(noCoordinates.error, 'no coordinates').toBeNull()
 
@@ -537,6 +539,20 @@ describe('accessHardening', () => {
       ['a latitude of -91', { lat: -91 }, 'listings_lat_range_check'],
       ['a longitude of 181', { lng: 181 }, 'listings_lng_range_check'],
       ['a longitude of -181', { lng: -181 }, 'listings_lng_range_check'],
+      // Task 1269: the numeric limits of the form, one step outside each
+      ['floor -11', { floor: -11 }, 'listings_floor_range_check'],
+      ['floor 201', { floor: 201 }, 'listings_floor_range_check'],
+      ['0 total floors', { total_floors: 0 }, 'listings_total_floors_range_check'],
+      ['201 total floors', { total_floors: 201 }, 'listings_total_floors_range_check'],
+      ['51 rooms', { rooms: 51 }, 'listings_rooms_range_check'],
+      ['-1 bedrooms', { bedrooms: -1 }, 'listings_bedrooms_range_check'],
+      ['51 bedrooms', { bedrooms: 51 }, 'listings_bedrooms_range_check'],
+      ['21 bathrooms', { bathrooms: 21 }, 'listings_bathrooms_range_check'],
+      ['21 toilets', { toilets: 21 }, 'listings_toilets_range_check'],
+      ['a gross area of 0', { area_gross: 0 }, 'listings_area_gross_range_check'],
+      ['a gross area of 100001', { area_gross: 100001 }, 'listings_area_gross_range_check'],
+      ['a net area of 100001', { area_net: 100001 }, 'listings_area_net_range_check'],
+      ['a year before 1950', { year_built: 1949 }, 'listings_year_built_min_check'],
     ]
     // Negative control (Task 923 R104 (c)): with SEC_NEGATIVE_CONTROL=listing-checks each refusal below sends the ALLOWED values of SEC-DB-X-LISTING-CHECKS-ALLOW instead of its
     // invalid ones, so a deny assertion that cannot fail is caught here. The shared database is not touched.

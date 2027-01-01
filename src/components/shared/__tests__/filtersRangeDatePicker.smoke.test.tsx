@@ -94,7 +94,7 @@ function stubViewport(matches: boolean) {
 
 // `/listings` hosts the filter panel in `MantineDrawer` at every width (`ListingsShellView`), so the panel tests render it there.
 function inDrawer(panel: React.ReactNode) {
-  return withProviders(<MantineDrawer opened onClose={() => {}} side="left" size="xs">{panel}</MantineDrawer>)
+  return withProviders(<MantineDrawer opened onClose={() => {}} side="left" size="xs" label="Filters">{panel}</MantineDrawer>)
 }
 
 beforeAll(() => {
@@ -506,7 +506,8 @@ it('[SEC-R48-FE-DENY] Outside the compact bottom sheet the filter panel mounts n
     stubViewport(false)
     mockSearchParams = new URLSearchParams()
     const side = render(inDrawer(<ListingsFilters locations={[]} onClose={onClose} />))
-    expect(within(side.baseElement).queryByRole('button', { name: 'Close' })).toBeNull()
+    // the one button named Close is the drawer's own (Task 1269 R3-1); the panel draws no icon of its own there
+    expect(within(side.baseElement).getAllByRole('button', { name: 'Close' })).toEqual([side.baseElement.querySelector('.mantine-Drawer-close')])
     expect(within(side.baseElement).queryByRole('button', { name: 'Apply filters' })).toBeNull()
     side.unmount()
 

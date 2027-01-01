@@ -10,6 +10,8 @@ const nextConfig = {
   allowedDevOrigins: ['192.168.20.252'],
   // Task 1116, owner decision O1116-3: AGENTS.md was deleted; without this, `next dev` writes it again when it detects an agent.
   agentRules: false,
+  // Task 1269: `next dev` of this release can write an upgrade block for an agent into AGENTS.md; this switches it off.
+  experimental: { agentUpgrade: false as const },
   // Task 1204: a received PDF is rebuilt in a Node Worker (src/modules/contacts/lib/pdfDisarm.worker.mjs) that Node loads as it is, so its library is never bundled.
   // The second package registers Sentry's module hooks by its own path. `withSentryConfig` keeps it out of the bundle, but only a Vercel build uses that; bundled in `next dev` and a local build,
   // it looked under `C:\ROOT` and Sentry recorded no spans of the server's libraries (next docs, serverExternalPackages: "use native Node.js `require`").
@@ -58,10 +60,7 @@ export default usesSentryBuild(process.env)
       silent: !process.env.CI,
       widenClientFileUpload: true,
       // Next 16 builds with Turbopack (Task 952), so only Turbopack-capable Sentry options are set:
-      //  - `automaticVercelMonitors` (cron monitors for the five jobs of vercel.json) has its Turbopack form in `_experimental.vercelCronsMonitoring`;
+      //  - the jobs of vercel.json report to Sentry themselves (src/lib/cron/monitorCronJob.ts, Task 1259), so no automatic cron monitor is switched on;
       //  - `treeshake.removeDebugLogging` (`__SENTRY_DEBUG__ = false`) is dropped: it has no Turbopack form, and the `compiler.define` stand-in measured 152 bytes of 5.86 MB.
-      _experimental: {
-        vercelCronsMonitoring: true,
-      },
     })
   : baseConfig;

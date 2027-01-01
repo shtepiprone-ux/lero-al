@@ -38,7 +38,7 @@ vi.mock('@marsidev/react-turnstile', () => {
     return null
   })
   MockTurnstile.displayName = 'Turnstile'
-  return { Turnstile: MockTurnstile }
+  return { Turnstile: MockTurnstile, DEFAULT_SCRIPT_ID: 'cf-turnstile-script' }
 })
 
 function loadMessages(locale: string): Record<string, unknown> {

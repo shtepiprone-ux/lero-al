@@ -19,13 +19,15 @@
  *    mail variable (before any call); no error text holds a key or an id.
  *  - SEC-1239-R2-CHAT (Task 1239 AC4): `deleteChatFolder` and `listChatFolders` ask the mail bucket for keys under `chat/` only, with the mail key id and the limits and checks of the two mail
  *    functions; a folder id that is not a lower-case UUID throws before any call; a listed key outside the root or the folder throws.
+ *  - SEC-1278-R2-PHOTOS (Task 1278 AC10): `listPhotoPage` asks the listing bucket with the listing key id for one page of 1,000 keys, after the given key; only a `full` or `thumb`
+ *    of a listing photo is returned, every other key (a brand file, one with a space) is skipped and is no error; a page that cannot be read in every part throws.
  * The code under test is the real module. The only double is the network (`fetch`). Every value is synthetic.
  */
 import { createHash, createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CACHE_CONTROL, MAIL_GET_EXPIRES_SECONDS, PRESIGN_EXPIRES_SECONDS, R2ConfigError, R2TooLargeError, deleteChatFolder, deleteMailFolder, deleteMailObjects, deleteObjects, getMailObject, headObject, keyFromPublicUrl, listChatFolders, listMailFolders, presignMailGet, presignPut, publicUrl, putMailObject, readHead } from '../r2'
+import { CACHE_CONTROL, MAIL_GET_EXPIRES_SECONDS, PRESIGN_EXPIRES_SECONDS, R2ConfigError, R2TooLargeError, deleteChatFolder, deleteMailFolder, deleteMailObjects, deleteObjects, getMailObject, headObject, keyFromPublicUrl, listChatFolders, listMailFolders, listPhotoPage, presignMailGet, presignPut, publicUrl, putMailObject, readHead } from '../r2'
 
 const ENV = {
   R2_ACCESS_KEY_ID: 'AKTESTACCESSKEY1038',
@@ -1003,6 +1005,106 @@ describe('the folders of the chats in the mail bucket (Task 1239)', () => {
     const { calls } = network(() => page([]))
     await expect(deleteChatFolder(CHAT)).rejects.toBeInstanceOf(R2ConfigError)
     await expect(listChatFolders()).rejects.toBeInstanceOf(R2ConfigError)
+    expect(calls).toHaveLength(0)
+  })
+})
+
+describe('the photos of the listing bucket (Task 1278)', () => {
+  const LISTING = '55555555-5555-4555-8555-555555555555'
+  const DATE = (day: number) => `2026-12-${String(day).padStart(2, '0')}T10:00:00.000Z`
+  const MS = (day: number) => Date.parse(DATE(day))
+  interface Entry { key: string; modified?: string }
+  function page(entries: Entry[], truncated: boolean | string | null = false, count: number = entries.length, extra = ''): string {
+    const contents = entries.map((e) => `<Contents><Key>${e.key}</Key>${e.modified === undefined ? '' : `<LastModified>${e.modified}</LastModified>`}<Size>10</Size></Contents>`).join('')
+    const flag = truncated === null ? '' : `<IsTruncated>${truncated}</IsTruncated>`
+    return `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>${ENV.R2_BUCKET_NAME}</Name><KeyCount>${count}</KeyCount><MaxKeys>1000</MaxKeys>${flag}${contents}${extra}</ListBucketResult>`
+  }
+  const entry = (key: string, day: number): Entry => ({ key, modified: DATE(day) })
+  function answers(handler: () => Response) {
+    const calls: Request[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: Request) => { calls.push(input); return handler() }))
+    return calls
+  }
+  const OLD = (name: string) => `${OWNER}/listings/${FOLDER}/${name}`
+  const NEW = (name: string) => `${OWNER}/${LISTING}/${FOLDER}/${name}`
+
+  it('[SEC-1278-R2-PHOTOS] asks the listing bucket with the listing key id for 1,000 keys, with no prefix, after the given key', async () => {
+    for (const name of ['R2_MAIL_ACCESS_KEY_ID', 'R2_MAIL_SECRET_ACCESS_KEY', 'R2_MAIL_BUCKET_NAME']) delete process.env[name]
+    const calls = answers(() => new Response(page([]), { status: 200 }))
+    await expect(listPhotoPage(null)).resolves.toEqual({ photos: [], truncated: false, last: null })
+    await listPhotoPage('abc')
+    const [first, second] = calls.map((call) => new URL(call.url))
+    expect(calls[0].method).toBe('GET')
+    expect(first.origin).toBe(ENV.R2_ENDPOINT)
+    expect(first.pathname).toBe(`/${ENV.R2_BUCKET_NAME}`)
+    expect(first.searchParams.get('list-type')).toBe('2')
+    expect(first.searchParams.get('max-keys')).toBe('1000')
+    expect(first.searchParams.has('prefix')).toBe(false)
+    expect(first.searchParams.has('start-after')).toBe(false)
+    expect(second.searchParams.get('start-after')).toBe('abc')
+    expect(calls[0].headers.get('authorization')).toContain(`Credential=${ENV.R2_ACCESS_KEY_ID}/`)
+  })
+
+  it('[SEC-1278-R2-PHOTOS] returns the full and thumb keys of both paths, each with its folder, type and date, and whether more follow', async () => {
+    answers(() => new Response(page([entry(OLD('full.webp'), 1), entry(OLD('thumb.webp'), 2), entry(NEW('full.jpg'), 3), entry(NEW('thumb.jpg'), 4)], true), { status: 200 }))
+    await expect(listPhotoPage(null)).resolves.toEqual({
+      photos: [
+        { key: OLD('full.webp'), folder: `${OWNER}/listings/${FOLDER}`, ext: 'webp', date: MS(1) },
+        { key: OLD('thumb.webp'), folder: `${OWNER}/listings/${FOLDER}`, ext: 'webp', date: MS(2) },
+        { key: NEW('full.jpg'), folder: `${OWNER}/${LISTING}/${FOLDER}`, ext: 'jpg', date: MS(3) },
+        { key: NEW('thumb.jpg'), folder: `${OWNER}/${LISTING}/${FOLDER}`, ext: 'jpg', date: MS(4) },
+      ],
+      truncated: true,
+      last: NEW('thumb.jpg'),
+    })
+  })
+
+  it.each([
+    ['a brand file', 'general-media/logo.png'],
+    ['a name with a space', 'general-media/My logo (1).png'],
+    ['an avatar', `avatars/${OWNER}.webp`],
+    ['another file of a photo folder', OLD('other.webp')],
+    ['another type', OLD('full.png')],
+    ['a name that only starts like a photo', OLD('full.webp.bak')],
+    ['a photo path under a folder that is no account', `general-media/listings/${FOLDER}/full.webp`],
+    ['an upper-case photo folder', `${OWNER}/listings/ABCDEF12-4444-4444-8444-444444444444/full.webp`],
+    ['a photo at a deeper path', `${OWNER}/${LISTING}/x/${FOLDER}/full.webp`],
+  ])('[SEC-1278-R2-PHOTOS] %s is skipped and is no error', async (_label, key) => {
+    answers(() => new Response(page([entry(OLD('full.webp'), 1), entry(key, 2)]), { status: 200 }))
+    const result = await listPhotoPage(null)
+    expect(result.photos.map((photo) => photo.key)).toEqual([OLD('full.webp')])
+  })
+
+  it('[SEC-1278-R2-PHOTOS] the last key is the last of the page even when it is no photo, and null when it cannot be asked after', async () => {
+    answers(() => new Response(page([entry(OLD('full.webp'), 1), entry('general-media/logo.png', 2)], true), { status: 200 }))
+    await expect(listPhotoPage(null)).resolves.toMatchObject({ last: 'general-media/logo.png', truncated: true })
+    answers(() => new Response(page([entry(OLD('full.webp'), 1), entry('general-media/My logo.png', 2)], true), { status: 200 }))
+    await expect(listPhotoPage(null)).resolves.toMatchObject({ last: null, truncated: true })
+  })
+
+  it.each([
+    ['a status 403', () => new Response(page([entry(OLD('full.webp'), 1)]), { status: 403 })],
+    ['a status 500', () => new Response(page([]), { status: 500 })],
+    ['an HTML body', () => new Response('<html><body>Service unavailable</body></html>', { status: 200 })],
+    ['an empty body', () => new Response('', { status: 200 })],
+    ['a missing IsTruncated', () => new Response(page([entry(OLD('full.webp'), 1)], null), { status: 200 })],
+    ['a doubled IsTruncated', () => new Response(page([entry(OLD('full.webp'), 1)], false, 1, '<IsTruncated>false</IsTruncated>'), { status: 200 })],
+    ['an IsTruncated that is neither true nor false', () => new Response(page([entry(OLD('full.webp'), 1)], 'maybe'), { status: 200 })],
+    ['a missing date', () => new Response(page([{ key: OLD('full.webp') }]), { status: 200 })],
+    ['a date that is none', () => new Response(page([{ key: OLD('full.webp'), modified: 'yesterday' }]), { status: 200 })],
+    ['a KeyCount that differs from the keys', () => new Response(page([entry(OLD('full.webp'), 1)], false, 2), { status: 200 })],
+    ['a truncated page without a key', () => new Response(page([], true), { status: 200 })],
+  ])('[SEC-1278-R2-PHOTOS] %s throws, and the error holds no key', async (_label, handler) => {
+    answers(handler)
+    const error = await listPhotoPage(null).then(() => null, (reason: unknown) => String(reason))
+    expect(error).toContain('R2 LIST')
+    expect(error).not.toContain(OWNER)
+  })
+
+  it.each(['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET_NAME', 'R2_ENDPOINT'])('[SEC-1278-R2-PHOTOS] without %s it throws R2ConfigError before any call', async (name) => {
+    delete process.env[name]
+    const calls = answers(() => new Response(page([]), { status: 200 }))
+    await expect(listPhotoPage(null)).rejects.toBeInstanceOf(R2ConfigError)
     expect(calls).toHaveLength(0)
   })
 })

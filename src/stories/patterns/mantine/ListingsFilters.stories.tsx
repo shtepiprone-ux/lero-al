@@ -65,7 +65,7 @@ export const Default: Story = {
     ];
 
     return (
-      <MantineDrawer opened onClose={() => {}} side="left" size="xs">
+      <MantineDrawer opened onClose={() => {}} side="left" size="xs" label={storyT(l, 'listing.filters_title')}>
         <ListingsFilters locations={locations} onClose={() => {}} />
       </MantineDrawer>
     );

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { Stack, Text, Button, ActionIcon } from '@mantine/core'
+import { Stack, Group, Text, Button, ActionIcon, useMantineTheme } from '@mantine/core'
 import { MoreVertical, Globe, ChevronDown } from 'lucide-react'
+import { BADGE_TONES } from '@/design-system/mantine/badgeTones'
 import { storyT } from '../../_storyI18n'
 // Direct file import (not the `patterns` barrel) — check:story-coverage resolves import specifiers
 // to concrete file paths (Task 820 — same rationale as `Patterns/Mantine/FilterSection`'s header comment).
@@ -23,7 +24,7 @@ export const Default: Story = {
       { label: t('dm_item_view'), onClick: () => {} },
       { label: t('dm_item_edit'), onClick: () => {} },
       { label: t('dm_item_archive'), onClick: () => {} },
-      { label: t('dm_item_delete'), onClick: () => {}, color: 'red', separator: true },
+      { label: t('dm_item_delete'), onClick: () => {}, color: 'red.7', separator: true },
     ]
 
     return (
@@ -89,6 +90,7 @@ export const Default: Story = {
               {t('dm_locale_caption')}
             </Text>
             <MantineDropdownMenu
+              name={storyT(locale, 'nav.language')}
               trigger={
                 <Button variant="default" leftSection={<Globe size={16} />} rightSection={<ChevronDown size={16} />}>
                   SQ
@@ -160,7 +162,7 @@ export const WithActiveItems: Story = {
       { label: t('dm_item_view'), onClick: () => {} },
       { label: t('dm_item_edit'), onClick: () => {}, active: true },
       { label: t('dm_item_archive'), onClick: () => {}, active: false },
-      { label: t('dm_item_delete'), onClick: () => {}, color: 'red', separator: true },
+      { label: t('dm_item_delete'), onClick: () => {}, color: 'red.7', separator: true },
     ]
 
     return (
@@ -175,6 +177,39 @@ export const WithActiveItems: Story = {
             items={items}
           />
         </Stack>
+      </MantineStoryShell>
+    )
+  },
+}
+
+// Task 1269 — the items are one choice named by a heading, a destructive action stands apart under it, and the sheet (<640) opens
+// with the focus on the current item. The menu stands at the right edge of an icon trigger at >=640.
+export const ChoiceWithHeading: Story = {
+  render: (_args, context) => {
+    const locale = (context?.globals?.locale as string) ?? 'en'
+    const t = (key: string) => storyT(locale, `storybook.mantine.${key}`)
+    const theme = useMantineTheme()
+
+    return (
+      <MantineStoryShell>
+        <Group justify="flex-end">
+          <MantineDropdownMenu
+            iconOnlyTrigger
+            position="bottom-end"
+            focusCurrent
+            trigger={
+              <ActionIcon variant="subtle" color={BADGE_TONES.neutral} size={theme.other.touchTarget} aria-label={t('dm_icononly_aria')}>
+                <MoreVertical size={theme.other.iconSize.roomy} />
+              </ActionIcon>
+            }
+            title={t('dm_title')}
+            items={[
+              { label: t('dm_item_view'), heading: t('dm_heading'), active: false, onClick: () => {} },
+              { label: t('dm_item_edit'), active: true, onClick: () => {} },
+              { label: t('dm_item_delete'), color: 'red.7', separator: true, onClick: () => {} },
+            ]}
+          />
+        </Group>
       </MantineStoryShell>
     )
   },

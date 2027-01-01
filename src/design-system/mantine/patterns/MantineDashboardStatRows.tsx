@@ -11,6 +11,8 @@ import { BADGE_BUCKET_TONES } from '../badgeTones'
 export type DashboardStatRowTone = 'positive' | 'warning' | 'danger' | 'neutral'
 
 export interface DashboardStatRow {
+  /** The row's own identity when two rows may carry one label (two listings of one title); the label when omitted. */
+  key?: string
   label: string
   /** The real numeric count — `allZeroState`'s "every row is 0" test reads this, never
    * `displayCount` (Revision 1, F1: a `ReactNode` count made that test unevaluable). */
@@ -36,6 +38,9 @@ export interface MantineDashboardStatRowsProps {
   retryLabel?: string
   onRetry?: () => void
   loadingAriaLabel?: string
+  /** Task 1258 (D78-36): a ranked list. Each row has a bar behind its text, `count` / the largest
+   * `count` wide (none at 0); the rows are compact and start at the top of the height the list's card has. */
+  bars?: boolean
 }
 
 /**
@@ -51,6 +56,10 @@ export interface MantineDashboardStatRowsProps {
  *
  * A row without `href` (Task 890) renders as plain text in a `Box` — no anchor, no chevron.
  *
+ * `bars` (Task 1258) turns the list into a ranked one; the bar is decoration (`aria-hidden`), the
+ * count is the figure. In such a list a linked row is 44px below `lg` and 32px from `lg`, an unlinked
+ * one 32px, and a list with links keeps the chevron's place empty in the rows that have none.
+ *
  * Production consumers: 853, 854 (not wired in this task).
  */
 export function MantineDashboardStatRows({
@@ -62,6 +71,7 @@ export function MantineDashboardStatRows({
   retryLabel,
   onRetry,
   loadingAriaLabel,
+  bars = false,
 }: MantineDashboardStatRowsProps) {
   const theme = useMantineTheme()
 
@@ -96,21 +106,34 @@ export function MantineDashboardStatRows({
   }
 
   if (allZeroState && rows.every((row) => row.count === 0)) {
+    // One row (Task 1258 Revision 1, owner 2026-12-27): wrapped, the icon stood alone above a long text.
     return (
-      <Group gap="xs" py="sm">
+      <Group gap="xs" py="sm" wrap="nowrap">
         {allZeroState.icon}
-        <Text size="sm" c="gray.5">
+        <Text size="sm" c="gray.5" flex={1}>
           {allZeroState.text}
         </Text>
       </Group>
     )
   }
 
+  // With `bars` (Task 1258) each row's bar is its share of the largest count, and the rows are compact:
+  // 32px, a linked one 44px below `lg`, where it is touched.
+  const largest = bars ? Math.max(0, ...rows.map((row) => row.count)) : 0
+  const anyLink = bars && rows.some((row) => row.href)
+  const linkedRowHeight = bars ? { base: theme.other.touchTarget, lg: theme.other.boxSize.dashboardBarRowMinHeight } : theme.other.touchTarget
+  const plainRowHeight = bars ? theme.other.boxSize.dashboardBarRowMinHeight : theme.other.touchTarget
+
   return (
-    <Stack gap="xs">
+    <Stack gap={bars ? 'tight' : 'xs'} flex={bars ? '1 0 auto' : undefined}>
       {rows.map((row) => {
+        const rowHeight = row.href ? linkedRowHeight : plainRowHeight
+        const key = row.key ?? row.label
+        const bar = bars && row.count > 0 && (
+          <Box data-bar aria-hidden="true" pos="absolute" top={0} bottom={0} left={0} w={`${(row.count / largest) * 100}%`} bg="brand.1" bdrs="sm" />
+        )
         const content = (
-          <Group justify="space-between" wrap="nowrap" gap="sm" mih={theme.other.touchTarget}>
+          <Group justify="space-between" wrap="nowrap" gap="sm" mih={rowHeight} pos={bars ? 'relative' : undefined}>
             <Text size="sm" c="gray.8" miw={0}>
               {row.label}
             </Text>
@@ -123,20 +146,26 @@ export function MantineDashboardStatRows({
                 </MantineBadge>
               )}
               {!row.tone && (
-                <Text size="sm" fw={600} c="gray.8">
+                <Text size="sm" fw={600} c="gray.8" data-count>
                   {row.displayCount ?? row.count}
                 </Text>
               )}
               {row.href && <ChevronRight size={theme.other.iconSize.compact} aria-hidden="true" />}
+              {/* The chevron's place stays empty in a list that has links, so the counts stand in one column. */}
+              {!row.href && anyLink && <Box w={theme.other.iconSize.compact} />}
             </Group>
           </Group>
         )
+        // Keyed by the row's own key or its label, never by `href`: two rows may drill down to one list
+        // (AGT-01's hidden and expiring), and two listings may have one title (then the caller passes `key`).
         return row.href ? (
-          <UnstyledButton key={row.href} component={Link} href={row.href} mih={theme.other.touchTarget} display="block">
+          <UnstyledButton key={key} component={Link} href={row.href} mih={rowHeight} display="block" pos={bars ? 'relative' : undefined} px={bars ? 'sm' : undefined}>
+            {bar}
             {content}
           </UnstyledButton>
         ) : (
-          <Box key={row.label} mih={theme.other.touchTarget}>
+          <Box key={key} mih={rowHeight} pos={bars ? 'relative' : undefined} px={bars ? 'sm' : undefined}>
+            {bar}
             {content}
           </Box>
         )

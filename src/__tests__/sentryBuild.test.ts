@@ -49,4 +49,12 @@ describe('next.config.ts leaves no inactive Sentry option (AC10)', () => {
     expect(code).not.toMatch(/\bwebpack\s*:/)
     expect(code).not.toContain('removeDebugLogging')
   })
+
+  it('[Task 1259 AC7] switches on no automatic cron monitor: the plan has one, and src/lib/cron/monitorCronJob.ts takes it', () => {
+    const code = NEXT_CONFIG.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n')
+    // the control: the Sentry options were read, so their silence about a monitor means something
+    expect(code).toContain('withSentryConfig(')
+    expect(code).not.toContain('vercelCronsMonitoring')
+    expect(code).not.toContain('automaticVercelMonitors')
+  })
 })

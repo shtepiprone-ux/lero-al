@@ -1,4 +1,5 @@
 import { createBrowserClient } from '@supabase/ssr'
+import { sessionCookieOptions } from '@/lib/auth/sessionCookie'
 
 // Promise-queue mutex for auth operations.
 //
@@ -70,6 +71,7 @@ export function createClient() {
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
       {
+        cookieOptions: sessionCookieOptions(process.env.NEXT_PUBLIC_SUPABASE_URL!),
         auth: {
           lock: authLock,
         },

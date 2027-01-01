@@ -4,9 +4,11 @@
  * it in the navbar only - exactly one instance either way (R28), the burger opens it, the Drawer's close control is named and meets the touch token, Escape
  * closes it, and a nav link closes it.
  */
-import React from 'react'
+import React, { useEffect } from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { MantineProvider } from '@mantine/core'
+import { theme } from '@/design-system/mantine/theme'
 import { MantineAppShellFoundation, type MantineAppShellFoundationProps } from '../MantineAppShellFoundation'
 import { renderApp, setViewport } from './viewportKit'
 
@@ -14,7 +16,7 @@ const nav = [{ label: 'Dashboard', href: '/admin', active: true }, { label: 'Lis
 
 function shell(extra: Partial<MantineAppShellFoundationProps> = {}) {
   return renderApp(
-    <MantineAppShellFoundation siteName="Lero.al" navItems={nav} userName="Alba" burgerAriaLabel="Open menu" drawerCloseLabel="Close menu" opened={false} onToggle={() => {}} {...extra}>
+    <MantineAppShellFoundation siteName="Lero.al" navItems={nav} userName="Alba" burgerAriaLabel="Open menu" drawerCloseLabel="Close menu" drawerLabel="Navigation" opened={false} onToggle={() => {}} {...extra}>
       <p>Page body</p>
     </MantineAppShellFoundation>,
   )
@@ -88,6 +90,20 @@ describe('the drawer', () => {
     expect(style.minHeight).toBe('2.75rem')
   })
 
+  // Held by `npm run typecheck`: the close button is an icon, so a caller may not leave it without a name (Task 1269 R3-1)
+  it('the type asks for the name of the close control', () => {
+    // @ts-expect-error -- no `drawerCloseLabel`
+    const nameless = <MantineAppShellFoundation siteName="Lero.al" drawerLabel="Navigation" />
+    expect(nameless).toBeTruthy()
+  })
+
+  // A dialog has a name (APG, dialog): Task 1269 R2-1
+  it('the open drawer is named by `drawerLabel`, which it does not show', async () => {
+    shell({ opened: true, drawerLabel: 'Navigation' })
+    expect(await screen.findByRole('dialog', { name: 'Navigation' })).toBeInTheDocument()
+    expect(screen.getByText('Navigation')).toHaveClass('mantine-VisuallyHidden-root')
+  })
+
   it('the close control, Escape and a nav link each ask to close it, once', () => {
     const onToggle = vi.fn()
     shell({ opened: true, onToggle })
@@ -104,5 +120,27 @@ describe('the drawer', () => {
   it('stays mounted while closed (display none) so the single instance is stable', () => {
     shell({ opened: false })
     expect(document.querySelector('.mantine-Drawer-root')).not.toBeNull()
+  })
+
+  // Task 1269 Revision 1 (F3): `keepMountedMode="display-none"`. The library's default hides a closed drawer with React's `Activity`, which destroys
+  // the effects of its content. Rendered without `env="test"`: with it the library leaves `Activity` out and this would prove nothing.
+  it('keeps the effects of its content alive while closed', () => {
+    let live = 0
+    function Probe() {
+      useEffect(() => {
+        live += 1
+        return () => { live -= 1 }
+      }, [])
+      return <span data-testid="probe">Probe</span>
+    }
+    render(
+      <MantineProvider theme={theme}>
+        <MantineAppShellFoundation siteName="Lero.al" navItems={nav} userName="Alba" burgerAriaLabel="Open menu" drawerCloseLabel="Close menu" drawerLabel="Navigation" opened={false} onToggle={() => {}} navbarContent={<Probe />}>
+          <p>Page body</p>
+        </MantineAppShellFoundation>
+      </MantineProvider>,
+    )
+    expect(screen.getByTestId('probe')).toBeInTheDocument()
+    expect(live).toBe(1)
   })
 })

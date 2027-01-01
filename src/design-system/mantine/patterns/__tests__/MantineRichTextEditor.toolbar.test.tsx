@@ -177,6 +177,14 @@ describe('Task 990 AC4 — the O990-1 toolbar', () => {
     expect(active('toolbarToggle')).toBe(true)
   })
 
+  it('Task 1269: a button that only acts is not announced as a toggle; a tool with a state is', async () => {
+    renderEditor()
+    await getEditor()
+    const pressed = (key: (typeof KEYS)[number]) => within(toolbar()).getByRole('button', { name: L[key] }).getAttribute('aria-pressed')
+    for (const key of ['hr', 'unlink', 'undo', 'redo', 'paragraph'] as const) expect(pressed(key), key).toBeNull()
+    expect(pressed('bold')).toBe('false')
+  })
+
   it('the row toggle hides and shows row 2; row 2 starts shown', async () => {
     renderEditor()
     await getEditor()
@@ -185,8 +193,8 @@ describe('Task 990 AC4 — the O990-1 toolbar', () => {
 
     fireEvent.click(toggle)
     expect(names(toolbar())).toEqual(ROW_1.map(key => L[key]))
-    // Mantine's control writes aria-pressed only while it is active
-    expect(toggle.getAttribute('aria-pressed')).toBeNull()
+    // Mantine 9 writes aria-pressed="false" on a toggle that is off
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
 
     fireEvent.click(toggle)
     expect(names(toolbar())).toEqual([...ROW_1, ...ROW_2].map(key => L[key]))

@@ -247,7 +247,7 @@ describe('property types', () => {
   it('a type that listings use cannot be deleted, and the message counts them', async () => {
     expect(await deletePropertyType(1)).toMatchObject({ code: 'has_listings', listingCount: 2, error: 'Cannot delete: 2 listings use this type' })
     db.tables.listings.pop()
-    expect(await deletePropertyType(1)).toMatchObject({ error: 'Cannot delete: 1 listing use this type' })
+    expect(await deletePropertyType(1)).toMatchObject({ error: 'Cannot delete: 1 listing uses this type' })
     expect(db.tables.property_types).toHaveLength(2)
   })
 

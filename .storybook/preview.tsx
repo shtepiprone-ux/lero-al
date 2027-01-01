@@ -1,6 +1,6 @@
 import type { Preview, Decorator } from '@storybook/nextjs-vite';
 import { NextIntlClientProvider } from 'next-intl';
-import { MantineProvider } from '@mantine/core';
+import { MantineProvider, MantineThemeProvider, v8CssVariablesResolver } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { ModalsProvider } from '@mantine/modals';
 
@@ -87,15 +87,20 @@ const VIEWPORTS = {
 // - Locale proof via Storybook toolbar locale selector (not per-locale exports)
 // - Theme is always Light (no Dark story exports)
 // Legacy stories (non-Mantine) are unaffected by this provider.
-const withMantine: Decorator = (Story) => {
+const withMantine: Decorator = (Story, context) => {
+  // the close button of a pop-up message is named as in the app (`MantineRootProvider`), in the language of the Story
+  const messages = (LOCALE_MESSAGES[context.globals?.locale as string] ?? enMessages) as typeof enMessages;
   return (
     <MantineProvider
       theme={mantineTheme}
       forceColorScheme="light"
+      cssVariablesResolver={v8CssVariablesResolver}
     >
       <ModalsProvider>
-        <Notifications position="top-right" />
-        <Story />
+        <MantineThemeProvider theme={{ components: { Notification: { defaultProps: { closeButtonProps: { 'aria-label': messages.common.close } } } } }}>
+          <Notifications position="top-right" />
+          <Story />
+        </MantineThemeProvider>
       </ModalsProvider>
     </MantineProvider>
   );

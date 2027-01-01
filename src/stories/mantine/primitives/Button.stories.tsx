@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite'
-import { Button, Group, Stack, Text } from '@mantine/core'
+import { Button, Group, Stack, Text, useMantineTheme } from '@mantine/core'
 import { ArrowRight, LogOut, Save } from 'lucide-react'
+import { BADGE_TONES } from '@/design-system/mantine/badgeTones'
 import { storyT } from '../../_storyI18n'
 import { MantineStoryShell } from '../_MantineStoryShell'
 
@@ -19,6 +20,9 @@ export const Default: Story = {
   render: (_args, context) => {
     const locale = (context?.globals?.locale as string) ?? 'en'
     const t = (key: string) => storyT(locale, `storybook.mantine.${key}`)
+    const theme = useMantineTheme()
+    // Buttons of this page are at most 20em wide from 640px (owner, 2026-12-29: at most 320px); below it they take the whole line
+    const fullWidthMax = { base: '100%', sm: theme.breakpoints.xs }
 
     return (
       <MantineStoryShell>
@@ -29,25 +33,20 @@ export const Default: Story = {
             <Text size="xs" c="gray.5" fw={500}>
               variants — filled · default · subtle · light(red) · transparent
             </Text>
-            <Group
-              gap="sm"
-              wrap="wrap"
-              style={{ flexDirection: 'column', alignItems: 'stretch' }}
-              styles={{ root: { '@media (min-width: 40em)': { flexDirection: 'row', alignItems: 'center' } } }}
-            >
-              <Button variant="filled" color="brand" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+            <Group>
+              <Button variant="filled" color="brand" w={{ base: '100%', sm: 'auto' }}>
                 {t('button_variant_filled')}
               </Button>
-              <Button variant="default" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+              <Button variant="default" w={{ base: '100%', sm: 'auto' }}>
                 {t('button_variant_default')}
               </Button>
-              <Button variant="subtle" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+              <Button variant="subtle" w={{ base: '100%', sm: 'auto' }}>
                 {t('button_variant_subtle')}
               </Button>
-              <Button variant="light" color="red" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+              <Button variant="light" color={BADGE_TONES.danger} w={{ base: '100%', sm: 'auto' }}>
                 {t('button_variant_light_red')}
               </Button>
-              <Button variant="transparent" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+              <Button variant="transparent" w={{ base: '100%', sm: 'auto' }}>
                 {t('button_variant_transparent')}
               </Button>
             </Group>
@@ -58,15 +57,11 @@ export const Default: Story = {
             <Text size="xs" c="gray.5" fw={500}>
               sizes — xs · sm (no md per density rule)
             </Text>
-            <Group
-              gap="sm"
-              style={{ flexDirection: 'column', alignItems: 'stretch' }}
-              styles={{ root: { '@media (min-width: 40em)': { flexDirection: 'row', alignItems: 'center' } } }}
-            >
-              <Button size="xs" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+            <Group>
+              <Button size="xs" w={{ base: '100%', sm: 'auto' }}>
                 {t('button_xs')}
               </Button>
-              <Button size="sm" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+              <Button size="sm" w={{ base: '100%', sm: 'auto' }}>
                 {t('button_sm')}
               </Button>
             </Group>
@@ -77,21 +72,24 @@ export const Default: Story = {
             <Text size="xs" c="gray.5" fw={500}>
               with leading icon (leftSection)
             </Text>
-            <Button
-              variant="filled"
-              color="brand"
-              leftSection={<Save size={16} aria-hidden />}
-            >
-              {t('button_save_changes')}
-            </Button>
+            <Group>
+              <Button
+                variant="filled"
+                color="brand"
+                leftSection={<Save size={theme.other.iconSize.standard} aria-hidden />}
+                w={{ base: '100%', sm: 'auto' }}
+              >
+                {t('button_save_changes')}
+              </Button>
+            </Group>
           </Stack>
 
           {/* ── Full-width <640 (P0 mobile gate) ── */}
           <Stack gap="xs">
             <Text size="xs" c="gray.5" fw={500}>
-              full-width — fills container at all viewports (fullWidth prop)
+              full-width — fills the container (fullWidth prop), at most 20em wide from 640px
             </Text>
-            <Button variant="filled" color="brand" fullWidth>
+            <Button variant="filled" color="brand" fullWidth maw={fullWidthMax}>
               {t('button_add_listing')}
             </Button>
           </Stack>
@@ -101,16 +99,11 @@ export const Default: Story = {
             <Text size="xs" c="gray.5" fw={500}>
               disabled — dimmed, no pointer, no hover
             </Text>
-            <Group
-              gap="sm"
-              wrap="wrap"
-              style={{ flexDirection: 'column', alignItems: 'stretch' }}
-              styles={{ root: { '@media (min-width: 40em)': { flexDirection: 'row', alignItems: 'center' } } }}
-            >
-              <Button variant="filled" color="brand" disabled fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+            <Group>
+              <Button variant="filled" color="brand" disabled w={{ base: '100%', sm: 'auto' }}>
                 {t('button_save_changes')}
               </Button>
-              <Button variant="default" disabled fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+              <Button variant="default" disabled w={{ base: '100%', sm: 'auto' }}>
                 {t('button_cancel')}
               </Button>
             </Group>
@@ -121,9 +114,11 @@ export const Default: Story = {
             <Text size="xs" c="gray.5" fw={500}>
               loading — Mantine loader shown, height unchanged (44px)
             </Text>
-            <Button variant="filled" color="brand" loading>
-              {t('button_saving')}
-            </Button>
+            <Group>
+              <Button variant="filled" color="brand" loading w={{ base: '100%', sm: 'auto' }}>
+                {t('button_saving')}
+              </Button>
+            </Group>
           </Stack>
 
           {/* ── Long label wrap (negative flow — theme default, no local override) ── */}
@@ -135,6 +130,7 @@ export const Default: Story = {
               variant="filled"
               color="brand"
               fullWidth
+              maw={fullWidthMax}
             >
               {t('button_long_label')}
             </Button>
@@ -145,20 +141,14 @@ export const Default: Story = {
             <Text size="xs" c="gray.5" fw={500}>
               link / tertiary (§6a-link) — transparent, no border, no hover fill
             </Text>
-            <Group
-              gap="sm"
-              wrap="wrap"
-              style={{ flexDirection: 'column', alignItems: 'stretch' }}
-              styles={{ root: { '@media (min-width: 40em)': { flexDirection: 'row', alignItems: 'center' } } }}
-            >
-              <Button variant="transparent" fullWidth styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}>
+            <Group>
+              <Button variant="transparent" w={{ base: '100%', sm: 'auto' }}>
                 {t('button_link_no_icon')}
               </Button>
               <Button
                 variant="transparent"
                 leftSection={<ArrowRight size={16} aria-hidden />}
-                fullWidth
-                styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}
+                w={{ base: '100%', sm: 'auto' }}
               >
                 {t('button_link_with_icon')}
               </Button>
@@ -166,8 +156,7 @@ export const Default: Story = {
                 variant="transparent"
                 color="red"
                 leftSection={<LogOut size={16} aria-hidden />}
-                fullWidth
-                styles={{ root: { '@media (min-width: 40em)': { width: 'auto' } } }}
+                w={{ base: '100%', sm: 'auto' }}
               >
                 {t('button_link_destructive')}
               </Button>

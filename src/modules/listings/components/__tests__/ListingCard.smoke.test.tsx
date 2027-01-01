@@ -244,10 +244,11 @@ describe('ListingCard — vertical branch (Mantine pattern, default)', () => {
   })
 
   // Task 741 R3b (R36 / D46-4): inactive and pending are labelled from LISTING_STATUS_COLOR (gray / yellow).
-  it('inactive listing renders one gray filled "Inactive" badge and no New badge', () => {
+  // Owner, 2026-12-27: the status `inactive` is named "Draft".
+  it('inactive listing renders one gray filled "Draft" badge and no New badge', () => {
     renderCard({ ...BASE_LISTING, status: 'inactive', created_at: new Date().toISOString() })
 
-    const badge = screen.getByText('Inactive')
+    const badge = screen.getByText('Draft')
     expect(badge.closest('[data-variant="filled"]')?.getAttribute('style')).toContain('--mantine-color-gray-filled')
     expect(screen.queryByText('New')).not.toBeInTheDocument()
     expect(screen.queryByText('Price reduced')).not.toBeInTheDocument()

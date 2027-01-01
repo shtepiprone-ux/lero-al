@@ -124,7 +124,7 @@
     },
     {
       "id": "admin-user-profile-statuses",
-      "site": "src/components/admin/AdminUserProfileView.tsx:892",
+      "site": "src/components/admin/AdminUserProfileView.tsx:894",
       "namespace": "admin.user_profile.statuses",
       "keys": ["active", "blocked", "inactive"],
       "note": "UserStatus (3) — audit §2 sites #35, 36."
@@ -166,14 +166,14 @@
     },
     {
       "id": "listing-type",
-      "site": "src/modules/listings/components/ListingDetailView.tsx:271",
+      "site": "src/modules/listings/components/ListingDetailView.tsx:266",
       "namespace": "listing",
       "keys": ["sale", "rent"],
       "note": "ListingType (2) — audit §2 sites #52, 65, 67, 68, 69, 70, 79, 83."
     },
     {
       "id": "listing-presentation-engine-labels",
-      "site": "src/modules/listings/components/ListingDetailView.tsx:280",
+      "site": "src/modules/listings/components/ListingDetailView.tsx:275",
       "namespace": "listing",
       "keys": ["rooms", "bedrooms", "bathrooms", "toilets", "floors_total", "area_gross_label", "area_net", "floor", "year_built"],
       "note": "presentationEngine card/detail labelKeys (FIELD_DEFAULTS, featureGroup:'primary') — audit §2 sites #53, 54. Includes the LABEL_KEYS bedrooms/bathrooms/toilets set (#63). 'floors_total' added by Task 320 — NumInputField.tsx:26 LABEL_KEYS gained a floors_total entry (was a raw-key leak, audit §1b Bucket 3)."
@@ -225,18 +225,18 @@
       "site": "src/modules/listings/components/ListingsSortBar.tsx:150",
       "namespace": "listing",
       "keys": ["sort_newest", "sort_price_asc", "sort_price_desc", "sort_area_desc", "sort_area_asc"],
-      "note": "SORT_OPTIONS (5) — audit §2 site #78. 'listing.sort_by' exists in messages but is a SUSPECTED ORPHAN per audit §7.2 (zero references in src/) — deliberately EXCLUDED here."
+      "note": "SORT_OPTIONS (5) — audit §2 site #78. 'listing.sort_by' is not one of them: ListingsSortBar.tsx:155 names the control with it directly, so it is not a dynamic key."
     },
     {
       "id": "notification-templates",
-      "site": "src/modules/notifications/lib/notificationText.ts:166",
+      "site": "src/modules/notifications/lib/notificationText.ts:148",
       "namespace": "notifications",
       "keys": ["support_created_title", "support_created_body", "support_resolved_title", "support_resolved_body", "support_closed_title", "support_closed_body", "saved_search_match_title", "saved_search_match_body", "price_change_title", "price_change_body", "report_resolved_title", "report_resolved_body", "report_dismissed_title", "report_dismissed_body", "company_added_active_title", "company_added_active_body", "company_added_pending_title", "company_added_pending_body", "chat_message_title", "chat_message_body", "chat_arbitration_started_title", "chat_arbitration_started_body", "chat_arbitration_in_review_title", "chat_arbitration_in_review_body", "chat_arbitration_done_title", "chat_arbitration_done_body"],
       "note": "Task 319 (Epic II Phase 2) — notification.template_id values (7 canonical IDs from createNotification producers #1-#5) resolved dynamically via t(`${template_id}_title`) / t(`${template_id}_body`) at render time in NotificationItem.tsx. 'saved_search_match_title' gained a {searchName} param (was static); 'saved_search_match_body' unchanged ({count}). chat_arbitration_* are Task 1238's (notifyArbitration)."
     },
     {
       "id": "chat-arbitration-status",
-      "site": "src/modules/chats/components/ChatThreadView.tsx:468",
+      "site": "src/modules/chats/components/ChatThreadView.tsx:469",
       "namespace": "chats",
       "keys": ["arbitration_status_open", "arbitration_status_in_review", "arbitration_status_done"],
       "note": "ArbitrationStatusValue (3), Task 1238: the pinned line of a chat, and the same labels in AdminArbitrationView.tsx and ArbitrationDetailDialogView.tsx."

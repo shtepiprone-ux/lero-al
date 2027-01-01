@@ -3,7 +3,8 @@
  * Task 1038 (AC8): every path that deletes a listing photo goes through `deleteListingPhoto` / `deleteListingPhotos`.
  *  - SEC-PHOTO-DELETE-ORDER: for an R2 photo the reference check runs first (on the key of `full`), then BOTH objects (`full` and `thumb`) are deleted, then the photo's folder is purged
  *    from the CDN, once for all the photos of a call; the same dry-run gate as the Cloudinary wrapper (`CLOUDINARY_DELETE_MODE=enabled`) decides whether anything is deleted.
- *  - SEC-PHOTO-DELETE-KEEP: a referenced photo, a failed reference check, a failed R2 delete keeps both objects and purges nothing; a failed purge is returned as `purge_failed`.
+ *  - SEC-PHOTO-DELETE-KEEP: a referenced photo and a failed reference check keep both objects and purge nothing; a failed R2 delete is counted as failed, and the folder is purged; a failed
+ *    purge is returned as `purge_failed`.
  *  - A Cloudinary address still goes to `deleteAsset` as before; an address of any other host calls nothing.
  * The code under test is the real module; the doubles are the reference check and the Cloudinary delete, the R2 delete and the CDN purge. Every id is synthetic.
  */
@@ -67,8 +68,8 @@ describe('an R2 photo', () => {
   it('[SEC-PHOTO-DELETE-ORDER] the photos of one call are checked one by one, deleted together, and purged by ONE call with every folder', async () => {
     const result = await deleteListingPhotos([url(A), url(B), url(C, 'jpg')], 'listing_deleted')
     expect(vi.mocked(checkIsReferenced).mock.calls.map((c) => c[0])).toEqual([key(A, 'full'), key(B, 'full'), key(C, 'full', 'jpg')])
-    expect(vi.mocked(deleteObjects)).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(deleteObjects).mock.calls[0][0]).toEqual([key(A, 'full'), key(A, 'thumb'), key(B, 'full'), key(B, 'thumb'), key(C, 'full', 'jpg'), key(C, 'thumb', 'jpg')])
+    expect(vi.mocked(deleteObjects)).toHaveBeenCalledTimes(3)
+    expect(vi.mocked(deleteObjects).mock.calls.map((c) => c[0])).toEqual([[key(A, 'full'), key(A, 'thumb')], [key(B, 'full'), key(B, 'thumb')], [key(C, 'full', 'jpg'), key(C, 'thumb', 'jpg')]])
     expect(vi.mocked(purgePhotoFolders)).toHaveBeenCalledTimes(1)
     expect(vi.mocked(purgePhotoFolders).mock.calls[0][0]).toEqual([prefix(A), prefix(B), prefix(C)])
     expect(result).toMatchObject({ removed: 3, kept: 0 })
@@ -116,18 +117,39 @@ describe('an R2 photo', () => {
   it('[SEC-PHOTO-DELETE-KEEP] of three photos one is kept (referenced): the other two are deleted and purged', async () => {
     vi.mocked(checkIsReferenced).mockImplementation(async (id: string) => ({ referenced: id === key(B, 'full'), tables: id === key(B, 'full') ? ['listing_images.url'] : [], lookupFailed: null }))
     const result = await deleteListingPhotos([url(A), url(B), url(C)], 'listing_deleted')
-    expect(vi.mocked(deleteObjects).mock.calls[0][0]).toEqual([key(A, 'full'), key(A, 'thumb'), key(C, 'full'), key(C, 'thumb')])
+    expect(vi.mocked(deleteObjects).mock.calls.map((c) => c[0])).toEqual([[key(A, 'full'), key(A, 'thumb')], [key(C, 'full'), key(C, 'thumb')]])
     expect(vi.mocked(purgePhotoFolders).mock.calls[0][0]).toEqual([prefix(A), prefix(C)])
     expect(result).toMatchObject({ removed: 2, kept: 1 })
   })
 
-  it('[SEC-PHOTO-DELETE-KEEP] when the R2 delete fails nothing is purged and the failure is returned and logged, never thrown', async () => {
+  it('[SEC-PHOTO-DELETE-KEEP] when the R2 delete fails the folder is purged all the same, and the failure is returned and logged, never thrown', async () => {
     vi.mocked(deleteObjects).mockRejectedValue(new Error('R2 delete failed: 500'))
     const result = await deleteListingPhoto(url(A), 'listing_deleted')
-    expect(vi.mocked(purgePhotoFolders)).not.toHaveBeenCalled()
-    expect(result).toMatchObject({ removed: 0, failed: 1 })
+    expect(vi.mocked(purgePhotoFolders).mock.calls.map((c) => c[0])).toEqual([[prefix(A)]])
+    expect(result).toMatchObject({ removed: 0, failed: 1, purge: { outcome: 'purged' } })
     expect(result.errors).toEqual([expect.any(Error)])
     expect(vi.mocked(console.error)).toHaveBeenCalled()
+  })
+
+  // Task 1278 Revision 2 (AC15): each photo of a call has its own outcome, and every folder whose delete was tried is purged
+  it('[SEC-PHOTO-DELETE-KEEP] of three photos the delete of one fails: the other two are counted, and all three folders are purged', async () => {
+    vi.mocked(deleteObjects).mockImplementation(async (keys: readonly string[]) => { if (keys.includes(key(B, 'full'))) throw new Error('R2 DELETE failed for 1 of 2 objects') })
+    const result = await deleteListingPhotos([url(A), url(B), url(C)], 'listing_deleted')
+    expect(result).toMatchObject({ removed: 2, failed: 1, purge: { outcome: 'purged' } })
+    expect(result.errors).toEqual([expect.any(Error)])
+    expect(vi.mocked(purgePhotoFolders)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(purgePhotoFolders).mock.calls[0][0]).toEqual([prefix(A), prefix(B), prefix(C)])
+    expect(vi.mocked(console.info)).toHaveBeenCalledWith('[deleteListingPhoto]', { reason: 'listing_deleted', outcome: 'DELETED', photos: 2 })
+    expect(vi.mocked(console.error)).toHaveBeenCalledWith('[deleteListingPhoto]', { reason: 'listing_deleted', outcome: 'ERROR', photos: 1, code: 'Error' })
+  })
+
+  it('[SEC-PHOTO-DELETE-KEEP] when the deletes of all three photos fail none is counted as deleted, and all three folders are purged', async () => {
+    vi.mocked(deleteObjects).mockRejectedValue(new Error('R2 DELETE failed for 2 of 2 objects'))
+    const result = await deleteListingPhotos([url(A), url(B), url(C)], 'listing_deleted')
+    expect(vi.mocked(purgePhotoFolders).mock.calls.map((c) => c[0])).toEqual([[prefix(A), prefix(B), prefix(C)]])
+    expect(result).toMatchObject({ removed: 0, failed: 3, purge: { outcome: 'purged' } })
+    expect(result.errors).toHaveLength(3)
+    expect(vi.mocked(console.info)).not.toHaveBeenCalled()   // no photo is gone: no DELETED line
   })
 
   it('[SEC-PHOTO-DELETE-KEEP] a purge that failed is returned as purge_failed (the objects are already gone) and never as purged', async () => {
@@ -162,6 +184,18 @@ describe('an R2 photo', () => {
   it('[SEC-PHOTO-DELETE-KEEP] no photo: nothing is called', async () => {
     await deleteListingPhotos([], 'listing_deleted')
     expect(order.events).toEqual([])
+  })
+})
+
+// Task 1278 (AC11): the new path is `<owner>/<listing>/<uuid>/`; the delete and the purge stay inside that one photo folder
+describe('an R2 photo whose path names its listing', () => {
+  const LISTING = '55555555-5555-4555-8555-555555555555'
+  const folder = `${OWNER}/${LISTING}/${A}`
+
+  it('[SEC-PHOTO-DELETE-ORDER] both objects of the photo folder are deleted, then that folder alone is purged', async () => {
+    const result = await deleteListingPhoto(`https://media.lero.al/${folder}/full.webp`, 'listing_deleted')
+    expect(order.events).toEqual([`check:${folder}/full.webp`, `delete:${folder}/full.webp,${folder}/thumb.webp`, `purge:media.lero.al/${folder}/`])
+    expect(result).toMatchObject({ removed: 1, failed: 0 })
   })
 })
 

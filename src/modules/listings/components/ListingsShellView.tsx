@@ -99,7 +99,7 @@ export function ListingsShellView({
       </Box>
 
       {/* ── Filters Drawer (full panel — mobile + "More filters" on desktop) ── */}
-      <MantineDrawer opened={filtersOpen} onClose={() => onFiltersOpenChange(false)} side="left" size="xs">
+      <MantineDrawer opened={filtersOpen} onClose={() => onFiltersOpenChange(false)} side="left" size="xs" label={t('filters_title')}>
         {filtersSlot}
       </MantineDrawer>
 

@@ -110,7 +110,7 @@ export function ListingGallery({ images, title }: ListingGalleryProps) {
               {i === 3 && sorted.length > 5 && (
                 <div className={cn(styles.morePhotosOverlay, 'absolute inset-0 flex flex-col items-center justify-center gap-1')}>
                   <Camera className="h-6 w-6" />
-                  <span className="text-sm font-semibold">+{sorted.length - 5} {t('photo_count')}</span>
+                  <span className="text-sm font-semibold">+{sorted.length - 5} {t('photo_count', { count: sorted.length - 5 })}</span>
                 </div>
               )}
             </AppImage>
@@ -127,7 +127,7 @@ export function ListingGallery({ images, title }: ListingGalleryProps) {
             aria-label={t('all_photos')}
           >
             <Camera className="h-4 w-4 shrink-0" />
-            {sorted.length} {t('photo_count')}
+            {sorted.length} {t('photo_count', { count: sorted.length })}
           </Button>
         </div>
       </div>

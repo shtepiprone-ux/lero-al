@@ -53,8 +53,6 @@ export function CabinetShell({ profile, listings, savedSearches, initialTab, ini
   // Lifted avatar state so header avatar updates immediately on upload without page refresh.
   const [avatarUrl, setAvatarUrl] = useState<string | null>(profile?.avatar_url ?? null)
 
-  const activeTab = (searchParams.get('tab') ?? initialTab) as Tab
-
   function setTab(tab: Tab) {
     const params = new URLSearchParams(searchParams.toString())
     params.set('tab', tab)
@@ -70,6 +68,10 @@ export function CabinetShell({ profile, listings, savedSearches, initialTab, ini
     { key: 'listings', label: t('listings_tab'), icon: LayoutList, count: listings.length },
     { key: 'searches', label: t('searches_tab'), icon: Bookmark, count: savedSearches.length },
   ]
+
+  // The address names the tab, so it can name one the cabinet does not have: the first tab is then shown
+  const requested = searchParams.get('tab') ?? initialTab
+  const activeTab: Tab = tabs.find(({ key }) => key === requested)?.key ?? 'profile'
 
   return (
     <div className="cabinet min-h-screen bg-muted/30">
@@ -132,7 +134,7 @@ export function CabinetShell({ profile, listings, savedSearches, initialTab, ini
         {/* Tab content */}
         {activeTab === 'profile' && <ProfileTab profile={profile} locale={locale} cities={cities} regions={regions} email={email} onAvatarChange={setAvatarUrl} recentlyViewed={profileRecentlyViewed} />}
         {activeTab === 'listings' && <ListingsTab listings={listings} locale={locale} initialFilter={initialFilter} initialPremium={initialPremium} userId={userId} contactCountMap={contactCountMap} now={now} />}
-        {activeTab === 'searches' && <SavedSearchesTab savedSearches={savedSearches} now={now} />}
+        {activeTab === 'searches' && <SavedSearchesTab savedSearches={savedSearches} locations={[...cities, ...regions]} />}
 
       </div>
     </div>

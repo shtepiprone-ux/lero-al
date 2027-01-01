@@ -4,6 +4,7 @@ import { SimpleGrid } from '@mantine/core';
 import { Inbox } from 'lucide-react';
 import { storyT } from '@/stories/_storyI18n';
 import { MantineDashboardStatRows, type DashboardStatRow } from '@/design-system/mantine/patterns/MantineDashboardStatRows';
+import { MantineDashboardCard } from '@/design-system/mantine/patterns/MantineDashboardCard';
 import { theme } from '@/design-system/mantine/theme';
 import { StoryPageGutter } from '@/stories/_StoryPageGutter';
 
@@ -97,6 +98,62 @@ export const NoLinks: Story = {
     expect(canvasElement.querySelectorAll('a').length).toBe(0);
     expect(canvasElement.querySelectorAll('svg').length).toBe(0); // no chevron
     expect(canvasElement.textContent).toContain('3');
+  },
+};
+
+/** Task 1258 (D78-36) — `bars`, the ranked list: rows with links, rows without, and a row at zero (no bar). */
+export const Bars: Story = {
+  render: (_, context) => {
+    const l = (context?.globals?.locale as string) ?? 'en';
+    const linked = threeRows(l).map(({ label, count, href }) => ({ label, count: count * 4, href }));
+    return (
+      <StoryPageGutter>
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <MantineDashboardStatRows bars rows={linked} state="ready" />
+          <MantineDashboardStatRows bars rows={linked.map(({ label, count }) => ({ label, count }))} state="ready" />
+        </SimpleGrid>
+      </StoryPageGutter>
+    );
+  },
+  parameters: { throwPlayFunctionExceptions: true },
+  // Each list has counts 12, 0 and 4: two bars, the second a third of the first.
+  play: async ({ canvasElement }) => {
+    const bars = [...canvasElement.querySelectorAll<HTMLElement>('[data-bar]')];
+    expect(bars.length).toBe(4);
+    for (const bar of bars) expect(bar.getAttribute('aria-hidden')).toBe('true');
+    expect(Math.round(bars[0].getBoundingClientRect().width / bars[1].getBoundingClientRect().width)).toBe(3);
+    expect(canvasElement.querySelectorAll('a').length).toBe(3);
+  },
+};
+
+/** Task 1258 Revision 1 (Review 1, F4) — a short ranked list beside a longer one, in two cards of one grid row: the rows of the short list start at the top, one under the other. */
+export const BarsShort: Story = {
+  render: (_, context) => {
+    const l = (context?.globals?.locale as string) ?? 'en';
+    const labels = threeRows(l).map(({ label }) => label);
+    const rows = (counts: number[]): DashboardStatRow[] =>
+      counts.map((count, i) => ({ key: `row-${i}`, label: labels[i % labels.length], count }));
+    const title = storyT(l, 'storybook.mantine.dashboard_card_title');
+    return (
+      <StoryPageGutter>
+        <SimpleGrid cols={{ base: 1, sm: 2 }}>
+          <MantineDashboardCard title={title} state="ready" fill>
+            <MantineDashboardStatRows bars rows={rows([12, 9, 7, 5, 3, 1])} state="ready" />
+          </MantineDashboardCard>
+          <MantineDashboardCard title={title} state="ready" fill>
+            <MantineDashboardStatRows bars rows={rows([8, 2])} state="ready" />
+          </MantineDashboardCard>
+        </SimpleGrid>
+      </StoryPageGutter>
+    );
+  },
+  parameters: { throwPlayFunctionExceptions: true },
+  play: async ({ canvasElement }) => {
+    const short = canvasElement.querySelectorAll('.mantine-Card-root')[1];
+    // A bar is as tall as its row (top 0, bottom 0), so the two bars measure the two rows.
+    const bars = [...short.querySelectorAll<HTMLElement>('[data-bar]')].map((bar) => bar.getBoundingClientRect());
+    expect(bars.length).toBe(2);
+    expect(bars[1].top - bars[0].bottom).toBeLessThanOrEqual(8);
   },
 };
 

@@ -2,6 +2,7 @@
 
 import { Modal, Drawer, Button, Text, Stack, Group, Box, useMantineTheme } from '@mantine/core'
 import { useDisclosure, useMediaQuery } from '@mantine/hooks'
+import { useTranslations } from 'next-intl'
 import { belowMobileGateQuery } from '../belowMobileGate'
 
 export interface MantineDialogDrawerPatternProps {
@@ -48,6 +49,7 @@ export function MantineDialogDrawerPattern({
   onConfirm,
 }: MantineDialogDrawerPatternProps) {
   const theme = useMantineTheme()
+  const tc = useTranslations('common')
   const [opened, { open, close }] = useDisclosure(false)
   // SSR caveat: false until hydrated (see component comment above)
   const isMobile = useMediaQuery(belowMobileGateQuery(theme))
@@ -146,6 +148,7 @@ export function MantineDialogDrawerPattern({
           title={title}
           centered
           radius="md"
+          closeButtonProps={{ 'aria-label': tc('close') }}
         >
           <Text size="sm" mb="md">{body}</Text>
           {/* Actions: row on desktop (auto-width, right-aligned) */}

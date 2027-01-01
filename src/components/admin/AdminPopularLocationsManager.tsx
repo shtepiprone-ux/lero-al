@@ -1,21 +1,13 @@
 'use client'
 
-import { useState, useTransition, useRef } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { useTranslations } from 'next-intl'
 import { toast } from '@/lib/toast'
-import { Plus, Loader2, MapPin, ImagePlus } from 'lucide-react'
+import { Plus, MapPin } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { AppImage } from '@/design-system/media/AppImage'
-import { Combobox } from '@/components/shared/Combobox'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '@/components/ui/dialog'
+import { PopularLocationDialogView } from '@/components/admin/PopularLocationDialogView'
+import { MantineDeleteConfirmModal } from '@/design-system/mantine/patterns/MantineDeleteConfirmModal'
 import type { Location } from '@/types/database'
 import {
   setLocationFeatured,
@@ -59,7 +51,6 @@ function LocationDialog({
   const tc = useTranslations('common')
   const [isPending, startTransition] = useTransition()
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
-  const photoInputRef = useRef<HTMLInputElement>(null)
 
   const isEdit = !!location
   const unfeaturedCities = allCities.filter(c => !c.is_featured || c.id === location?.id)
@@ -70,6 +61,9 @@ function LocationDialog({
   const [photoPreview, setPhotoPreview] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
 
+  // the preview's address is released when another photo replaces it and when the dialog closes (Task 1269)
+  useEffect(() => () => { if (photoPreview) URL.revokeObjectURL(photoPreview) }, [photoPreview])
+
   const cityOptions = (isEdit ? allCities : unfeaturedCities).map(c => ({
     value: String(c.id),
     label: c.name_al + (c.name_en ? ` / ${c.name_en}` : ''),
@@ -79,7 +73,6 @@ function LocationDialog({
     const validTypes = ['image/jpeg', 'image/png', 'image/webp']
     if (!validTypes.includes(file.type)) { toast.error(t('photo_invalid_type')); return }
     if (file.size > 5 * 1024 * 1024) { toast.error(t('photo_too_large')); return }
-    if (photoPreview) URL.revokeObjectURL(photoPreview)
     setPhotoFile(file)
     setPhotoPreview(URL.createObjectURL(file))
   }
@@ -116,115 +109,36 @@ function LocationDialog({
 
   if (showDeleteConfirm) {
     return (
-      <Dialog open onOpenChange={open => { if (!open) setShowDeleteConfirm(false) }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('remove_confirm_title')}</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">{t('remove_confirm_body')}</p>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowDeleteConfirm(false)} disabled={isPending}>
-              {tc('cancel')}
-            </Button>
-            <Button variant="destructive" onClick={handleRemove} disabled={isPending} className="gap-1.5">
-              {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-              {t('confirm_remove')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <MantineDeleteConfirmModal
+        opened
+        onClose={() => setShowDeleteConfirm(false)}
+        title={t('remove_confirm_title')}
+        message={t('remove_confirm_body')}
+        confirmLabel={t('confirm_remove')}
+        cancelLabel={tc('cancel')}
+        onConfirm={handleRemove}
+        loading={isPending}
+      />
     )
   }
 
   return (
-    <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>{isEdit ? t('edit_dialog_title') : t('add_dialog_title')}</DialogTitle>
-        </DialogHeader>
-
-        <div className="flex flex-col gap-4">
-          {/* Location picker */}
-          <div className="flex flex-col gap-1.5">
-            <Label>{t('pick_location')}</Label>
-            <Combobox
-              options={cityOptions}
-              value={selectedId}
-              onChange={setSelectedId}
-              placeholder={t('pick_location')}
-              disabled={isEdit}
-            />
-          </div>
-
-          {/* Display order */}
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="display-order">{t('display_order')}</Label>
-            <Input
-              id="display-order"
-              type="number"
-              min={1}
-              value={displayOrder}
-              onChange={e => setDisplayOrder(Number(e.target.value))}
-              className="w-24"
-            />
-          </div>
-
-          {/* Photo */}
-          <div className="flex flex-col gap-1.5">
-            <Label>{t('photo')}</Label>
-            <div className="flex items-center gap-3">
-              {(photoPreview ?? (isEdit && location?.image_url)) && (
-                <AppImage
-                  variant="listing-thumb"
-                  src={photoPreview ?? location?.image_url ?? ''}
-                  alt=""
-                  className="h-16 w-24 rounded-lg overflow-hidden shrink-0 object-cover"
-                />
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => photoInputRef.current?.click()}
-                className="gap-1.5"
-              >
-                <ImagePlus className="h-4 w-4" />
-                {t('upload_photo')}
-              </Button>
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                onChange={e => { const f = e.target.files?.[0]; if (f) handlePhotoSelect(f) }}
-              />
-            </div>
-          </div>
-        </div>
-
-        <DialogFooter className="flex-wrap gap-2 sm:justify-between">
-          {isEdit && (
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => setShowDeleteConfirm(true)}
-              disabled={isPending}
-            >
-              {t('remove')}
-            </Button>
-          )}
-          <div className="flex flex-col sm:flex-row sm:justify-end gap-2">
-            <Button variant="outline" onClick={onClose} disabled={isPending || uploading}>
-              {tc('cancel')}
-            </Button>
-            <Button onClick={handleSave} disabled={isPending || uploading} className="gap-1.5">
-              {(isPending || uploading) && <Loader2 className="h-4 w-4 animate-spin" />}
-              {tc('save')}
-            </Button>
-          </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <PopularLocationDialogView
+      opened
+      isEdit={isEdit}
+      cityOptions={cityOptions}
+      cityId={selectedId}
+      onCityChange={setSelectedId}
+      displayOrder={displayOrder}
+      onDisplayOrderChange={setDisplayOrder}
+      photoUrl={photoPreview ?? location?.image_url}
+      photoFile={photoFile}
+      onPhotoSelect={handlePhotoSelect}
+      saving={isPending || uploading}
+      onSave={handleSave}
+      onClose={onClose}
+      onRemove={() => setShowDeleteConfirm(true)}
+    />
   )
 }
 

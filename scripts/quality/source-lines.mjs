@@ -34,6 +34,10 @@ export const DOC_SITES = [
   'developers.facebook.com', 'ogp.me', 'www.linkedin.com',
   'raw.githubusercontent.com/OWASP/', 'raw.githubusercontent.com/nodejs/', 'raw.githubusercontent.com/mdn/', 'raw.githubusercontent.com/npm/', 'raw.githubusercontent.com/github/',
   'raw.githubusercontent.com/MicrosoftDocs/', 'raw.githubusercontent.com/vercel/', 'raw.githubusercontent.com/supabase/', 'raw.githubusercontent.com/eslint/', 'raw.githubusercontent.com/vitest-dev/',
+  // Owner, 2026-12-27, the question tool: "Add to Revision 1 of Task 1256" (translated) — the project reports its errors through Sentry, and its pages could not be a source
+  'docs.sentry.io',
+  // systemd's manual and source at a release tag: the DNS check of the CI jobs rests on them (run 52535456802, 2026-12-30)
+  'raw.githubusercontent.com/systemd/',
 ];
 const PAGE_TIMEOUT_MS = 30_000;
 const PAGE_MAX_BYTES = 20 * 1024 * 1024;

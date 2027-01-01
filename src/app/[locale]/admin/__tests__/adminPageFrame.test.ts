@@ -4,7 +4,8 @@
  *  - every `src/app/[locale]/admin/**\/page.tsx` has no `className`, and every one that renders (not a redirect) renders `<AdminPageFrame>` with no prop;
  *  - the one exception is the listing preview, named here with its owner decision;
  *  - `AdminPageFrame` caps nothing: no max width whatever a caller passes, the gutter `xl` (24px), `2xl` (32px) from `lg`; the five `adminPage*MaxWidth` tokens are gone;
- *  - `MantineDashboardGrid` with `framed={false}` renders no max width, margin or padding (the frame owns them); with the default it keeps the box of `main`.
+ *  - `MantineDashboardGrid` with `framed={false}` renders no max width, margin or padding (the frame owns them); with the default it is the site's page container
+ *    `.container-wide` (owner, 2026-12-27: the cabinet statistics are as wide as the other pages of the site).
  */
 import { createElement, type ComponentType } from 'react'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -79,15 +80,17 @@ describe('adminPageFrame', () => {
     expect(Object.keys(layout).filter((k) => /^adminPage/.test(k))).toEqual([])
   })
 
-  it('MantineDashboardGrid: framed={false} renders no max width, margin or padding; the default keeps the box of main', () => {
+  it('MantineDashboardGrid: framed={false} renders no max width, margin or padding; the default is the site page container', () => {
     const bare = html(MantineDashboardGrid, { framed: false })
     expect(bare).not.toMatch(/max-width/i)
     expect(bare).not.toMatch(/padding/i)
     expect(bare).not.toMatch(/margin/i)
+    expect(bare).not.toContain('container-wide')
 
     const boxed = html(MantineDashboardGrid, null)
-    expect(boxed, 'the default keeps the 1440px cap').toMatch(/max-width/i)
-    expect(boxed, 'and the 16px/24px gutter').toMatch(/padding/i)
-    expect(html(MantineDashboardGrid, { framed: true })).toMatch(/max-width/i)
+    expect(boxed, 'the default takes the width and side gutters of the site pages').toContain('container-wide')
+    expect(boxed, 'no width of its own').not.toMatch(/max-width/i)
+    expect(boxed, 'and the 16px/24px gutter above and below').toMatch(/padding/i)
+    expect(html(MantineDashboardGrid, { framed: true })).toContain('container-wide')
   })
 })

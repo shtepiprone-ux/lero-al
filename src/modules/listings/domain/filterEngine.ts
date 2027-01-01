@@ -250,7 +250,19 @@ export function applyListingFilters<Q>(baseQuery: Q, filters: ParsedFilters): Q 
 
   if (listingType)  q = q.eq('listing_type', listingType)
   if (propertyType) q = q.eq('property_type', propertyType)
-  if (locationId)   q = q.eq('location_id', locationId)
+
+  // ── Location — the chosen place and everything in it (Task 1272) ──────────
+  // A listing stays when its place is the chosen row or names it in `region_id` (only a region is named there). The condition is on the embedded row, so every
+  // caller selects `location:locations(…)`; only a whole number of the integer range is written into the filter text, and any other value finds nothing.
+  if (locationId !== undefined) {
+    const ids = [locationId].filter(id => Number.isInteger(id) && id >= 1 && id <= MAX_PARAM_INT)
+    if (ids.length > 0) {
+      q = q.or(`id.in.(${ids.join(',')}),region_id.in.(${ids.join(',')})`, { referencedTable: 'location' })
+      q = q.not('location', 'is', null)
+    } else {
+      q = q.eq('location_id', -1)
+    }
+  }
 
   // ── Premium-only filter ───────────────────────────────────────────────────
   // Requires is_premium=true AND a valid premium window:

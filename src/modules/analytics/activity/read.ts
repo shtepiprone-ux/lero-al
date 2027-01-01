@@ -24,14 +24,12 @@ interface SeriesRow {
   metric_date: string
   recorded_views: number
   whatsapp_clicks: number
-  listing_inquiry_submissions: number
 }
 
 interface ByListingRow {
   listing_id: string
   recorded_views: number
   whatsapp_clicks: number
-  listing_inquiry_submissions: number
   last_activity_date: string
 }
 
@@ -40,7 +38,6 @@ function toPoint(row: SeriesRow): ActivityPoint {
     date: row.metric_date,
     recordedViews: Number(row.recorded_views),
     whatsappClicks: Number(row.whatsapp_clicks),
-    listingInquirySubmissions: Number(row.listing_inquiry_submissions),
   }
 }
 
@@ -106,7 +103,6 @@ export async function getOwnerActivityByListing(
         listingId: row.listing_id,
         recordedViews: Number(row.recorded_views),
         whatsappClicks: Number(row.whatsapp_clicks),
-        listingInquirySubmissions: Number(row.listing_inquiry_submissions),
         lastActivityDate: row.last_activity_date,
       })),
     )

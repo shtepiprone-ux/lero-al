@@ -88,8 +88,9 @@ export function canonicalizeFilters(sp: URLSearchParams | Record<string, string 
   const priceMax = n('price_max'); if (priceMax) canonical.priceMax = priceMax
   const areaMin = n('area_min'); if (areaMin) canonical.areaMin = areaMin
   const areaMax = n('area_max'); if (areaMax) canonical.areaMax = areaMax
-  const floorMin = n('floor_min'); if (floorMin) canonical.floorMin = floorMin
-  const floorMax = n('floor_max'); if (floorMax) canonical.floorMax = floorMax
+  // floor 0 is a floor of its own (the search page filters by it), so these two are kept when they are a number, not when they are truthy
+  const floorMin = n('floor_min'); if (floorMin !== undefined) canonical.floorMin = floorMin
+  const floorMax = n('floor_max'); if (floorMax !== undefined) canonical.floorMax = floorMax
   const floorsTotalMin = n('floors_total_min'); if (floorsTotalMin) canonical.floorsTotalMin = floorsTotalMin
   const floorsTotalMax = n('floors_total_max'); if (floorsTotalMax) canonical.floorsTotalMax = floorsTotalMax
   const yearBuiltMin = n('year_built_min'); if (yearBuiltMin) canonical.yearBuiltMin = yearBuiltMin
@@ -149,8 +150,8 @@ export function canonicalToSearchParams(filters: CanonicalFilters): URLSearchPar
   if (filters.priceMax)     p.set('price_max', String(filters.priceMax))
   if (filters.areaMin)      p.set('area_min', String(filters.areaMin))
   if (filters.areaMax)      p.set('area_max', String(filters.areaMax))
-  if (filters.floorMin)     p.set('floor_min', String(filters.floorMin))
-  if (filters.floorMax)     p.set('floor_max', String(filters.floorMax))
+  if (filters.floorMin != null) p.set('floor_min', String(filters.floorMin))
+  if (filters.floorMax != null) p.set('floor_max', String(filters.floorMax))
   if (filters.floorsTotalMin) p.set('floors_total_min', String(filters.floorsTotalMin))
   if (filters.floorsTotalMax) p.set('floors_total_max', String(filters.floorsTotalMax))
   const cond = normalizeMultiValueForParams(filters.condition); if (cond) p.set('condition', cond)

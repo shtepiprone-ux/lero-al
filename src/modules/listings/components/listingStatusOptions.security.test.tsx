@@ -42,7 +42,7 @@ function renderControl(current: ListingStatus, canPublish: boolean, onSubmit = v
   )
   return onSubmit
 }
-const openSelect = () => fireEvent.click(screen.getByRole('textbox', { name: control.status_change_label }))
+const openSelect = () => fireEvent.click(screen.getByRole('combobox', { name: control.status_change_label }))
 const offered = () => screen.queryAllByRole('option').map(o => o.textContent)
 
 describe('listing status options', () => {
@@ -107,7 +107,7 @@ describe('listing status options', () => {
     for (const current of STATUSES) {
       const staff = buildListingStatusOptions(current, { canPublish: true }, labelOf, ownerLabels)
       expect(staff[0].code, `staff list of ${current}`).toBe(current)
-      expect(staff.find(o => o.code === 'inactive')?.label, `staff read "Inactive", not "Deactivate" (${current})`).toBe('Inactive')
+      expect(staff.find(o => o.code === 'inactive')?.label, `staff read "Draft", not "Deactivate" (${current})`).toBe('Draft')
     }
 
     // through the real select: the owner of an inactive listing is offered exactly the other four operations and picks "Publish": the gateway is asked for pending
@@ -145,7 +145,7 @@ describe('listing status options', () => {
   it('[SEC-D8-FE-ERR] the owner of a pending listing picks Archived, the change is refused: the error shows, no success, and the select does not show the pick as chosen', async () => {
     const onSubmit = vi.fn().mockRejectedValue(new Error('forbidden'))
     renderControl('pending', false, onSubmit)
-    const input = screen.getByRole('textbox', { name: control.status_change_label }) as HTMLInputElement
+    const input = screen.getByRole('combobox', { name: control.status_change_label }) as HTMLInputElement
     const before = input.value
     openSelect()
     fireEvent.click(screen.getByRole('option', { name: labelOf('archived') }))
@@ -163,6 +163,6 @@ describe('listing status options', () => {
     fireEvent.click(screen.getByRole('option', { name: labelOf('inactive') }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(control.status_change_error))
     expect(toast.success).not.toHaveBeenCalled()
-    expect((screen.getByRole('textbox', { name: control.status_change_label }) as HTMLInputElement).value).toBe(labelOf('pending'))
+    expect((screen.getByRole('combobox', { name: control.status_change_label }) as HTMLInputElement).value).toBe(labelOf('pending'))
   })
 })

@@ -82,4 +82,16 @@ describe('MantineBadge', () => {
     expect(variantOf('3')).toBe('light')
     expect(container.querySelectorAll('.mantine-Badge-root').length).toBe(3)
   })
+
+  // A button takes phrasing content only, and a count badge stands in tabs and buttons (Task 1258 Revision 1, owner 2026-12-27).
+  it('every badge is a span, so a tab or a button can hold it', () => {
+    renderBadge(
+      <>
+        <MantineBadge variant="count" data-testid="c">3</MantineBadge>
+        <MantineBadge variant="tone" tone="warning" data-testid="t">Stale</MantineBadge>
+        <MantineBadge variant="status" entity="ticket" value="open" data-testid="s">Open</MantineBadge>
+      </>,
+    )
+    expect(['c', 't', 's'].map((id) => screen.getByTestId(id).tagName)).toEqual(['SPAN', 'SPAN', 'SPAN'])
+  })
 })

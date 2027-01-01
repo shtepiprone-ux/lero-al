@@ -21,13 +21,21 @@ const rpc = vi.fn(async (_name: string, _args: Record<string, unknown>) => ({ da
 
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => ({ ...db.client, rpc }) }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user: currentUser } }) } }) }))
+/** the browser's `rv_listings` cookie, and every cookie the route sets */
+const jar: { value: string | undefined; sets: { name: string; value: string; options: Record<string, unknown> }[] } = { value: undefined, sets: [] }
+vi.mock('next/headers', () => ({
+  cookies: async () => ({
+    get: () => (jar.value === undefined ? undefined : { value: jar.value }),
+    set: (name: string, value: string, options: Record<string, unknown>) => { jar.sets.push({ name, value, options }) },
+  }),
+}))
 
 import { POST } from '../route'
 
-const post = (slug: string) => POST(
+const post = (slug: string, headers: Record<string, string> = {}) => POST(
   new NextRequest(`http://localhost:3000/api/listings/${slug}/view`, {
     method: 'POST',
-    headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'x-forwarded-for': '203.0.113.7' },
+    headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'x-forwarded-for': '203.0.113.7', ...headers },
   }),
   { params: Promise.resolve({ slug }) },
 )
@@ -48,6 +56,43 @@ beforeEach(() => {
   })
   currentUser = null
   rpc.mockClear()
+  jar.value = undefined
+  jar.sets.length = 0
+})
+
+// The cached guest page keeps the recently viewed list through this route: a Server Action that sets a cookie makes Next.js render the page again, from the site's own tree, and the header
+// with the open sign-in sheet was mounted anew (mutating-data.md, "When you set or delete a cookie in a Server Action").
+const OLD = '22222222-2222-4222-8222-222222222222'
+const SAME_ORIGIN: Record<string, string>[] = [{ 'sec-fetch-site': 'same-origin' }, { origin: 'http://localhost:3000' }]
+
+it('[SEC-X-SRV-VIEW-COOKIE-ALLOW] a guest\'s view from a page of the site puts the listing first in the `rv_listings` cookie, for 30 days', async () => {
+  for (const headers of SAME_ORIGIN) {
+    jar.value = JSON.stringify([OLD])
+    jar.sets.length = 0
+    expect((await post('slug-active', headers)).status).toBe(200)
+    expect(jar.sets, JSON.stringify(headers)).toEqual([{
+      name: 'rv_listings', value: JSON.stringify(['id-active', OLD]), options: { maxAge: 2592000, path: '/', sameSite: 'lax', httpOnly: false },
+    }])
+  }
+})
+
+it('[SEC-X-SRV-VIEW-COOKIE-DENY] no cookie for a request of another site or of no known origin, a signed-in person, a bot or a listing that is not public', async () => {
+  for (const headers of [{}, { origin: 'https://evil.example' }, { origin: 'null' }, { 'sec-fetch-site': 'cross-site', origin: 'http://localhost:3000' }, { 'sec-fetch-site': 'same-site' }] as Record<string, string>[]) {
+    const res = await post('slug-active', headers)
+    expect(await res.json(), `${JSON.stringify(headers)}: the view is counted as before`).toEqual({ ok: true, recorded: true })
+    expect(jar.sets, JSON.stringify(headers)).toEqual([])
+  }
+  await post('slug-active', { ...SAME_ORIGIN[0], 'user-agent': 'Googlebot/2.1' })
+  expect(jar.sets, 'a bot').toEqual([])
+  for (const slug of ['slug-pending', 'slug-archived', 'slug-active-past', 'slug-missing']) {
+    expect((await post(slug, SAME_ORIGIN[0])).status, slug).toBe(404)
+    expect(jar.sets, slug).toEqual([])
+  }
+  for (const id of [VIEWER, OWNER]) {
+    currentUser = { id }
+    expect((await post('slug-active', SAME_ORIGIN[0])).status, id).toBe(200)
+    expect(jar.sets, id).toEqual([])
+  }
 })
 
 it('[SEC-X-SRV-VIEW-DENY] the view route records no view of a pending, inactive, expired or archived listing, takes the viewer id from Supabase Auth, and never records the owner\'s own', async () => {

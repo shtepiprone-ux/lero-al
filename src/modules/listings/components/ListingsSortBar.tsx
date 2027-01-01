@@ -152,6 +152,7 @@ export function ListingsSortBar({ total, page, perPage, view, onViewChange, onFi
                 onChange={v => { if (v) setSort(v) }}
                 variant="button"
                 triggerWidth="100%"
+                triggerAriaLabel={t('sort_by')}
                 noResultsLabel={tc('no_results')}
               />
             </Box>

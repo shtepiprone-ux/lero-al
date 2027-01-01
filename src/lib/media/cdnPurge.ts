@@ -6,7 +6,7 @@ import { MEDIA_HOST } from '@/lib/uploads/imageUrl'
  *
  * The CDN keeps a photo for `s-maxage=31536000`, so deleting the objects from R2 is not enough: a deleted photo would stay reachable from the cache. `POST /zones/{zone_id}/purge_cache`
  * with `prefixes` clears every cached variant under a photo's folder (the plain address, the one with an `Origin` header, one with a query string). It NEVER purges everything and never
- * purges by file, tag or host: a prefix is `media.lero.al/<owner>/listings/<folder uuid>/`, which holds only `full` and `thumb` of one photo.
+ * purges by file, tag or host: a prefix is the folder of one photo (`media.lero.al/<owner>/<listing id>/<folder uuid>/`, or `<owner>/listings/<folder uuid>/`), which holds only `full` and `thumb`.
  *
  * Cloudflare (read 2026-11-25): the Free plan allows 100 operations per request and 5 prefix requests per minute, so one call carries every photo of a listing (at most 100 per
  * request); a 429 or a 5xx is retried twice, after `Retry-After` when Cloudflare sends it, else after 1 s and 4 s. The outcome is returned and logged: `purged` only when Cloudflare
@@ -24,8 +24,8 @@ const BACKOFF_MS = [1_000, 4_000]
 /** a `Retry-After` longer than this is waited for only this long: the delete runs inside a request, and the caller has the failure to report */
 const MAX_RETRY_AFTER_MS = 30_000
 
-/** `media.lero.al/<owner>/listings/<uuid>/`: no scheme, query, fragment, wildcard or `..`. A prefix is valid only when both halves hold: it starts with `MEDIA_HOST` (a plain string check, no regular expression is built from the host), and the rest, `prefix.slice(MEDIA_HOST.length)`, matches this literal `/<owner>/listings/<uuid>/` */
-const PREFIX = /^\/[A-Za-z0-9_-]+\/listings\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/$/
+/** `media.lero.al/<owner>/<listing uuid>/<uuid>/` or `media.lero.al/<owner>/listings/<uuid>/`: no scheme, query, fragment, wildcard or `..`. A prefix is valid only when both halves hold: it starts with `MEDIA_HOST` (a plain string check, no regular expression is built from the host), and the rest, `prefix.slice(MEDIA_HOST.length)`, matches this literal photo folder */
+const PREFIX = /^\/[A-Za-z0-9_-]+\/(?:listings|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/$/
 
 type Attempt = { ok: true } | { ok: false; retry: boolean; retryAfterMs: number | null; codes: (string | number)[] }
 

@@ -10,6 +10,7 @@ import {
   Avatar,
   Stack,
   Box,
+  VisuallyHidden,
   getBreakpointValue,
   rem,
   useMantineTheme,
@@ -54,7 +55,9 @@ export interface MantineAppShellFoundationProps {
    * containers, e.g. `AdminShell`, passes `0` so its children keep their existing padding). */
   padding?: AppShellProps['padding']
   /** Task 852 R27 — accessible label for the below-breakpoint `Drawer`'s close button (D852-1). */
-  drawerCloseLabel?: string
+  drawerCloseLabel: string
+  /** The accessible name of the below-breakpoint `Drawer`, which shows no title: a dialog has a name (APG, dialog; Task 1269). */
+  drawerLabel: string
 }
 
 /**
@@ -88,7 +91,8 @@ export function MantineAppShellFoundation({
   opened: openedProp,
   onToggle,
   padding = 'md',
-  drawerCloseLabel = '',
+  drawerCloseLabel,
+  drawerLabel,
 }: MantineAppShellFoundationProps) {
   const theme = useMantineTheme()
   const [openedState, { toggle: toggleState }] = useDisclosure()
@@ -188,9 +192,11 @@ export function MantineAppShellFoundation({
           opened={opened}
           onClose={toggle}
           keepMounted
+          keepMountedMode="display-none"
           position="left"
           padding="sm"
           size={drawerSize}
+          title={<VisuallyHidden>{drawerLabel}</VisuallyHidden>}
           withCloseButton
           closeButtonProps={{ 'aria-label': drawerCloseLabel, miw: theme.other.touchTarget, mih: theme.other.touchTarget }}
           id={NAV_DRAWER_ID}

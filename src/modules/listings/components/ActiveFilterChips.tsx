@@ -78,7 +78,7 @@ export function ActiveFilterChips({ locations }: Props) {
     roomsParam.split(',').filter(Boolean).forEach(r => {
       chips.push({
         key: `rooms_${r}`,
-        label: `${r === '5' ? '5+' : r} ${t('rooms_label').toLowerCase()}`,
+        label: t('chip_rooms', { count: Number(r), value: r === '5' ? '5+' : r }),
         paramKey: 'rooms',
         multiValue: r,
       })
@@ -104,10 +104,10 @@ export function ActiveFilterChips({ locations }: Props) {
   if (floorMax) chips.push({ key: 'floor_max', label: `≤ ${floorMax} ${t('floor_range').toLowerCase()}`, paramKey: 'floor_max' })
 
   const floorsTotalMin = searchParams.get('floors_total_min')
-  if (floorsTotalMin) chips.push({ key: 'floors_total_min', label: `≥ ${floorsTotalMin} ${t('floors_total_range').toLowerCase()}`, paramKey: 'floors_total_min' })
+  if (floorsTotalMin) chips.push({ key: 'floors_total_min', label: `≥ ${t('chip_floors_total', { count: Number(floorsTotalMin), value: floorsTotalMin })}`, paramKey: 'floors_total_min' })
 
   const floorsTotalMax = searchParams.get('floors_total_max')
-  if (floorsTotalMax) chips.push({ key: 'floors_total_max', label: `≤ ${floorsTotalMax} ${t('floors_total_range').toLowerCase()}`, paramKey: 'floors_total_max' })
+  if (floorsTotalMax) chips.push({ key: 'floors_total_max', label: `≤ ${t('chip_floors_total', { count: Number(floorsTotalMax), value: floorsTotalMax })}`, paramKey: 'floors_total_max' })
 
   // Condition — per-value chips (multi-select)
   const conditionParam = searchParams.get('condition')

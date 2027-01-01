@@ -368,13 +368,18 @@ const SECRET_GH = 'SECRET-GH-TOKEN-VALUE-4567';
 const PICO_ID = 'GHSA-fc5q-39xc-vjpf';
 const GATE_NOW = Date.parse(RELEASED) + DAY;
 const PICO_EXCEPTION = { ...EXCEPTION, importers: ['src/a.ts'], expires: '2026-12-17' };
+// Task 1119: the maintainers' own advisories. The id of a next.js advisory GitHub's database did not hold 13 days after it was published.
+const OWN_ID = 'GHSA-4f2j-f7g9-g3gf';
+const REPOS_URL = 'https://api.github.com/repos';
+const LIST_QUERY = 'security-advisories?state=published&per_page=100';
+const PICO_REPO_URL = `${REPOS_URL}/micromatch/picomatch/${LIST_QUERY}`;
 
 const gate = (over = {}) => {
   const out = [];
   const err = [];
   const spawnCalls = [];
   const fetchCalls = [];
-  const advisories = { [PICO_ID]: { cve_id: null, withdrawn_at: null }, [KEV_ID]: { cve_id: KEV_CVE, withdrawn_at: null }, ...over.advisories };
+  const advisories = { [PICO_ID]: { cve_id: null, withdrawn_at: null }, [KEV_ID]: { cve_id: KEV_CVE, withdrawn_at: null }, [OWN_ID]: { cve_id: null, withdrawn_at: null }, ...over.advisories };
   const spawn = (cmd, args, options) => {
     spawnCalls.push({ cmd, args, options });
     if (args[0] === 'audit') return { status: 1, stdout: over.auditOut ?? JSON.stringify(over.report ?? report(PICO)), stderr: '' };
@@ -383,7 +388,19 @@ const gate = (over = {}) => {
   const fetchFn = async (url, init) => {
     fetchCalls.push({ url, init });
     if (url === KEV_URL) return { status: over.kevStatus ?? 200, text: async () => over.kevText ?? catalog(RELEASED) };
+    // a repository's own advisory list: empty unless the test says otherwise (`repo(url)` answers { status, body, headers })
+    if (url.includes('/security-advisories')) {
+      const { status = 200, body = '[]', headers = {} } = over.repo?.(url) ?? {};
+      return { status, headers: new Headers(headers), text: async () => body };
+    }
+    // the global database's list of one id, asked after a 403 (`listed(url)` answers { status, body }): unless the test says otherwise it answers as the single advisory does
+    if (url.includes('/advisories?ghsa_id=') && over.listed) {
+      const { status = 200, body = '[]' } = over.listed(url);
+      return { status, text: async () => body };
+    }
     const id = url.split('/').pop();
+    if (over.forbidden?.includes(id)) return { status: 403, text: async () => over.forbiddenBody ?? '{}' };
+    if (over.notInDatabase?.includes(id)) return { status: 404, text: async () => '{}' };
     if (over.advisoryStatus) return { status: over.advisoryStatus, text: async () => '{}' };
     return { status: 200, text: async () => JSON.stringify({ ghsa_id: id, ...advisories[id] }) };
   };
@@ -393,8 +410,16 @@ const gate = (over = {}) => {
   };
   return { options, out, err, spawnCalls, fetchCalls, run: () => runGate(options) };
 };
+// The tree the gate reads the maintainers' advisories from: the direct dependencies, their manifests and the lockfile.
+const manifest = (name, repository) => ({ [`node_modules/${name}/package.json`]: JSON.stringify({ name, repository }) });
+const lockfile = (packages) => ({ 'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: { '': {}, ...packages } }) });
+const DEPENDENCIES = {
+  'package.json': JSON.stringify({ dependencies: { picomatch: '4.0.7' } }),
+  ...manifest('picomatch', 'https://github.com/micromatch/picomatch'),
+  ...lockfile({ 'node_modules/picomatch': { version: '4.0.7' } }),
+};
 const withTree = async (files, fn) => {
-  const root = decoy({ 'scripts/keep.txt': '', 'src/keep.txt': '', ...files });
+  const root = decoy({ ...DEPENDENCIES, 'scripts/keep.txt': '', 'src/keep.txt': '', ...files });
   try { return await fn(root); } finally { rmSync(root, { recursive: true, force: true }); }
 };
 const A_ONLY = { 'src/a.ts': "import m from 'picomatch';\n" };
@@ -406,8 +431,8 @@ test('runGate accepts an exception whose advisory is not withdrawn and whose imp
   assert.match(g.out.join('\n'), /accepted by O972-3: GHSA-fc5q-39xc-vjpf picomatch <=4\.0\.7 \(high\)/);
   assert.match(g.out[0], /^KEV catalog 2026\.12\.11 released 2026-11-16T15:05:13\.000Z: 2 entries$/);
   assert.match(g.out.at(-1), /0 blocking, 1 accepted by an owner decision/);
-  // one request per advisory id (the report's and the exception's are one), one for the catalog
-  assert.deepEqual(g.fetchCalls.map((c) => c.url), [KEV_URL, `https://api.github.com/advisories/${PICO_ID}`]);
+  // one request per advisory id (the report's and the exception's are one), one for the catalog, one per repository
+  assert.deepEqual(g.fetchCalls.map((c) => c.url), [KEV_URL, PICO_REPO_URL, `https://api.github.com/advisories/${PICO_ID}`]);
 }));
 
 test('runGate reports an accepted advisory that is withdrawn: exit 1, "withdrawn on"', () => withTree(A_ONLY, async (root) => {
@@ -493,6 +518,317 @@ test('runGate exits 1 on a problem of an exception when the report holds no advi
   assert.deepEqual(sound.err, []);
   assert.match(sound.out.at(-1), /0 blocking, 0 accepted by an owner decision/);
   assert.deepEqual(sound.fetchCalls.filter((c) => c.url === `https://api.github.com/advisories/${PICO_ID}`).length, 1); // the entry's advisory is read once
+}));
+
+// ---- Task 1119: the advisories a maintainer published and GitHub's database does not hold yet --------------------------------
+// Vulnerable Dependency Management: "Uses several reliable input sources in order to handle both vulnerability disclosure ways."
+
+const own = (over = {}, vulnerable = {}) => ({
+  ghsa_id: OWN_ID, cve_id: null, severity: 'high', withdrawn_at: null,
+  vulnerabilities: [{ package: { ecosystem: 'npm', name: 'picomatch' }, vulnerable_version_range: '<= 4.0.7', ...vulnerable }],
+  ...over,
+});
+const listOf = (...list) => () => ({ body: JSON.stringify(list) });
+const ranged = (range) => own({}, { vulnerable_version_range: range });
+const named = (name, range) => own({}, { package: { ecosystem: 'npm', name }, vulnerable_version_range: range });
+/** A gate whose npm audit reports nothing and whose one repository publishes `advisory`, unknown to the global database. */
+const ownGate = (root, advisory, { options, ...over } = {}) => gate({ root, report: report(), repo: listOf(advisory), notInDatabase: [OWN_ID], ...over, options: { file: { exceptions: [] }, ...options } });
+const blocked = (g) => g.out.filter((line) => line.startsWith('BLOCKING'));
+
+test('[AC3] an advisory only its maintainer has published blocks; one the global database holds is left to npm audit', () => withTree({}, async (root) => {
+  const g = ownGate(root, own());
+  assert.equal(await g.run(), 1);
+  assert.deepEqual(blocked(g), [`BLOCKING: ${OWN_ID} picomatch <= 4.0.7 (high) — no owner decision accepts it`]);
+  assert.deepEqual(g.fetchCalls.map((c) => c.url), [KEV_URL, PICO_REPO_URL, `https://api.github.com/advisories/${OWN_ID}`]);
+  assert.match(g.out.join('\n'), /maintainers' advisories: 1 repositories read/);
+  const reviewed = ownGate(root, own(), { notInDatabase: [] });
+  assert.equal(await reviewed.run(), 0, 'the global database answers 200');
+  assert.deepEqual(blocked(reviewed), []);
+}));
+
+test('[AC3] only an installed npm package in the range counts, a transitive one and an alias included', () => withTree(lockfile({
+  'node_modules/picomatch': { version: '4.0.7' },
+  'node_modules/a/node_modules/braces': { version: '3.0.2' },
+  'node_modules/renamed': { name: 'left-pad', version: '1.3.0' },
+}), async (root) => {
+  const cases = [
+    ['the version outside the range', ranged('< 4.0.7'), 0],
+    ['the second range of two', own({ vulnerabilities: [...ranged('>= 5.0.0, < 5.0.1').vulnerabilities, ...ranged('>= 4.0.0, <= 4.0.7').vulnerabilities] }), 1],
+    ['another ecosystem', own({}, { package: { ecosystem: 'pip', name: 'picomatch' } }), 0],
+    ['a package the lockfile does not hold', named('is-glob', '< 9.0.0'), 0],
+    ['a transitive package', named('braces', '< 3.0.3'), 1],
+    ['an alias by its name', named('left-pad', '<= 1.3.0'), 1],
+    ['the name of an alias folder', named('renamed', '<= 1.3.0'), 0],
+    ['no vulnerability listed', own({ vulnerabilities: null }), 0],
+  ];
+  for (const [label, advisory, code] of cases) {
+    const g = ownGate(root, advisory);
+    assert.equal(await g.run(), code, label);
+    assert.equal(blocked(g).length, code, label);
+  }
+}));
+
+test('[AC3] the level, the KEV catalog and a severity GitHub does not give act as on any advisory', () => withTree({}, async (root) => {
+  const medium = own({ severity: 'medium' });
+  assert.equal(await ownGate(root, medium).run(), 0, 'medium below --level high');
+  assert.equal(await ownGate(root, medium, { options: { argv: ['--level', 'moderate'] } }).run(), 1, 'medium is moderate');
+  const exploited = ownGate(root, own({ severity: 'medium', cve_id: KEV_CVE }));
+  assert.equal(await exploited.run(), 1);
+  assert.match(blocked(exploited)[0], /\(moderate\) — listed in the CISA Known Exploited Vulnerabilities catalog \(CVE-2025-55182\)/);
+  assert.equal(await ownGate(root, own({ severity: null }), { options: { argv: ['--level', 'critical'] } }).run(), 1, 'no severity is critical');
+  const withdrawn = own({ withdrawn_at: '2026-11-18T15:38:56Z' });
+  assert.equal(await ownGate(root, withdrawn).run(), 0, 'withdrawn by its maintainer');
+}));
+
+test('[AC3] an entry of audit-exceptions.json accepts it, stops when the range changes and is read from the repository', () => withTree(A_ONLY, async (root) => {
+  const entry = { ...PICO_EXCEPTION, advisory: OWN_ID, range: '<= 4.0.7', decision: 'O1119-9' };
+  const options = { file: { exceptions: [entry] } };
+  const accepted = ownGate(root, own(), { options });
+  assert.equal(await accepted.run(), 0);
+  assert.match(accepted.out.join('\n'), /accepted by O1119-9: GHSA-4f2j-f7g9-g3gf picomatch <= 4\.0\.7 \(high\)/);
+  const moved = ownGate(root, ranged('<= 4.0.8'), { options });
+  assert.equal(await moved.run(), 1);
+  assert.match(blocked(moved)[0], /the advisory range is now "<= 4\.0\.8", O1119-9 accepted "<= 4\.0\.7"/);
+  // the installed version left the range: the entry's advisory is still read from the repository, not refused as a 404
+  assert.equal(await ownGate(root, ranged('< 4.0.0'), { options }).run(), 0);
+  const gone = ownGate(root, own({ withdrawn_at: '2026-11-18T15:38:56Z' }), { options });
+  assert.equal(await gone.run(), 1);
+  assert.match(gone.err.join('\n'), /GHSA-4f2j-f7g9-g3gf: withdrawn on 2026-11-18: remove the entry/);
+}));
+
+test('[AC3] --omit-dev asks no repository', () => withTree({}, async (root) => {
+  const g = ownGate(root, own(), { options: { argv: ['--level', 'high', '--omit-dev'] } });
+  assert.equal(await g.run(), 0);
+  assert.deepEqual(g.fetchCalls.map((c) => c.url), [KEV_URL]);
+}));
+
+// Revision 1 (Review 1 F1, F2): a run that read no repository cannot answer for an accepted advisory only its maintainer
+// has published, so it leaves the entry to the run that does; every other 404 still fails closed.
+const OWN_ENTRY = { ...PICO_EXCEPTION, advisory: OWN_ID, range: '<= 4.0.7', decision: 'O1119-9' };
+const OWN_FILE = { exceptions: [OWN_ENTRY] };
+const OMIT_DEV = ['--level', 'high', '--omit-dev'];
+const LEFT = `audit-gate: ${OWN_ID} is not in the global database and this run read no repository: its acceptance is left to the run that does`;
+const leftToTheOtherRun = async (g) => {
+  assert.equal(await g.run(), 0);
+  assert.deepEqual(g.err, []);
+  assert.deepEqual(g.out.filter((line) => line.includes(OWN_ID)), [LEFT]);
+  assert.deepEqual(g.fetchCalls.map((c) => c.url), [KEV_URL, `https://api.github.com/advisories/${OWN_ID}`], 'no repository is asked');
+};
+const refused = async (g) => {
+  assert.equal(await g.run(), 2);
+  assert.match(g.err.join('\n'), /GitHub answered 404 for https:\/\/api\.github\.com\/advisories\/GHSA-4f2j-f7g9-g3gf/);
+  assert.ok(!g.out.includes(LEFT));
+};
+
+test('[AC3] --omit-dev leaves an accepted advisory the global database does not hold to the run that reads the repositories', () => withTree(A_ONLY, (root) =>
+  leftToTheOtherRun(ownGate(root, own(), { options: { file: OWN_FILE, argv: OMIT_DEV } }))));
+
+test('[AC3] a full run without a token leaves it too', () => withTree(A_ONLY, (root) =>
+  leftToTheOtherRun(ownGate(root, own(), { options: { file: OWN_FILE, env: { PATH: '/bin' } } }))));
+
+test('[AC3] a run that read the repositories refuses an accepted id none of them published', () => withTree(A_ONLY, (root) =>
+  refused(ownGate(root, own(), { repo: listOf(), options: { file: OWN_FILE } }))));
+
+test('[AC3] --omit-dev refuses an id npm audit reported and the global database does not hold', () => withTree(A_ONLY, (root) =>
+  refused(ownGate(root, own(), { report: report(advisory(OWN_ID, 'picomatch', 'high', '<=4.0.7')), options: { file: OWN_FILE, argv: OMIT_DEV } }))));
+
+test('[AC3] --omit-dev still checks the importers of an entry it leaves', () => withTree(A_ONLY, async (root) => {
+  const file = { exceptions: [{ ...OWN_ENTRY, importers: ['src/a.ts', 'src/gone.ts'] }] };
+  const g = ownGate(root, own(), { options: { file, argv: OMIT_DEV } });
+  assert.equal(await g.run(), 1);
+  assert.match(g.err.join('\n'), /the files that import picomatch changed: revisit the reachability analysis/);
+}));
+
+test('[AC3] an installed pre-release in the range counts', () => withTree(lockfile({ 'node_modules/picomatch': { version: '4.0.7-rc.1' } }), async (root) => {
+  const g = ownGate(root, ranged('< 4.0.7'));
+  assert.equal(await g.run(), 1);
+  assert.deepEqual(blocked(g), [`BLOCKING: ${OWN_ID} picomatch < 4.0.7 (high) — no owner decision accepts it`]);
+}));
+
+/** No program gets a token, no line holds one, and no request leaves api.github.com. */
+const keptInside = (g, label) => {
+  for (const call of g.spawnCalls) assert.deepEqual(Object.keys(call.options.env).filter((k) => /TOKEN/.test(k)), [], label);
+  for (const line of [...g.out, ...g.err]) assert.ok(!line.includes(SECRET) && !line.includes(SECRET_GH), `${label}: a line holds a token`);
+  for (const call of g.fetchCalls) assert.ok(call.url.startsWith('https://api.github.com/'), `${label}: ${call.url}`);
+};
+
+test('[AC4] a repository the gate could not read is never one with nothing to report: exit 2', () => withTree({}, async (root) => {
+  const elsewhere = 'https://api.github.com.example.org/repositories/1/security-advisories';
+  const cases = [
+    ['403 for one repository', { repo: () => ({ status: 403 }) }, /GitHub answered 403/],
+    ['404 for one repository', { repo: () => ({ status: 404 }) }, /GitHub answered 404/],
+    ['an answer that is no list', { repo: () => ({ body: '{"message":"Not Found"}' }) }, /is no list/],
+    ['an answer that is not JSON', { repo: () => ({ body: '<html>' }) }, /is no list/],
+    ['a redirect to another host', { repo: () => ({ status: 301, headers: { location: elsewhere } }) }, /outside https:\/\/api\.github\.com\//],
+    ['a redirect with no address', { repo: () => ({ status: 301 }) }, /GitHub answered 301/],
+    ['a second redirect', { repo: () => ({ status: 301, headers: { location: PICO_REPO_URL } }) }, /GitHub answered 301/],
+    ['a next page on another host', { repo: () => ({ headers: { link: `<${elsewhere}>; rel="next"` } }) }, /outside https:\/\/api\.github\.com\//],
+    ['another status of the global database', { repo: listOf(own()), notInDatabase: [], advisoryStatus: 500 }, /GitHub answered 500/],
+    ['an advisory without a GHSA id', { repo: listOf(own({ ghsa_id: '../x' })) }, /not a GHSA advisory id/],
+  ];
+  for (const [label, over, message] of cases) {
+    const g = gate({ root, report: report(), notInDatabase: [OWN_ID], ...over, options: { file: { exceptions: [] } } });
+    assert.equal(await g.run(), 2, label);
+    assert.match(g.err.join('\n'), message, label);
+    assert.ok(!g.out.some((line) => /0 blocking/.test(line)), `${label}: no verdict was printed`);
+    keptInside(g, label);
+  }
+}));
+
+test('[AC4] a missing manifest, no repository at all and an unreadable package.json or lockfile: exit 2', async () => {
+  const cases = [
+    ['a missing manifest', { 'package.json': JSON.stringify({ dependencies: { picomatch: '4.0.7' }, devDependencies: { gone: '1.0.0' } }) }, /gone/],
+    ['no repository at all', manifest('picomatch', undefined), /no direct dependency names a GitHub repository/],
+    ['no direct dependency', { 'package.json': '{}' }, /no direct dependency names a GitHub repository/],
+    ['package.json that is not JSON', { 'package.json': '' }, /JSON/],
+    ['a lockfile with no packages', { 'package-lock.json': '{}' }, /holds no packages/],
+  ];
+  for (const [label, files, message] of cases) {
+    await withTree(files, async (root) => {
+      const g = ownGate(root, own());
+      assert.equal(await g.run(), 2, label);
+      assert.match(g.err.join('\n'), message, label);
+    });
+  }
+});
+
+test('[AC4] a renamed repository and a second page are read', () => withTree({}, async (root) => {
+  const moved = 'https://api.github.com/repositories/10270250/security-advisories?state=published&per_page=100';
+  const second = `${moved}&after=Y3Vyc29y`;
+  const answers = {
+    [PICO_REPO_URL]: { status: 301, headers: { location: moved } },
+    [moved]: { body: '[]', headers: { link: `<${second}>; rel="next", <${moved}>; rel="first"` } },
+    [second]: { body: JSON.stringify([own()]) },
+  };
+  const g = ownGate(root, own(), { repo: (url) => answers[url] });
+  assert.equal(await g.run(), 1);
+  assert.equal(blocked(g).length, 1);
+  assert.deepEqual(g.fetchCalls.map((c) => c.url), [KEV_URL, PICO_REPO_URL, moved, second, `https://api.github.com/advisories/${OWN_ID}`]);
+  assert.ok(g.fetchCalls.every((c) => c.init.headers.Authorization === `Bearer ${SECRET}`), 'the token stays in the header');
+  assert.ok(g.fetchCalls.slice(1, 4).every((c) => c.init.redirect === 'manual' && c.init.signal instanceof AbortSignal), 'no redirect is followed unseen');
+  keptInside(g, 'renamed');
+}));
+
+test('[AC4] a range that cannot be read is pending, never passed, and it cannot start a log line of its own', () => withTree({}, async (root) => {
+  const ranges = ['1.0.0, 1.0.1', '>15.0.4 and <15.2.0', '>= 16.0.0 < 16.3.?', '< 2.0.0, >= 3.0.0', '', null, '1.0.0', '<1.0.0\n::error::forged\r'];
+  for (const range of ranges) {
+    const g = ownGate(root, ranged(range));
+    assert.equal(await g.run(), 1, JSON.stringify(range));
+    assert.equal(blocked(g).length, 1, JSON.stringify(range));
+    assert.ok(g.out.every((line) => !/[\r\n]/.test(line)), `${JSON.stringify(range)}: a line was split`);
+  }
+}));
+
+test('[AC4] the repository address is read by one expression; any other is named as not covered', () => {
+  const read = {
+    'r-git-https': 'git+https://github.com/o/a.git',
+    'r-ssh': 'git@github.com:o/b.git',
+    'r-github': 'github:o/c',
+    'r-short': 'o/d.js',
+    'r-git': 'git://github.com/o/e.git',
+    'r-object': { type: 'git', url: 'https://github.com/o/f/', directory: 'packages/x' },
+    '@scope/r-same': { url: 'https://github.com/O/A' },
+  };
+  const skipped = {
+    'x-gitlab': 'git+https://gitlab.com/o/g.git',
+    'x-host': 'https://github.com.example.org/o/h',
+    'x-dots': 'o/..',
+    'x-path': 'https://github.com/o/i/../../orgs/j',
+    'x-query': 'https://github.com/o/k?x=1',
+    'x-none': undefined,
+  };
+  const all = { ...read, ...skipped };
+  const files = { 'package.json': JSON.stringify({ dependencies: Object.fromEntries(Object.keys(all).map((n) => [n, '1'])) }) };
+  for (const [name, repository] of Object.entries(all)) Object.assign(files, manifest(name, repository));
+  return withTree(files, async (root) => {
+    const g = gate({ root, report: report(), options: { file: { exceptions: [] } } });
+    assert.equal(await g.run(), 0);
+    const asked = g.fetchCalls.map((c) => c.url).filter((url) => url.includes('/security-advisories'));
+    assert.deepEqual(asked.sort(), ['a', 'b', 'c', 'd.js', 'e', 'f'].map((repo) => `${REPOS_URL}/o/${repo}/${LIST_QUERY}`));
+    assert.match(g.out.join('\n'), /not covered \(no github\.com repository\): x-gitlab, x-host, x-dots, x-path, x-query, x-none/);
+  });
+});
+
+test('[AC4] without a token the maintainers are named as not read; in GitHub Actions that is exit 2', () => withTree({}, async (root) => {
+  const local = ownGate(root, own(), { options: { env: { PATH: '/bin' } } });
+  assert.equal(await local.run(), 0);
+  assert.match(local.out.join('\n'), /the maintainers' advisories were not read: no GITHUB_TOKEN/);
+  assert.deepEqual(local.fetchCalls.map((c) => c.url), [KEV_URL]);
+  const action = ownGate(root, own(), { options: { env: { PATH: '/bin', GITHUB_ACTIONS: 'true' } } });
+  assert.equal(await action.run(), 2);
+  assert.match(action.err.join('\n'), /the maintainers' advisories were not read: no GITHUB_TOKEN/);
+}));
+
+// Revision 3 R3-2 (CI run 53038518789): the job's token got 403 for an advisory only its maintainer had published. A 403
+// can also be a limit, so it is settled by a second question, the database's list of that id, and never read as "not there".
+const LIST_URL = `https://api.github.com/advisories?ghsa_id=${OWN_ID}`;
+const forbiddenGate = (root, severity, over) => ownGate(root, own({ severity }), { notInDatabase: [], forbidden: [OWN_ID], listed: () => ({ body: '[]' }), ...over });
+
+test('[AC4] a 403 for an advisory with an empty list of its id is "not held": the maintainer\'s advisory is judged', () => withTree({}, async (root) => {
+  const medium = forbiddenGate(root, 'medium');
+  assert.equal(await medium.run(), 0, medium.err.join('\n'));
+  assert.deepEqual(medium.err, []);
+  assert.deepEqual(medium.fetchCalls.map((c) => c.url), [KEV_URL, PICO_REPO_URL, `https://api.github.com/advisories/${OWN_ID}`, LIST_URL]);
+  assert.equal(medium.fetchCalls.at(-1).init.headers.Authorization, `Bearer ${SECRET}`);
+  keptInside(medium, 'medium');
+  const high = forbiddenGate(root, 'high');
+  assert.equal(await high.run(), 1);
+  assert.deepEqual(blocked(high), [`BLOCKING: ${OWN_ID} picomatch <= 4.0.7 (high) — no owner decision accepts it`]);
+}));
+
+test('[AC4] a 403 whose list does not answer "empty" is exit 2, never a verdict', () => withTree({}, async (root) => {
+  const cases = [
+    ['the list refused too', { status: 403, body: '{}' }, /GitHub answered 403 for https:\/\/api\.github\.com\/advisories\?ghsa_id=/],
+    ['a list that holds the id', { body: JSON.stringify([{ ghsa_id: OWN_ID }]) }, /GitHub answered 403/],
+    ['a list with another id', { body: JSON.stringify([{ ghsa_id: PICO_ID }]) }, /GitHub answered 403/],
+    ['an answer that is no list', { body: '{}' }, /GitHub answered 403/],
+    ['an answer that is not JSON', { body: '<html>' }, /GitHub answered 403/],
+    ['an answer with no text', { body: '' }, /GitHub answered 403/],
+    ['a 404 of the list', { status: 404, body: '[]' }, /GitHub answered 404/],
+  ];
+  for (const [label, listed, message] of cases) {
+    const g = forbiddenGate(root, 'medium', { listed: () => listed });
+    assert.equal(await g.run(), 2, label);
+    assert.match(g.err.join('\n'), message, label);
+    assert.ok(g.fetchCalls.some((c) => c.url === LIST_URL), `${label}: the list was asked`);
+    assert.ok(!g.out.some((line) => /0 blocking|BLOCKING|accepted by/.test(line)), `${label}: no verdict was printed`);
+    keptInside(g, label);
+  }
+}));
+
+test('[AC4] a 403 for an id npm audit reported is exit 2 at once: the list is not asked', () => withTree({}, async (root) => {
+  const g = forbiddenGate(root, 'high', { report: report(advisory(OWN_ID, 'picomatch', 'high', '<=4.0.7')) });
+  assert.equal(await g.run(), 2);
+  assert.match(g.err.join('\n'), /GitHub answered 403 for https:\/\/api\.github\.com\/advisories\/GHSA-4f2j-f7g9-g3gf/);
+  assert.ok(!g.fetchCalls.some((c) => c.url === LIST_URL));
+}));
+
+// Revision 4 R4-1 (Review 4 F4): the list answers "not held" here, so a run that asked it after another status would pass.
+test('[AC4] a 401, 429 or 500 for an advisory is exit 2: only a 403 is settled by the list', () => withTree({}, async (root) => {
+  for (const status of [401, 429, 500]) {
+    const g = ownGate(root, own({ severity: 'medium' }), { notInDatabase: [], advisoryStatus: status, listed: () => ({ body: '[]' }) });
+    assert.equal(await g.run(), 2, `${status}`);
+    assert.ok(g.err.join('\n').includes(`GitHub answered ${status} for https://api.github.com/advisories/${OWN_ID}`), `${status}: ${g.err.join('\n')}`);
+    assert.ok(!g.fetchCalls.some((c) => c.url === LIST_URL), `${status}: the list was asked`);
+  }
+}));
+
+test('[AC4] the error carries GitHub\'s own message: one line, at most 200 characters, never the token', () => withTree({}, async (root) => {
+  const url = `https://api.github.com/advisories/${OWN_ID}`;
+  const said = async (body) => {
+    const g = forbiddenGate(root, 'medium', { forbiddenBody: body, report: report(advisory(OWN_ID, 'picomatch', 'high', '<=4.0.7')) });
+    assert.equal(await g.run(), 2);
+    keptInside(g, body);
+    return g.err.join('\n');
+  };
+  assert.equal(await said(JSON.stringify({ message: 'Resource not accessible\r\n::error::forged' })), `audit-gate: GitHub answered 403 for ${url}: Resource not accessible ::error::forged`);
+  assert.equal(await said(JSON.stringify({ message: `bad token ${SECRET} here` })), `audit-gate: GitHub answered 403 for ${url}: bad token [token] here`);
+  assert.equal(await said(JSON.stringify({ message: 'a'.repeat(300) })), `audit-gate: GitHub answered 403 for ${url}: ${'a'.repeat(200)}`);
+  // the token is taken out before the cut, so no half of it is left at the end
+  assert.equal(await said(JSON.stringify({ message: `${'a'.repeat(190)}${SECRET}` })), `audit-gate: GitHub answered 403 for ${url}: ${'a'.repeat(190)}[token]`);
+  for (const body of ['{}', '<html>', '[]', 'null', JSON.stringify({ message: 7 }), JSON.stringify({ message: '' })]) {
+    assert.equal(await said(body), `audit-gate: GitHub answered 403 for ${url}`, body);
+  }
 }));
 
 // ---- AC6: the committed exceptions ----------------------------------------------------------------------------------------------

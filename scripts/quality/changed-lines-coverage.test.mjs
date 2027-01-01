@@ -1,7 +1,43 @@
 // node --test scripts/quality/changed-lines-coverage.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import yaml from 'js-yaml';
 import { addedLines, statementLines, evaluate } from './changed-lines-coverage.mjs';
+
+// Task 1280 (owner, 2027-01-01, on pull request 48): a failing test hid the changed-line check, so the run after it showed the second fault alone.
+const AFTER_TESTS = "${{ !cancelled() && steps.tests.conclusion != 'skipped' }}";
+
+/** What keeps CI from running the changed-line check after a failing test. An empty or unread file is a problem too. */
+export function coverageAfterFailureProblems(workflow, config) {
+  const steps = yaml.load(workflow)?.jobs?.unit?.steps ?? [];
+  const tests = steps.filter((s) => /\bnpm test -- --coverage\b/.test(s.run ?? ''));
+  const check = steps.filter((s) => /\bchanged-lines-coverage\.mjs\b/.test(s.run ?? ''));
+  const out = [];
+  if (tests.length !== 1 || check.length !== 1) return [`the job unit holds ${tests.length} test step(s) and ${check.length} changed-line step(s), one of each is needed`];
+  if (steps.indexOf(check[0]) < steps.indexOf(tests[0])) out.push('the changed-line step stands before the tests');
+  if (tests[0].id !== 'tests') out.push('the test step has no id `tests`');
+  if (check[0].if !== AFTER_TESTS) out.push(`the changed-line step runs \`if: ${check[0].if}\`, not \`if: ${AFTER_TESTS}\``);
+  if ([...tests, ...check].some((s) => 'continue-on-error' in s)) out.push('a step of the two has continue-on-error');
+  // the text after `coverage: {`, each line of it read from its start, so a commented line counts for nothing
+  const coverage = String(config).split(/^\s*coverage:\s*\{/m)[1] ?? '';
+  if (!/^\s*reportOnFailure:\s*true\s*,/m.test(coverage)) out.push('vitest.config.ts does not write the coverage report when a test fails');
+  return out;
+}
+
+const repository = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+
+test('[1280-AC4] CI runs the changed-line check after a failing test, and the report is written for it', () => {
+  const workflow = repository('.github/workflows/ci.yml');
+  const config = repository('vitest.config.ts');
+  assert.deepEqual(coverageAfterFailureProblems(workflow, config), []);
+  assert.notDeepEqual(coverageAfterFailureProblems('', config), [], 'an unread workflow');
+  assert.notDeepEqual(coverageAfterFailureProblems(workflow, ''), [], 'an unread configuration');
+  assert.match(coverageAfterFailureProblems(workflow.replace(`        if: ${AFTER_TESTS}\n`, ''), config).join(), /runs `if: undefined`/);
+  assert.match(coverageAfterFailureProblems(workflow.replace(AFTER_TESTS, '${{ always() }}'), config).join(), /runs `if: \$\{\{ always/);
+  assert.match(coverageAfterFailureProblems(workflow.replace('        id: tests\n', '        id: tests\n        continue-on-error: true\n'), config).join(), /continue-on-error/);
+  assert.match(coverageAfterFailureProblems(workflow, config.replace('reportOnFailure: true', '// reportOnFailure: true')).join(), /does not write the coverage report/);
+});
 
 const DIFF = [
   'diff --git a/src/a.ts b/src/a.ts',

@@ -107,8 +107,8 @@ export async function updateListing(
   const parsed = listingSchema.safeParse(payload)
   if (!parsed.success) return { error: 'validation_failed' }
   // an image address from the browser is output in <img src> on public pages: only a photo in the folder of the LISTING OWNER is accepted, also when staff edit it
-  // (Task 923 Revision 7, S21; Task 957)
-  if (!isValidImagePayload(payload.images, existing.user_id)) return { error: 'invalid_image' }
+  // (Task 923 Revision 7, S21; Task 957); one whose path names a listing must name this one (Task 1278)
+  if (!isValidImagePayload(payload.images, existing.user_id, existing.id as string)) return { error: 'invalid_image' }
   const refusal = await catalogueRefusal(supabase, parsed.data.property_type, parsed.data.currency)
   if (refusal) return { error: refusal }
 

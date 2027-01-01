@@ -6,12 +6,18 @@
 import React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
+import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { theme } from '@/design-system/mantine/theme'
 import { MantineDrawer, useMantineDrawerPresentation } from '../MantineDrawer'
 import { setViewport } from './viewportKit'
+import messages from '../../../../../messages/en.json'
 
-const inProvider = (node: React.ReactNode) => <MantineProvider theme={theme} env="test">{node}</MantineProvider>
+const inProvider = (node: React.ReactNode) => (
+  <NextIntlClientProvider locale="en" messages={messages as never} timeZone="Europe/Tirane">
+    <MantineProvider theme={theme} env="test">{node}</MantineProvider>
+  </NextIntlClientProvider>
+)
 const onClose = vi.fn()
 const escape = (target: Element | Window = window, init: KeyboardEventInit = {}) => fireEvent.keyDown(target, { key: 'Escape', ...init })
 
@@ -116,14 +122,14 @@ describe('[R-AC3] below 640px', () => {
 describe('[R-AC3] a drawer with neither prop is as before', () => {
   it('from 640px it is modal, with an overlay', () => {
     setViewport(1280)
-    render(inProvider(<MantineDrawer opened onClose={onClose}>body</MantineDrawer>))
+    render(inProvider(<MantineDrawer opened onClose={onClose} label="Panel">body</MantineDrawer>))
     expect(screen.getByRole('dialog').getAttribute('aria-modal')).toBe('true')
     expect(document.querySelector('.mantine-Drawer-overlay')).not.toBeNull()
   })
 
   it('below 640px it is the bottom sheet, not the full screen', () => {
     setViewport(390)
-    render(inProvider(<MantineDrawer opened onClose={onClose}>body</MantineDrawer>))
+    render(inProvider(<MantineDrawer opened onClose={onClose} label="Panel">body</MantineDrawer>))
     expect((screen.getByRole('dialog') as HTMLElement).style.height).not.toBe('100dvh')
   })
 })

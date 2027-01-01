@@ -8,10 +8,11 @@
  *
  * Flow per (user, listing) pair in favorites:
  *   1. Fetch current price from listings (non-archived only)
- *   2. Compare to last_notified_price in favorite_price_alerts
- *   3a. No alert row → INSERT baseline price, no notification (first-time seen)
+ *   2. Compare to last_notified_price in favorite_price_alerts, only with a price in the listing's currency (owner, 2026-12-31)
+ *   3a. No alert row, or one in another or an unknown currency → UPSERT baseline price and currency, no notification (first-time seen)
  *   3b. Alert row, price unchanged → skip
- *   3c. Alert row, price changed → send email + in-app, UPSERT new price once the alert was sent
+ *   3c. Alert row, price changed → in-app, and UPSERT the new price once the alert was sent. The e-mail goes only for a LOWER price of a listing its reader can open
+ *       (owner, 2026-12-31) and carries the listing's card; a higher price is told on the site only
  *
  * Paged by favorite id with a time budget (Task 923 R67 (d)); a pair that was not handled keeps its baseline and is picked up by the next run.
  *
@@ -22,6 +23,11 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server'
+import { getTranslations } from 'next-intl/server'
+import { trustedCoverUrl, type ListingImageRow } from '@/modules/listings/lib/listingPicture'
+import { isListingOpenableByAddress } from '@/modules/listings/lib/visibility'
+import type { FavoritePriceAlert, ListingStatus } from '@/types/database'
+import { monitorCronJob } from '@/lib/cron/monitorCronJob'
 import { verifyCronRequest } from '@/lib/cron/verifyCronRequest'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendTemplatedEmail } from '@/modules/notifications/lib/sendTemplatedEmail'
@@ -47,7 +53,24 @@ const PAGE_SIZE = 500
 const TIME_BUDGET_MS = 25_000
 
 type FavoriteRow = { id: string; user_id: string; listing_id: string }
-type ListingRow = { id: string; title: string; slug: string; price: number; currency: string }
+type Place = { name_al: string }
+type ListingRow = {
+  id: string; title: string; slug: string; price: number; currency: string; status: ListingStatus; expires_at: string | null
+  rooms: number | null; area_gross: number | null; area_net: number | null; location: Place | Place[] | null; images: ListingImageRow[] | null
+}
+const LISTING_SELECT = 'id, title, slug, price, currency, status, expires_at, rooms, area_gross, area_net, location:locations(name_al), images:listing_images(url, is_cover, "order")'
+
+/** the card of the listing as the letter shows it: its picture and the line under its title. With no trusted photo the picture is the card the site draws for a link */
+async function letterCard(listing: ListingRow): Promise<{ listingImage: string; listingFacts: string }> {
+  const t = await getTranslations({ locale: 'sq', namespace: 'listing' })
+  const place = Array.isArray(listing.location) ? listing.location[0] : listing.location
+  const area = listing.area_gross ?? listing.area_net
+  const facts = [place?.name_al, listing.rooms != null ? t('rooms_count', { count: listing.rooms }).toLocaleLowerCase('sq') : null, area != null ? `${area} m²` : null]
+  return {
+    listingImage: `${SITE_URL}/sq/listings/${listing.slug}/${trustedCoverUrl(listing.images) ? 'cover' : 'og'}.jpg`,
+    listingFacts: facts.filter(Boolean).join(' · '),
+  }
+}
 
 // ── Handler ───────────────────────────────────────────────────────────────────
 
@@ -55,6 +78,10 @@ async function handle(request: NextRequest) {
   const auth = verifyCronRequest(request)
   if (!auth.ok) return auth.response
 
+  return monitorCronJob('price-alerts', () => run())
+}
+
+async function run() {
   const db = createAdminClient()
   const startedAt = Date.now()
   const now = new Date().toISOString()
@@ -92,7 +119,7 @@ async function handle(request: NextRequest) {
     const allListingIds = [...new Set(favs.map(f => f.listing_id))]
     const { data: listings, error: listingsError } = await db
       .from('listings')
-      .select('id, title, slug, price, currency')
+      .select(LISTING_SELECT)
       .in('id', allListingIds)
       .neq('status', 'archived')
     if (listingsError) {
@@ -103,7 +130,7 @@ async function handle(request: NextRequest) {
       continue
     }
 
-    const listingMap = new Map((listings ?? [] as ListingRow[]).map((l: ListingRow) => [l.id, l]))
+    const listingMap = new Map(((listings ?? []) as unknown as ListingRow[]).map((l) => [l.id, l]))
 
     // Restrict to favorites with visible listings
     const activeFavs = favs.filter(f => listingMap.has(f.listing_id))
@@ -113,7 +140,7 @@ async function handle(request: NextRequest) {
       const activeListingIds = [...new Set(activeFavs.map(f => f.listing_id))]
       const { data: alerts, error: alertsError } = await db
         .from('favorite_price_alerts')
-        .select('user_id, listing_id, last_notified_price')
+        .select('user_id, listing_id, last_notified_price, last_notified_currency')
         .in('user_id', userIds)
         .in('listing_id', activeListingIds)
       if (alertsError) {
@@ -124,28 +151,31 @@ async function handle(request: NextRequest) {
         continue
       }
 
-      // Map: "userId:listingId" → last_notified_price
-      const alertMap = new Map<string, number>()
-      for (const a of (alerts ?? []) as { user_id: string; listing_id: string; last_notified_price: number }[]) {
-        alertMap.set(`${a.user_id}:${a.listing_id}`, Number(a.last_notified_price))
+      // Map: "userId:listingId" → the price last told of and its currency (null: not known)
+      const alertMap = new Map<string, { price: number; currency: string | null }>()
+      for (const a of (alerts ?? []) as FavoritePriceAlert[]) {
+        alertMap.set(`${a.user_id}:${a.listing_id}`, { price: Number(a.last_notified_price), currency: a.last_notified_currency })
       }
 
       // Step 4: Process each (user, listing) pair
-      const baselineUpserts: { user_id: string; listing_id: string; last_notified_price: number; last_notified_at: string }[] = []
+      const baselineUpserts: { user_id: string; listing_id: string; last_notified_price: number; last_notified_currency: string; last_notified_at: string }[] = []
 
       for (const fav of activeFavs) {
         if (outOfTime()) break paging
         const key = `${fav.user_id}:${fav.listing_id}`
         const listing = listingMap.get(fav.listing_id)!
         const currentPrice = Number(listing.price)
-        const lastPrice = alertMap.get(key)
+        const last = alertMap.get(key)
+        // a price in another currency, or in one that is not known, cannot be compared: the pair counts as seen for the first time (owner, 2026-12-31)
+        const lastPrice = last?.currency === listing.currency ? last.price : undefined
 
         if (lastPrice === undefined) {
-          // First time we see this pair — record baseline, no notification
+          // First time we see this pair in this currency — record baseline, no notification
           baselineUpserts.push({
             user_id: fav.user_id,
             listing_id: fav.listing_id,
             last_notified_price: currentPrice,
+            last_notified_currency: listing.currency,
             last_notified_at: now,
           })
           continue
@@ -173,17 +203,18 @@ async function handle(request: NextRequest) {
 
           // The e-mail goes first and decides: when it cannot be sent, nothing else happens and the baseline stays, so the next run tries the same alert again
           // (and the person is not given an in-app copy on every run while the mail keeps failing).
-          if (userEmail) {
+          // Only a lower price of a listing the reader can open is mailed: the letter says the price went down and leads to the listing's page (owner, 2026-12-31)
+          if (userEmail && currentPrice < lastPrice && isListingOpenableByAddress(listing)) {
             const sent = await sendTemplatedEmail({
-              key: 'price_change_alert',
+              key: 'price_drop_alert',
               to: userEmail,
               userId: fav.user_id,
               variables: {
                 listingTitle: listing.title,
                 oldPrice: oldPriceStr,
                 newPrice: newPriceStr,
-                currency: listing.currency,
                 listingUrl,
+                ...(await letterCard(listing)),
               },
             })
             if (sent.error) {
@@ -220,6 +251,7 @@ async function handle(request: NextRequest) {
               user_id: fav.user_id,
               listing_id: fav.listing_id,
               last_notified_price: currentPrice,
+              last_notified_currency: listing.currency,
               last_notified_at: now,
             }, { onConflict: 'user_id,listing_id' })
           if (baselineError) {

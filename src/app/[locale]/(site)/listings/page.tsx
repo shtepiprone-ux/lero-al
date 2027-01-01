@@ -1,5 +1,7 @@
 import type { Metadata, ResolvingMetadata } from 'next'
+import { notFound, redirect } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
+import { isAppLocale } from '@/i18n/uiLocale'
 import { createClient } from '@/lib/supabase/server'
 import { createAnonClient } from '@/lib/supabase/anon'
 import { isGuestRequest, readPublic } from '@/lib/cache/publicData'
@@ -40,6 +42,7 @@ async function readGuestRegionsCities() {
 
 export default async function ListingsPage({ params, searchParams }: Props) {
   const { locale } = await params
+  if (!isAppLocale(locale)) notFound() // the redirect below is built from it
   const sp       = await searchParams
   const t        = await getTranslations({ locale, namespace: 'listing' })
   const tNav     = await getTranslations({ locale, namespace: 'nav' })
@@ -89,6 +92,17 @@ export default async function ListingsPage({ params, searchParams }: Props) {
   const { data: listings, count, error } = listingsResult
   const { data: locations } = locationsResult
   const favoriteIds = (favsResult.data ?? []).map((f: { listing_id: string }) => f.listing_id)
+
+  // A page past the last one (PGRST103, Task 1272) goes to the first page of the same search: the constant path with every other parameter kept
+  if (error?.code === 'PGRST103' && page > 1) {
+    const kept = new URLSearchParams()
+    for (const [key, value] of Object.entries(sp)) {
+      if (key === 'page' || value === undefined) continue
+      for (const one of [value].flat()) kept.append(key, one)
+    }
+    const rest = kept.toString()
+    redirect(`/${locale}/listings${rest ? `?${rest}` : ''}`)
+  }
 
   if (error) {
     console.error('Failed to fetch listings', { error, searchParams: sp })

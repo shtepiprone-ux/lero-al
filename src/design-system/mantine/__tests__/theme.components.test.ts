@@ -4,9 +4,23 @@
  * notification and alert colours. Each is called directly with a merged Mantine theme, so a colour that does not exist in the theme, a size nobody listed or a
  * missing prop gives the documented fallback instead of an `undefined` variable in the page's style.
  */
-import { DEFAULT_THEME, defaultCssVariablesResolver, mergeMantineTheme, type MantineTheme } from '@mantine/core'
+import { createHash } from 'node:crypto'
+import { DEFAULT_THEME, mergeMantineTheme, v8CssVariablesResolver, type MantineTheme } from '@mantine/core'
+import { createElement, type FunctionComponent, type ReactElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { decorators } from '../../../../.storybook/preview'
+import { MantineRootProvider } from '../MantineRootProvider'
 import { theme } from '../theme'
+
+describe('[MANTINE9-CURSOR] buttons keep the hand, choice controls keep the arrow', () => {
+  it('the theme asks for the hand pointer', () => expect(theme.cursorType).toBe('pointer'))
+
+  it.each([['Checkbox', 'root'], ['Radio', 'root'], ['Switch', 'root'], ['RadioIndicator', 'indicator']])('%s keeps the arrow', (name, slot) => {
+    const styled = (theme.components as unknown as Record<string, { styles?: Record<string, Record<string, unknown> | undefined> }>)[name].styles
+    expect(styled?.[slot]?.['--mantine-cursor-type']).toBe('default')
+  })
+})
 
 const mantine = mergeMantineTheme(DEFAULT_THEME, theme as never) as MantineTheme
 type Fn = (t: MantineTheme, props: Record<string, unknown>) => Record<string, Record<string, unknown>>
@@ -43,7 +57,7 @@ describe('Avatar initials in the primary colour', () => {
     const [r, g, b] = rgb.map((v) => v / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
   }
-  const css = defaultCssVariablesResolver(mantine).light
+  const css = v8CssVariablesResolver(mantine).light
 
   it('[AVATAR-CONTRAST] reach 4.5:1 on their tint, over white and over gray-50', () => {
     const [r, g, b, alpha] = css['--mantine-color-brand-light'].match(/[\d.]+/g)!.map(Number)
@@ -127,5 +141,81 @@ describe('Notification and Alert take their accent from the colour given', () =>
 
   it('an alert keeps a readable body: 14px text with a 20px line', () => {
     expect(styles('Alert').message).toMatchObject({ fontSize: 'var(--mantine-font-size-sm)', lineHeight: '1.25rem' })
+  })
+})
+
+// Task 1269 (AC2): Mantine 9 made the `light` variant a solid colour and `medium` 600. The page and the Stories keep those of 8.3.18, read from the
+// style each provider writes.
+describe('The two providers keep the light tint and the medium weight of Mantine 8', () => {
+  const written = (css: string, name: string) => css.split(`${name}: `)[1]?.split(';')[0]
+  const withMantine = decorators.find((decorator) => decorator.name === 'withMantine')!
+
+  it.each([
+    ['the application', createElement(MantineRootProvider as FunctionComponent, null, null)],
+    ['Storybook', createElement(() => withMantine(() => createElement('i'), {} as never) as ReactElement)],
+  ])('[MANTINE9-LOOK] %s: a light brand surface is a transparent tint and medium is 500', (_, provider) => {
+    const css = renderToStaticMarkup(provider)
+    // The site has one theme, Light: its colours stand in the `light` block, which follows the `dark` one
+    const light = css.slice(css.indexOf('[data-mantine-color-scheme="light"]'))
+    expect(written(light, '--mantine-color-brand-light')).toMatch(/^rgba\(\d+, \d+, \d+, 0\.1\)$/)
+    expect(written(css, '--mantine-font-weight-medium')).toBe('500')
+  })
+})
+
+// Task 1269 (AC3): each default that Mantine 9 changed is set back once, in the theme.
+describe('The defaults Mantine 9 changed are those of Mantine 8', () => {
+  it('[MANTINE9-TABS] a hidden tab panel is hidden with display: none, so its effects keep running', () => {
+    expect(component('Tabs').defaultProps).toMatchObject({ keepMountedMode: 'display-none' })
+  })
+
+  it('[MANTINE9-POPOVER] an open list may change its side again', () => {
+    expect(component('Popover').defaultProps).toMatchObject({ preventPositionChangeWhenVisible: false })
+  })
+
+  it('[MANTINE9-TOOLTIP] a tooltip is not hidden when its target is scrolled out of view', () => {
+    expect(component('Tooltip').defaultProps).toEqual({ hideDetached: false })
+  })
+
+  it('[MANTINE9-NOTICES] only the notice under the pointer waits, and no notice is dragged or swiped away', () => {
+    expect(component('Notifications').defaultProps).toEqual({ pauseResetOnHover: 'notification', allowDragDismiss: false, allowScrollDismiss: false })
+  })
+
+  it('[MANTINE9-BUTTON] the label of a button is not trimmed to its letters', () => {
+    expect(styles('Button').label.textBoxTrim).toBe('none')
+  })
+
+  // The hashes are of the two path drawings of `PasswordToggleIcon` in @mantine/core 8.3.18.
+  it.each([
+    ['shown', true, '563a2f96da63566ca7b6c57c5e7b35f2c7ecbea561b11af1a1e4eec7bc7f8664'],
+    ['hidden', false, '99e281ee4705ebb8c64491504abfd2a2e0925da94b2ba4a025e20294e7f6d280'],
+  ])('[MANTINE9-EYE] the eye of a password field, password %s, is the drawing of 8.3.18 at 15px', (_, reveal, drawing) => {
+    const icon = component('PasswordInput').defaultProps!.visibilityToggleIcon as FunctionComponent<{ reveal: boolean }>
+    const svg = renderToStaticMarkup(createElement(icon, { reveal }))
+    expect(svg).toContain('viewBox="0 0 15 15"')
+    expect(svg).toContain('style="width:calc(0.9375rem * var(--mantine-scale));height:calc(0.9375rem * var(--mantine-scale))"')
+    expect(createHash('sha256').update(/ d="([^"]+)"/.exec(svg)![1]).digest('hex')).toBe(drawing)
+  })
+})
+
+// WCAG 2.2 SC 1.4.3 (Task 1269 R3-2): the words of an active item in the primary colour stand on its light tint, where the index-7 stop is under 4.5:1
+describe('NavLink — the active item of a side menu can be read', () => {
+  const darker = { root: { '--nl-color': 'var(--mantine-color-brand-8)' }, children: {} }
+
+  it('takes the darker brand colour with no colour and with `brand`', () => {
+    expect(vars('NavLink')).toEqual(darker)
+    expect(vars('NavLink', { color: 'brand' })).toEqual(darker)
+  })
+
+  it('keeps the colour it asks for otherwise, and its text on a filled background', () => {
+    expect(vars('NavLink', { color: 'red' })).toEqual({ root: {}, children: {} })
+    expect(vars('NavLink', { variant: 'filled' })).toEqual({ root: {}, children: {} })
+  })
+})
+
+// Owner, 2026-12-28: a menu item that asks for red is red on the desktop menu too, as on the phone sheet
+describe('Menu item colour', () => {
+  it('leaves the colour a menu item asks for, and is gray without one', () => {
+    const styles = theme.components!.Menu!.styles as { item: { color: string } }
+    expect(styles.item.color).toBe('var(--menu-item-color, var(--mantine-color-gray-7))')
   })
 })

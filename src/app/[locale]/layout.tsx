@@ -1,5 +1,5 @@
 import { NextIntlClientProvider } from 'next-intl'
-import { getMessages, setRequestLocale } from 'next-intl/server'
+import { getMessages, getTranslations, setRequestLocale } from 'next-intl/server'
 import { notFound } from 'next/navigation'
 import { RootDocument } from '../RootDocument'
 import { routing } from '@/i18n/routing'
@@ -28,9 +28,11 @@ export default async function LocaleLayout({
   setRequestLocale(locale)
 
   const messages = await getMessages()
+  // Task 1269: the pop-up messages stand above the translations, so the document hands their close button its word
+  const tc = await getTranslations({ locale, namespace: 'common' })
 
   return (
-    <RootDocument lang={locale}>
+    <RootDocument lang={locale} closeLabel={tc('close')}>
       <NextIntlClientProvider locale={locale} messages={publicClientMessages(messages)}>
         {children}
       </NextIntlClientProvider>

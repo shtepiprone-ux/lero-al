@@ -1,8 +1,8 @@
 {
  "source": "https://github.com/OWASP/CheatSheetSeries",
  "site": "https://cheatsheetseries.owasp.org/index.html",
- "commit": "63bf7898cb76772a3ea491ee2841d9c12ce38c76",
- "fetchedOn": "2026-12-27T08:47:17.053Z",
+ "commit": "eb2c125e972b211f8eb5e2a4af18e6b0a0f068ab",
+ "fetchedOn": "2027-01-01T12:44:48.833Z",
  "sheets": [
   {
    "name": "Abuse_Case",
@@ -22,7 +22,7 @@
    "name": "AI_Agent_Security",
    "file": "AI_Agent_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html",
-   "sha": "3351ec26115de8709ce66b27172d366de400d092",
+   "sha": "4762ff40a7a2f81998e664bcab50cbd6cdbeb17a",
    "title": "AI Agent Security Cheat Sheet"
   },
   {
@@ -50,7 +50,7 @@
    "name": "Authentication",
    "file": "Authentication_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html",
-   "sha": "dabe0def9b580b5db71f25bd7ebc9e362869f8cc",
+   "sha": "ad8d3f563523ea7835690e5c600f15a3684480f6",
    "title": "Authentication Cheat Sheet"
   },
   {
@@ -113,7 +113,7 @@
    "name": "Bean_Validation",
    "file": "Bean_Validation_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Bean_Validation_Cheat_Sheet.html",
-   "sha": "dc3e9645ef91dd0e5bfcbe3b9e53f639ac595989",
+   "sha": "a334beef8ae5b6ef9803bc21b990a74937abc165",
    "title": "Bean Validation Cheat Sheet"
   },
   {
@@ -162,7 +162,7 @@
    "name": "Clickjacking_Defense",
    "file": "Clickjacking_Defense_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html",
-   "sha": "5dc9004804adc850f74e9a8cb455caca945c0039",
+   "sha": "25d243f346c924316848aaa595bb0d37330e381f",
    "title": "Clickjacking Defense Cheat Sheet"
   },
   {
@@ -211,7 +211,7 @@
    "name": "Cross-Site_Request_Forgery_Prevention",
    "file": "Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
-   "sha": "ed6837e182c3230dd7547ec312036d7ecb6d68b7",
+   "sha": "d523afe2c649d456f4c63e758e6a0849a911fab5",
    "title": "Cross-Site Request Forgery Prevention Cheat Sheet"
   },
   {
@@ -225,7 +225,7 @@
    "name": "Database_Security",
    "file": "Database_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Database_Security_Cheat_Sheet.html",
-   "sha": "fe4add1e51d1fbd1cdebdd0a3316012243f5488e",
+   "sha": "a381c1143d68ab232d771ed3a8a4485d2c6d14fe",
    "title": "Database Security Cheat Sheet"
   },
   {
@@ -267,7 +267,7 @@
    "name": "Docker_Security",
    "file": "Docker_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html",
-   "sha": "549d108a8802e0114e5e98abbfcf6c3e1dfa4439",
+   "sha": "e01f9605f7958c121faec5616d0ec1b2efd25481",
    "title": "Docker Security Cheat Sheet"
   },
   {
@@ -309,7 +309,7 @@
    "name": "Error_Handling",
    "file": "Error_Handling_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html",
-   "sha": "a20adf879e45e82ecc302d021cd99295f3e5813d",
+   "sha": "d05f8a1bd505c2e7384facea9f60408d5537fc5c",
    "title": "Error Handling Cheat Sheet"
   },
   {
@@ -330,7 +330,7 @@
    "name": "Forgot_Password",
    "file": "Forgot_Password_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html",
-   "sha": "4fee254810359538e11f1145bb0df5e4e5db88be",
+   "sha": "7ebcc5bc6832b263d57b8ab7bbaee7d8297c0265",
    "title": "Forgot Password Cheat Sheet"
   },
   {
@@ -344,7 +344,7 @@
    "name": "GraphQL",
    "file": "GraphQL_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html",
-   "sha": "9e62c6c35789a9afc9b7e63e5554af85290a8674",
+   "sha": "dea1faf56ad9b4b3c6e32f3437cea98114e15cb0",
    "title": "GraphQL Cheat Sheet"
   },
   {
@@ -365,7 +365,7 @@
    "name": "HTTP_Headers",
    "file": "HTTP_Headers_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html",
-   "sha": "881270580e2f7d708e40b4a3cfa89ce5dad53711",
+   "sha": "510570160b7881861ca565cdcbeaed7198491b8d",
    "title": "HTTP Security Response Headers Cheat Sheet"
   },
   {
@@ -491,21 +491,21 @@
    "name": "LLM_Prompt_Injection_Prevention",
    "file": "LLM_Prompt_Injection_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html",
-   "sha": "1b9a3f0540fd433d7d785ab5f1dba9c9379b4cf9",
+   "sha": "d925ae91bc54b7468ac8c0812d3ef415d8247ca5",
    "title": "LLM Prompt Injection Prevention Cheat Sheet"
   },
   {
    "name": "Logging",
    "file": "Logging_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html",
-   "sha": "dd5a8f9d3866a373e913929221e0312acb6a706c",
+   "sha": "478c2a62fc2022830e82902f489376244787e675",
    "title": "Logging Cheat Sheet"
   },
   {
    "name": "Logging_Vocabulary",
    "file": "Logging_Vocabulary_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Vocabulary_Cheat_Sheet.html",
-   "sha": "1d7885fe9ae6b8ebb306c7da576f29e33b468e64",
+   "sha": "89fa9d7465cb2e06c5af66b87aea8fbdde0b22f1",
    "title": "Application Logging Vocabulary Cheat Sheet"
   },
   {
@@ -561,7 +561,7 @@
    "name": "Multifactor_Authentication",
    "file": "Multifactor_Authentication_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html",
-   "sha": "9222117bbc6da2177316b3486dbf8222c6a37752",
+   "sha": "166f5ebf717ef6cfebec5fe15f09000d6de8d0fa",
    "title": "Multifactor Authentication Cheat Sheet"
   },
   {
@@ -610,7 +610,7 @@
    "name": "OAuth2",
    "file": "OAuth2_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html",
-   "sha": "27fa0efc1ef1da8fb107d839446b88f8b9b3b987",
+   "sha": "369fdff7636fa93d0c3b9de58957af0298e7bbd9",
    "title": "OAuth 2.0 Protocol Cheatsheet"
   },
   {
@@ -715,7 +715,7 @@
    "name": "Ruby_on_Rails",
    "file": "Ruby_on_Rails_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Ruby_on_Rails_Cheat_Sheet.html",
-   "sha": "b1fb18446fbe82e59d348f78b7b142716c682646",
+   "sha": "82d4f9a9e5ca288a5b33da0ff6e75c2b7c439463",
    "title": "Ruby on Rails Cheat Sheet"
   },
   {
@@ -820,7 +820,7 @@
    "name": "Software_Supply_Chain_Security",
    "file": "Software_Supply_Chain_Security_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html",
-   "sha": "790e8ec6ec1bf1d8cbe99072da9158245b149100",
+   "sha": "a05428cf948a330c30a33fd6140b0b070742919a",
    "title": "Software Supply Chain Security"
   },
   {
@@ -988,7 +988,7 @@
    "name": "XML_External_Entity_Prevention",
    "file": "XML_External_Entity_Prevention_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html",
-   "sha": "7489eecb4b94257520f26b5b5cf3755e37fdb98e",
+   "sha": "623813aeebea6cdbc911f6cff576b7870c8fad4d",
    "title": "XML External Entity Prevention Cheat Sheet"
   },
   {
@@ -1009,7 +1009,7 @@
    "name": "XS_Leaks",
    "file": "XS_Leaks_Cheat_Sheet.md",
    "url": "https://cheatsheetseries.owasp.org/cheatsheets/XS_Leaks_Cheat_Sheet.html",
-   "sha": "67ee19de194b75a7183e440a019e5df21c6c16ed",
+   "sha": "b3a44c5ddcf84469edbb4ae231287bb5cd7ad97e",
    "title": "Cross-site leaks Cheat Sheet"
   },
   {

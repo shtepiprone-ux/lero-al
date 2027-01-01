@@ -6,6 +6,13 @@ import path, { dirname } from 'path';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
+// Task 1280 — no Turnstile site key in Storybook, as on GitHub, whose build has none: with the real key of a developer's
+// env file the widget gives the automated browser of the Story check no token (Cloudflare: "Automated testing suites (like
+// Selenium, Cypress, or Playwright) are detected as bots by Turnstile"), and the plays that wait for the button fail on
+// that machine alone. Next does not overwrite a variable already set ("stopping once the variable is found"). The
+// application and its server-side check are not touched: Storybook answers these actions with stubs.
+process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = '';
+
 const config: StorybookConfig = {
   // Story locations: colocated *.stories.tsx + src/stories/
   stories: [

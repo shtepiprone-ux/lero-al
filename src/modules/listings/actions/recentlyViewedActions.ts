@@ -6,7 +6,8 @@ import { createClient } from '@/lib/supabase/server'
 import { requireViewer } from '@/lib/auth/requireViewer'
 import { routing } from '@/i18n/routing'
 import { isUuid } from '@/lib/security/inputs'
-import { RECENTLY_VIEWED_CAP, RECENTLY_VIEWED_COOKIE } from '../lib/recentlyViewedConstants'
+import { RECENTLY_VIEWED_COOKIE } from '../lib/recentlyViewedConstants'
+import { rememberGuestView } from '../lib/rememberGuestView'
 
 /**
  * Record a listing view for the current visitor.
@@ -35,26 +36,7 @@ export async function recordListingView(listingId: string): Promise<void> {
       console.error('[RecentlyViewed] rpc failed', { listingId })
     }
   } else {
-    const cookieStore = await cookies()
-    const raw = cookieStore.get(RECENTLY_VIEWED_COOKIE)?.value ?? '[]'
-
-    let ids: string[] = []
-    try {
-      const parsed: unknown = JSON.parse(raw)
-      if (Array.isArray(parsed)) ids = parsed.filter(isUuid)
-    } catch {
-      ids = []
-    }
-
-    // Move to front, dedupe, cap
-    ids = [listingId, ...ids.filter(id => id !== listingId)].slice(0, RECENTLY_VIEWED_CAP)
-
-    cookieStore.set(RECENTLY_VIEWED_COOKIE, JSON.stringify(ids), {
-      maxAge: 30 * 24 * 60 * 60, // 30 days
-      path: '/',
-      sameSite: 'lax',
-      httpOnly: false, // server reads via request cookies; client may update directly in G.2
-    })
+    await rememberGuestView(listingId)
   }
 }
 

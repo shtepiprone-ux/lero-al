@@ -30,13 +30,14 @@ vi.mock('@/lib/supabase/admin', () => ({
       pages++
       return pages === 1 ? { data: [{ id: 'f1', user_id: 'u1', listing_id: 'l1' }], error: null } : { data: [], error: null }
     }
-    if (table === 'listings') return { data: [{ id: 'l1', title: 'Apartament', slug: 'zz-synth-apartament', price: 90000, currency: 'EUR' }], error: null }
-    if (table === 'favorite_price_alerts') return { data: [{ user_id: 'u1', listing_id: 'l1', last_notified_price: 100000 }], error: null }
+    if (table === 'listings') return { data: [{ id: 'l1', title: 'Apartament', slug: 'zz-synth-apartament', price: 90000, currency: 'EUR', status: 'active', expires_at: '2099-01-01T00:00:00Z', rooms: null, area_gross: null, area_net: null, location: null, images: [] }], error: null }
+    if (table === 'favorite_price_alerts') return { data: [{ user_id: 'u1', listing_id: 'l1', last_notified_price: 100000, last_notified_currency: 'EUR' }], error: null }
     return { data: null, error: null }
   }),
 }))
 vi.mock('@/modules/notifications/lib/sendTemplatedEmail', () => ({ sendTemplatedEmail: async (args: Record<string, unknown>) => { sent.emails.push(args); return { error: null } } }))
 vi.mock('@/modules/notifications/lib/createNotification', () => ({ createNotification: async (args: Record<string, unknown>) => { sent.notifications.push(args) } }))
+vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) => key }))
 
 beforeEach(() => {
   pages = 0

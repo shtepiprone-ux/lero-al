@@ -43,9 +43,8 @@ export type { MantineListingGalleryPatternProps, MantineListingGalleryImage } fr
 export { MantineListingPrice } from './MantineListingPrice'
 export type { MantineListingPriceProps, MantineListingPriceOwnerCurrency } from './MantineListingPrice'
 
-export { MantineListingContactPattern, ListingContactEmailTrigger } from './MantineListingContactPattern'
+export { MantineListingContactPattern } from './MantineListingContactPattern'
 export type {
-  ListingContactEmailTriggerProps,
   MantineListingContactPatternProps,
   MantineListingContactAgent,
   MantineListingContactPriceInfo,
@@ -152,6 +151,9 @@ export type { MantineDashboardWorkListProps, DashboardWorkListRow } from './Mant
 
 export { MantineDashboardLineChart } from './MantineDashboardLineChart'
 export type { MantineDashboardLineChartProps, DashboardLineChartSeries, DashboardLineChartDatum, DashboardChartState } from './MantineDashboardLineChart'
+
+export { MantineDashboardMetricPanel } from './MantineDashboardMetricPanel'
+export type { MantineDashboardMetricPanelProps, DashboardMetric } from './MantineDashboardMetricPanel'
 
 export { MantineDashboardSparkline } from './MantineDashboardSparkline'
 export type { MantineDashboardSparklineProps, DashboardSparklineDatum } from './MantineDashboardSparkline'

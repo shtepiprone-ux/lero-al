@@ -1,6 +1,8 @@
 'use server'
 
+import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { getUser } from '@/lib/auth/server'
 import { getBlockedError } from '@/lib/auth/blockCheck'
 import { listingSchema } from '@/modules/listings/validations'
@@ -12,8 +14,13 @@ import { verifyListingPhotos } from '@/lib/media/listingPhoto'
 import { generateSlug } from '@/modules/listings/lib/generateSlug'
 
 interface CreateListingPayload extends ListingInput {
+  /** the listing's id, made by the form before the first photo is uploaded (Task 1278): the photos lie in the folder of this id */
+  id: string
   images: ListingImage[]
 }
+
+/** a UUID written in lower case, as the database writes it: the text the photo folders are compared with */
+const newListingId = z.uuid().lowercase()
 
 /**
  * The property type and the currency of a listing must be ACTIVE rows of their catalogues (Task 923 R100), the way the cabinet checks the preferred currency
@@ -53,9 +60,12 @@ export async function createListing(
   const supabase = await createClient()
 
   const parsed = listingSchema.safeParse(payload)
-  if (!parsed.success) return { error: 'validation_failed' }
-  // an image address from the browser is output in <img src> on public pages: only a photo in the caller's own Cloudinary folder is accepted (Task 923 Revision 7, S21; Task 957)
-  if (!isValidImagePayload(payload.images, user.id)) return { error: 'invalid_image' }
+  // the schema drops keys it does not know, so the id is checked on its own; a taken id is refused by the primary key below
+  const id = newListingId.safeParse(payload.id)
+  if (!parsed.success || !id.success) return { error: 'validation_failed' }
+  // an image address from the browser is output in <img src> on public pages: only a photo in the caller's own folder is accepted (Task 923 Revision 7, S21; Task 957), and one whose
+  // path names a listing must name this one (Task 1278)
+  if (!isValidImagePayload(payload.images, user.id, id.data)) return { error: 'invalid_image' }
   const refusal = await catalogueRefusal(supabase, parsed.data.property_type, parsed.data.currency)
   if (refusal) return { error: refusal }
   // an R2 photo is read back before it is attached (Task 1038): both objects exist, are small enough, are of the type of their extension and really are that image. Nothing is written before.
@@ -70,6 +80,7 @@ export async function createListing(
     .from('listings')
     .insert({
       ...data,
+      id: id.data,
       price_old: null, // server-owned (Sprint 88 D88-2): the payload cannot set it
       slug,
       user_id: user.id,
@@ -99,6 +110,9 @@ export async function createListing(
 
     if (imgError) {
       console.error('Failed to insert listing images', { error: imgError, listingId: listing.id })
+      // the form keeps its id, so the listing just made must not stay: a second save would be refused by the primary key (Task 1278). The service role deletes it, this person's row only.
+      const { error: removeError } = await createAdminClient().from('listings').delete().eq('id', listing.id).eq('user_id', user.id)
+      if (removeError) console.error('createListing: the listing without photos could not be removed', { code: removeError.code, listingId: listing.id })
       // Task 923 R67 (a): a listing whose pictures could not be saved is reported as a failure, not answered with a slug as if it were complete.
       return { error: 'images_failed' }
     }

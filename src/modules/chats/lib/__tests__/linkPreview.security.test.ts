@@ -89,6 +89,14 @@ describe('readLinkPreview', () => {
     expect(await readLinkPreview(PAGE)).toBeNull()
   })
 
+  // Task 1119: sanitize-html stops at 1000 open elements (GHSA-c66r-83j7-mw2j), so a page a chat user links to cannot make the parser's work grow with the square of its nesting
+  it('[AC5] reads no title behind 1001 open elements, and reads it behind 900', async () => {
+    page(`${'<b>'.repeat(1001)}<title>Deep</title>`)
+    expect(await readLinkPreview(PAGE)).toBeNull()
+    page(`${'<b>'.repeat(900)}<title>Deep</title>`)
+    expect(await readLinkPreview(PAGE)).toEqual({ title: 'Deep', description: null, image: null })
+  })
+
   it('a page that cannot be opened gives no card and asks for no picture', async () => {
     expect(await readLinkPreview(PAGE)).toBeNull()
     expect(h.asked).toEqual([PAGE])

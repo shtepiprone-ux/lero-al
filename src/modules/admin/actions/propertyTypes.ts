@@ -107,7 +107,7 @@ export async function updatePropertyType(
       console.error('updatePropertyType: listing count failed', { code: countError?.code, id })
       return { error: 'count_failed', code: 'count_failed' }
     }
-    if ((count ?? 0) > 0) return { error: `Cannot change the slug: ${count} listing${count === 1 ? '' : 's'} use this type`, code: 'has_listings' }
+    if ((count ?? 0) > 0) return { error: `Cannot change the slug: ${count} ${count === 1 ? 'listing uses' : 'listings use'} this type`, code: 'has_listings' }
   }
 
   const { error } = await db
@@ -183,7 +183,7 @@ export async function deletePropertyType(
 
   if ((count ?? 0) > 0) {
     return {
-      error: `Cannot delete: ${count} listing${count === 1 ? '' : 's'} use this type`,
+      error: `Cannot delete: ${count} ${count === 1 ? 'listing uses' : 'listings use'} this type`,
       code: 'has_listings',
       listingCount: count ?? 0,
     }

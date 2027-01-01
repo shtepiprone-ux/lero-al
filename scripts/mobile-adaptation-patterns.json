@@ -7,7 +7,7 @@
   },
   "mantine": {
     "package": "@mantine/core",
-    "versionRange": "^8.3.18",
+    "versionRange": "^9.9.1",
     "projectAuthority": {
       "source": "docs/mantine-responsive-design-system.md",
       "rule": "Mantine supplies responsive mechanism, interaction, and accessibility behavior; this registry supplies only the required semantic compact outcome and verification."
@@ -84,7 +84,8 @@
         "src/design-system/mantine/patterns/MantineListingCardPattern.tsx",
         "src/design-system/mantine/patterns/MantineListingDetailPattern.tsx",
         "src/design-system/mantine/patterns/MantineListingPrice.tsx",
-        "src/design-system/mantine/patterns/MantineNavRowList.tsx"
+        "src/design-system/mantine/patterns/MantineNavRowList.tsx",
+        "src/design-system/mantine/patterns/MantineSavedSearchCard.tsx"
       ]
     },
     {
@@ -171,6 +172,7 @@
         "src/design-system/mantine/patterns/MantineDashboardChartStateFrame.tsx",
         "src/design-system/mantine/patterns/MantineDashboardDonut.tsx",
         "src/design-system/mantine/patterns/MantineDashboardLineChart.tsx",
+        "src/design-system/mantine/patterns/MantineDashboardMetricPanel.tsx",
         "src/design-system/mantine/patterns/MantineDashboardRadar.tsx",
         "src/design-system/mantine/patterns/MantineDashboardRadialProgress.tsx",
         "src/design-system/mantine/patterns/MantineDashboardSemiDonut.tsx",

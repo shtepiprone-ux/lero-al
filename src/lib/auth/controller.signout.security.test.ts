@@ -89,4 +89,32 @@ describe('controller.signout', () => {
     expect(sessionCookies()).toEqual([])
     expect(controller.getState().status).toBe('unauthenticated')
   })
+
+  // Task 1119 AC7: the fallback for a client with no `_removeSession`. A browser takes a line for a `__Host-` name only with `Secure`, a removal too (MDN, Set-Cookie).
+  it('[AC7] the cookie fallback removes both names, the `__Host-` one with `Secure`', async () => {
+    const lines: string[] = []
+    vi.resetModules()
+    vi.doMock('./browser', () => ({ onAuthStateChange: vi.fn(), signOut: async () => ({ error: new Error('synthetic failure') }) }))
+    vi.doMock('@/lib/supabase/client', () => ({ createClient: () => ({ auth: {} }) }))
+    Object.defineProperty(document, 'cookie', {
+      configurable: true,
+      get: () => `__Host-${COOKIE}=a; __Host-${COOKIE}.1=b; ${COOKIE}=c; lero_ui_locale=sq`,
+      set: (line: string) => { lines.push(line) },
+    })
+    try {
+      const { AuthController } = await import('./controller')
+      const controller = new AuthController({ status: 'authenticated', user: { id: '00000000-0000-4000-8000-000000000001' } as never })
+      await controller.signOut()
+    } finally {
+      delete (document as unknown as { cookie?: string }).cookie
+      vi.doUnmock('./browser')
+      vi.doUnmock('@/lib/supabase/client')
+      vi.resetModules()
+    }
+    expect(lines).toEqual([
+      `__Host-${COOKIE}=; Max-Age=0; Path=/; Secure`,
+      `__Host-${COOKIE}.1=; Max-Age=0; Path=/; Secure`,
+      `${COOKIE}=; Max-Age=0; Path=/`,
+    ])
+  })
 })

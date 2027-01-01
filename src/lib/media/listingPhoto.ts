@@ -7,9 +7,9 @@ import { purgePhotoFolders, type PurgeResult } from './cdnPurge'
 import { deleteObjects, headObject, keyFromPublicUrl, readHead } from './r2'
 
 /**
- * A listing photo on R2 (Task 1038). One photo is two objects in one folder of the OWNER's account: `<owner>/listings/<folder uuid>/full.<ext>` (1920 px) and `thumb.<ext>` (640 px), `ext`
- * `webp` or `jpg`. A listing stores only the address of `full`; `thumb` is derived from it. The server issues the keys (`POST /api/listings/upload-url`), so the folder is random and the
- * owner comes from the session or the listing, never from a request.
+ * A listing photo on R2 (Task 1038). One photo is two objects in one folder of the OWNER's account: `<owner>/<listing id>/<folder uuid>/full.<ext>` (1920 px) and `thumb.<ext>` (640 px),
+ * `ext` `webp` or `jpg`; a photo uploaded before Task 1278 lies in `<owner>/listings/<folder uuid>/`. A listing stores only the address of `full`; `thumb` is derived from it. The server
+ * issues the keys (`POST /api/listings/upload-url`), so the folder is random and the owner comes from the session or the listing, never from a request.
  */
 
 /** the most bytes one object of a photo may have: the browser pipeline refuses more, the route signs no more, and the server checks it again before it attaches the photo */
@@ -30,7 +30,7 @@ export interface PhotoLocation {
 export function locatePhoto(url: unknown): PhotoLocation | null {
   const parts = parseR2ListingPhotoUrl(url)
   if (!parts) return null
-  const folder = `${parts.ownerId}/listings/${parts.folder}`
+  const { folder } = parts
   const fullKey = `${folder}/full.${parts.ext}`
   // the address must also be an address of the bucket's public host as the server's configuration names it
   if (keyFromPublicUrl(url) !== fullKey) return null
@@ -75,7 +75,7 @@ export interface PhotoDeleteSummary {
   failed: number
   /** the mode switch of the Cloudinary wrapper is not `enabled`: nothing was deleted */
   dryRun: boolean
-  /** the CDN purge of the deleted R2 photos; `not_run` when none was deleted */
+  /** the CDN purge of the R2 photos whose delete was tried; `not_run` when none was tried */
   purge: PurgeResult | 'not_run'
   /** what made a delete fail (a Cloudinary or an R2 error), for the caller's own log line; never shown */
   errors: unknown[]
@@ -84,9 +84,9 @@ export interface PhotoDeleteSummary {
 /**
  * Deletes the files of listing photos that no row uses any more. A Cloudinary address goes to `deleteAsset`, as before. An R2 address: the reference check of `cloudinaryDelete.ts` on the
  * key of `full` (any row, page or setting that still holds it keeps the photo; a check that cannot run keeps it), the same dry-run gate (`CLOUDINARY_DELETE_MODE=enabled`), then BOTH
- * objects, then ONE purge of the photos' folders from the CDN. A failure of the R2 delete is returned and logged and skips the purge (the object is still there); a failed purge is
- * returned as `purge_failed` and logged, never as purged (owner decision O1038-5). Nothing is thrown (the errors of the deletes that failed are in `errors`, for the caller's own log line):
- * the rows are already gone when this runs.
+ * objects of each photo, then ONE purge from the CDN of the folders of all photos whose delete was tried. A photo whose R2 delete fails is counted as failed, returned and logged, and its folder
+ * is purged with the others: a failed call does not show that the files are still there. A failed purge is returned as `purge_failed` and logged, never as purged (owner decision O1038-5).
+ * Nothing is thrown (the errors of the deletes that failed are in `errors`, for the caller's own log line): the rows are already gone when this runs.
  */
 export async function deleteListingPhotos(urls: readonly string[], reason: string): Promise<PhotoDeleteSummary> {
   const summary: PhotoDeleteSummary = { removed: 0, kept: 0, failed: 0, dryRun: process.env.CLOUDINARY_DELETE_MODE !== 'enabled', purge: 'not_run', errors: [] }
@@ -125,15 +125,24 @@ export async function deleteListingPhotos(urls: readonly string[], reason: strin
   }
 
   if (doomed.length === 0) return summary
-  try {
-    await deleteObjects(doomed.flatMap((photo) => [photo.fullKey, photo.thumbKey]))
-    summary.removed += doomed.length
-    console.info('[deleteListingPhoto]', { reason, outcome: 'DELETED', photos: doomed.length })
-  } catch (err) {
-    summary.failed += doomed.length
-    summary.errors.push(err)
-    console.error('[deleteListingPhoto]', { reason, outcome: 'ERROR', photos: doomed.length, code: err instanceof Error ? err.name : 'threw' })
-    return summary
+  // one delete for each photo, so that each is counted on its own. Every folder is purged, a failed photo's too: R2 may have deleted its files and the answer been lost, and no later run of the
+  // cleanup lists a file that is gone. Purging one that is still there does no harm: the next request reads it from R2 again
+  const outcomes = await Promise.allSettled(doomed.map((photo) => deleteObjects([photo.fullKey, photo.thumbKey])))
+  const gone: PhotoLocation[] = []
+  const failures: unknown[] = []
+  outcomes.forEach((outcome, index) => {
+    if (outcome.status === 'fulfilled') gone.push(doomed[index])
+    else failures.push(outcome.reason)
+  })
+  if (failures.length > 0) {
+    const [first] = failures
+    summary.failed += failures.length
+    summary.errors.push(...failures)
+    console.error('[deleteListingPhoto]', { reason, outcome: 'ERROR', photos: failures.length, code: first instanceof Error ? first.name : 'threw' })
+  }
+  if (gone.length > 0) {
+    summary.removed += gone.length
+    console.info('[deleteListingPhoto]', { reason, outcome: 'DELETED', photos: gone.length })
   }
   const prefixes = doomed.map((photo) => photo.prefix)
   try {

@@ -17,6 +17,7 @@ import { blockFail, blockOk, type BlockResult } from '@/lib/dashboard/blockResul
 import { DASHBOARD_PERIOD_NOW } from '@/stories/fixtures/dashboardPeriod.fixture'
 import { rankTopListings, type OwnListingTitle, type TopListingRow } from '@/modules/cabinet/statistics/topListings'
 import { portfolioSegments, type PortfolioSegments } from '@/modules/cabinet/statistics/portfolio'
+import { PUBLIC_VISIBLE_STATUSES } from '@/modules/listings/lib/visibility'
 import type { AgentStatisticsData, Agt10Row } from '@/modules/cabinet/statistics/types'
 import type { ActivityByListingRow, ActivityFreshness, ActivityPoint } from '@/modules/analytics/activity/types'
 import type { ListingStatus, ListingType } from '@/types/database'
@@ -61,11 +62,11 @@ function listingTitle(locale: string, index: number): string {
  * row, so its AGT-10 cells read `0`/`null` — never a value that contradicts the top-listings chart.
  */
 export const CANONICAL_BY_LISTING: ActivityByListingRow[] = [
-  { listingId: 'l0', recordedViews: 42, whatsappClicks: 5, listingInquirySubmissions: 2, lastActivityDate: daysAgoDate(1) },
-  { listingId: 'l1', recordedViews: 30, whatsappClicks: 3, listingInquirySubmissions: 1, lastActivityDate: daysAgoDate(2) },
-  { listingId: 'l2', recordedViews: 18, whatsappClicks: 1, listingInquirySubmissions: 0, lastActivityDate: daysAgoDate(3) },
-  { listingId: 'l3', recordedViews: 9, whatsappClicks: 0, listingInquirySubmissions: 0, lastActivityDate: daysAgoDate(4) },
-  { listingId: 'l4', recordedViews: 4, whatsappClicks: 0, listingInquirySubmissions: 0, lastActivityDate: daysAgoDate(5) },
+  { listingId: 'l0', recordedViews: 42, whatsappClicks: 5, lastActivityDate: daysAgoDate(1) },
+  { listingId: 'l1', recordedViews: 30, whatsappClicks: 3, lastActivityDate: daysAgoDate(2) },
+  { listingId: 'l2', recordedViews: 18, whatsappClicks: 1, lastActivityDate: daysAgoDate(3) },
+  { listingId: 'l3', recordedViews: 9, whatsappClicks: 0, lastActivityDate: daysAgoDate(4) },
+  { listingId: 'l4', recordedViews: 4, whatsappClicks: 0, lastActivityDate: daysAgoDate(5) },
 ]
 
 function agt10Row(
@@ -75,18 +76,19 @@ function agt10Row(
   overrides: Partial<Agt10Row> = {},
 ): Agt10Row {
   const activity = activityById.get(`l${index}`)
+  // As in the app: only a public status is visible (every expiry here is ahead of the frozen clock).
+  const isPublic = PUBLIC_VISIBLE_STATUSES[overrides.status ?? 'active'].publicEligible
   return {
     id: `l${index}`,
     slug: `listing-${index}`,
     title: listingTitle(locale, index),
     status: 'active',
-    visible: true,
-    hiddenReason: null,
+    visible: isPublic,
+    hiddenReason: isPublic ? null : 'status_not_public',
     expiresAt: daysAhead(20),
     listingType: index % 2 === 0 ? 'sale' : 'rent',
     createdAt: daysAgo(index + 1),
     coverUrl: index % 3 === 0 ? null : `https://res.cloudinary.com/lero/image/upload/story-fixture-${index}.jpg`,
-    formInquiries: activity?.listingInquirySubmissions ?? 0,
     recordedViews: activity?.recordedViews ?? 0,
     whatsappClicks: activity?.whatsappClicks ?? 0,
     lastActivityDate: activity?.lastActivityDate ?? null,
@@ -181,7 +183,6 @@ export const SORTED_BY_LISTING: ActivityByListingRow[] = Array.from({ length: 10
   listingId: `l${i}`,
   recordedViews: 200 - i * 10,
   whatsappClicks: 10 - i,
-  listingInquirySubmissions: i % 3,
   lastActivityDate: daysAgoDate(i + 1),
 }))
 
@@ -192,7 +193,7 @@ export function agentStatisticsSortedByViews(locale: string): AgentStatisticsDat
 
 /** Task 891 review 1, F4 — a genuinely activity-free period: AGT-10's rows carry no activity
  *  cells (empty `byListing`), matching `activitySeriesAllZero`/`topListingsAllZero` instead of
- *  contradicting them with the normal fixture's per-row views/clicks/inquiries/last-activity. */
+ *  contradicting them with the normal fixture's per-row views/clicks/last-activity. */
 export function agentStatisticsNoActivity(locale: string): AgentStatisticsData {
   const base = agentStatisticsAllOk(locale)
   return { ...base, agt10: blockOk({ rows: agt10Rows(locale, 10, []), total: 20, page: 1, pageSize: 10 }) }
@@ -204,14 +205,13 @@ function seriesDates(days: number): string[] {
   return Array.from({ length: days }, (_, i) => new Date(ANCHOR.getTime() - (days - i) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10))
 }
 
-function totalsOf(byListing: ActivityByListingRow[]): { views: number; whatsapp: number; forms: number } {
+function totalsOf(byListing: ActivityByListingRow[]): { views: number; whatsapp: number } {
   return byListing.reduce(
     (acc, row) => ({
       views: acc.views + row.recordedViews,
       whatsapp: acc.whatsapp + row.whatsappClicks,
-      forms: acc.forms + row.listingInquirySubmissions,
     }),
-    { views: 0, whatsapp: 0, forms: 0 },
+    { views: 0, whatsapp: 0 },
   )
 }
 
@@ -246,13 +246,11 @@ export function activitySeriesFrom(byListing: ActivityByListingRow[], days = PER
   const totals = totalsOf(byListing)
   const views = spread(totals.views, days)
   const whatsapp = spread(totals.whatsapp, days)
-  const forms = spread(totals.forms, days)
   return blockOk(
     seriesDates(days).map((date, i) => ({
       date,
       recordedViews: views[i],
       whatsappClicks: whatsapp[i],
-      listingInquirySubmissions: forms[i],
     })),
   )
 }
@@ -262,7 +260,6 @@ function scaleByListing(byListing: ActivityByListingRow[], factor: number): Acti
     ...row,
     recordedViews: Math.floor(row.recordedViews * factor),
     whatsappClicks: Math.floor(row.whatsappClicks * factor),
-    listingInquirySubmissions: Math.floor(row.listingInquirySubmissions * factor),
   }))
 }
 
@@ -288,7 +285,7 @@ export function activitySeriesSortedByViews(days = PERIOD_DAYS): BlockResult<Act
 
 /** R9 `NoActivity` — every day in the period is a real, successfully-read zero. */
 export function activitySeriesAllZero(days = PERIOD_DAYS): BlockResult<ActivityPoint[]> {
-  return blockOk(seriesDates(days).map((date) => ({ date, recordedViews: 0, whatsappClicks: 0, listingInquirySubmissions: 0 })))
+  return blockOk(seriesDates(days).map((date) => ({ date, recordedViews: 0, whatsappClicks: 0 })))
 }
 
 export function activitySeriesFailed(): BlockResult<ActivityPoint[]> {

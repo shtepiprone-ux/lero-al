@@ -14,7 +14,7 @@ const meta: Meta<typeof MantineDashboardStatCard> = {
   parameters: {
     skipCanvas: true,
     layout: 'fullscreen',
-    docs: { description: { component: 'Canonical dashboard top-row KPI/queue card (spec v3.3 §16.1-§17.3, TailAdmin §6u anatomy). With `href`, the whole card is one `<a>` — the spec\'s single drill-down target. Task 843. Viewport and locale switched via Storybook toolbar (Task 799 caveat).' } },
+    docs: { description: { component: 'Canonical compact dashboard statistics tile (spec v3.3 §16.1-§17.3; Task 1258, D78-36): the icon and the label in one row, the value, then the caption; an optional sparkline at the right. With `href`, the whole card is one `<a>` — the spec\'s single drill-down target. Task 843. Viewport and locale switched via Storybook toolbar (Task 799 caveat).' } },
   },
 };
 export default meta;
@@ -26,7 +26,7 @@ export const Default: Story = {
     return (
       <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} p="md">
         <MantineDashboardStatCard
-          icon={<ClipboardList size={theme.other!.iconSize!.decorative} />}
+          icon={<ClipboardList size={theme.other!.iconSize!.standard} />}
           label={storyT(l, 'storybook.mantine.dashboard_stat_label')}
           value="12"
           caption={storyT(l, 'storybook.mantine.dashboard_stat_caption')}
@@ -35,7 +35,7 @@ export const Default: Story = {
         />
 
         <MantineDashboardStatCard
-          icon={<ClipboardList size={theme.other!.iconSize!.decorative} />}
+          icon={<ClipboardList size={theme.other!.iconSize!.standard} />}
           label={storyT(l, 'storybook.mantine.dashboard_stat_label')}
           value="0"
           zeroText={storyT(l, 'storybook.mantine.dashboard_stat_zero_text')}
@@ -44,7 +44,7 @@ export const Default: Story = {
         />
 
         <MantineDashboardStatCard
-          icon={<ClipboardList size={theme.other!.iconSize!.decorative} />}
+          icon={<ClipboardList size={theme.other!.iconSize!.standard} />}
           label={storyT(l, 'storybook.mantine.dashboard_stat_label')}
           value="—"
           state="loading"
@@ -52,7 +52,7 @@ export const Default: Story = {
         />
 
         <MantineDashboardStatCard
-          icon={<ClipboardList size={theme.other!.iconSize!.decorative} />}
+          icon={<ClipboardList size={theme.other!.iconSize!.standard} />}
           label={storyT(l, 'storybook.mantine.dashboard_stat_label')}
           value="—"
           state="error"
@@ -86,7 +86,7 @@ export const Loading: Story = {
     return (
       <Box p="md" maw={theme.other!.boxSize!.emptyState}>
         <MantineDashboardStatCard
-          icon={<ClipboardList size={theme.other!.iconSize!.decorative} />}
+          icon={<ClipboardList size={theme.other!.iconSize!.standard} />}
           label={storyT(l, 'storybook.mantine.dashboard_stat_label')}
           value="—"
           state="loading"
@@ -103,7 +103,7 @@ export const Zero: Story = {
     return (
       <Box p="md" maw={theme.other!.boxSize!.emptyState}>
         <MantineDashboardStatCard
-          icon={<ClipboardList size={theme.other!.iconSize!.decorative} />}
+          icon={<ClipboardList size={theme.other!.iconSize!.standard} />}
           label={storyT(l, 'storybook.mantine.dashboard_stat_label')}
           value="0"
           zeroText={storyT(l, 'storybook.mantine.dashboard_stat_zero_text')}
@@ -121,7 +121,7 @@ export const Error: Story = {
     return (
       <Box p="md" maw={theme.other!.boxSize!.emptyState}>
         <MantineDashboardStatCard
-          icon={<ClipboardList size={theme.other!.iconSize!.decorative} />}
+          icon={<ClipboardList size={theme.other!.iconSize!.standard} />}
           label={storyT(l, 'storybook.mantine.dashboard_stat_label')}
           value="—"
           state="error"
@@ -151,7 +151,7 @@ export const WithChart: Story = {
     return (
       <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} p="md">
         <MantineDashboardStatCard
-          icon={<ClipboardList size={theme.other!.iconSize!.decorative} />}
+          icon={<ClipboardList size={theme.other!.iconSize!.standard} />}
           label={storyT(l, 'storybook.mantine.dashboard_stat_label')}
           value="12"
           caption={storyT(l, 'storybook.mantine.dashboard_stat_caption')}
@@ -169,76 +169,10 @@ export const WithChart: Story = {
       </SimpleGrid>
     );
   },
-};
-
-// Task 891 review 3 (R18, GR-3a EXTEND) — the hero's inventory sub-stats (Lahomes "My Balance").
-// Reuses the real `cabinet.statistics.agt02_*` production keys (no new message added — every string
-// this task touches already exists).
-export const AccentWithSubstats: Story = {
-  render: (_, context) => {
-    const l = (context?.globals?.locale as string) ?? 'en';
-    return (
-      <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} p="md">
-        <MantineDashboardStatCard
-          icon={<ClipboardList size={theme.other!.iconSize!.decorative} />}
-          label={storyT(l, 'cabinet.statistics.agt02_label')}
-          value="12"
-          state="ready"
-          variant="accent"
-          substats={[
-            { key: 'pending', label: storyT(l, 'cabinet.statistics.agt02_pending'), value: '2', href: '/cabinet/statistics?status=pending' },
-            { key: 'inactive', label: storyT(l, 'cabinet.statistics.agt02_inactive'), value: '3', href: '/cabinet/statistics?status=inactive' },
-            { key: 'sold', label: storyT(l, 'cabinet.statistics.agt02_sold'), value: '1', href: '/cabinet/statistics?status=sold' },
-            { key: 'rented', label: storyT(l, 'cabinet.statistics.agt02_rented'), value: '2', href: '/cabinet/statistics?status=rented' },
-          ]}
-        />
-      </SimpleGrid>
-    );
-  },
   parameters: { throwPlayFunctionExceptions: true },
-  // AC24 — 4 sub-stat links, each a real <a> distinct from the card's own (this card has no `href`,
-  // so all 4 anchors are the sub-stats).
+  // Task 1258 (D78-36) — a tile with a sparkline stays compact at every width, wrapped or not.
   play: async ({ canvasElement }) => {
-    const anchors = canvasElement.querySelectorAll('a');
-    expect(anchors.length).toBe(4);
-  },
-};
-
-export const Accent: Story = {
-  render: (_, context) => {
-    const l = (context?.globals?.locale as string) ?? 'en';
-    return (
-      <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }} p="md">
-        <MantineDashboardStatCard
-          icon={<ClipboardList size={theme.other!.iconSize!.decorative} />}
-          label={storyT(l, 'storybook.mantine.dashboard_stat_label')}
-          value="12"
-          caption={storyT(l, 'storybook.mantine.dashboard_stat_caption')}
-          state="ready"
-          variant="accent"
-        />
-      </SimpleGrid>
-    );
-  },
-  parameters: { throwPlayFunctionExceptions: true },
-  // AC4-R3 (rev 3, D889-2) — accent fill is `theme.other.accentHeroGradient` (`brand.7` -> `brand.9`,
-  // 180deg): a `linear-gradient` computed `background-image` whose two colour stops are
-  // `rgb(236, 84, 71)` (`brand.7`, #EC5447) and `rgb(142, 50, 43)` (`brand.9`, #8E322B). `brand.8`
-  // (#BD4339 -> rgb(189, 67, 57)) is no longer used by the accent variant. The `180deg` angle is
-  // asserted against the element's own inline `style` attribute, not `getComputedStyle`: 180deg is
-  // CSS's default gradient direction ("to bottom"), so Chromium's computed-style serializer omits
-  // the angle entirely once resolved (verified live: computed `background-image` reads
-  // `linear-gradient(rgb(236, 84, 71) 0%, rgb(142, 50, 43) 100%)`, no angle token) — the inline style
-  // still carries the authored `linear-gradient(180deg, var(--mantine-color-brand-7) 0%, ...)`.
-  play: async ({ canvasElement }) => {
-    const card = canvasElement.querySelector('.mantine-Card-root') as HTMLElement | null;
-    expect(card).not.toBeNull();
-    if (card) {
-      const backgroundImage = getComputedStyle(card).backgroundImage;
-      expect(backgroundImage).toContain('linear-gradient');
-      expect(backgroundImage).toContain('rgb(236, 84, 71)');
-      expect(backgroundImage).toContain('rgb(142, 50, 43)');
-      expect(card.getAttribute('style') ?? '').toContain('180deg');
-    }
+    const card = canvasElement.querySelector('.mantine-Card-root') as HTMLElement;
+    expect(card.getBoundingClientRect().height).toBeLessThanOrEqual(200);
   },
 };

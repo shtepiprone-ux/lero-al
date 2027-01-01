@@ -51,19 +51,28 @@ function entries(file: string, text: string): Entry[] {
   if (!isRoute && !useServer) return []
 
   const fns = new Map<string, ts.Node>()
-  const exported: { name: string; node: ts.Node }[] = []
+  // every form of `export` that leaves a value; an export with no node of this file to read (another module's, a destructured one) counts as unguarded
+  const exported: { name: string; node?: ts.Node }[] = []
   const hasExport = (n: ts.Node) => !!(ts.canHaveModifiers(n) && ts.getModifiers(n)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword))
   sf.forEachChild((n) => {
-    if (ts.isFunctionDeclaration(n) && n.name) {
-      fns.set(n.name.text, n)
-      if (hasExport(n)) exported.push({ name: n.name.text, node: n })
+    if (ts.isFunctionDeclaration(n)) {
+      if (n.name) fns.set(n.name.text, n)
+      if (hasExport(n)) exported.push({ name: n.name?.text ?? 'default', node: n })
     } else if (ts.isVariableStatement(n)) {
       for (const d of n.declarationList.declarations) {
-        if (ts.isIdentifier(d.name) && d.initializer && (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer))) {
-          fns.set(d.name.text, d.initializer)
+        if (ts.isIdentifier(d.name)) {
+          if (d.initializer && (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer))) fns.set(d.name.text, d.initializer)
           if (hasExport(n)) exported.push({ name: d.name.text, node: d.initializer })
+        } else if (hasExport(n)) {
+          for (const e of d.name.elements) if (ts.isBindingElement(e)) exported.push({ name: e.name.getText(sf) })
         }
       }
+    } else if (ts.isExportAssignment(n)) {
+      exported.push({ name: 'default', node: n.expression })
+    } else if (ts.isExportDeclaration(n) && !n.isTypeOnly) {
+      if (!n.exportClause) exported.push({ name: '*' })
+      else if (ts.isNamespaceExport(n.exportClause)) exported.push({ name: n.exportClause.name.text })
+      else for (const e of n.exportClause.elements) if (!e.isTypeOnly) exported.push({ name: e.name.text, node: n.moduleSpecifier ? undefined : e.propertyName ?? e.name })
     }
   })
   // a guard named only in a comment is not a guard: judge the code, not the prose
@@ -73,8 +82,10 @@ function entries(file: string, text: string): Entry[] {
   const staffHelpers = new Set([...fns].filter(([, n]) => STAFF_GUARD_RE.test(bodyText(n))).map(([k]) => k))
   const out: Entry[] = []
   for (const { name, node } of exported) {
-    if (isRoute && !/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(name)) continue
-    const b = bodyText(node)
+    if (isRoute && name !== '*' && !/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(name)) continue
+    // `export const GET = handle` is judged by the function `handle` of the same file, never by the name alone
+    const target = node && ts.isIdentifier(node) ? fns.get(node.text) : node
+    const b = target ? bodyText(target) : ''
     const calls = [...guardHelpers].some((h) => new RegExp(`\\b${h}\\s*\\(`).test(b))
     const staffCalls = [...staffHelpers].some((h) => new RegExp(`\\b${h}\\s*\\(`).test(b))
     out.push({ file, name, guarded: GUARD_RE.test(b) || calls, staffGuarded: STAFF_GUARD_RE.test(b) || staffCalls, usesServiceRole: /createAdminClient|SERVICE_ROLE|createServiceClient/.test(b) })
@@ -95,7 +106,8 @@ const PUBLIC_BY_DESIGN: Record<string, string> = {
   'src/app/api/currencies/route.ts#GET': 'public read of the active currency catalogue (no user data), Task 1183: a guest\'s from the cache the cookie-less anon client fills, a signed-in visitor\'s under their own session',
   'src/app/api/health/route.ts#GET': 'uptime check (Task 1101): a constant {"status":"ok"}, Cache-Control no-store; reads no request, session, database, settings or environment',
   'src/app/[locale]/(site)/listings/[slug]/og.jpg/route.tsx#GET': 'public card image of a listing a visitor may open (Task 1224): one anon-client read of the public statuses, 404 unless isListingOpenableByAddress, no session, cookie or header read, pictures fetched only from isTrustedImageUrl/isBrandImageUrl addresses with no redirect and a 3 s limit, cached by the CDN for an hour',
-  'src/app/api/listings/[slug]/view/route.ts#POST': 'anonymous view counter for a publicly visible listing; deduplicated by a one-way hash; bots filtered',
+  'src/app/[locale]/(site)/listings/[slug]/cover.jpg/route.ts#GET': 'public photo of a listing a visitor may open, for the price letter (Task 1277): one anon-client read of the public statuses, 404 unless isListingOpenableByAddress, no session, cookie or header read, one picture fetched only from an isTrustedImageUrl address with no redirect and a 3 s limit, cached by the CDN for an hour',
+  'src/app/api/listings/[slug]/view/route.ts#POST': 'anonymous view counter for a publicly visible listing; deduplicated by a one-way hash; bots filtered; a guest\'s own page also gets the listing into its `rv_listings` cookie (isSameOriginForm)',
   'src/app/api/auth/me/route.ts#GET': 'returns the caller\'s own session profile or null (resolveSession is the check)',
   'src/modules/auth/actions/recovery.ts#logPasswordRecoveryRequest': 'writes one structured log line (hashed e-mail) when someone asks for a recovery e-mail; no data is read or sent',
   'src/modules/contacts/actions/index.ts#submitContactInquiry': 'public contact form: it must work without a session; it validates its input and is rate limited per sender',
@@ -114,6 +126,15 @@ describe('every server entry point authenticates or is public by design', () => 
     expect(ALL.length).toBeGreaterThan(40)
     expect(ALL.some((e) => e.file.endsWith('/route.ts'))).toBe(true)
     expect(ALL.some((e) => e.file.includes('/actions/'))).toBe(true)
+  })
+
+  it('[SEC-X-SRV-EXPORT-FORMS] sees a handler in every route file, and every Server Action in the form the text checks below read', () => {
+    const routes = files.filter((f) => /\/route\.tsx?$/.test(f.file)).map((f) => f.file)
+    expect(routes.length).toBeGreaterThan(10)
+    expect(routes.filter((file) => !ALL.some((e) => e.file === file)), 'route files with no entry point found').toEqual([])
+    const unread = files.filter((f) => hasDirective(f.text, 'use server'))
+      .filter((f) => entries(f.file, f.text).length !== [...f.text.matchAll(/export\s+async\s+function\s+(\w+)\s*\(([^)]*)\)/g)].length).map((f) => f.file)
+    expect(unread, 'a Server Action is exported as `export async function name(...)`').toEqual([])
   })
 
   it('no unguarded entry point is missing from the allowlist', () => {
@@ -258,6 +279,29 @@ describe('the scanner itself (planted entry points)', () => {
   it('flags an arrow-function export and a route handler with no check', () => {
     expect(scan('src/x/actions.ts', "'use server'\nexport const send = async (to: string) => { return to }")).toEqual(['send:OPEN'])
     expect(scan('src/app/api/x/route.ts', 'export async function POST(req: Request) { return new Response() }')).toEqual(['POST:OPEN'])
+  })
+
+  it('[SEC-X-SRV-EXPORT-FORMS] judges a handler exported under another name by the function it names', () => {
+    const route = 'src/app/api/x/route.ts'
+    const open = 'async function handle(r: Request) { return new Response() }\n'
+    const guarded = 'async function handle(r: Request) { return verifyCronRequest(r) }\n'
+    for (const form of ['export const GET = handle', 'export { handle as GET }']) {
+      expect(scan(route, open + form), form).toEqual(['GET:OPEN'])
+      expect(scan(route, guarded + form), form).toEqual(['GET:guarded'])
+      expect(scan(route, `${form}\n${guarded}`), `${form}, before the function`).toEqual(['GET:guarded'])
+    }
+    expect(scan('src/x/actions.ts', "'use server'\nasync function edit() { return 1 }\nexport { edit }\nexport default edit")).toEqual(['edit:OPEN', 'default:OPEN'])
+  })
+
+  it('[SEC-X-SRV-EXPORT-FORMS] takes an export it cannot follow for an open one, and leaves types alone', () => {
+    const route = 'src/app/api/x/route.ts'
+    expect(scan(route, "import { handle } from './handle'\nexport const GET = handle")).toEqual(['GET:OPEN'])
+    expect(scan(route, 'export const GET = wrap(handle)')).toEqual(['GET:OPEN'])
+    expect(scan(route, 'export const { GET, POST } = handlers')).toEqual(['GET:OPEN', 'POST:OPEN'])
+    expect(scan(route, "export { getUser as GET } from './handle'")).toEqual(['GET:OPEN'])
+    expect(scan(route, "export * from './handle'")).toEqual(['*:OPEN'])
+    expect(scan('src/x/actions.ts', "'use server'\nexport default async function () { return 1 }")).toEqual(['default:OPEN'])
+    expect(scan('src/x/actions.ts', "'use server'\nexport type { A } from './a'\nexport { type B } from './b'\nexport type C = string")).toEqual([])
   })
 
   it('accepts a route that verifies a cron secret and ignores a non-HTTP export of a route file', () => {

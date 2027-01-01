@@ -106,7 +106,7 @@ describe('NotificationItem — template-driven notification renders localized pe
   })
 })
 
-describe('NotificationItem — Task 880 producers (listing_report_filed / listing_inquiry_email_failed)', () => {
+describe('NotificationItem — the Task 880 producer listing_report_filed, and a row of the removed inquiry template', () => {
   it('uk: listing_report_filed title interpolates {listingName}', () => {
     renderNotification('uk', makeNotification({
       type: 'report_outcome',
@@ -125,30 +125,15 @@ describe('NotificationItem — Task 880 producers (listing_report_filed / listin
     expect(screen.getByText('Njoftimi juaj u raportua: Apartament 2+1 Tiranë')).toBeInTheDocument()
   })
 
-  it('uk: listing_inquiry_email_failed body renders the sender\'s name and email', () => {
-    renderNotification('uk', makeNotification({
-      type: 'new_message',
-      template_id: 'listing_inquiry_email_failed',
-      template_params: {
-        listingName: 'Квартира 2+1 Тирана',
-        senderName: 'Арбен',
-        senderEmail: 'arben@example.al',
-      },
-    }))
-    expect(screen.getByText('Повідомлення не доставлено на пошту: Квартира 2+1 Тирана')).toBeInTheDocument()
-    expect(screen.getByText(
-      'Арбен (arben@example.al) надіслав(ла) вам повідомлення, але лист не вдалося доставити. Ви можете відповісти прямо на цю адресу.',
-    )).toBeInTheDocument()
-  })
-
-  it('missing senderEmail → body falls back to the stored (sq-fallback) body, not a broken interpolation', () => {
+  it('[AC6] a stored row of the removed listing_inquiry_email_failed template shows its stored title and body', () => {
     renderNotification('uk', makeNotification({
       type: 'new_message',
       title: 'stub-stored-title',
       body: 'stub-stored-body',
       template_id: 'listing_inquiry_email_failed',
-      template_params: { listingName: 'Квартира 2+1 Тирана', senderName: 'Арбен' },
+      template_params: { listingName: 'Квартира 2+1 Тирана', senderName: 'Арбен', senderEmail: 'arben@example.al' },
     }))
+    expect(screen.getByText('stub-stored-title')).toBeInTheDocument()
     expect(screen.getByText('stub-stored-body')).toBeInTheDocument()
   })
 })

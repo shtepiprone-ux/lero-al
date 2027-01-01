@@ -21,7 +21,7 @@ export interface MantineRadioCardGroupProps {
   onChange?: (value: string) => void
   /**
    * The `id` of the group's visible heading (a `MantineDialogSection` `titleId`, a `MantineStorySection` `labelId`, any element that holds the id). It names the group: a `radiogroup` needs an accessible
-   * name (WAI-ARIA 1.2), and Mantine's `Radio.Group` takes it from `labelProps.id` (`InputsGroupFieldset`: `aria-labelledby`). Nothing new renders.
+   * name (WAI-ARIA 1.2). Mantine's `Radio.Group` gives its own element a name only from its own `label`, so this group renders the one `radiogroup` element itself, through `inputContainer`.
    */
   labelledBy: string
   /** `MantineRadioCardOption` elements. */
@@ -41,9 +41,21 @@ export interface MantineRadioCardGroupProps {
  * Name contract (Task 795, O795-3): the group is named by its visible heading, whose id the consumer passes as `labelledBy` (a `useId()` value set on the heading).
  */
 export function MantineRadioCardGroup({ value, defaultValue, onChange, labelledBy, children }: MantineRadioCardGroupProps) {
+  const options = <Stack gap="xs">{children}</Stack>
   return (
-    <Radio.Group value={value} defaultValue={defaultValue} onChange={onChange} labelProps={{ id: labelledBy }} w="100%">
-      <Stack gap="xs">{children}</Stack>
+    <Radio.Group
+      value={value}
+      defaultValue={defaultValue}
+      onChange={onChange}
+      // Replaces Mantine's own `radiogroup` element, so there is exactly one and it carries the heading's id
+      inputContainer={() => (
+        <div role="radiogroup" aria-labelledby={labelledBy}>
+          {options}
+        </div>
+      )}
+      w="100%"
+    >
+      {options}
     </Radio.Group>
   )
 }

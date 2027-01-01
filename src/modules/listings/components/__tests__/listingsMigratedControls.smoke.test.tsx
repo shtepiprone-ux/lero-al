@@ -193,6 +193,18 @@ describe('ListingsSortBar — C5: sort selection sets sort, drops page', () => {
     expect(params.get('sort')).toBe('price_asc')
     expect(params.get('page')).toBeNull()
   })
+
+  // Task 1269, owner "fix now" (2026-12-28): the sort trigger and its list had no accessible name
+  it('the sort field and its list are named "Sort by"', async () => {
+    // jsdom has no scrollIntoView; an opened list scrolls to the chosen option on the next tick
+    Element.prototype.scrollIntoView = vi.fn()
+    currentSearch = 'sort=newest'
+    render(withProviders(
+      <ListingsSortBar {...sortBarProps} onFiltersOpen={vi.fn()} activeFiltersCount={0} />,
+    ))
+    fireEvent.click(screen.getByRole('textbox', { name: messages.listing.sort_by }))
+    expect(await screen.findByRole('listbox', { name: messages.listing.sort_by, hidden: true })).toBeTruthy()
+  })
 })
 
 describe('ListingsSortBar — C7: mobile filters trigger + count badge gating', () => {

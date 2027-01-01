@@ -244,7 +244,7 @@ export const StaffPreviewPublished: Story = {
 }
 
 // ── Signed-in visitor of an active listing (Task 1236) ───────────────────────
-// The contact card shows the message row: Chat and, at its right, the e-mail button of the inquiry dialog.
+// The contact card shows the message row: the full-width Chat button (Task 1256).
 // The real `AuthContext.Provider` with a signed-in fixture, as `ListingDetailPattern.stories.tsx` does: the live `AuthProvider` subscribes to Supabase.
 const SIGNED_IN_USER: User = {
   id: 'story-user-001',
@@ -295,7 +295,7 @@ export const SignedInVisitor: Story = {
 }
 
 // ── Archived listing, public route (Task 793 F1, review §16.2/§17.5) ─────────
-// R11: the contact card renders with Call/WhatsApp/Chat/e-mail disabled (via `contactSlot`'s
+// R11: the contact card renders with Call/WhatsApp/Chat disabled (via `contactSlot`'s
 // `ListingContact`) and the status banner shown; favorite (badges row) disabled; share stays
 // enabled. `isGuest: false` + a real `listingId` so `favoriteSlot` actually renders (disabled),
 // not just omitted.

@@ -51,6 +51,7 @@ export function LocaleSwitcher({
 
   return (
     <MantineDropdownMenu
+      name={t('language')}
       trigger={
         <Button
           variant="default"

@@ -51,6 +51,16 @@ describe('MantineDashboardCard', () => {
     expect(screen.queryByText('content')).toBeNull()
   })
 
+  it('a filled card centres its error in the height left under the header, any other card keeps its own height (Task 1256 Revision 1)', () => {
+    const wrap = () => screen.getByText('Could not load').closest('.mantine-Alert-root')!.parentElement as HTMLElement
+    const { unmount } = renderApp(<MantineDashboardCard title="T" state="error" errorMessage="Could not load" fill />)
+    expect(wrap().style.flex).toBe('1 0 auto')
+    expect(wrap().style.getPropertyValue('--stack-justify')).toBe('center')
+    unmount()
+    renderApp(<MantineDashboardCard title="T" state="error" errorMessage="Could not load" />)
+    expect(wrap().style.flex).toBe('')
+  })
+
   it('error without a retry label has no button', () => {
     renderApp(<MantineDashboardCard title="T" state="error" errorMessage="Could not load" />)
     expect(screen.queryByRole('button')).toBeNull()
@@ -124,8 +134,9 @@ describe('MantineDashboardGrid', () => {
     expect(screen.getByText('main')).toBeInTheDocument()
     expect(screen.getByText('side')).toBeInTheDocument()
     expect(cssOf()).toMatch(/--col-flex-basis:100%;/)
-    expect(inMedia('64em', /--col-flex-basis:66\.6/)).toBe(true)
-    expect(inMedia('64em', /--col-flex-basis:33\.3/)).toBe(true)
+    // Mantine 9 writes the share inside `calc(…)`, with the column gap taken off it
+    expect(inMedia('64em', /--col-flex-basis:calc\(66\.6/)).toBe(true)
+    expect(inMedia('64em', /--col-flex-basis:calc\(33\.3/)).toBe(true)
   })
 
   it('a full-width block just holds its children', () => {

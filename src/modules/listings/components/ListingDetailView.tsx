@@ -150,11 +150,8 @@ export interface ListingDetailViewProps {
   isInitiallyFavorited: boolean
   /** Listing ID required to enable the favorite action; omit/undefined disables it. */
   listingId?: string
-  /** False only when the viewer is signed in AND is the listing owner (self-inquiry guard). Default true. */
-  canSendInquiry?: boolean
-  /** Prefill values for signed-in viewers' inquiry dialog. */
-  inquirerName?: string
-  inquirerEmail?: string
+  /** False only when the viewer is signed in AND is the listing owner: the contact card gives them no Chat button. Default true. */
+  canOpenChat?: boolean
   /** True when rendered from the admin staff preview route (`/admin/listings/[id]/preview`). */
   isStaffPreview?: boolean
   /** Staff-only banner shown above the content grid in preview mode. */
@@ -210,11 +207,9 @@ export function ListingDetailViewBody({
   canReport,
   isInitiallyFavorited,
   listingId,
-  canSendInquiry = true,
-  inquirerName,
-  inquirerEmail,
+  canOpenChat = true,
   isStaffPreview = false,
-  previewBanner = null,
+  previewBanner = null, guest = false,
   t,
   tNav,
   tc,
@@ -228,8 +223,8 @@ export function ListingDetailViewBody({
   const effectiveCanReport = isStaffPreview ? false : canReport
   const effectiveIsFavorited = isStaffPreview ? false : isInitiallyFavorited
   const effectiveListingId = isStaffPreview ? undefined : listingId
-  // Preview mode never allows the inquiry trigger (Note 14 — keep inert).
-  const effectiveCanSendInquiry = isStaffPreview ? false : canSendInquiry
+  // Preview mode never offers Chat (Note 14 — keep inert).
+  const effectiveCanOpenChat = isStaffPreview ? false : canOpenChat
 
   // ── Favorite + share — badges-row slots (Task 793, D69-25 + owner 2026-09-06) ────────────────
   // R11 (owner instruction, 2026-09-06): archived/expired listings keep the contact card visible
@@ -295,7 +290,7 @@ export function ListingDetailViewBody({
     originalPrice: originalPriceStr ?? undefined,
     pricePerSqm: pricePerSqm ? `${formatPrice(pricePerSqm, displayCurrencyCode, locale)} ${t('per_sqm')}` : undefined,
     views: listing.views_count,
-    viewsLabel: t('views'),
+    viewsLabel: t('views', { count: listing.views_count }),
     date: relativeTimeStr,
     publicId: String(listing.public_id),
     description: listing.description ?? undefined,
@@ -364,11 +359,8 @@ export function ListingDetailViewBody({
       listingStatus={listing.status as ListingStatus}
       listingId={effectiveListingId}
       canReport={effectiveCanReport}
-      inquiryListingId={listing.id}
       contactListingId={listing.id}
-      canSendInquiry={effectiveCanSendInquiry}
-      inquirerName={inquirerName}
-      inquirerEmail={inquirerEmail}
+      canOpenChat={effectiveCanOpenChat}
     />
   )
 
@@ -406,8 +398,9 @@ export function ListingDetailViewBody({
           inflate view counts or pollute the staff member's recently-viewed list. */}
       {!isStaffPreview && (
         <>
-          <ViewTracker slug={listing.slug} />
-          <RecentlyViewedTracker listingId={listing.id} />
+          <ViewTracker slug={listing.slug} guest={guest} />
+          {/* On the cached guest page the view route keeps the recently viewed list: this one's Server Action would render the page again and close an open sign-in sheet. */}
+          {!guest && <RecentlyViewedTracker listingId={listing.id} />}
         </>
       )}
 

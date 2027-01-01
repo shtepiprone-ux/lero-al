@@ -1,7 +1,8 @@
 // @vitest-environment node
 /**
- * Task 988 AC1: the saved-search alert stores the one form of a notification link, a path without a language and without an origin (`/listings?<query>`), so the
- * bell opens it in the reader's language (`notificationHref`); the e-mail keeps its absolute Albanian address (Albanian-only e-mail policy, Task 251).
+ * Task 988 AC1: the saved-search e-mail keeps its absolute Albanian address (Albanian-only e-mail policy, Task 251). Since Task 1272 Revision 1 the job stores no
+ * notification: the bell is written by the Edge Function alone, whose stored link (a path without a language and an origin) is held by
+ * `supabase/sql_migrations/__tests__/task1272Function.test.ts`.
  * The real route runs; the database, the e-mail sender and the notification writer are doubles. Every value is synthetic.
  */
 import { NextRequest } from 'next/server'
@@ -29,7 +30,7 @@ vi.mock('@/lib/supabase/admin', () => ({
     if (table === 'saved_searches' && calls[0]?.startsWith('select')) {
       pages++
       return pages === 1
-        ? { data: [{ id: 's1', user_id: 'u1', name: 'Tirana', filters: { city: 'tirana' }, notify_frequency: 'instant', last_checked_at: null, new_count: 0 }], error: null }
+        ? { data: [{ id: 's1', user_id: 'u1', name: 'Tirana', filters: { city: 'tirana' }, notify_frequency: 'instant', email_checked_at: null }], error: null }
         : { data: [], error: null }
     }
     if (table === 'listings') return { count: 3, error: null }
@@ -50,12 +51,11 @@ beforeEach(() => {
 })
 
 describe('saved-searches notification link', () => {
-  it('[AC1] the notification stores /listings?<query> (no language, no origin); the e-mail keeps the absolute sq address', async () => {
+  it('[AC1] the job stores no notification; the e-mail keeps the absolute sq address', async () => {
     const { GET } = await import('../route')
     const res = await GET(new NextRequest('http://localhost/api/cron/saved-searches', { headers: { authorization: 'Bearer test-secret' } }))
     expect(res.status).toBe(200)
-    expect(sent.notifications).toHaveLength(1)
-    expect(sent.notifications[0].link).toBe('/listings?city=tirana&type=sale')
+    expect(sent.notifications).toHaveLength(0)
     expect(sent.emails).toHaveLength(1)
     const searchUrl = (sent.emails[0].variables as Record<string, string>).searchUrl
     expect(searchUrl).toMatch(/^https?:\/\/[^/]+\/sq\/listings\?city=tirana&type=sale$/)
